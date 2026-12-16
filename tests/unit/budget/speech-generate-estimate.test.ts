@@ -207,6 +207,35 @@ describe("fish tts estimates", () => {
     expect(aliased.expected_usd).toBeCloseTo((22 * 50) / 1_000_000, 12);
   });
 
+  it("prices a shortening alias from the aliased bytes up to the raw bytes, as Fish's docs disagree", () => {
+    const fishDictionaries = [
+      { items: [{ key: "kilometers per hour", value: "km/h", type: "alias" as const }] },
+    ];
+    const text = "50 kilometers per hour";
+    const est = estimateCommand(
+      "fish tts",
+      { text, dictionaryFile: "dict.json" },
+      { at: LIST, fishDictionaries },
+    );
+    expect(est).toMatchObject({ status: "estimated", upper_bound: "proven" });
+    expect(est.units.utf8_bytes).toEqual({ low: 7, expected: 7, high: 22 });
+    expect(est.low_usd).toBeCloseTo((7 * 50) / 1_000_000, 12);
+    expect(est.high_usd).toBeCloseTo((22 * 50) / 1_000_000, 12);
+    expect(est.assumptions.join("\n")).toMatch(/high end bills the longer reading/);
+    // An expanding alias keeps one reading: the aliased text is the longer.
+    const longer = estimateCommand(
+      "fish tts",
+      { text: "50 km/h", dictionaryFile: "dict.json" },
+      {
+        at: LIST,
+        fishDictionaries: [
+          { items: [{ key: "km/h", value: "kilometers per hour", type: "alias" as const }] },
+        ],
+      },
+    );
+    expect(longer.units.utf8_bytes).toEqual({ low: 22, expected: 22, high: 22 });
+  });
+
   it("is unknown with published dictionaries, whose alias rules multix cannot read", () => {
     for (const [options, defaults] of [
       [{ text: "50 km/h", dictionary: ["dict_1@ver_9"] }, {}],

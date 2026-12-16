@@ -34,6 +34,12 @@ export interface EstimateRequest {
   text: string;
   /** Text sent alongside that may be billed (context, style); counted in the high end only. */
   extra_text?: string[];
+  /**
+   * Another reading of the billed text, for when the provider's docs disagree
+   * on which one it bills: the low and expected ends count `text`, the high
+   * end the larger of the two.
+   */
+  alt_text?: string;
   /** Length of the audio to transcribe, measured by the caller (seconds). */
   audio_seconds?: number;
   /**
@@ -110,6 +116,15 @@ function addUnits(a: TextUnits, b: TextUnits): TextUnits {
     nfc_characters: a.nfc_characters + b.nfc_characters,
     utf8_bytes: a.utf8_bytes + b.utf8_bytes,
     utf16_units: a.utf16_units + b.utf16_units,
+  };
+}
+
+function maxUnits(a: TextUnits, b: TextUnits): TextUnits {
+  return {
+    characters: Math.max(a.characters, b.characters),
+    nfc_characters: Math.max(a.nfc_characters, b.nfc_characters),
+    utf8_bytes: Math.max(a.utf8_bytes, b.utf8_bytes),
+    utf16_units: Math.max(a.utf16_units, b.utf16_units),
   };
 }
 
@@ -222,7 +237,9 @@ function meterRanges(
 export function estimateCost(req: EstimateRequest): CostEstimate {
   const at = req.at ?? new Date();
   const text = countText(req.text);
-  const all = (req.extra_text ?? []).filter(Boolean).map(countText).reduce(addUnits, text);
+  const alt = req.alt_text === undefined ? undefined : countText(req.alt_text);
+  const billedHigh = alt ? maxUnits(text, alt) : text;
+  const all = (req.extra_text ?? []).filter(Boolean).map(countText).reduce(addUnits, billedHigh);
   const lookup = resolveRate(req.provider, req.model, at);
   if (!lookup.ok) return unknown(req, text, at, lookup.reason, lookup.detail);
   const { rate } = lookup;
@@ -268,6 +285,11 @@ export function estimateCost(req: EstimateRequest): CostEstimate {
     low += priceOf(rate.components, c.meter, range.low) ?? 0;
     expected += priceOf(rate.components, c.meter, range.expected) ?? 0;
     high += priceOf(rate.upper_components, c.meter, range.high) ?? 0;
+  }
+  if (alt && meters.has("utf8_bytes") && alt.utf8_bytes > text.utf8_bytes) {
+    assumptions.push(
+      "The provider's docs disagree on which text it bills: the high end bills the longer reading.",
+    );
   }
   if (rate.label === "promotion" && rate.effective_until) {
     assumptions.push(`Promotional price ends ${rate.effective_until}.`);

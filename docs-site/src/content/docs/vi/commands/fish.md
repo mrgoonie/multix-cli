@@ -132,10 +132,13 @@ không chứa ký tự điều khiển, `<`, `>`, `(`, `)`, `[` hay `]`, và val
 alias không được chứa `<|` hay `|>`. multix từ chối các trường hợp này trước
 khi gửi.
 
-Fish tính phí trên văn bản sau khi áp dụng alias: alias làm key dài ra thì tốn
-hơn, làm ngắn đi thì rẻ hơn, còn quy tắc phoneme không bao giờ đổi giá. Ước
-tính, `--max-cost` và trường `billed_utf8_bytes_estimate` của kết quả áp dụng
-alias inline đúng như Fish mô tả. multix không thấy được quy tắc bên trong từ điển
+Fish tính phí trên văn bản sau khi áp dụng alias, nên alias làm key dài ra thì
+tốn hơn, còn quy tắc phoneme không bao giờ đổi giá. Tài liệu của Fish mâu thuẫn
+về việc alias làm key ngắn đi có rẻ hơn không, nên mức thấp của ước tính tính
+văn bản sau khi áp dụng alias inline, còn mức cao, mức mà `--max-cost` kiểm tra,
+tính văn bản dài hơn giữa trước và sau khi áp dụng. Trường
+`billed_utf8_bytes_estimate` của kết quả đếm văn bản sau khi áp dụng, so khớp
+quy tắc đúng như Fish mô tả. multix không thấy được quy tắc bên trong từ điển
 đã xuất bản, nên với `--dictionary`, hoặc mục `{id, version}` trong
 `--dictionary-file`, giá là không xác định và `--max-cost` từ chối chạy với
 `BUDGET_UNPROVEN`; có cảnh báo về điều đó. Khi không đọc được `--dictionary-file` ở nơi tính

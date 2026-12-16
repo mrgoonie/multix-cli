@@ -129,10 +129,13 @@ Fish wraps values itself. An alias key cannot start or end with whitespace or
 contain control characters, `<`, `>`, `(`, `)`, `[`, or `]`, and an alias value
 cannot contain `<|` or `|>`. multix refuses these before sending.
 
-Fish bills the text after alias rules are applied: an alias that expands a key
-costs more, one that shortens it costs less, and phoneme rules never change the
-price. The estimate, `--max-cost`, and the result's `billed_utf8_bytes_estimate`
-apply the inline alias rules the same way Fish documents them. Rules inside a published dictionary are not
+Fish bills the text after alias rules are applied, so an alias that expands a
+key costs more, and phoneme rules never change the price. Fish's docs disagree
+on whether an alias that shortens a key costs less, so the estimate's low end
+bills the text after the inline alias rules and its high end, which
+`--max-cost` checks, the longer of the text before and after them. The result's
+`billed_utf8_bytes_estimate` counts the text after them, matching rules the
+same way Fish documents them. Rules inside a published dictionary are not
 visible to multix, so with `--dictionary`, or `{id, version}` entries in a
 `--dictionary-file`, the price is unknown and `--max-cost` refuses the run with
 `BUDGET_UNPROVEN`; a warning says so. When the

@@ -322,11 +322,15 @@ const BUILDERS: Record<string, RequestBuilder> = {
       );
     }
     // Fish bills the UTF-8 bytes of the text as synthesized (tags included, inline
-    // alias rules applied); the model is the header.
+    // alias rules applied); the model is the header. Its docs disagree on whether
+    // an alias that shortens the text lowers the bill, so the high end takes the
+    // longer of the text before and after the rules.
+    const billed = applyAliasRules(text, d.fishDictionaries);
     return {
       provider: "fish",
       model,
-      text: applyAliasRules(text, d.fishDictionaries),
+      text: billed,
+      ...(billed !== text ? { alt_text: text } : {}),
     };
   },
   "openrouter transcribe": (o, d) => {
