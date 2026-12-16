@@ -110,7 +110,7 @@ export function costPreflight(
  * The estimator learns that a file option is set (so it can refuse to price
  * what it cannot read, such as `fish tts --dictionary-file`), never its content.
  */
-function withInputNames(
+export function withInputNames(
   options: Record<string, unknown> | undefined,
   inputs: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
