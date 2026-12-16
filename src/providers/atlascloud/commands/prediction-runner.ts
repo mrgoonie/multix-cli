@@ -40,7 +40,12 @@ import {
   thumbnailSource,
 } from "../prediction-output.js";
 import type { AtlasMediaKind, AtlasModelSpec, AtlasPrediction } from "../types.js";
-import { type NamingPolicy, downloadClaimed, savedOutput } from "./output-claims.js";
+import {
+  type NamingPolicy,
+  cleanupActiveClaims,
+  downloadClaimed,
+  savedOutput,
+} from "./output-claims.js";
 
 export type { NamingPolicy };
 
@@ -186,10 +191,32 @@ export interface ExecuteResult {
   texts: string[];
 }
 
-/** The command that resumes a prediction, keeping the user's `--output` so files land in the same place. */
-export function resumeCommand(id: string, output?: string): string {
-  const base = `multix atlas status ${id} --wait --download`;
-  return output ? `${base} --output ${shellQuote(output)}` : base;
+/** What a resumed prediction should save, and where: the run's own output flags. */
+export interface ResumeOptions {
+  output?: string;
+  /** false (`--no-download`, or `status` without `--download`) resumes without saving. */
+  download?: boolean;
+  imageFormat?: string;
+  webp?: boolean;
+  thumb?: boolean;
+}
+
+/**
+ * The command that resumes a prediction. It downloads only when the run would
+ * have (`download` unset counts as yes, as in generation commands), and then
+ * keeps the flags that change what is saved and where, so the files land in the
+ * same place and format.
+ */
+export function resumeCommand(id: string, opts: ResumeOptions = {}): string {
+  const parts = ["multix", "atlas", "status", id, "--wait"];
+  if (opts.download !== false) {
+    parts.push("--download");
+    if (opts.output) parts.push("--output", shellQuote(opts.output));
+    if (opts.imageFormat) parts.push("--image-format", shellQuote(opts.imageFormat));
+    if (opts.webp === false) parts.push("--no-webp");
+    if (opts.thumb === false) parts.push("--no-thumb");
+  }
+  return parts.join(" ");
 }
 
 function shellQuote(value: string): string {
@@ -212,7 +239,8 @@ export interface InterruptOptions {
 /**
  * Run `work` so that Ctrl-C, SIGTERM or a closed terminal stops it and exits
  * with 128 + the signal number through the agent runtime (envelope, history),
- * after printing the message. Nothing local needs cleanup in these phases.
+ * after printing the message. Output downloads this run has started are
+ * cleaned up first (their `.part` locks and temp files).
  */
 export async function exitOnInterrupt<T>(
   work: () => Promise<T>,
@@ -221,6 +249,7 @@ export async function exitOnInterrupt<T>(
   const signals = Object.keys(SIGNAL_EXIT) as Array<keyof typeof SIGNAL_EXIT>;
   const stop = (signal: keyof typeof SIGNAL_EXIT) => {
     if (outcome) run.interrupted = outcome;
+    cleanupActiveClaims();
     process.stderr.write(`${message}\n`);
     exit(SIGNAL_EXIT[signal]);
   };
@@ -258,11 +287,11 @@ export async function executePrediction(o: ExecuteOptions): Promise<ExecuteResul
 
   if (opts.async) {
     console.log(id);
-    console.error(`Prediction submitted. Resume with: ${resumeCommand(id, opts.output)}`);
+    console.error(`Prediction submitted. Resume with: ${resumeCommand(id, opts)}`);
     return { predictionId: id, files: [], texts: [] };
   }
 
-  const resume = resumeCommand(id, opts.output);
+  const resume = resumeCommand(id, opts);
   // From here a stopped run leaves a billed prediction behind: report how to resume it.
   trackInFlight(id, resume);
   logger.info(`Prediction ${id} — waiting up to ${Math.round(timeoutMs / 1000)}s...`);
@@ -283,13 +312,30 @@ export async function executePrediction(o: ExecuteOptions): Promise<ExecuteResul
       );
   assertPredictionSucceeded(final);
   // File names come from the submit-time id, which a resume also uses.
-  const delivered = await deliverPrediction(final, {
-    logger,
-    opts,
-    hint: o.hint,
-    predictionId: id,
-  });
+  const delivered = await deliverOrResume(
+    () => deliverPrediction(final, { logger, opts, hint: o.hint, predictionId: id }),
+    id,
+    resume,
+    o.exit,
+  );
   return { predictionId: id, prediction: final, ...delivered };
+}
+
+/**
+ * Save a finished prediction's outputs so that a signal, even before the first
+ * download answers, exits 128+n with the envelope and the resume command
+ * instead of Node's default kill, removing this run's partial downloads.
+ */
+export function deliverOrResume<T>(
+  work: () => Promise<T>,
+  id: string,
+  resume: string,
+  exit?: (code: number) => void,
+): Promise<T> {
+  return exitOnInterrupt(work, {
+    message: `Cancelled while saving the outputs of prediction ${id}; it has finished and is billed. Resume with: ${resume}`,
+    exit,
+  });
 }
 
 /** `--output` names a directory: trailing separator, no extension, or an existing directory. */
@@ -341,7 +387,7 @@ export async function deliverPrediction(
 ): Promise<{ files: string[]; texts: string[] }> {
   const { logger, opts } = cfg;
   const id = cfg.predictionId ?? prediction.id;
-  const retry = resumeCommand(id, opts.output);
+  const retry = resumeCommand(id, opts);
   if (prediction.price !== undefined && prediction.price !== "") {
     logger.info(`Cost: $${prediction.price}`);
   }

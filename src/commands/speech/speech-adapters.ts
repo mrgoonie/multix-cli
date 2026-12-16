@@ -229,7 +229,10 @@ const atlas: SpeechAdapter = {
     return input.async
       ? {
           files: [],
-          job: { id: result.predictionId, resume: resumeCommand(result.predictionId, ctx.output) },
+          job: {
+            id: result.predictionId,
+            resume: resumeCommand(result.predictionId, { output: ctx.output }),
+          },
         }
       : { files: result.files };
   },

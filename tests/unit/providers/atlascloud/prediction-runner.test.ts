@@ -89,6 +89,9 @@ afterEach(() => {
   process.env = { ...originalEnv };
   _resetOutputDir();
   fs.rmSync(tmp, { recursive: true, force: true });
+  // Run state the signal tests set; reset even when an assertion failed.
+  run.inFlight = undefined;
+  run.ids = [];
 });
 
 describe("executePrediction (mocked submit -> poll -> saved output)", () => {
@@ -301,13 +304,141 @@ describe("executePrediction (mocked submit -> poll -> saved output)", () => {
     run.interrupted = undefined;
   });
 
+  /** Run a completed prediction whose output download calls `onFetch` (it signals). */
+  async function deliverWithSignal(
+    id: string,
+    output: string | undefined,
+    onFetch: () => Promise<Response>,
+  ) {
+    const { client } = createFakeAtlas({
+      "POST /model/generateVideo": {
+        body: prediction(id, "completed", { outputs: ["https://m.test/v.mp4"] }),
+      },
+    });
+    vi.stubGlobal("fetch", onFetch);
+    // A missed handler must not end the test process.
+    vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const exits: number[] = [];
+    await executePrediction({
+      client,
+      logger,
+      kind: "video",
+      model: "m/v",
+      body: { prompt: "x" },
+      opts: { output },
+      hint: "video",
+      defaultWaitTimeoutMs: 60_000,
+      exit: (code) => void exits.push(code),
+    }).catch(() => undefined);
+    return { exits, stderr };
+  }
+
+  const raise = (signal: "SIGINT" | "SIGTERM" | "SIGHUP") =>
+    (process.listeners(signal).at(-1) as (s: string) => void)(signal);
+
+  it("a signal before the first output download answers exits 128+n with the resume command", async () => {
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+    const before = signals.map((s) => process.listenerCount(s));
+    const { exits, stderr } = await deliverWithSignal("dl01", "my clips", async () => {
+      // The CDN has not answered yet: no lock or temp file exists.
+      raise("SIGTERM");
+      throw new Error("stopped");
+    });
+    expect(exits).toEqual([143]);
+    const resume = 'multix atlas status dl01 --wait --download --output "my clips"';
+    expect(run.inFlight).toEqual({ id: "dl01", resume });
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringContaining(`has finished and is billed. Resume with: ${resume}`),
+    );
+    expect(fs.readdirSync(tmp).filter((n) => n.endsWith(".part"))).toEqual([]);
+    expect(signals.map((s) => process.listenerCount(s))).toEqual(before);
+  });
+
+  it("a signal during a single-file --output download removes this run's temp file", async () => {
+    const dest = path.join(tmp, "clip.mp4");
+    fs.writeFileSync(dest, "OLD");
+    let duringSignal: string[] = [];
+    const { exits } = await deliverWithSignal(
+      "dl02",
+      dest,
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(new TextEncoder().encode("PART"));
+            },
+            async pull(c) {
+              await new Promise((r) => setTimeout(r, 20));
+              expect(fs.readdirSync(tmp).some((n) => n.endsWith(".part"))).toBe(true);
+              raise("SIGHUP");
+              // A real exit never returns: check what the handler alone removed.
+              duringSignal = fs.readdirSync(tmp);
+              c.error(new Error("stopped"));
+            },
+          }),
+        ),
+    );
+    expect(exits).toEqual([129]);
+    expect(duringSignal).toEqual(["clip.mp4"]);
+    expect(fs.readFileSync(dest, "utf8")).toBe("OLD");
+  });
+
   it("resumeCommand adds --output only when given, quoting it when needed", () => {
     expect(resumeCommand("p1")).toBe("multix atlas status p1 --wait --download");
-    expect(resumeCommand("p1", "out/clip.mp4")).toBe(
+    expect(resumeCommand("p1", { output: "out/clip.mp4" })).toBe(
       "multix atlas status p1 --wait --download --output out/clip.mp4",
     );
-    expect(resumeCommand("p1", 'a "b" $c')).toBe(
+    expect(resumeCommand("p1", { output: 'a "b" $c' })).toBe(
       'multix atlas status p1 --wait --download --output "a \\"b\\" \\$c"',
+    );
+  });
+
+  it("resumeCommand keeps the flags that change what is saved, and downloads only when the run would", () => {
+    expect(
+      resumeCommand("p1", {
+        output: "shots/",
+        imageFormat: "original",
+        webp: false,
+        thumb: false,
+        download: true,
+      }),
+    ).toBe(
+      "multix atlas status p1 --wait --download --output shots/ --image-format original --no-webp --no-thumb",
+    );
+    // commander's defaults for --no-webp / --no-thumb add nothing.
+    expect(resumeCommand("p1", { webp: true, thumb: true })).toBe(
+      "multix atlas status p1 --wait --download",
+    );
+    // --no-download (or `status` without --download) resumes without saving, so the
+    // save flags would do nothing and are left out.
+    expect(resumeCommand("p1", { download: false, output: "x.png", webp: false })).toBe(
+      "multix atlas status p1 --wait",
+    );
+  });
+
+  it("--async with --no-download and image flags prints the matching resume command", async () => {
+    const { client } = createFakeAtlas({
+      "POST /model/generateImage": { body: prediction("async02", "processing") },
+    });
+    const base = {
+      client,
+      logger,
+      kind: "image" as const,
+      model: "m/x",
+      body: { prompt: "x" },
+      defaultWaitTimeoutMs: 60_000,
+    };
+    await executePrediction({ ...base, opts: { async: true, download: false } });
+    expect(console.error).toHaveBeenLastCalledWith(
+      "Prediction submitted. Resume with: multix atlas status async02 --wait",
+    );
+    await executePrediction({
+      ...base,
+      opts: { async: true, imageFormat: "original", webp: false },
+    });
+    expect(console.error).toHaveBeenLastCalledWith(
+      "Prediction submitted. Resume with: multix atlas status async02 --wait --download --image-format original --no-webp",
     );
   });
 

@@ -467,7 +467,8 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       });
     });
 
-    it("SIGHUP mid-download removes the lock and temp file and exits 129 with the resume command", async () => {
+    /** `atlas status pred_sig02 --download --json` against a CDN that stalls; signal once it has. */
+    async function stopDownload(signal: "SIGHUP" | "SIGTERM", cdnEnv: Record<string, string>) {
       const server = http.createServer((req, res) => {
         req.resume();
         res.writeHead(200, { "content-type": "application/json" });
@@ -495,6 +496,7 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
             extendEnv: false,
             env: {
               ...env,
+              ...cdnEnv,
               ATLASCLOUD_API_KEY: "test-key-not-real",
               ATLASCLOUD_BASE_URL: `http://127.0.0.1:${port}/api/v1`,
               FAKE_CDN_MARKER: marker,
@@ -506,19 +508,37 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
         while (!fs.existsSync(marker) && Date.now() < deadline) {
           await new Promise((r) => setTimeout(r, 25));
         }
-        // The lock and the temp file exist while the download runs.
-        expect(fs.readdirSync(tmp).filter((n) => n.endsWith(".part")).length).toBeGreaterThan(0);
-        child.kill("SIGHUP");
-        const result = await child;
-        expect(result.exitCode).toBe(129);
-        const out = envelope(result.stdout);
-        expect(out.next[0]).toBe("multix atlas status pred_sig02 --wait --download");
-        expect(out.provider_ids).toContain("pred_sig02");
-        expect(fs.readdirSync(tmp).filter((n) => n.endsWith(".part"))).toEqual([]);
+        const partsBefore = fs.readdirSync(tmp).filter((n) => n.endsWith(".part"));
+        child.kill(signal);
+        return { result: await child, partsBefore };
       } finally {
         server.closeAllConnections();
         await new Promise((resolve) => server.close(resolve));
       }
+    }
+
+    it("SIGHUP mid-download removes the lock and temp file and exits 129 with the resume command", async () => {
+      const { result, partsBefore } = await stopDownload("SIGHUP", {});
+      // The lock and the temp file existed while the download ran.
+      expect(partsBefore.length).toBeGreaterThan(0);
+      expect(result.exitCode).toBe(129);
+      const out = envelope(result.stdout);
+      expect(out.next[0]).toBe("multix atlas status pred_sig02 --wait --download");
+      expect(out.provider_ids).toContain("pred_sig02");
+      expect(fs.readdirSync(tmp).filter((n) => n.endsWith(".part"))).toEqual([]);
+    });
+
+    it("a signal before the first output download answers exits 143 with the resume command", async () => {
+      const { result, partsBefore } = await stopDownload("SIGTERM", { FAKE_CDN_NO_HEADERS: "1" });
+      expect(partsBefore).toEqual([]);
+      expect(result.exitCode).toBe(143);
+      const out = envelope(result.stdout);
+      expect(out).toMatchObject({ ok: false, command: "atlas status", exit_code: 143 });
+      expect(out.error).toMatchObject({ code: "CANCELLED", retryable: false });
+      expect(out.next[0]).toBe("multix atlas status pred_sig02 --wait --download");
+      expect(out.provider_ids).toContain("pred_sig02");
+      expect(out.error.hint).toContain("resume it with the next command");
+      expect(fs.readdirSync(tmp).filter((n) => n.endsWith(".part"))).toEqual([]);
     });
 
     it.each([
@@ -577,7 +597,8 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
           const out = envelope(result.stdout);
           expect(out).toMatchObject({ ok: false, command: "atlas status", exit_code: code });
           expect(out.provider_ids).toContain("pred_sig02");
-          expect(out.next[0]).toBe("multix atlas status pred_sig02 --wait --download");
+          // A plain --wait never downloaded: its resume command does not either.
+          expect(out.next[0]).toBe("multix atlas status pred_sig02 --wait");
           expect(out.error).toMatchObject({ code: "CANCELLED", retryable: false });
           expect(out.error.hint).toContain("resume it with the next command");
         });
