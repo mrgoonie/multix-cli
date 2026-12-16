@@ -126,6 +126,36 @@ Without `-m`, the default model depends on `--image-url`:
 - Text-to-video: `fal-ai/kling-video/v1.6/standard/text-to-video` (override with `FAL_VIDEO_MODEL`).
 - Image-to-video (`--image-url` set): `fal-ai/kling-video/v1.6/standard/image-to-video` (override with `FAL_VIDEO_IMAGE_MODEL`).
 
+### Kling 4.5 Preview
+
+fal serves Kling 4.5 Preview (a preview: inputs and prices may change) on three
+endpoints. `fal video` sends a string duration and no resolution, so run them
+with `fal run` and the endpoint's own fields:
+
+```bash
+# 480p is Draft Mode: a cheaper draft that returns a draft_id
+multix fal run kling/v4.5-preview/text-to-video \
+  --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
+multix fal run kling/v4.5-preview/image-to-video --file start_image_url=./frame.png \
+  --input '{"duration":5,"resolution":"1080p"}' --max-cost 1
+# Convert a draft to 1080p within 14 days (a separate request, billed separately)
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'
+```
+
+- Fields: `prompt` (required for text-to-video), `start_image_url` / `end_image_url`,
+  `duration` (whole seconds 3-45, default 10), `resolution` (`480p` or `1080p`,
+  default `1080p`), `aspect_ratio` (text-to-video, default `16:9`). See
+  `multix models --model kling/v4.5-preview/text-to-video`.
+- Prices (fal, checked 2026-12-16): $0.049 per second at 480p, $0.197 per second
+  at 1080p, and $0.197 per second of the draft to convert it. A 5 s draft is
+  $0.245, a 5 s 1080p video $0.985, and a 5 s draft plus its conversion $1.23.
+- `--estimate` and `--max-cost` price these runs from `--input` before sending:
+  a set or default duration is a proven cap. The estimate of a 480p draft names
+  the conversion's price as a separate charge; multix never submits it for you.
+- A conversion bills the draft's length, which `draft_id` does not state, and
+  `duration: null` lets the model pick the length from the prompt: both are
+  priced `unknown`, so `--max-cost` refuses them.
+
 ## Speech (text-to-speech)
 
 `fal tts` maps typed flags onto each model's own input schema, then uses the

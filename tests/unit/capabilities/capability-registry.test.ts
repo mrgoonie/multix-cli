@@ -87,7 +87,17 @@ describe("command capabilities", () => {
       models: "provider-catalog",
     });
     const falRun = modelRows(program).filter((r) => r.command === "fal run");
-    expect(falRun.map((r) => r.task).sort()).toEqual(["any", "speech"]);
+    // Rows per task come only from verified ids routed to fal run (speech, Kling 4.5 Preview video).
+    expect(falRun.map((r) => r.task).sort()).toEqual([
+      "any",
+      "image-to-video",
+      "speech",
+      "video",
+      "video-edit",
+    ]);
+    const video = falRun.find((r) => r.task === "video");
+    expect(video?.any_model).toBeUndefined();
+    expect(video?.verified_models).toEqual(["kling/v4.5-preview/text-to-video"]);
     const speech = falRun.find((r) => r.task === "speech");
     // Speech through fal run is only the verified ids routed to it, not "any model".
     expect(speech?.any_model).toBeUndefined();
@@ -182,7 +192,10 @@ describe("verified model registry", () => {
       if (m.command !== "fal run") continue;
       const json = m.example.match(/--input '(.+)'$/)?.[1];
       expect(json, m.model).toBeDefined();
-      expect(checkModelInput(m, JSON.parse(json ?? "{}")), m.model).toEqual({
+      // `--file field=path` sets that field to the uploaded file's URL.
+      const files = [...m.example.matchAll(/--file (\w+)=\S+/g)].map((f) => [f[1], "<url>"]);
+      const input = { ...JSON.parse(json ?? "{}"), ...Object.fromEntries(files) };
+      expect(checkModelInput(m, input), m.model).toEqual({
         unsupported: [],
         missing: [],
         invalid: [],

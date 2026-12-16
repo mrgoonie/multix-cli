@@ -617,6 +617,37 @@ describe("workflow runs", () => {
     expect(b2.started).toEqual([]);
   });
 
+  it("prices a fal run step from its positional model id under max_cost_usd", async () => {
+    const kling = {
+      version: 1,
+      steps: [
+        {
+          id: "clip",
+          command: "fal run",
+          args: ["kling/v4.5-preview/text-to-video"],
+          options: { input: '{"prompt":"a fox","duration":5,"resolution":"480p"}' },
+        },
+      ],
+    };
+    // 5 s at the 480p list price: a proven ceiling of $0.245.
+    const { registries, backend, jobs, manager } = setup();
+    Object.assign(jobs.keys, { FAL_KEY: "fal-secret-value-1234" });
+    await publishWorkflow(registries, kling);
+    await authorize(manager(), URI, { max_cost_usd: 0.3 });
+    const run = await manager().start(URI);
+    expect(run.steps[0]).toMatchObject({ status: "running", estimate_usd: 0.245 });
+    expect(backend.started).toHaveLength(1);
+
+    const { registries: r2, backend: b2, jobs: j2, manager: m2 } = setup();
+    Object.assign(j2.keys, { FAL_KEY: "fal-secret-value-1234" });
+    await publishWorkflow(r2, kling);
+    await authorize(m2(), URI, { max_cost_usd: 0.2 });
+    const over = await m2().start(URI);
+    expect(over.status).toBe("failed");
+    expect(over.error).toMatch(/exceeds/);
+    expect(b2.started).toEqual([]);
+  });
+
   it("waits for a free job slot instead of failing", async () => {
     const { registries, backend, quota, manager } = setup();
     await publishWorkflow(registries);

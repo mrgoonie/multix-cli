@@ -127,6 +127,36 @@ Nếu không truyền `-m`, model mặc định phụ thuộc vào `--image-url`
 - Text-to-video: `fal-ai/kling-video/v1.6/standard/text-to-video` (ghi đè bằng `FAL_VIDEO_MODEL`).
 - Image-to-video (khi có `--image-url`): `fal-ai/kling-video/v1.6/standard/image-to-video` (ghi đè bằng `FAL_VIDEO_IMAGE_MODEL`).
 
+### Kling 4.5 Preview
+
+fal cung cấp Kling 4.5 Preview (bản preview: input và giá có thể thay đổi) qua ba
+endpoint. `fal video` gửi duration dạng chuỗi và không có resolution, nên hãy chạy
+chúng bằng `fal run` với đúng các trường của endpoint:
+
+```bash
+# 480p là Draft Mode: bản nháp rẻ hơn, trả về draft_id
+multix fal run kling/v4.5-preview/text-to-video \
+  --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
+multix fal run kling/v4.5-preview/image-to-video --file start_image_url=./frame.png \
+  --input '{"duration":5,"resolution":"1080p"}' --max-cost 1
+# Chuyển bản nháp lên 1080p trong vòng 14 ngày (request riêng, tính phí riêng)
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'
+```
+
+- Các trường: `prompt` (bắt buộc với text-to-video), `start_image_url` / `end_image_url`,
+  `duration` (số giây nguyên 3-45, mặc định 10), `resolution` (`480p` hoặc `1080p`,
+  mặc định `1080p`), `aspect_ratio` (text-to-video, mặc định `16:9`). Xem
+  `multix models --model kling/v4.5-preview/text-to-video`.
+- Giá (fal, kiểm tra ngày 2026-12-16): $0.049 mỗi giây ở 480p, $0.197 mỗi giây ở
+  1080p, và $0.197 mỗi giây của bản nháp khi chuyển đổi. Bản nháp 5 giây là
+  $0.245, video 1080p 5 giây là $0.985, và bản nháp 5 giây cộng lần chuyển đổi là $1.23.
+- `--estimate` và `--max-cost` tính giá các lần chạy này từ `--input` trước khi gửi:
+  duration đã đặt hoặc mặc định là mức trần đã chứng minh. Ước tính của bản nháp
+  480p ghi giá chuyển đổi như một khoản phí riêng; multix không bao giờ tự submit nó.
+- Lần chuyển đổi tính theo độ dài của bản nháp, điều mà `draft_id` không cho biết,
+  còn `duration: null` để model tự chọn độ dài từ prompt: cả hai đều có giá
+  `unknown`, nên `--max-cost` từ chối chạy.
+
 ## Giọng nói (text-to-speech)
 
 `fal tts` ánh xạ các flag có kiểu vào đúng schema input của từng model, rồi

@@ -31,6 +31,12 @@ import {
   type UnitRange,
   estimateCost,
 } from "./cost-estimate.js";
+import {
+  type AtlasQuote,
+  type AtlasQuoteFailure,
+  estimateKlingPreviewCost,
+  klingPreviewRun,
+} from "./kling-preview-cost.js";
 
 export type CostPolicy = "strict" | "estimate";
 export const COST_POLICIES: readonly CostPolicy[] = ["strict", "estimate"];
@@ -71,6 +77,13 @@ export interface CommandDefaults {
   atlas3dPrices?: Atlas3dPriceSnapshot;
   /** `atlas run`: the parsed --input body, read by a caller that can read an @file. */
   atlasInput?: Record<string, unknown>;
+  /** `fal run`: the parsed --input body (with --file fields set), read by a caller that can read an @file. */
+  falInput?: Record<string, unknown>;
+  /**
+   * `atlas run` of a Kling 4.5 Preview model: Atlas's own quote for the request
+   * (POST /model/calculate with the caller's key), or why none was read.
+   */
+  atlasQuote?: AtlasQuote | AtlasQuoteFailure;
   at?: Date;
 }
 
@@ -324,6 +337,20 @@ function atlas3dDefault(options: Options): string {
     : ATLAS_DEFAULT_MODELS.textTo3d;
 }
 
+/** An inline JSON --input object; an @file or invalid JSON is not read here. */
+function inlineInput(options: Options): Record<string, unknown> | undefined {
+  const raw = opt(options, "input")?.trim();
+  if (!raw?.startsWith("{")) return undefined;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Commands with a pre-flight estimator. */
 export function pricedCommands(): string[] {
   return [
@@ -518,6 +545,21 @@ export function estimateCommand(
       model: (opt(named, "model") ?? defaults.model ?? "").trim(),
       options: named,
       catalog: defaults.sumeCatalog,
+      at: defaults.at,
+    });
+  }
+  // `fal run` / `atlas run <model>`: the caller passes the positional model as the default.
+  const kling = klingPreviewRun(command, defaults.model);
+  if (kling) {
+    const parsed =
+      command === "fal run"
+        ? (defaults.falInput ?? inlineInput(named))
+        : (defaults.atlasInput ?? inlineInput(named));
+    return estimateKlingPreviewCost({
+      command,
+      model: kling.model,
+      ...(parsed ? { input: parsed } : {}),
+      ...(defaults.atlasQuote ? { quote: defaults.atlasQuote } : {}),
       at: defaults.at,
     });
   }

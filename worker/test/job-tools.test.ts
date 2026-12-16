@@ -609,6 +609,73 @@ describe("multix_run: runs the operator caps cannot bound", () => {
     expect(allowed.specs.size).toBe(1);
   });
 
+  it("prices a Kling 4.5 Preview fal run from its model id and enforces max_cost_usd", async () => {
+    const kling = {
+      command: "fal run",
+      args: ["kling/v4.5-preview/text-to-video"],
+      options: { input: '{"prompt":"a fox","duration":5,"resolution":"480p"}' },
+    };
+    const backend = new FakeBackend(succeeded, 0);
+    const estimate = await callTool(
+      falEnv("budget"),
+      "multix_run",
+      { ...kling, estimate: true },
+      { jobs: jobsContext(backend) },
+    );
+    expect(estimate.structuredContent.estimate).toMatchObject({
+      status: "estimated",
+      high_usd: 0.245,
+      upper_bound: "proven",
+    });
+    const over = await callTool(
+      falEnv("budget"),
+      "multix_run",
+      { ...kling, max_cost_usd: 0.2 },
+      { jobs: jobsContext(backend) },
+    );
+    expect(over.content[0].text).toMatch(/exceeds --max-cost/);
+    expect(backend.specs.size).toBe(0);
+    const draft = await callTool(
+      falEnv("budget"),
+      "multix_run",
+      {
+        command: "fal run",
+        args: ["kling/v4.5-preview/draft-to-video"],
+        options: { input: '{"draft_id":"d1"}' },
+        max_cost_usd: 5,
+      },
+      { jobs: jobsContext(backend) },
+    );
+    expect(draft.content[0].text).toMatch(/is unknown \(unknown_duration/);
+    expect(backend.specs.size).toBe(0);
+    const ran = await callTool(
+      falEnv("budget"),
+      "multix_run",
+      { ...kling, max_cost_usd: 0.3, wait_seconds: 10 },
+      { jobs: jobsContext(backend) },
+    );
+    expect(ran.isError).toBeUndefined();
+    expect(backend.specs.size).toBe(1);
+  });
+
+  it("multix_catalog shows Kling 4.5 Preview ids as verified previews", async () => {
+    const jobs = jobsContext(new FakeBackend(succeeded));
+    for (const [group, model] of [
+      ["fal", "kling/v4.5-preview/image-to-video"],
+      ["atlas", "kwaivgi/kling-v4.5-preview/draft-complete"],
+    ]) {
+      const view = (await callTool(env, "multix_catalog", { group, model }, { jobs }))
+        .structuredContent;
+      expect(view.verified, model).toMatchObject({
+        provider: group,
+        model,
+        preview: true,
+        command: `${group} run`,
+        source: { verified_at: "2026-12-16" },
+      });
+    }
+  });
+
   it("leaves capped commands alone and states the mode in the tool description", async () => {
     const backend = new FakeBackend(succeeded, 0);
     const ran = await callTool(

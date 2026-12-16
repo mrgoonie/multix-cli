@@ -118,14 +118,20 @@ describe("catalogQuery views", () => {
   it("sorts offerings by price when asked and rejects an unknown sort", () => {
     expect(() => run({ view: "models", sort: "color", at: AT })).toThrow(/Invalid sort: color/);
     const { offerings } = run({ view: "models", task: "video", sort: "price", at: AT });
-    expect(offerings[0].id).toBe("fal:fal-ai/kling-video/v3/standard/text-to-video");
+    expect(offerings[0].id).toBe("fal:kling/v4.5-preview/text-to-video");
   });
 
   it("filters offerings by resolution on the models view, case-insensitively", () => {
     const { offerings } = run({ view: "models", resolution: "1080P", at: AT });
     expect(offerings.map((o: { id: string }) => o.id)).toEqual([
       "atlas:bytedance/seedance-2.5/text-to-video",
+      "atlas:kwaivgi/kling-v4.5-preview/draft-complete",
+      "atlas:kwaivgi/kling-v4.5-preview/image-to-video",
+      "atlas:kwaivgi/kling-v4.5-preview/text-to-video",
       "fal:bytedance/seedance-2.5/text-to-video",
+      "fal:kling/v4.5-preview/draft-to-video",
+      "fal:kling/v4.5-preview/image-to-video",
+      "fal:kling/v4.5-preview/text-to-video",
     ]);
   });
 });

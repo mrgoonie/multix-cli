@@ -42,11 +42,12 @@ export function requireAtlasKey(): string {
   return apiKey;
 }
 
-export function createAtlasClientFromEnv(): AtlasCloudClient {
+/** `fetch`: an untracked fetch for requests that are not the run's own (price quotes). */
+export function createAtlasClientFromEnv(fetch?: typeof globalThis.fetch): AtlasCloudClient {
   const apiKey = requireAtlasKey();
   // https only, except http on loopback for local mocks.
   const baseUrl = checkBaseUrl(resolveProviderBaseUrl(ATLAS_ROUTING), "ATLASCLOUD_BASE_URL");
-  return new AtlasCloudClient({ apiKey, baseUrl });
+  return new AtlasCloudClient({ apiKey, baseUrl, ...(fetch ? { fetch } : {}) });
 }
 
 /**

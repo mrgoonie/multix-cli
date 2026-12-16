@@ -156,6 +156,26 @@ function priceStatus(rates: RateView[]): Offering["price_status"] {
 }
 
 /**
+ * The command that runs a rate-card model with no registry entry, or undefined
+ * when multix has none. fal has no image-to-video command: its image-to-video
+ * models run through `fal run`.
+ */
+function rateCardCommand(provider: string, task: Task): string | undefined {
+  switch (task) {
+    case "3d":
+      return `${provider} 3d`;
+    case "video":
+      return `${provider} video`;
+    case "image-to-video":
+      if (provider === "fal") return "fal run";
+      if (provider === "atlas") return "atlas image-to-video";
+      return undefined;
+    default:
+      return undefined;
+  }
+}
+
+/**
  * Every offering multix knows a capability or a price for, at `at`. `extraCards`
  * are rate cards a caller read from a provider's live price list (Atlas 3D).
  */
@@ -182,6 +202,7 @@ export function buildOfferings(
     o.name = cap.name;
     o.command = cap.command;
     o.verified_capability = true;
+    if (cap.preview) o.preview = true;
     for (const t of cap.tasks) addTask(o, t);
   }
   for (const entry of PRICING_CATALOG) {
@@ -197,12 +218,8 @@ export function buildOfferings(
     for (const model of card.models) {
       const o = get(card.provider, model);
       o.family = card.family;
-      o.command ??=
-        card.task === "3d"
-          ? `${card.provider} 3d`
-          : card.task === "image-to-video"
-            ? `${card.provider} image-to-video`
-            : `${card.provider} video`;
+      const command = o.command ?? rateCardCommand(card.provider, card.task);
+      if (command) o.command = command;
       addTask(o, card.task);
       o.rates.push(rateView(card, model, at));
     }

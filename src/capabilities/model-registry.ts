@@ -7,6 +7,8 @@
  * ids it lists; other verified fal ids run through `fal run --input`.
  *
  * fal entries: fields from https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=<id>.
+ * Atlas Cloud entries: fields from the model's published schema
+ * (https://static.atlascloud.ai/model/schema/<id with / as ->.json), run through `atlas run`.
  * Re-check them (and bump verified_at) when an endpoint changes or disappears
  * from `multix models --task speech --live`.
  */
@@ -176,6 +178,174 @@ function lyria(
   };
 }
 
+/** Kling 4.5 Preview, read from each provider's own schema on this date. */
+const KLING_PREVIEW_VERIFIED = "2026-12-16";
+const atlasSchema = (id: string) =>
+  `https://static.atlascloud.ai/model/schema/${id.replace(/\//g, "-")}.json`;
+const KLING_PREVIEW_DURATION: InputSpec = {
+  type: "integer",
+  default: 10,
+  note: "3-45 seconds; billed per second of this duration",
+};
+const KLING_PREVIEW_RESOLUTION: InputSpec = {
+  type: "string",
+  values: ["480p", "1080p"],
+  default: "1080p",
+  note: "480p is Draft Mode: a cheaper draft whose draft_id converts to 1080p in a separate, separately billed request within 14 days",
+};
+const KLING_PREVIEW_PROMPT_NOTE =
+  "English characters / 52000 + other characters / 22000 must not exceed 1";
+
+type KlingPreviewShape = Pick<
+  ModelCapability,
+  "name" | "tasks" | "example" | "inputs" | "required_any"
+>;
+
+/** fal Kling 4.5 Preview: https://fal.ai/models/kling/v4.5-preview/<operation>. */
+function falKlingPreview(
+  operation: "text-to-video" | "image-to-video" | "draft-to-video",
+): ModelCapability {
+  const model = `kling/v4.5-preview/${operation}`;
+  const falDuration: InputSpec = {
+    ...KLING_PREVIEW_DURATION,
+    note: "3-45 seconds; null lets the model read it from the prompt (30 s when none is found), which multix cannot price",
+  };
+  const safety: InputSpec = { type: "boolean", default: true };
+  const shapes: Record<typeof operation, KlingPreviewShape> = {
+    "text-to-video": {
+      name: "Kling 4.5 Preview Text-to-Video (fal)",
+      tasks: ["video"],
+      example: `multix fal run ${model} --input '{"prompt":"A red fox trots across a snowy meadow at sunrise","duration":5,"resolution":"480p"}'`,
+      inputs: {
+        prompt: { type: "string", required: true, note: KLING_PREVIEW_PROMPT_NOTE },
+        duration: falDuration,
+        aspect_ratio: {
+          type: "string",
+          values: ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+          default: "16:9",
+        },
+        resolution: KLING_PREVIEW_RESOLUTION,
+        enable_safety_checker: safety,
+      },
+    },
+    "image-to-video": {
+      name: "Kling 4.5 Preview Image-to-Video (fal)",
+      tasks: ["image-to-video"],
+      example: `multix fal run ${model} --file start_image_url=frame.png --input '{"prompt":"The camera slowly pushes in","duration":5,"resolution":"480p"}'`,
+      inputs: {
+        prompt: {
+          type: "string",
+          note: `optional; @image_1 / @image_2 name the frames; ${KLING_PREVIEW_PROMPT_NOTE}`,
+        },
+        start_image_url: {
+          type: "string",
+          note: "first frame: >=300 px per side, <=30 MB, aspect 2:5 to 5:2",
+        },
+        end_image_url: { type: "string", note: "last frame; same limits as the first frame" },
+        duration: falDuration,
+        resolution: KLING_PREVIEW_RESOLUTION,
+        enable_safety_checker: safety,
+      },
+      required_any: [["start_image_url"], ["end_image_url"]],
+    },
+    "draft-to-video": {
+      name: "Kling 4.5 Preview Draft-to-Video (fal)",
+      tasks: ["video-edit"],
+      example: `multix fal run ${model} --input '{"draft_id":"<draft_id of a 480p run>"}'`,
+      inputs: {
+        draft_id: {
+          type: "string",
+          required: true,
+          note: "draft_id of a 480p text-to-video or image-to-video run of the same account, at most 14 days old; billed per second of that draft at the 1080p rate",
+        },
+      },
+    },
+  };
+  const byOperation = shapes[operation];
+  return {
+    provider: "fal",
+    model,
+    name: byOperation.name,
+    tasks: byOperation.tasks,
+    command: "fal run",
+    example: byOperation.example,
+    inputs: byOperation.inputs,
+    ...(byOperation.required_any ? { required_any: byOperation.required_any } : {}),
+    outputs: [{ field: "video", modality: "video" }],
+    async: true,
+    preview: true,
+    source: { url: falSchema(model), verified_at: KLING_PREVIEW_VERIFIED },
+  };
+}
+
+/** Atlas Cloud Kling 4.5 Preview: https://www.atlascloud.ai/models/kwaivgi/kling-v4.5-preview/<operation>. */
+function atlasKlingPreview(
+  operation: "text-to-video" | "image-to-video" | "draft-complete",
+): ModelCapability {
+  const model = `kwaivgi/kling-v4.5-preview/${operation}`;
+  const shapes: Record<typeof operation, KlingPreviewShape> = {
+    "text-to-video": {
+      name: "Kling 4.5 Preview Text-to-Video (Atlas Cloud)",
+      tasks: ["video"],
+      example: `multix atlas run ${model} --input '{"prompt":"A red fox trots across a snowy meadow at sunrise","duration":5,"resolution":"480p"}'`,
+      inputs: {
+        prompt: { type: "string", required: true, note: KLING_PREVIEW_PROMPT_NOTE },
+        duration: KLING_PREVIEW_DURATION,
+        aspect_ratio: {
+          type: "string",
+          values: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+          default: "16:9",
+        },
+        resolution: KLING_PREVIEW_RESOLUTION,
+      },
+    },
+    "image-to-video": {
+      name: "Kling 4.5 Preview Image-to-Video (Atlas Cloud)",
+      tasks: ["image-to-video"],
+      example: `multix atlas run ${model} --input '{"image":"https://example.com/frame.png","duration":5,"resolution":"480p"}'`,
+      inputs: {
+        prompt: { type: "string", note: `optional; ${KLING_PREVIEW_PROMPT_NOTE}` },
+        image: {
+          type: "string",
+          note: "first keyframe (URL or Base64): JPG/PNG, <=30 MB, >=300 px, aspect 2:5 to 5:2",
+        },
+        last_image: { type: "string", note: "last keyframe; same limits as image" },
+        duration: KLING_PREVIEW_DURATION,
+        resolution: KLING_PREVIEW_RESOLUTION,
+      },
+      required_any: [["image"], ["last_image"]],
+    },
+    "draft-complete": {
+      name: "Kling 4.5 Preview Draft Complete (Atlas Cloud)",
+      tasks: ["video-edit"],
+      example: `multix atlas run ${model} --input '{"draft_id":"<prediction id of a 480p run>"}'`,
+      inputs: {
+        draft_id: {
+          type: "string",
+          required: true,
+          note: "prediction id of a completed 480p text-to-video or image-to-video run of this account, at most 14 days old; billed per second of that draft at the 1080p rate",
+        },
+        resolution: { type: "string", values: ["1080p"], default: "1080p" },
+      },
+    },
+  };
+  const byOperation = shapes[operation];
+  return {
+    provider: "atlas",
+    model,
+    name: byOperation.name,
+    tasks: byOperation.tasks,
+    command: "atlas run",
+    example: byOperation.example,
+    inputs: byOperation.inputs,
+    ...(byOperation.required_any ? { required_any: byOperation.required_any } : {}),
+    outputs: [{ field: "outputs", modality: "video" }],
+    async: true,
+    preview: true,
+    source: { url: atlasSchema(model), verified_at: KLING_PREVIEW_VERIFIED },
+  };
+}
+
 export const MODEL_CAPABILITIES: readonly ModelCapability[] = [
   lyria("lyria-3-clip-preview", "Lyria 3 Clip (30 s)", ["mp3"], {
     images: true,
@@ -266,6 +436,12 @@ export const MODEL_CAPABILITIES: readonly ModelCapability[] = [
     limits: { max_chars: 10000 },
     source: { url: falSchema("fal-ai/minimax/speech-2.8-hd"), verified_at: VERIFIED },
   },
+  falKlingPreview("text-to-video"),
+  falKlingPreview("image-to-video"),
+  falKlingPreview("draft-to-video"),
+  atlasKlingPreview("text-to-video"),
+  atlasKlingPreview("image-to-video"),
+  atlasKlingPreview("draft-complete"),
 ];
 
 export function findModelCapability(model: string, provider?: string): ModelCapability | undefined {

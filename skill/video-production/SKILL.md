@@ -54,7 +54,16 @@ multix byteplus reference-to-video --prompt "<text>" --ref-image ./hero.jpg:subj
 # Text-to-video (default fal-ai/kling-video/v1.6/standard/text-to-video), or
 # image-to-video with --image-url (default switches to fal-ai/kling-video/v1.6/standard/image-to-video when -m is omitted)
 multix fal video "a dancer under neon lights" [-m <model>] [--image-url <https-url>] [--duration <n>] [--aspect-ratio 16:9] [--seed <n>] [-v]
+
+# Kling 4.5 Preview (preview; fal or Atlas Cloud) through the generic runners, priced before sending
+multix fal run kling/v4.5-preview/text-to-video --input '{"prompt":"<text>","duration":5,"resolution":"480p"}' --max-cost 0.3
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'          # separate charge; price unknown
+multix atlas run kwaivgi/kling-v4.5-preview/image-to-video --input '{"image":"https://...","duration":5}' --estimate
 ```
+
+Kling 4.5 Preview notes:
+- `duration` 3-45 s (default 10), `resolution` `480p` (Draft Mode, returns a draft id) or `1080p` (default). Converting a draft to 1080p (`kling/v4.5-preview/draft-to-video` on fal, `kwaivgi/kling-v4.5-preview/draft-complete` on Atlas) is a separate, separately billed request: never submit it unless the user asks.
+- fal: $0.049/s at 480p, $0.197/s at 1080p and per second of a converted draft; `--max-cost` works on a set duration. Atlas: listed $0.06006/s and $0.22386/s, but Atlas quotes each request; with `ATLASCLOUD_API_KEY` the estimate is Atlas's own quote. A conversion's price (and fal `duration: null`) is unknown, so `--max-cost` refuses it.
 
 Gemini Omni notes:
 - Default resolution 720p (Omni) vs 1080p (Veo). `--model veo-*` still runs legacy Veo (the Veo 3.1 previews and `gemini-omni-flash-preview` shut down on the Gemini API on 2026-10-22); Omni-only flags (`--duration`, `--no-store`, `--no-wait`) fail with Veo, and other model ids are rejected.

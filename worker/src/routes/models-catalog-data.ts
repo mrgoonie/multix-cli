@@ -42,6 +42,8 @@ export interface ModelRow {
   tasks: string[];
   command?: string;
   released_at?: string;
+  /** The provider labels the model a preview (inputs, prices and availability may change). */
+  preview?: boolean;
   /** Verified multix rate cards (current or the reason they cannot be used). */
   rates: RateView[];
   /** Figures from the provider's live listing, in its units; not verified by multix. */
@@ -139,6 +141,7 @@ export function buildModelsData(snap: LiveSnapshot | undefined, at: Date = new D
       tasks: [...new Set([...o.tasks, ...extra.map((l) => l.task)])],
       ...(o.command ? { command: o.command } : {}),
       ...(o.released_at ? { released_at: o.released_at } : {}),
+      ...(o.preview ? { preview: true } : {}),
       rates: o.rates,
       listed: extra[0]?.prices ?? [],
       ...(o.price_status === "priced" ? {} : { price_link: priceLink(o.provider) }),
