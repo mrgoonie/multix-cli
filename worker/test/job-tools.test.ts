@@ -500,11 +500,13 @@ describe("CLI runner tools", () => {
     const unknown = await callTool(
       env,
       "multix_run",
-      { command: "openai generate", options: { prompt: "a cat" }, max_cost_usd: 5 },
+      { command: "cloudflare generate", options: { prompt: "a cat" }, max_cost_usd: 5 },
       { jobs },
     );
     expect(unknown.isError).toBe(true);
-    expect(unknown.content[0].text).toMatch(/^Refusing to run: cost of openai( \S+)? is unknown/);
+    expect(unknown.content[0].text).toMatch(
+      /^Refusing to run: cost of cloudflare( \S+)? is unknown/,
+    );
     const unproven = await callTool(
       env,
       "multix_run",

@@ -40,6 +40,7 @@ import { refuseMusicLive } from "../providers/gemini/commands/music-live.js";
 import { IMAGE_MODEL_FALLBACK, getDefaultModel } from "../providers/gemini/models.js";
 import { MUSIC_LIVE_COMMAND } from "../providers/gemini/music-live-retired.js";
 import { TASK_DEFAULTS as MINIMAX_DEFAULTS } from "../providers/minimax/models.js";
+import { DEFAULT_OPENAI_IMAGE_MODEL } from "../providers/openai/models.js";
 import { DEFAULT_OPENROUTER_MODEL } from "../providers/openrouter/client.js";
 import {
   DEFAULT_OPENROUTER_TTS_MODEL,
@@ -50,6 +51,8 @@ import { runwayImageModel, runwayVideoModel } from "../providers/runway/node-cli
 import { SUME_IMAGE_MODEL_ENV, SUME_VIDEO_MODEL_ENV } from "../providers/sume/models.js";
 import { sumeCatalogSnapshot } from "../providers/sume/node-catalog.js";
 import { toapisDefaultModel } from "../providers/toapis/commands/env.js";
+import { readPlatformCatalog } from "../providers/topview/node-catalog-cache.js";
+import { topviewPlatformBaseUrl } from "../providers/topview/node-client.js";
 import { untrackedFetch } from "./fetch-telemetry.js";
 import { probeDuration } from "./output-file-inspect.js";
 import { jobIdentity, run } from "./run-state.js";
@@ -153,6 +156,13 @@ const MEDIA_MODEL_DEFAULTS: Readonly<Record<string, (o: Record<string, unknown>)
   "byteplus image-to-image": () => BYTEPLUS_DEFAULTS.imageModel,
   "runway image": () => runwayImageModel(),
   "runway video": () => runwayVideoModel(),
+  "gemini generate-video": () => getDefaultModel("generate-video"),
+  "gemini image-to-video": () => getDefaultModel("generate-video"),
+  "openai generate": () => envDefault("OPENAI_IMAGE_MODEL", DEFAULT_OPENAI_IMAGE_MODEL),
+  "openai image-to-image": () => envDefault("OPENAI_IMAGE_MODEL", DEFAULT_OPENAI_IMAGE_MODEL),
+  "openrouter image-to-video": () => envDefault("OPENROUTER_VIDEO_MODEL", "google/veo-3.1"),
+  "byteplus video": () => BYTEPLUS_DEFAULTS.videoModel,
+  "byteplus image-to-video": () => BYTEPLUS_DEFAULTS.videoModel,
 };
 
 /** The extra input `replicate image|video --input` sends (inline JSON or @file); unreadable input stays unpriced. */
@@ -357,6 +367,43 @@ async function atlasMediaDefaults(
 }
 
 /**
+ * `topview run <route>`: the route, the --input body and the cached API
+ * Platform price catalog. The catalog is fetched only when the run asks for
+ * a price (--estimate, --max-cost); otherwise only a cached copy is used.
+ */
+async function topviewDefaults(
+  options: Record<string, unknown>,
+  args: readonly unknown[],
+  asked: boolean,
+): Promise<CommandDefaults> {
+  const route = typeof args[0] === "string" ? args[0].trim() : "";
+  let topviewBody: Record<string, unknown> | undefined;
+  try {
+    if (typeof options.input === "string") topviewBody = parseJsonInput(options.input);
+  } catch {
+    topviewBody = undefined;
+  }
+  const catalog = await readPlatformCatalog({
+    baseUrl: topviewPlatformBaseUrl(),
+    fetch: untrackedFetch(),
+    cacheOnly: run.dryRun || !asked,
+  });
+  return {
+    ...(route ? { topviewRoute: route } : {}),
+    ...(topviewBody ? { topviewBody } : {}),
+    ...(catalog.fetched_at && catalog.models.length > 0
+      ? {
+          topviewPrices: {
+            url: catalog.url,
+            fetched_at: catalog.fetched_at,
+            models: catalog.models,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
  * Before the action: price the run when asked (or when it is priceable) and
  * apply --max-cost. Throws BudgetError when the guard refuses; returns true
  * when the run is estimate-only and must stop here. `args` are the action's
@@ -380,6 +427,8 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
     if (priced) run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (run.command === "topview run") {
+    run.estimate = estimateCommand(run.command, o, await topviewDefaults(o, args, asked));
   } else if (atlasKind) {
     run.estimate = estimateCommand(run.command, o, await atlasMediaDefaults(run.command, o, asked));
   } else if (asked || pricedCommands().includes(run.command)) {

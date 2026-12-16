@@ -105,9 +105,10 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
 
   it("--max-cost refuses an unknown price before any request", async () => {
     const result = await run(
-      ["openai", "generate", "--prompt", "a cat", "--max-cost", "1", "--json"],
+      ["cloudflare", "generate", "--prompt", "a cat", "--max-cost", "1", "--json"],
       {
-        OPENAI_API_KEY: "test-key-not-real",
+        CLOUDFLARE_API_TOKEN: "test-key-not-real",
+        CLOUDFLARE_ACCOUNT_ID: "test-account",
       },
     );
     expect(result.exitCode).toBe(2);

@@ -90,10 +90,12 @@ and actual cost, variance; unknown stays `null`, never $0). Only
 its most expensive route), `atlas 3d` / `atlas run` with a 3D model (from Atlas
 Cloud's live price list), `fal run` / `atlas run` of a Kling 4.5 Preview endpoint
 (per second of the requested duration and resolution; Atlas's own quote when
-`ATLASCLOUD_API_KEY` is set), and the default image and video models that `multix generate`
-routes to on gemini (images), minimax, openrouter (images), fal, replicate, byteplus
-(images), runway, cloudflare (video) and atlas (`atlas image` / `atlas video`, live
-price list) are priced so far; `--max-cost`
+`ATLASCLOUD_API_KEY` is set), the default image and video models that `multix generate`
+routes to on gemini (images; video with `gemini-omni-1.2-flash`), openai (`gpt-image-2`
+on the Image API), minimax, openrouter (images; `google/veo-3.1` video), fal, replicate,
+byteplus (images; Seedance 2.0 by its `dreamina-seedance-2-0-*` id), runway, cloudflare
+(video) and atlas (`atlas image` / `atlas video`, live price list), and `topview run` on
+per-second and per-image routes (TopView's public catalog) are priced so far; `--max-cost`
 refuses anything it cannot price. With `--json`, exit codes are `2` usage or
 input (including a refused `--max-cost`), `3` key or setup, `4` temporary
 (retry), `5` rejected (quota, safety, model), `6` timed out (job may still run),

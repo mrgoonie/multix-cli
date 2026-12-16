@@ -78,6 +78,8 @@ export interface ReadCatalogOptions {
   dir?: string;
   ttlSeconds?: number;
   now?: () => number;
+  /** Never fetch: return the cached copy (while younger than the longest TTL) or nothing. */
+  cacheOnly?: boolean;
 }
 
 /** The catalog: fresh, cached, stale or unavailable. */
@@ -98,6 +100,11 @@ export async function readPlatformCatalog(opts: ReadCatalogOptions): Promise<Cat
   });
   // A future fetched_at (clock change, edited file) counts as expired.
   if (cached && !opts.refresh && age >= 0 && age < ttlMs) return view(cached, "cached");
+  if (opts.cacheOnly) {
+    if (cached && age >= 0 && age < MAX_MODELS_TTL_S * 1000)
+      return view(cached, "stale", "not refreshed");
+    return { state: "unavailable", url, error: "no cached catalog", models: [] };
+  }
   try {
     const read = await fetchPlatformCatalog({ baseUrl: opts.baseUrl, fetch: opts.fetch });
     const data: CacheFile = {

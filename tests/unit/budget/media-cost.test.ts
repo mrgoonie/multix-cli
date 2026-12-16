@@ -7,8 +7,10 @@
 
 import { describe, expect, it } from "vitest";
 import { checkBudget, estimateCommand, pricedCommands } from "../../../src/budget/command-cost.js";
+import { buildCostReceipt } from "../../../src/budget/cost-receipt.js";
 import { UNPRICED_MEDIA, estimateMediaCost } from "../../../src/budget/media-cost.js";
 import { MEDIA_RATES } from "../../../src/budget/media-rates.js";
+import { extractUsage } from "../../../src/core/usage-extract.js";
 
 const AT = new Date("2026-12-16T12:00:00Z");
 const est = (command: string, options: Record<string, unknown> = {}, model?: string) =>
@@ -166,6 +168,69 @@ describe("aggregators", () => {
   });
 });
 
+describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
+  it("gemini omni 1.2 is priced per second; the default 1.1 stays unknown", () => {
+    const e = est(
+      "gemini generate-video",
+      { duration: "8", resolution: "1080p" },
+      "gemini-omni-1.2-flash",
+    );
+    expect(e).toMatchObject({ status: "estimated", upper_bound: "estimated", high_usd: 0.834048 });
+    expect(e.rate?.source).toBe("https://aistudio.google.com/docs/pricing");
+    // No --duration: the model picks up to 10 s at the 720p default.
+    expect(est("gemini image-to-video", {}, "gemini-omni-1.2-flash")).toMatchObject({
+      low_usd: 0.208512,
+      high_usd: 0.69504,
+    });
+    const def = est("gemini generate-video", {}, "gemini-omni-1.1-flash");
+    expect(def).toMatchObject({ status: "unknown", reason: "no_price" });
+    expect(def.detail).toContain("gemini-omni-1.2-flash");
+    expect(est("gemini generate-video", { duration: "11" }, "gemini-omni-1.2-flash").reason).toBe(
+      "missing_input",
+    );
+  });
+
+  it("openai gpt-image-2 uses OpenAI's per-image output cost by quality and size", () => {
+    const e = est("openai generate", { quality: "high", size: "1024x1024", numImages: "3" });
+    expect(e).toMatchObject({ status: "estimated", upper_bound: "estimated", high_usd: 0.633 });
+    // Defaults: medium, 1024x1024, one image.
+    expect(est("openai image-to-image", {}).expected_usd).toBe(0.053);
+    const auto = est("openai generate", { quality: "low", size: "auto" });
+    expect(auto).toMatchObject({ low_usd: 0.005, expected_usd: 0.006, high_usd: 0.006 });
+    expect(est("openai generate", { driver: "codex" })).toMatchObject({
+      status: "unknown",
+      reason: "unsupported",
+    });
+    expect(est("openai generate", { model: "dall-e-3" }).reason).toBe("no_price");
+  });
+
+  it("openrouter veo-3.1 uses OpenRouter's per-second video SKU", () => {
+    const e = est("openrouter image-to-video", { duration: "6", resolution: "4k" });
+    expect(e).toMatchObject({ status: "estimated", upper_bound: "proven", high_usd: 3.6 });
+    const open = est("openrouter image-to-video", {});
+    expect(open).toMatchObject({ upper_bound: "estimated", low_usd: 1.6, high_usd: 4.8 });
+    expect(est("openrouter image-to-video", { duration: "5" }).reason).toBe("missing_input");
+    expect(est("openrouter image-to-video", {}, "google/veo-3.1-fast").reason).toBe("no_price");
+  });
+
+  it("byteplus seedance is priced by its dated model id only", () => {
+    const def = est("byteplus video", {}, "seedance-2.0");
+    expect(def).toMatchObject({ status: "unknown", reason: "no_price" });
+    expect(def.detail).toContain("dreamina-seedance-2-0-260128");
+    const e = est(
+      "byteplus image-to-video",
+      { duration: "5", resolution: "720p" },
+      "dreamina-seedance-2-0-260128",
+    );
+    expect(e).toMatchObject({ status: "estimated", upper_bound: "estimated", high_usd: 0.76 });
+    // Default 1080p, 8 s: 1.87 / 5 per second.
+    expect(est("byteplus video", {}, "dreamina-seedance-2-0-260128").high_usd).toBe(2.992);
+    expect(
+      est("byteplus video", { resolution: "1080p" }, "dreamina-seedance-2-0-fast-260128").reason,
+    ).toBe("no_price");
+  });
+});
+
 describe("unpriced commands", () => {
   it("stay unknown with a specific reason, and --max-cost refuses them", () => {
     for (const command of Object.keys(UNPRICED_MEDIA)) {
@@ -178,7 +243,14 @@ describe("unpriced commands", () => {
 
   it("priced commands are listed", () => {
     const priced = pricedCommands();
-    for (const c of ["fal image", "runway video", "minimax generate", "atlas video"]) {
+    for (const c of [
+      "fal image",
+      "runway video",
+      "minimax generate",
+      "atlas video",
+      "openai generate",
+      "topview run",
+    ]) {
       expect(priced).toContain(c);
     }
     expect(priced).not.toContain("leonardo generate");
@@ -192,5 +264,32 @@ describe("--max-cost", () => {
     const gemini = est("gemini generate", { size: "1K" });
     expect(() => checkBudget(gemini, 1, "strict")).toThrow(/not a proven cap/);
     expect(() => checkBudget(gemini, 1, "estimate")).not.toThrow();
+  });
+});
+
+describe("actual-cost receipts", () => {
+  it("an OpenRouter video poll's usage.cost settles the operation", () => {
+    const usage = extractUsage({
+      id: "job_1",
+      status: "completed",
+      usage: { cost: 3.2, is_byok: false },
+    });
+    expect(usage).toMatchObject({ cost_usd: 3.2, sources: { cost_usd: "body.usage.cost" } });
+    const receipt = buildCostReceipt({
+      operation_id: "openrouter:job_1",
+      outcome: "ok",
+      provider: "openrouter",
+      model: "google/veo-3.1",
+      calls: [{ method: "GET", status: 200 }],
+      usage: { cost_usd: usage.cost_usd },
+      estimate: est("openrouter image-to-video", { duration: "8", resolution: "720p" }),
+      at: AT,
+    });
+    expect(receipt).toMatchObject({
+      status: "settled",
+      actual_usd: 3.2,
+      actual_source: "provider_reported",
+      variance_usd: 0,
+    });
   });
 });

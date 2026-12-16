@@ -75,7 +75,7 @@ multix generate upscale --provider leonardo --image <leonardo-image-id>
 | `--wait-timeout <ms>` | How long to wait. Default: `MULTIX_WAIT_TIMEOUT`, else the provider command's. |
 | `--json`, `--dry-run`, `--estimate`, `--max-cost`, `--cost-policy` | Passed to the provider command. `--max-cost` is refused when that command cannot enforce it. |
 
-`--estimate` prices the default image and video models of gemini (images), minimax, openrouter (images), fal, replicate, byteplus (images), runway, cloudflare (video), atlas, sume and toapis from each provider's own price list. Gemini video, OpenAI, Leonardo, Cloudflare images, BytePlus video, HeyGen and TopView stay `unknown` (never $0), so `--max-cost` refuses them; see [Image and video prices](/reference/for-ai-agents/#image-and-video-prices) for the prices, sources and reasons.
+`--estimate` prices the default image and video models of gemini (images), openai (`gpt-image-2`), minimax, openrouter (images and `google/veo-3.1` video), fal, replicate, byteplus (images), runway, cloudflare (video), atlas, sume and toapis from each provider's own price list, plus Gemini video with `--model gemini-omni-1.2-flash`, BytePlus video with a `dreamina-seedance-2-0-*` model id and `topview run` on per-second and per-image routes. The default Gemini and BytePlus video models, Leonardo, Cloudflare images, HeyGen and TopView Seedance routes stay `unknown` (never $0), so `--max-cost` refuses them; see [Image and video prices](/reference/for-ai-agents/#image-and-video-prices) for the prices, sources and reasons.
 
 A request the provider command cannot take (an unsupported task, a flag it has
 no equivalent for, a local file where it needs a URL) fails with

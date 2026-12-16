@@ -340,7 +340,7 @@ describe("openrouter estimates", () => {
 describe("spend guard", () => {
   const eleven = estimateCommand("elevenlabs tts", { text: "hello" }, { at: AT });
   const gemini = estimateCommand("gemini generate-speech", { text: "hello" }, { at: AT });
-  const none = estimateCommand("openai generate", { prompt: "x" }, { at: AT });
+  const none = estimateCommand("leonardo generate", { prompt: "x" }, { at: AT });
 
   it("passes a proven ceiling under the limit and refuses one over it", () => {
     expect(() => checkBudget(eleven, 1, "strict")).not.toThrow();

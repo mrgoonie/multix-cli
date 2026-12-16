@@ -31,6 +31,7 @@ import {
   DEFAULT_TOAPIS_IMAGE_MODEL,
   DEFAULT_TOAPIS_VIDEO_MODEL,
 } from "../providers/toapis/models.js";
+import { type TopviewPriceSnapshot, estimateTopviewCost } from "../providers/topview/cost.js";
 import { SPEECH_PROVIDERS, type SpeechProvider } from "../speech/speech-catalog.js";
 import { parseRouteSpec, resolveTarget } from "../speech/speech-request.js";
 import {
@@ -106,6 +107,12 @@ export interface CommandDefaults {
   atlasMediaPrices?: AtlasMediaPriceSnapshot;
   /** `replicate image|video --input`: the parsed extra input, read by a caller that can read an @file. */
   mediaInput?: Record<string, unknown>;
+  /** `topview run <route>`: the route argument, passed by a caller that has it. */
+  topviewRoute?: string;
+  /** `topview run --input`: the parsed body, read by a caller that can read an @file. */
+  topviewBody?: Record<string, unknown>;
+  /** `topview run`: the cached API Platform price catalog, read by a caller that has the cache. */
+  topviewPrices?: TopviewPriceSnapshot;
   at?: Date;
 }
 
@@ -389,6 +396,7 @@ export function pricedCommands(): string[] {
     "atlas 3d",
     ...Object.keys(ATLAS_MEDIA_COMMANDS),
     ...TOAPIS_COMMANDS,
+    "topview run",
     ...mediaCommands(),
   ];
 }
@@ -630,6 +638,26 @@ export function estimateCommand(
       duration: optText(named, "duration"),
       numImages: optText(named, "num-images"),
       ...(defaults.atlasMediaPrices ? { prices: defaults.atlasMediaPrices } : {}),
+      at: defaults.at,
+    });
+  }
+  if (command === "topview run") {
+    let body = defaults.topviewBody;
+    const inline = opt(named, "input");
+    if (!body && inline?.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(inline) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          body = parsed as Record<string, unknown>;
+        }
+      } catch {
+        body = undefined;
+      }
+    }
+    return estimateTopviewCost({
+      route: defaults.topviewRoute ?? opt(named, "route"),
+      ...(body ? { body } : {}),
+      ...(defaults.topviewPrices ? { prices: defaults.topviewPrices } : {}),
       at: defaults.at,
     });
   }

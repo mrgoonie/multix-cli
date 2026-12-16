@@ -78,7 +78,12 @@ export interface PlatformCatalog {
   models: PlatformCatalogModel[];
   /** True when the catalog reported another page (not fetched). */
   truncated: boolean;
+  /** The next page's cursor, when there is one. */
+  nextCursor?: string;
 }
+
+/** Pages of the catalog read at most (it had 3 on 2026-12-16). */
+export const CATALOG_MAX_PAGES = 10;
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -187,7 +192,8 @@ export function parseCatalog(json: unknown): PlatformCatalog {
       offers,
     });
   }
-  return { models, truncated: typeof data.nextCursor === "string" && data.nextCursor !== "" };
+  const next = typeof data.nextCursor === "string" && data.nextCursor !== "" ? data.nextCursor : "";
+  return { models, truncated: next !== "", ...(next ? { nextCursor: next } : {}) };
 }
 
 export class TopviewPlatformClient {
@@ -325,15 +331,29 @@ export async function fetchPlatformCatalog(opts: {
   timeoutMs?: number;
 }): Promise<PlatformCatalog> {
   const base = (opts.baseUrl || DEFAULT_TOPVIEW_PLATFORM_BASE_URL).replace(/\/+$/, "");
+  const models: PlatformCatalogModel[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
   try {
-    const json = await fetchJson<unknown>({
-      url: `${base}${PLATFORM_CATALOG_PATH}`,
-      headers: { accept: "application/json" },
-      timeoutMs: opts.timeoutMs ?? 30_000,
-      maxBytes: CATALOG_MAX_BYTES,
-      fetch: opts.fetch,
-    });
-    return parseCatalog(json);
+    // The catalog is paged by data.nextCursor, passed back as ?cursor= (checked live
+    // 2026-12-16: most routed models are past the first page).
+    for (let page = 0; page < CATALOG_MAX_PAGES; page++) {
+      const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+      const json = await fetchJson<unknown>({
+        url: `${base}${PLATFORM_CATALOG_PATH}${query}`,
+        headers: { accept: "application/json" },
+        timeoutMs: opts.timeoutMs ?? 30_000,
+        maxBytes: CATALOG_MAX_BYTES,
+        fetch: opts.fetch,
+      });
+      const read = parseCatalog(json);
+      models.push(...read.models);
+      if (cursor) seen.add(cursor);
+      cursor = read.nextCursor;
+      // No next page, or one already read (a cursor that does not advance).
+      if (!cursor || seen.has(cursor)) return { models, truncated: false };
+    }
+    return { models, truncated: true };
   } catch (error) {
     throw mapPlatformError(error, "the model catalog");
   }

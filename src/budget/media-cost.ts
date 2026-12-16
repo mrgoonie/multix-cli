@@ -358,6 +358,165 @@ const runwayVideo: Builder = (o, d) => {
   return plan("runway", model, rate, ["*"], exactly(duration), true);
 };
 
+const GEMINI_VIDEO =
+  "Google's Gemini API pricing page (https://aistudio.google.com/docs/pricing) prices gemini-omni-1.2-flash by video output tokens but lists no price for the default gemini-omni-1.1-flash; pass --model gemini-omni-1.2-flash for a price";
+const BYTEPLUS_SEEDANCE =
+  "BytePlus's price list (https://docs.byteplus.com/en/docs/ModelArk/model-pricing) names Seedance 2.0 only by its model IDs dreamina-seedance-2-0-260128 and dreamina-seedance-2-0-fast-260128, not the id multix sends; pass --model with one of them for a price";
+const LEONARDO =
+  "Leonardo bills API credits: the credits a generation uses come only from its signed-in pricing calculator (https://docs.leonardo.ai/docs/plan-with-the-pricing-calculator), and it publishes no USD price per credit or per run";
+const HEYGEN =
+  "HeyGen's API price table opens only after sign-in (app.heygen.com/developers/api), its public pricing article carries no rates as text, and its quote endpoint (POST /v3/pricing/estimate) answers per account";
+
+/**
+ * `gemini generate-video|image-to-video` (Omni): seconds of output at the
+ * resolution's video-token rate. The default gemini-omni-1.1-flash has no
+ * published price; Veo models are not priced.
+ */
+const geminiVideo: Builder = (o, d) => {
+  const model = (str(o, "model") ?? d.model ?? "gemini-omni-1.1-flash").trim();
+  const rate = mediaRate("gemini", model.replace(/^models\//, ""));
+  if (!rate) {
+    return new Unpriced(
+      "no_price",
+      /^(models\/)?gemini-omni-1\.1/.test(model)
+        ? GEMINI_VIDEO
+        : `multix has no verified Gemini list price for ${model}`,
+    );
+  }
+  const tiers = tiersOf(rate, (str(o, "resolution") ?? "720p").toLowerCase(), "--resolution");
+  if (tiers instanceof Unpriced) return tiers;
+  const assumptions = [
+    "Text, image and video input tokens are billed on top of the video output and are not counted.",
+  ];
+  const duration = str(o, "duration");
+  if (duration === undefined) {
+    assumptions.push("No --duration: the model picks 3 to 10 seconds; priced at up to 10.");
+    return plan(
+      "gemini",
+      model,
+      rate,
+      tiers,
+      { low: 3, expected: 10, high: 10 },
+      false,
+      assumptions,
+    );
+  }
+  const n = /^\d+$/.test(duration) ? Number(duration) : Number.NaN;
+  if (!(n >= 3 && n <= 10)) {
+    return new Unpriced("missing_input", "--duration must be 3 to 10 whole seconds");
+  }
+  return plan("gemini", model, rate, tiers, exactly(n), false, assumptions);
+};
+
+const OPENAI_SIZES = ["1024x1024", "1024x1536", "1536x1024"] as const;
+
+/** `openai generate|image-to-image`: OpenAI's published output cost per image by quality and size. */
+function openaiImage(edit: boolean): Builder {
+  return (o, d) => {
+    if ((str(o, "driver") ?? "auto") === "codex") {
+      return new Unpriced(
+        "unsupported",
+        "--driver codex runs through a Codex (ChatGPT) sign-in and its plan limits, not the billed Image API",
+      );
+    }
+    const model = (str(o, "model") ?? d.model ?? "gpt-image-2").trim();
+    const rate = rateFor("openai", model);
+    if (rate instanceof Unpriced) return rate;
+    const quality = (str(o, "quality") ?? "medium").toLowerCase();
+    const size = (str(o, "size") ?? "1024x1024").toLowerCase();
+    const sizes = size === "auto" ? [...OPENAI_SIZES] : [size];
+    const tiers = sizes.map((s) => `${quality}@${s}`);
+    const missing = tiers.find((t) => rate.usd[t] === undefined);
+    if (missing) {
+      return new Unpriced(
+        "no_price",
+        `${rate.id} has no list price for --quality ${quality} --size ${size}; priced: ${Object.keys(rate.usd).join(", ")}`,
+      );
+    }
+    const n = edit ? 1 : count(o, "num-images", 1, { min: 1, max: 10 });
+    if (n instanceof Unpriced) return n;
+    const assumptions = [
+      `Text input${edit ? " and the input images (image input tokens)" : ""} are billed on top of OpenAI's per-image output cost and are not counted.`,
+      "Priced for the Image API; with --driver auto it runs there when OPENAI_API_KEY is set.",
+    ];
+    if (size === "auto")
+      assumptions.push("--size auto: priced across the sizes the model may pick.");
+    return plan("openai", model, rate, tiers, exactly(n), false, assumptions);
+  };
+}
+
+/** Output lengths an OpenRouter video model accepts (its /videos/models supported_durations). */
+const OPENROUTER_VIDEO_DURATIONS: Readonly<Record<string, readonly number[]>> = {
+  "google/veo-3.1": [4, 6, 8],
+};
+
+/** `openrouter image-to-video`: seconds of output at the model's per-second SKU. */
+const openrouterVideo: Builder = (o, d) => {
+  const model = (str(o, "model") ?? d.model ?? "google/veo-3.1").trim().toLowerCase();
+  const rate = rateFor("openrouter", model);
+  if (rate instanceof Unpriced) return rate;
+  const res = str(o, "resolution");
+  const tier =
+    res === undefined
+      ? undefined
+      : (Object.keys(rate.usd).find((t) => t.toLowerCase() === res.toLowerCase()) ?? res);
+  const tiers = tiersOf(rate, tier, "--resolution");
+  if (tiers instanceof Unpriced) return tiers;
+  const allowed = OPENROUTER_VIDEO_DURATIONS[model] ?? [];
+  const assumptions: string[] = [];
+  if (res === undefined)
+    assumptions.push("No --resolution: priced across the model's resolutions.");
+  const duration = str(o, "duration");
+  if (duration === undefined) {
+    if (allowed.length === 0) {
+      return new Unpriced("missing_input", `Pass --duration to price ${model}`);
+    }
+    assumptions.push(
+      `No --duration: the model picks ${allowed.join(", ")} s; priced at up to ${Math.max(...allowed)}.`,
+    );
+    return plan(
+      "openrouter",
+      model,
+      rate,
+      tiers,
+      { low: Math.min(...allowed), expected: Math.max(...allowed), high: Math.max(...allowed) },
+      false,
+      assumptions,
+    );
+  }
+  // The command sends parseInt(--duration).
+  const n = Number.parseInt(duration, 10);
+  if (!Number.isInteger(n) || (allowed.length > 0 && !allowed.includes(n)) || n < 1) {
+    return new Unpriced(
+      "missing_input",
+      `${model} takes --duration ${allowed.length ? allowed.join(", ") : "in whole seconds"}, got ${duration}`,
+    );
+  }
+  return plan("openrouter", model, rate, tiers, exactly(n), tiers.length === 1, assumptions);
+};
+
+/** `byteplus video|image-to-video`: seconds of output at BytePlus's per-second price examples. */
+const byteplusVideo: Builder = (o, d) => {
+  const model = (str(o, "model") ?? d.model ?? "seedance-2.0").trim();
+  const rate = mediaRate("byteplus", model);
+  if (!rate) {
+    return new Unpriced(
+      "no_price",
+      /^seedance-2\.0/.test(model)
+        ? BYTEPLUS_SEEDANCE
+        : `multix has no verified BytePlus list price for ${model}`,
+    );
+  }
+  const tiers = tiersOf(rate, (str(o, "resolution") ?? "1080p").toLowerCase(), "--resolution");
+  if (tiers instanceof Unpriced) return tiers;
+  const duration = count(o, "duration", 8, { min: 4, max: 15 });
+  if (duration instanceof Unpriced) return duration;
+  const ratio = str(o, "aspect-ratio") ?? "16:9";
+  return plan("byteplus", model, rate, tiers, exactly(duration), false, [
+    `BytePlus bills the video tokens it reports (usage.completion_tokens); the per-second price is its 16:9 example${ratio === "16:9" ? "" : `, and ${ratio} has a slightly different frame size`}.`,
+  ]);
+};
+
 const BUILDERS: Readonly<Record<string, Builder>> = {
   "gemini generate": tokenImage("gemini", "gemini-3.1-flash-image", 4),
   "gemini image-to-image": tokenEdit("gemini", "gemini-2.5-flash-image"),
@@ -381,43 +540,30 @@ const BUILDERS: Readonly<Record<string, Builder>> = {
   }),
   "runway image": runwayImage,
   "runway video": runwayVideo,
+  "gemini generate-video": geminiVideo,
+  "gemini image-to-video": geminiVideo,
+  "openai generate": openaiImage(false),
+  "openai image-to-image": openaiImage(true),
+  "openrouter image-to-video": openrouterVideo,
+  "byteplus video": byteplusVideo,
+  "byteplus image-to-video": byteplusVideo,
 };
-
-const GEMINI_VIDEO =
-  "Google's Gemini API pricing page lists no price for the default gemini-omni-1.1-flash (it prices gemini-omni-1.2-flash by video tokens), and multix keeps no Gemini video price";
-const LEONARDO =
-  "Leonardo bills API credits: the credits a generation uses come only from its web-app pricing calculator, and it publishes no USD price per run";
-const HEYGEN =
-  "HeyGen shows self-serve API prices only after sign-in, and its quote endpoint (POST /v3/pricing/estimate) answers per account";
 
 /**
  * Commands `multix generate` routes to whose price multix cannot verify, with
- * the reason. They stay "unknown"; --max-cost refuses them.
+ * the reason. They stay "unknown"; --max-cost refuses them. Commands that are
+ * also in BUILDERS are priced for some models only; the builder says which.
  */
 export const UNPRICED_MEDIA: Readonly<Record<string, string>> = {
-  "gemini generate-video": GEMINI_VIDEO,
-  "gemini image-to-video": GEMINI_VIDEO,
-  "openai generate":
-    "OpenAI bills gpt-image-2 by image tokens ($30 per 1M output) and publishes no per-image token count for it, only a calculator",
-  "openai image-to-image":
-    "OpenAI bills gpt-image-2 by image tokens ($30 per 1M output) and publishes no per-image token count for it, only a calculator",
-  "openrouter image-to-video":
-    "OpenRouter's video model list carries no per-run price (prompt/completion 0 is not a price)",
   "leonardo generate": LEONARDO,
   "leonardo image-to-image": LEONARDO,
   "leonardo video": LEONARDO,
   "leonardo image-to-video": LEONARDO,
   "leonardo upscale": LEONARDO,
   "cloudflare generate":
-    "Workers AI bills flux-1-schnell per 512x512 tile and per step, and Cloudflare does not document the output size, so the tile count is not known up front",
-  "byteplus video":
-    "BytePlus prices Seedance 2.0 per video token under dreamina-seedance-2-0-260128; its price list does not name the seedance-2.0 id multix sends",
-  "byteplus image-to-video":
-    "BytePlus prices Seedance 2.0 per video token under dreamina-seedance-2-0-260128; its price list does not name the seedance-2.0 id multix sends",
+    "Workers AI bills flux-1-schnell per 512x512 tile ($0.0000528) and per step ($0.0001056), but its model page (https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/) states no output size, so the tile count is not known up front",
   "heygen model-video": HEYGEN,
   "heygen lipsync": HEYGEN,
-  "topview run":
-    "TopView's API Platform price catalog is not used for pre-flight prices yet; check `multix topview models`",
 };
 
 export function mediaCommands(): string[] {
