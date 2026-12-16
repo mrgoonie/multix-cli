@@ -81,7 +81,9 @@ export function registerFalImageCommand(parent: Command): void {
         }
 
         const outDir = getOutputDir();
-        const saved = await downloadResultMedia(urls, outDir, requestId, logger);
+        const saved = await downloadResultMedia(urls, outDir, requestId, logger, {
+          logSaved: false,
+        });
         if (saved.length === 0) {
           logger.error(`Found ${urls.length} image URL(s) but none downloaded successfully.`);
           process.exit(1);
@@ -95,6 +97,7 @@ export function registerFalImageCommand(parent: Command): void {
         }
 
         const finalImages = finalizeGeneratedImages(saved, { ...opts, logger });
+        for (const f of finalImages) logger.success(`Saved ${f}`);
         console.log(`\nGenerated ${finalImages.length} image(s):`);
         for (const f of finalImages) console.log(`  ${f}`);
       },

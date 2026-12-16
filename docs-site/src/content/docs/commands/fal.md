@@ -180,7 +180,8 @@ from the bytes: WAV, MP3, Ogg/Opus, FLAC, M4A, AAC, WebM and AIFF are
 recognised by their header, whatever the URL or Content-Type says. Raw formats
 with no header (`pcm_*` → `.pcm`, `ulaw_8000` → `.ulaw`, `alaw_8000` →
 `.alaw`) are named from the requested format. An empty file, an error page, a WAV
-with a header but no samples, or bytes that are not the container fal declared
+with a header but no samples, a WAV cut short of the sample bytes its `data` and
+RIFF sizes declare, or bytes that are not the container fal declared
 are refused and no file is left
 behind. `fal result <model> <id> --download` applies the same checks to a
 speech job; for a raw format add `--format <fmt>` (a `--detach` receipt's

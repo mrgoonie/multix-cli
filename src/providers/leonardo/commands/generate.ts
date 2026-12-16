@@ -186,7 +186,8 @@ export function registerLeonardoGenerateCommand(parent: Command): void {
           try {
             await downloadFile(img.url, filepath);
             saved.push(filepath);
-            logger.success(`Saved ${filepath}`);
+            // Logged as saved after WebP finalize, which may rename this file.
+            logger.debug(`Downloaded ${filepath}`);
           } catch (e) {
             logger.warn(`Download failed for ${img.id}: ${e instanceof Error ? e.message : e}`);
           }
@@ -200,6 +201,7 @@ export function registerLeonardoGenerateCommand(parent: Command): void {
         }
 
         const finalImages = finalizeGeneratedImages(saved, { ...opts, logger });
+        for (const f of finalImages) logger.success(`Saved ${f}`);
         console.log(`\nGenerated ${finalImages.length} image(s):`);
         for (const f of finalImages) console.log(`  ${f}`);
       },

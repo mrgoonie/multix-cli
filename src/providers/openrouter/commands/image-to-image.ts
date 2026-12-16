@@ -110,6 +110,7 @@ export function registerOpenRouterImageToImageCommand(parent: Command): void {
         });
 
         const finalImages = finalizeGeneratedImages(saved, { ...opts, logger });
+        for (const f of finalImages) logger.success(`Saved: ${f}`);
         console.log(`\nGenerated ${finalImages.length} image(s):`);
         for (const f of finalImages) console.log(`  ${f}`);
         console.log(`Model used: ${model}`);
@@ -183,7 +184,8 @@ async function runImageToImage(opts: RunOpts): Promise<string[]> {
     const dest = path.join(outDir, `openrouter-i2i-${ts}-${i + 1}.png`);
     fs.writeFileSync(dest, bytes);
     saved.push(dest);
-    opts.logger.success(`Saved: ${dest}`);
+    // Logged as saved after WebP finalize, which may rename this file.
+    opts.logger.debug(`Downloaded: ${dest}`);
   }
 
   if (opts.output && saved[0]) {

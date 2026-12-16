@@ -76,6 +76,22 @@ describe("checkFishAudio", () => {
     });
   });
 
+  it("reports a WAV cut short of the size its header declares", () => {
+    const cut = wav(4410, 22_050, 8820);
+    new DataView(cut.buffer).setUint32(4, 36 + 8820, true);
+    const result = checkFishAudio(cut, "wav", 22_050);
+    expect(result.signature_ok).toBe(true);
+    expect(result.duration_s).toBe(0.1);
+    expect(result.problems).toEqual([
+      "the WAV is truncated: its header declares 8820 sample bytes but only 4410 are present",
+    ]);
+  });
+
+  it("does not report a WAV whose data size alone overstates the bytes", () => {
+    // The RIFF size matches the body: a writer miscounted only the data size.
+    expect(checkFishAudio(wav(4410, 22_050, 8820), "wav", 22_050).problems).toEqual([]);
+  });
+
   it("measures a streamed WAV whose data size is a placeholder from the bytes present", () => {
     expect(checkFishAudio(wav(4410, 22_050, 0xffffffff), "wav", 44_100).duration_s).toBe(0.1);
   });

@@ -5,8 +5,9 @@
  * Each item renders as its poster; the video loads only when clicked
  * (a YouTube URL becomes a youtube-nocookie embed, anything else a <video>),
  * and each item adds a schema.org VideoObject to the page's JSON-LD.
- * Video hosts other than this origin must also be allowed by the CSP in
- * scripts/write-security-headers.mjs (frame-src / media-src).
+ * Off-site hosts must use https. scripts/write-security-headers.mjs reads the
+ * players from the built pages and allows exactly their origins in the CSP
+ * (frame-src for embeds, media-src for video files, img-src for posters).
  */
 
 export interface CaseStudy {

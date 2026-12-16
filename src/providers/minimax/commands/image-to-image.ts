@@ -117,7 +117,8 @@ export function registerMinimaxImageToImageCommand(parent: Command): void {
             const dest = path.join(outDir, `minimax-i2i-${ts}-${i + 1}.png`);
             fs.writeFileSync(dest, bytes);
             saved.push(dest);
-            logger.success(`Saved: ${dest}`);
+            // Logged as saved after WebP finalize, which may rename this file.
+            logger.debug(`Downloaded: ${dest}`);
           } catch (e) {
             throw new ProviderError(
               `Failed to download image: ${e instanceof Error ? e.message : String(e)}`,
@@ -133,6 +134,7 @@ export function registerMinimaxImageToImageCommand(parent: Command): void {
         }
 
         const finalImages = finalizeGeneratedImages(saved, { ...opts, logger });
+        for (const f of finalImages) logger.success(`Saved: ${f}`);
         console.log(`\nGenerated ${finalImages.length} image(s):`);
         for (const f of finalImages) console.log(`  ${f}`);
       },

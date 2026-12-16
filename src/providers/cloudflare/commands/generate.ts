@@ -60,8 +60,10 @@ export function registerCloudflareGenerateCommand(parent: Command): void {
           throw new ProviderError("Cloudflare returned no image result", "Cloudflare");
         }
         const saved = saveBase64Image(result.image, opts.output);
-        logger.success(`Saved ${saved}`);
+        // Logged as saved after WebP finalize, which may rename this file.
+        logger.debug(`Downloaded ${saved}`);
         const [destination] = finalizeGeneratedImages([saved], { ...opts, logger });
+        logger.success(`Saved ${destination}`);
         console.log(destination);
       },
     );

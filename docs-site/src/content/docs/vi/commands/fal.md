@@ -181,7 +181,7 @@ các byte: WAV, MP3, Ogg/Opus, FLAC, M4A, AAC, WebM và AIFF được nhận ra 
 header, bất kể URL hay Content-Type ghi gì. Định dạng thô không có header
 (`pcm_*` → `.pcm`, `ulaw_8000` → `.ulaw`, `alaw_8000` → `.alaw`) được đặt tên
 theo định dạng đã yêu cầu. File rỗng, trang lỗi, WAV chỉ có header mà không có
-mẫu âm thanh, hoặc byte không đúng container fal khai báo sẽ bị từ chối và không để lại file nào. `fal result <model> <id>
+mẫu âm thanh, WAV bị cắt ngắn hơn số byte mẫu mà kích thước `data` và RIFF khai báo, hoặc byte không đúng container fal khai báo sẽ bị từ chối và không để lại file nào. `fal result <model> <id>
 --download` áp dụng cùng các kiểm tra cho job giọng nói; với định dạng thô hãy
 thêm `--format <fmt>` (`result_command` trong receipt của `--detach` đã có sẵn),
 nếu không thì không thể đặt tên cho các byte không có header.

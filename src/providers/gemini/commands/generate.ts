@@ -130,7 +130,8 @@ export function registerGenerateCommand(parent: Command): void {
             const dest = path.join(outDir, fname);
             fs.writeFileSync(dest, Buffer.from(img.data, "base64"));
             savedFiles.push(dest);
-            logger.success(`Saved: ${dest}`);
+            // Logged as saved after WebP finalize, which may rename this file.
+            logger.debug(`Downloaded: ${dest}`);
           }
         }
 
@@ -156,6 +157,7 @@ export function registerGenerateCommand(parent: Command): void {
           }
 
           const finalImages = finalizeGeneratedImages(savedFiles, { ...opts, logger });
+          for (const f of finalImages) logger.success(`Saved: ${f}`);
           console.log(`\nGenerated ${finalImages.length} image(s):`);
           for (const f of finalImages) console.log(`  ${f}`);
         } catch (error) {

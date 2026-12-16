@@ -69,6 +69,7 @@ export function registerOpenAIGenerateCommand(parent: Command): void {
         logger,
         explicitProviderFormat: opts.format !== undefined,
       });
+      for (const f of finalImages) logger.success(`Saved: ${f}`);
       console.log(`\nGenerated ${finalImages.length} image(s):`);
       for (const f of finalImages) console.log(`  ${f}`);
     });

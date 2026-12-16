@@ -18,6 +18,7 @@ import path from "node:path";
 import type { Logger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
+import { readWavLayout, wavBytesSource } from "../../../core/wav-chunks.js";
 import {
   createInteraction,
   extractAudio,
@@ -199,16 +200,15 @@ async function synthesizeInteractionsSpeech(
   return { bytes: outBytes, mimeType: audio.mimeType };
 }
 
-/** Return the `data` chunk payload of a RIFF/WAV buffer (raw PCM). */
+/**
+ * Return the `data` chunk payload of a RIFF/WAV buffer (raw PCM). A placeholder
+ * data size (a streamed WAV) means the samples run to the end of the buffer; a
+ * declared size past the end keeps the samples that are present.
+ */
 export function extractWavData(wav: Buffer): Buffer {
-  let offset = 12;
-  while (offset + 8 <= wav.length) {
-    const id = wav.subarray(offset, offset + 4).toString("ascii");
-    const size = wav.readUInt32LE(offset + 4);
-    if (id === "data") return wav.subarray(offset + 8, Math.min(offset + 8 + size, wav.length));
-    offset += 8 + size + (size % 2);
-  }
-  throw new Error("WAV response has no data chunk");
+  const data = readWavLayout(wavBytesSource(wav))?.data;
+  if (!data) throw new Error("WAV response has no data chunk");
+  return wav.subarray(data.offset, data.offset + data.present_bytes);
 }
 
 function saveSpeech(

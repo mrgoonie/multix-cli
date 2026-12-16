@@ -60,6 +60,7 @@ export function registerMinimaxGenerateCommand(parent: Command): void {
           ...opts,
           logger,
         });
+        for (const f of finalImages) logger.success(`Saved: ${f}`);
         console.log(`\nGenerated ${finalImages.length} image(s):`);
         for (const f of finalImages) console.log(`  ${f}`);
       },

@@ -42,6 +42,13 @@ function wav(samples: number, dataSize = samples): Buffer {
   return Buffer.concat([head, Buffer.alloc(samples, 1)]);
 }
 const WAV = wav(32);
+
+/** A WAV whose data and RIFF sizes both promise 4000 sample bytes, holding 8. */
+function truncatedWav(): Buffer {
+  const cut = wav(8, 4000);
+  cut.writeUInt32LE(36 + 4000, 4);
+  return cut;
+}
 const MP3 = Buffer.concat([
   Buffer.from("ID3"),
   Buffer.from([4, 0, 0, 0, 0, 0]),
@@ -215,6 +222,7 @@ describe("fal tts — audio output verification", () => {
     ["bytes that are not the declared container", Buffer.alloc(64, 7), /bytes are not wav/],
     ["a WAV header with no samples", wav(0), /header but no audio samples/],
     ["a streamed WAV header (data size 0) with no samples", wav(0, 0), /no audio samples/],
+    ["a WAV cut short of its declared data and RIFF sizes", truncatedWav(), /truncated WAV/],
   ] as const) {
     it(`refuses ${name} and leaves no file behind`, async () => {
       job(GEMINI, { audio: { url: `${CDN}a.wav`, content_type: "audio/wav" } }, { body });

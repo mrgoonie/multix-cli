@@ -127,7 +127,8 @@ trả audio, nên multix cảnh báo rằng response 200 không chứng minh t�
   Response 200 có body không phải audio đã yêu cầu sẽ báo lỗi; các byte được
   lưu lại để kiểm tra trước, trừ khi Fish gắn nhãn JSON hoặc HTML, khi đó lỗi
   kèm thông báo của Fish. Các vấn đề nhỏ hơn khi kiểm tra được báo dưới dạng
-  cảnh báo.
+  cảnh báo, kể cả WAV chứa ít byte mẫu hơn kích thước `data` và RIFF khai báo
+  (kích thước giữ chỗ của WAV phát trực tuyến không bị coi là vấn đề).
 - Với `--json`, kết quả gồm `model_requested`, `model_header_sent`,
   `model_confirmed_by_response`, `voices`, `speakers`, `input_chars`,
   `input_utf8_bytes`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
