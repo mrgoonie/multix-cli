@@ -246,6 +246,7 @@ function falKlingPreview(
         resolution: KLING_PREVIEW_RESOLUTION,
         enable_safety_checker: safety,
       },
+      required_any: [["start_image_url"], ["end_image_url"]],
     },
     "draft-to-video": {
       name: "Kling 4.5 Preview Draft-to-Video (fal)",
@@ -269,6 +270,7 @@ function falKlingPreview(
     command: "fal run",
     example: byOperation.example,
     inputs: byOperation.inputs,
+    ...(byOperation.required_any ? { required_any: byOperation.required_any } : {}),
     outputs: [{ field: "video", modality: "video" }],
     async: true,
     preview: true,

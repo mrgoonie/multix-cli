@@ -70,6 +70,13 @@ describe("verified Kling 4.5 Preview endpoints", () => {
     expect(t2v && checkModelInput(t2v, {}).missing).toEqual(["prompt"]);
     const i2v = findModelCapability(ATLAS_I2V, "atlas");
     expect(i2v && checkModelInput(i2v, { prompt: "x" }).missing).toEqual(["image or last_image"]);
+    const falI2v = findModelCapability(FAL_I2V);
+    expect(falI2v && checkModelInput(falI2v, { prompt: "x" }).missing).toEqual([
+      "start_image_url or end_image_url",
+    ]);
+    expect(falI2v && checkModelInput(falI2v, { end_image_url: "https://x/b.png" }).missing).toEqual(
+      [],
+    );
     const draft = findModelCapability(ATLAS_DRAFT, "atlas");
     expect(draft && checkModelInput(draft, { resolution: "720p" })).toMatchObject({
       missing: ["draft_id"],
@@ -115,6 +122,7 @@ describe("fal list prices", () => {
       [FAL_T2V, { prompt: "x", duration: "5" }, "unsupported"],
       [FAL_T2V, { prompt: "x", duration: 5.5 }, "unsupported"],
       [FAL_T2V, { prompt: "x", resolution: "720p" }, "unsupported"],
+      [FAL_I2V, { prompt: "x", duration: 5 }, "missing_input"],
       [FAL_DRAFT, {}, "missing_input"],
       [FAL_DRAFT, { draft_id: "d", duration: 5 }, "unsupported"],
       [FAL_DRAFT, { draft_id: "d", resolution: "480p" }, "unsupported"],
@@ -124,6 +132,11 @@ describe("fal list prices", () => {
       expect(e, JSON.stringify(input)).toMatchObject({ status: "unknown", reason, high_usd: null });
     }
     expect(fal(FAL_T2V)).toMatchObject({ status: "unknown", reason: "missing_input" });
+    expect(fal(FAL_I2V, { prompt: "x" }).detail).toMatch(/start_image_url or end_image_url/);
+    expect(fal(FAL_I2V, { end_image_url: "https://x/b.png", duration: 5 })).toMatchObject({
+      status: "estimated",
+      upper_bound: "proven",
+    });
   });
 
   it("reports unknown when the billable duration cannot be known, and blocks a capped run", () => {

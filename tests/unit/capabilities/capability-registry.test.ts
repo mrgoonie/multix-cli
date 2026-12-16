@@ -192,7 +192,10 @@ describe("verified model registry", () => {
       if (m.command !== "fal run") continue;
       const json = m.example.match(/--input '(.+)'$/)?.[1];
       expect(json, m.model).toBeDefined();
-      expect(checkModelInput(m, JSON.parse(json ?? "{}")), m.model).toEqual({
+      // `--file field=path` sets that field to the uploaded file's URL.
+      const files = [...m.example.matchAll(/--file (\w+)=\S+/g)].map((f) => [f[1], "<url>"]);
+      const input = { ...JSON.parse(json ?? "{}"), ...Object.fromEntries(files) };
+      expect(checkModelInput(m, input), m.model).toEqual({
         unsupported: [],
         missing: [],
         invalid: [],

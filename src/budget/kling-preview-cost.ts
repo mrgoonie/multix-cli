@@ -32,7 +32,7 @@ export interface KlingPreviewEndpoint {
   resolutions: readonly string[];
   /** Fields the request must set. */
   required: readonly string[];
-  /** At least one of these must be set (Atlas image-to-video: image or last_image). */
+  /** At least one of these must be set (image-to-video: a first or a last frame). */
   required_any?: readonly string[];
   /** Fields the endpoint takes from the draft and rejects in the request. */
   rejected?: readonly string[];
@@ -69,6 +69,7 @@ export const KLING_PREVIEW_ENDPOINTS: readonly KlingPreviewEndpoint[] = [
     command: "fal run",
     resolutions: ["480p", "1080p"],
     required: [],
+    required_any: ["start_image_url", "end_image_url"],
     duration_nullable: true,
     completion: FAL_DRAFT,
   },
