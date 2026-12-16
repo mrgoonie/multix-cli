@@ -11,11 +11,17 @@ import { getOutputDir } from "../../../core/output-dir.js";
 import { checkUrlSafety } from "../../../core/url-safety.js";
 import { parseWaitTimeoutMs } from "../../../core/wait-timeout.js";
 import { inspectLocalMedia } from "../../fal/local-files.js";
-import { type WavePrediction, WaveSpeedClient, waveOutputUrls } from "../client.js";
+import {
+  WAVE_PREDICTION_ID,
+  type WavePrediction,
+  WaveSpeedClient,
+  waveOutputUrls,
+} from "../client.js";
 import {
   WAVESPEED_3D_MODELS,
   WAVESPEED_DEFAULT_3D_MODEL,
   WAVESPEED_ROUTING,
+  validateWaveModelId,
   wave3dModel,
 } from "../models.js";
 
@@ -117,7 +123,21 @@ async function applyFileFlags(
   }
 }
 
-async function printOrDownload(prediction: WavePrediction, flags: Flags): Promise<void> {
+/** WaveSpeedAI's result API documents no cost field, so no charge is reported here. */
+const WAVE_COST_NOTE =
+  "WaveSpeedAI reports no charge for a prediction; check billing in your WaveSpeedAI account.";
+
+/**
+ * `id` is the prediction ID this run validated (the submit response or the
+ * status argument). File names never use the result body's `id`, which is
+ * provider data and could carry path segments.
+ */
+async function printOrDownload(
+  prediction: WavePrediction,
+  flags: Flags,
+  id: string,
+): Promise<void> {
+  if (!WAVE_PREDICTION_ID.test(id)) throw new ProviderError("Invalid prediction ID", "wavespeed");
   if (flags.download === false) {
     console.log(JSON.stringify(prediction, null, 2));
     return;
@@ -138,7 +158,7 @@ async function printOrDownload(prediction: WavePrediction, flags: Flags): Promis
         : ".bin";
     const dest = flags.output
       ? path.resolve(flags.output)
-      : path.join(dir, `wavespeed-${prediction.id}-${index + 1}${ext}`);
+      : path.join(dir, `wavespeed-${id}-${index + 1}${ext}`);
     await downloadToFile(url, {
       dest,
       validateUrl: (value) => {
@@ -150,11 +170,11 @@ async function printOrDownload(prediction: WavePrediction, flags: Flags): Promis
   console.log(
     JSON.stringify(
       {
-        id: prediction.id,
+        id,
         model: prediction.model,
         status: prediction.status,
         files,
-        provider_reported_price: prediction.cost ?? prediction.price ?? null,
+        cost_note: WAVE_COST_NOTE,
       },
       null,
       2,
@@ -190,7 +210,7 @@ async function generate(
       submitted.status === "completed"
         ? submitted
         : await client.wait(submitted.id, { timeoutMs: parseWaitTimeoutMs(flags.waitTimeout) });
-    await printOrDownload(result, flags);
+    await printOrDownload(result, flags, submitted.id);
   } catch (error) {
     logger.error(
       `Prediction ${submitted.id} was accepted. Resume: multix wavespeed status ${submitted.id} --wait`,
@@ -226,6 +246,7 @@ export function registerWaveSpeedCommands(root: Command): void {
       .option("--file <field=path>", "Upload an image to field; field[]=path appends", collect, []),
   ).action(async (model: string, flags: Flags) => {
     if (!flags.input && !flags.file.length) throw new ValidationError("Provide --input or --file");
+    validateWaveModelId(model); // before the key lookup and any --file upload
     parseWaitTimeoutMs(flags.waitTimeout);
     const input = flags.input ? parseJsonInput(flags.input) : {};
     assertDownloadableInput(input, flags.download);
@@ -244,6 +265,7 @@ export function registerWaveSpeedCommands(root: Command): void {
   ).action(async (prompt: string | undefined, flags: Flags) => {
     const model =
       flags.model ?? (flags.ref.length ? WAVESPEED_DEFAULT_3D_MODEL : "tripo3d/h3.1/text-to-3d");
+    validateWaveModelId(model);
     buildWave3dInput(model, prompt, flags.ref); // preflight before any billable upload
     parseWaitTimeoutMs(flags.waitTimeout);
     const extra = flags.input ? parseJsonInput(flags.input) : {};
@@ -265,7 +287,7 @@ export function registerWaveSpeedCommands(root: Command): void {
       const timeoutMs = parseWaitTimeoutMs(flags.waitTimeout);
       const client = createWaveSpeedClient();
       const result = flags.wait ? await client.wait(id, { timeoutMs }) : await client.result(id);
-      if (flags.wait && result.status === "completed") await printOrDownload(result, flags);
+      if (flags.wait && result.status === "completed") await printOrDownload(result, flags, id);
       else console.log(JSON.stringify(result, null, 2));
     });
 

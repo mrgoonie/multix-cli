@@ -9,6 +9,7 @@ import {
   MultixError,
   ProviderError,
   ProviderJobFailedError,
+  ResponseTooLargeError,
 } from "../../core/errors.js";
 import { fetchJson } from "../../core/fetch-json.js";
 import { checkUrlSafety } from "../../core/url-safety.js";
@@ -20,10 +21,11 @@ export interface WavePrediction {
   status: string;
   outputs?: unknown[];
   error?: string | null;
-  cost?: unknown;
-  price?: unknown;
   timings?: unknown;
 }
+
+/** Prediction IDs are used in API paths and output file names. */
+export const WAVE_PREDICTION_ID = /^[a-zA-Z0-9_-]{1,150}$/;
 interface WaveEnvelope<T> {
   code: number;
   message?: string;
@@ -43,9 +45,13 @@ export class WaveSpeedClient {
     if (!apiKey.trim()) throw new ConfigError("WAVESPEED_API_KEY is not set");
   }
 
-  private async request<T>(suffix: string, method: "GET" | "POST", body?: object): Promise<T> {
+  private async send<T>(
+    suffix: string,
+    method: "GET" | "POST",
+    body?: object,
+  ): Promise<WaveEnvelope<T> | undefined> {
     const url = `${this.baseUrl.replace(/\/$/, "")}/${suffix.replace(/^\//, "")}`;
-    const res = await fetchJson<WaveEnvelope<T>>({
+    return fetchJson<WaveEnvelope<T> | undefined>({
       url,
       method,
       body,
@@ -54,6 +60,10 @@ export class WaveSpeedClient {
       timeoutMs: 60_000,
       maxBytes: 2 * 1024 * 1024,
     });
+  }
+
+  private async request<T>(suffix: string, method: "GET" | "POST", body?: object): Promise<T> {
+    const res = await this.send<T>(suffix, method, body);
     if (!res || res.code !== 200 || res.data === undefined) {
       throw new ProviderError(
         `WaveSpeedAI API error: ${String(res?.message ?? "invalid response")}`,
@@ -63,37 +73,43 @@ export class WaveSpeedClient {
     return res.data;
   }
 
-  /** POST exactly once: an ambiguous network failure may already have incurred a charge. */
+  /**
+   * POST exactly once: an ambiguous network failure may already have incurred a
+   * charge. Any failure once the server answered 2xx (empty, unreadable, oversized
+   * or envelope-less body, no valid ID) is also ambiguous: the job may be running.
+   */
   async submit(model: string, input: Record<string, unknown>): Promise<WavePrediction> {
     validateWaveModelId(model);
-    let data: WavePrediction;
+    const unknownState = (cause?: unknown) =>
+      new MultixError(
+        "WaveSpeedAI submit status unknown. It may have charged a job; check prediction history before retrying.",
+        "UNKNOWN_REMOTE_STATE",
+        cause === undefined ? undefined : { cause },
+      );
+    let res: WaveEnvelope<WavePrediction> | undefined;
     try {
-      data = await this.request<WavePrediction>(model, "POST", input);
+      res = await this.send<WavePrediction>(model, "POST", input);
     } catch (error) {
       if (
-        error instanceof HttpError &&
-        (error.status === 0 || error.status >= 500 || (error.status >= 200 && error.status < 300))
+        error instanceof ResponseTooLargeError ||
+        (error instanceof HttpError &&
+          (error.status === 0 ||
+            error.status >= 500 ||
+            (error.status >= 200 && error.status < 300)))
       ) {
-        throw new MultixError(
-          "WaveSpeedAI submit status unknown. It may have charged a job; check prediction history before retrying.",
-          "UNKNOWN_REMOTE_STATE",
-          { cause: error },
-        );
+        throw unknownState(error);
       }
       throw error;
     }
-    if (typeof data?.id !== "string" || !/^[a-zA-Z0-9_-]{1,150}$/.test(data.id)) {
-      throw new MultixError(
-        "WaveSpeedAI accepted submit without a valid prediction ID; check history before retrying.",
-        "UNKNOWN_REMOTE_STATE",
-      );
+    const data = res && typeof res === "object" && res.code === 200 ? res.data : undefined;
+    if (!data || typeof data.id !== "string" || !WAVE_PREDICTION_ID.test(data.id)) {
+      throw unknownState();
     }
     return data;
   }
 
   async result(id: string): Promise<WavePrediction> {
-    if (!/^[a-zA-Z0-9_-]{1,150}$/.test(id))
-      throw new ProviderError("Invalid prediction ID", "wavespeed");
+    if (!WAVE_PREDICTION_ID.test(id)) throw new ProviderError("Invalid prediction ID", "wavespeed");
     return this.request<WavePrediction>(`predictions/${id}/result`, "GET");
   }
 
@@ -155,6 +171,10 @@ export class WaveSpeedClient {
     const method = (ticket.upload.method ?? "PUT").toUpperCase();
     if (method !== "PUT" && method !== "POST")
       throw new ProviderError("Untrusted WaveSpeedAI upload method", "wavespeed");
+    // Check the returned media URL before sending any bytes, so a refused ticket uploads nothing.
+    if (typeof ticket.download_url !== "string" || !/^https:\/\//.test(ticket.download_url))
+      throw new ProviderError("Invalid WaveSpeedAI upload download URL", "wavespeed");
+    checkUrlSafety(ticket.download_url, { provider: "wavespeed", action: "fetch" });
     const headers = Object.fromEntries(
       Object.entries(ticket.upload.headers ?? {}).filter(
         ([name]) => name.toLowerCase() !== "authorization",
@@ -172,9 +192,6 @@ export class WaveSpeedClient {
         `WaveSpeedAI upload failed with HTTP ${response.status}`,
         "wavespeed",
       );
-    if (!/^https:\/\//.test(ticket.download_url))
-      throw new ProviderError("Invalid WaveSpeedAI upload download URL", "wavespeed");
-    checkUrlSafety(ticket.download_url, { provider: "wavespeed", action: "fetch" });
     return ticket.download_url;
   }
 }

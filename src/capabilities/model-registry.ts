@@ -363,7 +363,7 @@ const WAVE_3D_CAPABILITIES: readonly ModelCapability[] = WAVESPEED_3D_MODELS.map
     spec.mode === "text"
       ? { prompt: { type: "string", required: true } }
       : { [spec.field]: { type: spec.field === "images" ? "array" : "string", required: true } },
-  outputs: [{ field: "outputs", modality: "3d", formats: ["glb", "obj", "fbx", "zip"] }],
+  outputs: [{ field: "outputs", modality: "3d", formats: [...spec.formats] }],
   async: true,
   source: { url: spec.source, verified_at: THREE_D_VERIFIED_DATE },
 }));

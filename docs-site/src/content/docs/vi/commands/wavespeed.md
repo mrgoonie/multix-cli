@@ -3,7 +3,7 @@ title: WaveSpeedAI 3D
 description: Tạo mô hình 3D bằng Seed3D 2.0, Tripo H3.1, Hunyuan3D Rapid và Meshy.
 ---
 
-WaveSpeedAI là nhà cung cấp API tạo 3D bất đồng bộ, có Seed3D 2.0 độc lập với Atlas Cloud.
+WaveSpeedAI là nhà cung cấp API tạo 3D bất đồng bộ bằng một API key, có Seed3D 2.0 độc lập với Atlas Cloud. Nhà cung cấp này cũng nhận ID endpoint bất kỳ qua `wavespeed run`.
 
 ## Thiết lập
 
@@ -21,6 +21,13 @@ multix wavespeed 3d --ref ./object.png --model meshy/v7.1/image-to-3d
 
 Meshy multi-image chấp nhận 1–4 ảnh; Tripo multiview yêu cầu 2–4 ảnh (ảnh mặt trước ở vị trí đầu tiên). Xem danh sách: `multix wavespeed models`.
 
+Với các trường nâng cao, dùng JSON khớp với schema model của từng nhà cung cấp:
+
+```sh
+multix wavespeed 3d --ref ./object.png --model bytedance/seed3d-2.0/image-to-3d --input '{"subdivision_level":"high"}'
+multix wavespeed run bytedance/seed3d-2.0/image-to-3d --file image=./object.png --input '{"subdivision_level":"medium"}'
+```
+
 ## Tạo 3D từ mô tả
 
 ```sh
@@ -32,9 +39,14 @@ multix wavespeed 3d "a wooden chest" --model tripo3d/h3.1/text-to-3d
 ```sh
 multix wavespeed 3d --ref ./object.png --detach
 multix wavespeed status PREDICTION_ID --wait
+multix wavespeed status PREDICTION_ID --no-download
 ```
 
-Không tự động gọi lại POST khi không biết tác vụ đã được nhận hay chưa, để tránh bị tính tiền hai lần. Có thể tiếp tục truy vấn bằng `status`.
+Không tự động gọi lại POST khi không biết tác vụ đã được nhận hay chưa, vì tác vụ có thể đã chạy và đã bị tính tiền. Các request GET trạng thái có thể được thử lại; tiếp tục truy vấn bằng `status`. URL tải lên do API trả về là thông tin xác thực ngắn hạn, chỉ dùng để tải trực tiếp lên và không bao giờ nhận API key của WaveSpeedAI.
+
+Giá trên trang model chưa chắc là chi phí bị tính cuối cùng. Đừng giả định đơn giá trong catalog bằng chi phí của một lần tạo. WaveSpeedAI không báo chi phí của một prediction (API kết quả không có trường chi phí), nên JSON in ra sau khi tải không có giá; hãy xem mục thanh toán trong tài khoản WaveSpeedAI.
+
+Kết quả là tệp GLB. Tripo H3.1 trả về FBX khi bạn truyền `--input '{"quad":true}'`. Tệp tải về được đặt tên `wavespeed-<predictionId>-<n>.<ext>` theo ID prediction đã gửi hoặc đã truyền cho `status`.
 
 ## Tùy chọn
 
@@ -65,13 +77,16 @@ multix wavespeed run tripo3d/h3.1/image-to-3d --input '{"image":"https://example
 
 ## Các model qua fal.ai
 
+Client fal hiện có thêm lệnh 3D có kiểu:
+
 ```sh
 multix fal 3d --ref ./object.png --model hitem3d/hi3d/v3.0/image-to-3d --input '{"resolution":"2048quality"}'
 multix fal 3d --ref ./object.png --model hitem3d/hi3d/image-to-3d --input '{"model":"hitem3dv2.1","resolution":"1536pro"}'
 multix fal 3d --ref ./object.png --model fal-ai/hunyuan-3d/v3.1/pro/image-to-3d
 multix fal 3d --ref ./object.png --model meshy/v7.1/image-to-3d
+multix fal 3d --ref ./front.png --ref ./side.png --model tripo3d/h3.1/multiview-to-3d
 ```
 
-Tùy chọn nâng cao dùng JSON trong `--input` theo schema của từng model. Giá niêm yết theo đơn vị có thể khác chi phí hoàn thành thực tế.
+Job fal hỗ trợ `--detach` và tiếp tục theo receipt bằng `multix fal result/status` sẵn có. Schema và mức giá của từng nhà cung cấp khác nhau.
 
-**Tài liệu:** [WaveSpeed API upload](https://wavespeed.ai/docs/upload-files-api), [API polling](https://wavespeed.ai/docs/get-result), [fal Hi3D](https://fal.ai/models/hitem3d/hi3d/v3.0/image-to-3d/api).
+**Tài liệu:** [WaveSpeed API upload](https://wavespeed.ai/docs/upload-files-api), [API polling](https://wavespeed.ai/docs/get-result), [model Seed3D](https://wavespeed.ai/models/bytedance/seed3d-2.0/image-to-3d), [fal Hi3D](https://fal.ai/models/hitem3d/hi3d/v3.0/image-to-3d/api).

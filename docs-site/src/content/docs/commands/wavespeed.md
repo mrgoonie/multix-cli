@@ -44,7 +44,9 @@ multix wavespeed status PREDICTION_ID --no-download
 
 A failed submit with uncertain status is **not retried automatically** because the remote job may have started and incurred charges. GET status requests may be retried. Returned storage upload URLs are short-lived credentials and are used only for direct upload, without the WaveSpeed API key.
 
-Prices shown on model pages are not necessarily the final billed cost. Do not assume a catalog unit price equals one generation.
+Prices shown on model pages are not necessarily the final billed cost. Do not assume a catalog unit price equals one generation. WaveSpeedAI reports no charge for a prediction (its result API has no cost field), so the JSON printed after a download carries no price; check billing in your WaveSpeedAI account.
+
+Outputs are GLB. Tripo H3.1 returns FBX when you pass `--input '{"quad":true}'`. Downloaded files are named `wavespeed-<predictionId>-<n>.<ext>` from the prediction ID that was submitted or passed to `status`.
 
 ## Options
 

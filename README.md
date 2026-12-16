@@ -942,7 +942,8 @@ multix wavespeed upload ./object.png                                       # pri
 
 - Local images are uploaded through WaveSpeedAI's two-step upload: the API key only requests a signed storage URL, and the bytes go to that URL without the key.
 - A submit whose outcome is unknown (dropped connection, 5xx) is never retried, since the job may already be billed; check your WaveSpeedAI prediction history or resume with `status`.
-- The JSON printed after a download carries `provider_reported_price` only when WaveSpeedAI reports one; a model page's list price is not the charge for a given run.
+- WaveSpeedAI reports no charge for a prediction (its result API has no cost field), so the JSON printed after a download carries no price; check billing in your WaveSpeedAI account. A model page's list price is not the charge for a given run.
+- Outputs are GLB; Tripo H3.1 returns FBX when you pass `--input '{"quad":true}'`. Files are named `wavespeed-<predictionId>-<n>.<ext>` from the validated prediction ID.
 
 For typed 3D on fal.ai (Tripo H3.1, Hi3D v3.0/v2.1, Hunyuan3D 3.1 Pro/Rapid, Meshy v7/v7.1) use `multix fal 3d`:
 

@@ -55,4 +55,4 @@ Output follows each endpoint: Hunyuan3D 3.1 Rapid text-to-3D returns OBJ, Hi3D f
 
 ## Cost
 
-Neither command has a pre-flight price: texture, geometry and PBR settings change the charge. A model page's list price is not the cost of one run; use the provider-reported figure when one is printed.
+Neither command has a pre-flight price: texture, geometry and PBR settings change the charge. A model page's list price is not the cost of one run. WaveSpeedAI reports no charge for a prediction (its result API has no cost field), so the printed JSON carries none; check billing in the WaveSpeedAI account.

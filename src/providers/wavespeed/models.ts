@@ -12,8 +12,16 @@ export interface Wave3DModel {
   mode: "image" | "multi-image" | "text";
   field: "image" | "images" | "prompt";
   maxImages: number;
+  /**
+   * Mesh files the model page documents. GLB everywhere; Tripo also returns FBX
+   * when `quad` is set. Other formats are not documented, so none are claimed.
+   */
+  formats: readonly string[];
   source: string;
 }
+
+const GLB = ["glb"] as const;
+const TRIPO_FORMATS = ["glb", "fbx"] as const;
 
 export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
   {
@@ -21,6 +29,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
     mode: "image",
     field: "image",
     maxImages: 1,
+    formats: GLB,
     source: "https://wavespeed.ai/models/bytedance/seed3d-2.0/image-to-3d",
   },
   {
@@ -28,6 +37,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
     mode: "image",
     field: "image",
     maxImages: 1,
+    formats: TRIPO_FORMATS,
     source: "https://wavespeed.ai/models/tripo3d/h3.1/image-to-3d",
   },
   {
@@ -35,6 +45,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
     mode: "text",
     field: "prompt",
     maxImages: 0,
+    formats: TRIPO_FORMATS,
     source: "https://wavespeed.ai/models/tripo3d/h3.1/text-to-3d",
   },
   {
@@ -42,6 +53,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
     mode: "multi-image",
     field: "images",
     maxImages: 4,
+    formats: TRIPO_FORMATS,
     source: "https://wavespeed.ai/models/tripo3d/h3.1/multiview-to-3d",
   },
   {
@@ -49,6 +61,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
     mode: "image",
     field: "image",
     maxImages: 1,
+    formats: GLB,
     source: "https://wavespeed.ai/models/wavespeed-ai/hunyuan-3d-v3.1/image-to-3d-rapid",
   },
   {
@@ -56,6 +69,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
     mode: "text",
     field: "prompt",
     maxImages: 0,
+    formats: GLB,
     source: "https://wavespeed.ai/models/wavespeed-ai/hunyuan-3d-v3.1/text-to-3d-rapid",
   },
   ...(["v7", "v7.1"] as const).flatMap((version) => [
@@ -64,6 +78,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
       mode: "image" as const,
       field: "image" as const,
       maxImages: 1,
+      formats: GLB,
       source: `https://wavespeed.ai/models/meshy/${version}/image-to-3d`,
     },
     {
@@ -71,6 +86,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
       mode: "multi-image" as const,
       field: "images" as const,
       maxImages: 4,
+      formats: GLB,
       source: `https://wavespeed.ai/models/meshy/${version}/multi-image-to-3d`,
     },
     {
@@ -78,6 +94,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
       mode: "text" as const,
       field: "prompt" as const,
       maxImages: 0,
+      formats: GLB,
       source: `https://wavespeed.ai/models/meshy/${version}/text-to-3d`,
     },
   ]),
