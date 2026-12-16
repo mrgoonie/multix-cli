@@ -60,6 +60,25 @@ describe("planFishTts", () => {
     ).toThrow(/speaker:2/);
   });
 
+  it("accepts multi-speaker text on s3-pro and s3-pro-free", () => {
+    for (const model of ["s3-pro", "s3-pro-free"] as const) {
+      const result = plan({
+        model,
+        text: "<|speaker:0|>Hi.<|speaker:1|>Hello.",
+        voices: [VOICE_A, VOICE_B],
+      });
+      expect(result.body.reference_id).toEqual([VOICE_A, VOICE_B]);
+    }
+  });
+
+  it("refuses --latency low on s3-pro-free, which Fish does not offer it on", () => {
+    expect(() => plan({ model: "s3-pro-free", latency: "low" })).toThrow(
+      /not available on s3-pro-free/,
+    );
+    expect(plan({ model: "s3-pro-free", latency: "balanced" }).body.latency).toBe("balanced");
+    expect(plan({ model: "s3-pro", latency: "low" }).body.latency).toBe("low");
+  });
+
   it("warns, without failing, on unbalanced phoneme tags and unused voices", () => {
     const result = plan({
       text: "<|speaker:0|>Say <|phoneme_start|>t o",

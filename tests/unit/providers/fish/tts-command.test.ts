@@ -165,6 +165,17 @@ describe("fish tts", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("sends the S3 Pro headers and names s3-pro as what Fish bills a misspelt header as", async () => {
+    stubFetch(() => audio());
+    await run("tts", "--text", "Hi", "--model", "s3-pro");
+    await run("tts", "--text", "Hi", "--model", "s3-pro-free");
+    expect(calls.map((c) => c.headers.get("model"))).toEqual(["s3-pro", "s3-pro-free"]);
+    await expect(run("tts", "--text", "Hi", "--model", "s3pro")).rejects.toThrow(
+      /bills any other value as s3-pro\)/,
+    );
+    expect(calls).toHaveLength(2);
+  });
+
   it("prints the saved path in text mode and copies to --output", async () => {
     stubFetch(() => audio());
     const target = path.join(tmp, "copy", "line.mp3");

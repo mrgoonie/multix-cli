@@ -1,7 +1,7 @@
 /**
  * multix fish tts — native Fish Audio text-to-speech (POST /v1/tts), Drama 3
  * by default. The model goes in the exact `model` header from an allowlist:
- * Fish serves any other value (or none) as s2.1-pro and still answers 200, so
+ * Fish serves any other value (or none) as s3-pro and still answers 200, so
  * the result records the header that was sent and says the response does not
  * confirm it. The audio is checked (container, sample rate, duration, SHA-256)
  * before the run reports success. The request is sent once, never retried.

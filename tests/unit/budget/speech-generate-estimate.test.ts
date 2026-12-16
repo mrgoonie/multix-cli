@@ -170,6 +170,14 @@ describe("fish tts estimates", () => {
     expect(free).toMatchObject({ status: "estimated", expected_usd: 0 });
   });
 
+  it("prices s3-pro at USD 15 and s3-pro-free at USD 0 per million UTF-8 bytes", () => {
+    const s3 = estimateCommand("fish tts", { text: TEXT, model: "s3-pro" }, { at: LIST });
+    expect(s3).toMatchObject({ status: "estimated", model: "s3-pro" });
+    expect(s3.expected_usd).toBeCloseTo((bytes * 15) / 1_000_000, 12);
+    const free = estimateCommand("fish tts", { text: TEXT, model: "s3-pro-free" }, { at: LIST });
+    expect(free).toMatchObject({ status: "estimated", expected_usd: 0 });
+  });
+
   it("prices the text after inline alias rules from a dictionary file read by the caller", () => {
     const fishDictionaries = [
       { items: [{ key: "km/h", value: "kilometers per hour", type: "alias" as const }] },

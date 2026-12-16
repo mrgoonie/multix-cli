@@ -3,7 +3,7 @@
  *
  * The TTS model is chosen by the `model` HTTP header, not the body. A request
  * whose header is missing or not an exact match is served and billed as
- * `s2.1-pro`, and the 200 audio response carries nothing that names the model
+ * `s3-pro`, and the 200 audio response carries nothing that names the model
  * that ran, so multix sends only header values from this allowlist.
  * Docs: https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech
  */
@@ -14,18 +14,28 @@ export const FISH_TTS_SOURCE =
   "https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech";
 
 /** `model` header values /v1/tts accepts (exact spelling). */
-export const FISH_TTS_MODELS = ["drama-3", "s2.1-pro", "s2.1-pro-free", "s2-pro", "s1"] as const;
+export const FISH_TTS_MODELS = [
+  "drama-3",
+  "s3-pro",
+  "s3-pro-free",
+  "s2.1-pro",
+  "s2.1-pro-free",
+  "s2-pro",
+  "s1",
+] as const;
 export type FishTtsModel = (typeof FISH_TTS_MODELS)[number];
 
 export const DEFAULT_FISH_TTS_MODEL: FishTtsModel = "drama-3";
 export const FISH_TTS_MODEL_ENV = "FISH_TTS_MODEL";
 
 /** What Fish serves when the header is missing or misspelled. */
-export const FISH_SERVER_DEFAULT_MODEL: FishTtsModel = "s2.1-pro";
+export const FISH_SERVER_DEFAULT_MODEL: FishTtsModel = "s3-pro";
 
-/** Multi-speaker (`<|speaker:N|>` with a reference_id array) works on the S2 family and drama-3, not s1. */
+/** Multi-speaker (`<|speaker:N|>` with a reference_id array) works on S3, the S2 family and drama-3, not s1. */
 export const FISH_MULTI_SPEAKER_MODELS: readonly FishTtsModel[] = [
   "drama-3",
+  "s3-pro",
+  "s3-pro-free",
   "s2.1-pro",
   "s2.1-pro-free",
   "s2-pro",

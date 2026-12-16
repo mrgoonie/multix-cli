@@ -30,8 +30,10 @@ không gửi voice nào và Fish tự chọn.
 | Model | Ghi chú |
 | --- | --- |
 | `drama-3` (mặc định) | Hỗ trợ nhiều giọng. |
-| `s2.1-pro` | Model Fish dùng khi header `model` bị thiếu hoặc không khớp chính xác. |
-| `s2.1-pro-free` | Fish niêm yết giá $0. |
+| `s3-pro` | Model Fish khuyên dùng, cũng là model Fish dùng khi header `model` bị thiếu hoặc không khớp chính xác. Hỗ trợ nhiều giọng. |
+| `s3-pro-free` | Cùng model đó, Fish niêm yết giá $0 trong giới hạn sử dụng hợp lý; không dùng được `--latency low`. Hỗ trợ nhiều giọng. |
+| `s2.1-pro` | Hỗ trợ nhiều giọng. |
+| `s2.1-pro-free` | Bản miễn phí của `s2.1-pro`. |
 | `s2-pro` | Hỗ trợ nhiều giọng. |
 | `s1` | Một voice mỗi request; không nhận văn bản nhiều giọng. |
 
@@ -43,7 +45,7 @@ byte UTF-8 của văn bản đúng như khi gửi, kể cả tag; xem
 
 Fish chọn model theo đúng giá trị header HTTP `model`, không theo body của
 request. Header bị thiếu hoặc viết sai vẫn được phục vụ, và tính phí, như
-`s2.1-pro` với response 200 bình thường, và response audio không ghi tên model
+`s3-pro` với response 200 bình thường, và response audio không ghi tên model
 đã chạy. Vì vậy multix chỉ gửi các giá trị trong danh sách trên và từ chối mọi
 giá trị khác trước khi gửi. Kết quả JSON ghi `model_header_sent` cùng
 `model_confirmed_by_response: false`: header là thứ multix đã gửi, không phải
@@ -77,7 +79,7 @@ cảnh báo, vì Fish có thể đọc chúng thành tiếng.
 
 ## Hội thoại nhiều giọng
 
-`drama-3`, `s2.1-pro`, `s2.1-pro-free` và `s2-pro` lồng tiếng tối đa 10 người
+`drama-3`, `s3-pro`, `s3-pro-free`, `s2.1-pro`, `s2.1-pro-free` và `s2-pro` lồng tiếng tối đa 10 người
 nói trong một request. Gắn `<|speaker:N|>` trước mỗi lượt và truyền một
 `--voice` cho mỗi người nói, theo thứ tự chỉ số (`--voice` của speaker 0 đứng
 đầu):

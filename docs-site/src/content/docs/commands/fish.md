@@ -30,8 +30,10 @@ voice and Fish chooses one.
 | Model | Notes |
 | --- | --- |
 | `drama-3` (default) | Multi-speaker capable. |
-| `s2.1-pro` | What Fish serves when the `model` header is missing or not an exact match. |
-| `s2.1-pro-free` | Listed at $0 by Fish. |
+| `s3-pro` | Fish's recommended model, and what Fish serves when the `model` header is missing or not an exact match. Multi-speaker capable. |
+| `s3-pro-free` | The same model, listed at $0 by Fish under fair-use limits; `--latency low` is not available on it. Multi-speaker capable. |
+| `s2.1-pro` | Multi-speaker capable. |
+| `s2.1-pro-free` | Free tier of `s2.1-pro`. |
 | `s2-pro` | Multi-speaker capable. |
 | `s1` | One voice per request; no multi-speaker text. |
 
@@ -42,7 +44,7 @@ of the text as sent, tags included; see
 ### Why the model header is restricted
 
 Fish chooses the model from the exact HTTP `model` header, not the request
-body. A missing or misspelled header is served, and billed, as `s2.1-pro` with
+body. A missing or misspelled header is served, and billed, as `s3-pro` with
 a normal 200 response, and the audio response does not name the model that
 ran. So multix only sends values from the list above and rejects anything else
 before sending. The JSON result reports `model_header_sent` together with
@@ -77,7 +79,7 @@ produce a warning, because Fish may read them aloud.
 
 ## Multi-speaker dialogue
 
-`drama-3`, `s2.1-pro`, `s2.1-pro-free`, and `s2-pro` voice up to 10 speakers in
+`drama-3`, `s3-pro`, `s3-pro-free`, `s2.1-pro`, `s2.1-pro-free`, and `s2-pro` voice up to 10 speakers in
 one request. Tag each turn with `<|speaker:N|>` and pass one `--voice` per
 speaker, in index order (`--voice` for speaker 0 first):
 

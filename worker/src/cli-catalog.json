@@ -7690,7 +7690,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Fish TTS model, sent as the exact model header: drama-3, s2.1-pro, s2.1-pro-free, s2-pro, s1 (env FISH_TTS_MODEL)",
+              "description": "Fish TTS model, sent as the exact model header: drama-3, s3-pro, s3-pro-free, s2.1-pro, s2.1-pro-free, s2-pro, s1 (env FISH_TTS_MODEL)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

@@ -445,6 +445,11 @@ export function planFishTts(input: FishTtsInput): FishTtsPlan {
   ) {
     throw new ValidationError(`--latency must be one of ${FISH_LATENCIES.join(", ")}`);
   }
+  if (input.latency === "low" && model === "s3-pro-free") {
+    throw new ValidationError(
+      "--latency low is not available on s3-pro-free; use normal or balanced, or --model s3-pro",
+    );
+  }
   const dictionaries = input.dictionaries ? validateDictionaries(input.dictionaries) : undefined;
   if (dictionaries && "id" in (dictionaries[0] ?? {})) {
     warnings.push(
