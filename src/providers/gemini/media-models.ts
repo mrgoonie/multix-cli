@@ -18,7 +18,6 @@
 
 import type { DiscoveredModel, Task } from "../../capabilities/capability-types.js";
 import { type FetchLike, fetchJson } from "../../core/fetch-json.js";
-import { LYRIA_REALTIME_MODEL } from "./lyria-realtime.js";
 import { LYRIA_MODELS } from "./lyria.js";
 import { isOmniVideoModel, isVeoVideoModel } from "./models.js";
 import { GEMINI_TTS_MODELS } from "./voices.js";
@@ -45,7 +44,7 @@ export const MEDIA_FAMILIES: readonly MediaFamily[] = [
     pattern: /^lyria-/,
     output: "music",
     tasks: ["music"],
-    source: "https://ai.google.dev/gemini-api/docs/music-generation",
+    source: "https://aistudio.google.com/docs/music-generation",
   },
   {
     pattern: /^veo-/,
@@ -208,8 +207,8 @@ export function geminiCommandFor(id: string, task: Task): string | undefined {
     case "speech":
       return GEMINI_TTS_MODELS.has(id) ? "gemini generate-speech" : undefined;
     case "music":
-      if (Object.hasOwn(LYRIA_MODELS, id)) return "gemini generate-music";
-      return id === LYRIA_REALTIME_MODEL ? "gemini music-live" : undefined;
+      // lyria-realtime-exp was shut down on 2026-12-15 and has no runnable command.
+      return Object.hasOwn(LYRIA_MODELS, id) ? "gemini generate-music" : undefined;
     default:
       return undefined;
   }

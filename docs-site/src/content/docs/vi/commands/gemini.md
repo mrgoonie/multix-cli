@@ -268,48 +268,14 @@ multix gemini generate-music --model lyria-4 --previous-interaction-id <id> \
   tục được sau khi file hết hạn, nên giữ file tham chiếu dưới 20 MB cho chuỗi
   chỉnh sửa dài. Lần chạy một lượt không thay đổi.
 
-### Lyria RealTime
+### Lyria RealTime (đã ngừng)
 
-`music-live` ghi một phiên nhạc không lời từ Lyria RealTime
-(`lyria-realtime-exp`, thử nghiệm) ra file WAV stereo 48 kHz, 16-bit. Phiên
-chạy qua WebSocket nên cần Node.js 22 trở lên.
-
-```bash
-multix gemini music-live --prompt "minimal techno" --prompt "rain" --weight 1 --weight 0.4 \
-  --bpm 124 --density 0.6 --duration 60
-multix gemini music-live --prompts-file session.json --duration 120 --output live.wav
-```
-
-- Lặp `--prompt` cùng `--weight` tương ứng (mặc định 1.0) để pha trộn phong
-  cách.
-- Tham số điều khiển: `--bpm` (60–200), `--density` và `--brightness` (0–1),
-  `--guidance` (0–6), `--temperature` (0–3), `--top-k` (1–1000), `--seed`,
-  `--scale` (ví dụ `C_MAJOR_A_MINOR`), `--mode`
-  (`QUALITY|DIVERSITY|VOCALIZATION`), `--mute-bass`, `--mute-drums` và
-  `--only-bass-and-drums`. Đổi BPM hoặc scale sẽ reset ngữ cảnh của model, tạo
-  ra một đoạn chuyển nghe rõ.
-- `--prompts-file` nhận JSON gồm `prompts`, `config` tùy chọn (các flag ghi đè
-  lên nó) và `changes` tùy chọn để áp dụng prompt hoặc config mới tại một thời
-  điểm trong bản ghi:
-
-  ```json
-  {
-    "prompts": [{ "text": "lo-fi hip hop", "weight": 1 }],
-    "config": { "bpm": 80, "density": 0.4 },
-    "changes": [{ "at": 30, "prompts": [{ "text": "jazz piano", "weight": 1 }] }]
-  }
-  ```
-
-- `--duration` (1–600 giây, mặc định 30) là độ dài âm thanh cần ghi. Ctrl-C
-  dừng ghi sớm, vẫn ghi ra file WAV hợp lệ (sao chép sang `--output` nếu có) và
-  thoát với mã 130. Nếu server kết thúc phiên sớm,
-  phần đã ghi được giữ lại, lệnh thoát với mã 1 và phiên không được khởi động
-  lại.
-- Đầu ra chỉ có nhạc không lời. Google chưa công bố giá cho Lyria RealTime, nên
-  `--estimate` báo không rõ giá và `--max-cost` từ chối chạy. `--dry-run` in các
-  message của phiên mà không kết nối.
-- API key được gửi trong header bắt tay `x-goog-api-key`, không bao giờ nằm
-  trong URL WebSocket. Phiên bị đóng trước khi có âm thanh được báo là lỗi giới
-  hạn (hết quota, thử key `GEMINI_API_KEY_<n>` kế tiếp), lỗi xác thực (key sai
-  hoặc thiếu quyền) hoặc lỗi không tìm thấy (model không tồn tại).
-- Remote MCP server không chạy `music-live`.
+Google đã ngừng Lyria RealTime và Live Music API (`lyria-realtime-exp`) từ
+ngày 2026-12-15 ([thông báo của Google](https://aistudio.google.com/docs/realtime-music-generation)).
+`multix gemini music-live` chỉ được giữ lại để các script cũ nhận được câu trả
+lời rõ ràng: lệnh từ chối trước khi đọc key hoặc mở kết nối, với `CONFIG_ERROR`
+(mã thoát 3 khi dùng `--json`; hãy đổi sang lệnh khác, chạy lại không bao giờ giúp được). Hãy dùng
+[`generate-music`](#music): `--model lyria-4` (cả bài, gói trả phí),
+`--model lyria-3.5` (cả bài) hoặc `--model lyria-3-clip-preview` (clip 30 giây).
+`lyria-realtime-exp` không còn là model đã xác minh, và `multix models` không bao
+giờ đề xuất nó như một model chạy được.

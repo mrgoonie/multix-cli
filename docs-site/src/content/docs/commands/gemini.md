@@ -271,46 +271,14 @@ multix gemini generate-music --model lyria-4 --previous-interaction-id <id> \
   cannot be followed after that file expires, so keep references under 20 MB
   for long edit chains. One-shot runs are unchanged.
 
-### Lyria RealTime
+### Lyria RealTime (retired)
 
-`music-live` records an instrumental session from Lyria RealTime
-(`lyria-realtime-exp`, experimental) to a 48 kHz, 16-bit stereo WAV file. The
-session runs over a WebSocket, so it needs Node.js 22 or newer.
-
-```bash
-multix gemini music-live --prompt "minimal techno" --prompt "rain" --weight 1 --weight 0.4 \
-  --bpm 124 --density 0.6 --duration 60
-multix gemini music-live --prompts-file session.json --duration 120 --output live.wav
-```
-
-- Repeat `--prompt` with a matching `--weight` (default 1.0) to blend styles.
-- Controls: `--bpm` (60–200), `--density` and `--brightness` (0–1),
-  `--guidance` (0–6), `--temperature` (0–3), `--top-k` (1–1000), `--seed`,
-  `--scale` (for example `C_MAJOR_A_MINOR`), `--mode`
-  (`QUALITY|DIVERSITY|VOCALIZATION`), `--mute-bass`, `--mute-drums` and
-  `--only-bass-and-drums`. A BPM or scale change resets the model's context,
-  which makes an audible transition.
-- `--prompts-file` takes JSON with `prompts`, an optional `config` (flags
-  override it) and optional `changes` that apply new prompts or config at a
-  point in the recording:
-
-  ```json
-  {
-    "prompts": [{ "text": "lo-fi hip hop", "weight": 1 }],
-    "config": { "bpm": 80, "density": 0.4 },
-    "changes": [{ "at": 30, "prompts": [{ "text": "jazz piano", "weight": 1 }] }]
-  }
-  ```
-
-- `--duration` (1–600 seconds, default 30) is the length of audio to record.
-  Ctrl-C ends the recording early, writes a valid WAV file (copied to
-  `--output` when given) and exits 130. If the server ends the session early, the partial recording is kept, the command
-  exits 1, and the session is not restarted.
-- The output is instrumental only. Google publishes no price for Lyria
-  RealTime yet, so `--estimate` reports it as unknown and `--max-cost` refuses
-  it. `--dry-run` prints the session messages without connecting.
-- The API key is sent in the `x-goog-api-key` handshake header, never in the
-  WebSocket URL. A session that closes before any audio is reported as a rate
-  limit (quota, the next `GEMINI_API_KEY_<n>` key is tried), an auth error (bad
-  key or permission) or a not-found error (unknown model).
-- The remote MCP server does not run `music-live`.
+Google shut down Lyria RealTime and the Live Music API (`lyria-realtime-exp`)
+on 2026-12-15 ([Google's notice](https://aistudio.google.com/docs/realtime-music-generation)).
+`multix gemini music-live` is kept only so old scripts get a clear answer: it
+refuses before it reads a key or opens a connection, with `CONFIG_ERROR`
+(exit code 3 with `--json`; switch commands, retrying never helps). Use
+[`generate-music`](#music) instead: `--model lyria-4` (full song, paid
+tier), `--model lyria-3.5` (full song) or `--model lyria-3-clip-preview` (30 s
+clip). `lyria-realtime-exp` is no longer a verified model, and `multix models`
+never offers it as runnable.

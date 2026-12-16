@@ -188,7 +188,7 @@ describe("verified model registry", () => {
         expect(findSpeechModel(m.model), m.model).toBeDefined();
         continue;
       }
-      // Typed-flag commands (gemini generate-music, music-live) have no --input example.
+      // Typed-flag commands (gemini generate-music) have no --input example.
       if (m.command !== "fal run") continue;
       const json = m.example.match(/--input '(.+)'$/)?.[1];
       expect(json, m.model).toBeDefined();
@@ -211,7 +211,6 @@ describe("verified model registry", () => {
       "lyria-3-clip-preview",
       "lyria-3.5",
       "lyria-4",
-      "lyria-realtime-exp",
     ]);
     expect(verifiedModels({ task: "image" })).toEqual([]);
     expect(verifiedModels({ provider: "openrouter" })).toEqual([]);

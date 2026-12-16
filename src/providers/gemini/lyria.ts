@@ -20,7 +20,7 @@
  * block in a `model_output` step, and the lyrics or song structure as text
  * blocks next to it.
  *
- * Reference: https://ai.google.dev/gemini-api/docs/music-generation
+ * Reference: https://aistudio.google.com/docs/music-generation
  */
 
 import { ProviderError, ValidationError } from "../../core/errors.js";

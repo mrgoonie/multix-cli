@@ -141,9 +141,7 @@ multix minimax generate-music --lyrics "..." [--model music-2.5]
 multix gemini generate-music --prompt "warm folk ballad" [--model lyria-3.5] [--lyrics-file lyrics.txt] [--image mood.png] [--output-format wav] [--no-wait]
 # A timed-out, interrupted or --no-wait run is already billed: fetch it (GET only), never rerun generate-music.
 multix gemini music-status <interaction-id> --download [--output song.mp3]
-# Lyria RealTime (experimental, instrumental only, Node 22+, unpriced, local CLI only): weighted prompts to a 48 kHz WAV.
-# --prompts-file JSON {prompts:[{text,weight}], config?, changes?:[{at,prompts?,config?}]}; Ctrl-C keeps a valid WAV.
-multix gemini music-live --prompt "minimal techno" --prompt "rain" --weight 1 --weight 0.4 [--bpm 124] [--duration 60] [--output live.wav]
+# gemini music-live is retired (Google shut down Lyria RealTime 2026-12-15): it refuses with CONFIG_ERROR (exit 3 with --json); use generate-music.
 multix elevenlabs music --prompt "dreamy synthwave loop" [--music-length-ms 30000]
 multix elevenlabs sfx --text "car engine starting" [--duration-seconds 5]
 ```

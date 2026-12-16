@@ -2,8 +2,8 @@
  * Lyria is billed per song: $0.04 for a lyria-3-clip-preview clip and $0.08
  * for a lyria-3.5 song. The estimate is a proven flat price that --max-cost
  * can enforce, and the receipt computes the actual cost from the request
- * count the command records. Lyria RealTime has no published price, so its
- * estimate stays unknown. Pure functions, no network.
+ * count the command records. The retired `gemini music-live` (Lyria
+ * RealTime, shut down 2026-12-15) is never priced. Pure functions, no network.
  */
 
 import { describe, expect, it } from "vitest";
@@ -71,7 +71,7 @@ describe("gemini generate-music cost", () => {
     expect(receipt).toMatchObject({ status: "computed", actual_usd: 0.1, variance_usd: 0 });
   });
 
-  it("leaves Lyria RealTime unpriced", () => {
+  it("never prices the retired music-live command", () => {
     expect(pricedCommands()).not.toContain("gemini music-live");
     expect(estimateCommand("gemini music-live", {}, { at: AT }).status).not.toBe("estimated");
   });
