@@ -107,7 +107,9 @@ when its `--input` has fields such a model does not take, misses a required
 one, or uses a value outside its listed choices. `--live` (with `--task`) marks
 each catalog model verified or not, and a verified model the catalog no longer
 lists with status `missing` (unless the catalog was too long to read in full,
-`truncated`, when it stays unknown). Catalogs are cached for a day in `~/.multix/cache/models`
+`truncated`, when it stays unknown). The Gemini list is per key, so a verified
+Gemini model that key omits gets status `not-listed-for-key` instead (the key
+may lack access, as `lyria-4` needs a paid tier). Catalogs are cached for a day in `~/.multix/cache/models`
 (`--refresh` refetches); offline, a stale copy up to 7 days old is used, or the
 catalog is reported `unavailable` and nothing is claimed available.
 

@@ -40,12 +40,16 @@ https://multix.zuey.me/llms.txt
    names. Gemini reports no output modality, so a model counts as media only
    when it belongs to a family Google documents as producing media; text-only
    models and unknown families are left out. That list is what one key can
-   use, cached per key (never shared); without a key the Gemini source is
-   `unavailable` and verified Gemini models stay `listed: null`. Each model is
+   use, cached per key (never shared), so its source carries `scope: "key"`;
+   without a key the Gemini source is `unavailable` and verified Gemini models
+   stay `listed: null`. A discovered Gemini id that a gemini command accepts
+   (for example `gemini-2.5-flash-image` with `gemini generate`) names that
+   `command`; other ids say no multix command runs them. Each model is
    marked `verified` or not, with `listed`
    (`true`/`false`, or `null` when the catalog could not be read in full) and status
-   `missing` for a verified model the catalog no longer lists (removed or
-   renamed). Catalogs are cached for a day in `~/.multix/cache/models`
+   `missing` for a verified model a public catalog no longer lists (removed or
+   renamed), or `not-listed-for-key` for one the key's list omits: the key may
+   lack access (`lyria-4` needs a paid-tier key), so it is not called removed. Catalogs are cached for a day in `~/.multix/cache/models`
    (`--refresh` refetches; `MULTIX_CACHE_DIR` and `MULTIX_MODELS_TTL` override
    the directory and TTL in seconds, up to 7 days). Offline, a stale copy up to 7 days
    old is used; with no such copy the catalog is `unavailable` and nothing is

@@ -40,12 +40,17 @@ https://multix.zuey.me/llms.txt
    Models API của key đó nêu. Gemini không báo modality đầu ra, nên một model
    chỉ được tính là media khi thuộc một họ model mà Google ghi rõ là tạo media;
    model chỉ trả về text và họ model chưa biết bị loại ra. Danh sách đó là những
-   gì một key dùng được, được cache riêng theo từng key (không chia sẻ); không có
-   key thì nguồn Gemini là `unavailable` và các model Gemini đã xác minh giữ
-   `listed: null`. Mỗi model được đánh dấu `verified` hay
+   gì một key dùng được, được cache riêng theo từng key (không chia sẻ), nên nguồn
+   của nó có `scope: "key"`; không có key thì nguồn Gemini là `unavailable` và
+   các model Gemini đã xác minh giữ `listed: null`. Một id Gemini được phát hiện
+   mà lệnh gemini nhận (ví dụ `gemini-2.5-flash-image` với `gemini generate`)
+   ghi rõ `command` đó; các id khác ghi là chưa có lệnh multix nào chạy được.
+   Mỗi model được đánh dấu `verified` hay
    không, kèm `listed` (`true`/`false`, hoặc `null` khi không đọc được toàn bộ catalog)
-   và trạng thái `missing` cho model đã xác minh mà catalog không còn liệt kê
-   (đã bị gỡ hoặc đổi tên). Catalog được cache một ngày trong
+   và trạng thái `missing` cho model đã xác minh mà catalog công khai không còn
+   liệt kê (đã bị gỡ hoặc đổi tên), hoặc `not-listed-for-key` khi danh sách của
+   key bỏ sót nó: key có thể không có quyền dùng (`lyria-4` cần key gói trả phí),
+   nên model không bị coi là đã gỡ. Catalog được cache một ngày trong
    `~/.multix/cache/models` (`--refresh` để tải lại; `MULTIX_CACHE_DIR` và
    `MULTIX_MODELS_TTL` đổi thư mục và TTL tính bằng giây, tối đa 7 ngày). Khi offline, bản
    cache cũ (tối đa 7 ngày) được dùng; không có bản nào như vậy thì catalog là

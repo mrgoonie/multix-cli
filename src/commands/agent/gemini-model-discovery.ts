@@ -1,10 +1,13 @@
 /**
- * Gemini media models for `multix models --live` and the `multix generate`
- * listings: the keyed Models API read through listGeminiMediaModels, cached
- * like the public catalogs but per key (the cache file carries a short hash
- * of the key, never the key), because one key may list models another cannot
- * use. With no key, or when the read fails with no usable cache, the source
- * is "unavailable" and verified models stay listed as unknown, not missing.
+ * Gemini media models for `multix models --live`: the keyed Models API read
+ * through listGeminiMediaModels, cached like the public catalogs but per key
+ * (the cache file carries a short hash of the key, never the key), because
+ * one key may list models another cannot use. The source is marked
+ * `scope: "key"`, so a verified model the key omits is reported as not listed
+ * for that key, never as removed. `multix generate` keeps its static Gemini
+ * list: a per-key list stays private to `multix models`. With no key, or when
+ * the read fails with no usable cache, the source is "unavailable" and
+ * verified models stay listed as unknown, not missing.
  */
 
 import { createHash } from "node:crypto";
@@ -14,6 +17,7 @@ import { listGeminiKeys } from "../../providers/gemini/key-pool.js";
 import {
   GEMINI_MODELS_URL,
   MEDIA_FAMILIES,
+  geminiCommandFor,
   geminiModelsForTask,
   listGeminiMediaModels,
 } from "../../providers/gemini/media-models.js";
@@ -48,13 +52,14 @@ export async function discoverGeminiCatalog(
         provider: "gemini",
         task,
         state: "unavailable",
+        scope: "key",
         url: GEMINI_MODELS_URL,
         error: "the Gemini model list needs GEMINI_API_KEY",
       },
       models: [],
     };
   }
-  return cachedCatalog(
+  const result = await cachedCatalog(
     "gemini",
     task,
     async () => {
@@ -69,4 +74,13 @@ export async function discoverGeminiCatalog(
     },
     { ...opts, scope: geminiKeyScope(key.value) },
   );
+  // Commands are attached after the cache, so a cache written before a
+  // command learnt an id still gets it.
+  return {
+    source: { ...result.source, scope: "key" },
+    models: result.models.map((m) => {
+      const command = geminiCommandFor(m.model, task);
+      return command ? { ...m, command } : m;
+    }),
+  };
 }

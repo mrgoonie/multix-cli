@@ -179,8 +179,12 @@ describe("discoverGeminiCatalog", () => {
       listed: true,
       command: "gemini generate-music",
     });
-    // A verified model this key does not list is reported missing for this key.
-    expect(views.find((v) => v.model === "lyria-3.5")?.listed).toBe(false);
+    expect(music.source.scope).toBe("key");
+    // A verified model this key does not list is out of this key's reach, not removed.
+    const notListed = views.find((v) => v.model === "lyria-3.5");
+    expect(notListed).toMatchObject({ listed: false, status: "not-listed-for-key" });
+    expect(notListed?.note).toMatch(/key may lack access/);
+    expect(notListed?.note).not.toMatch(/removed or renamed/);
 
     const offline = await discoverGeminiCatalog("music", { dir, keySource: {} });
     const unknown = mergeModelViews("music", [offline], "gemini");
@@ -191,5 +195,53 @@ describe("discoverGeminiCatalog", () => {
       (v) => v.model === "veo-3.1-generate-preview",
     );
     expect(veo).toMatchObject({ verified: false, listed: true });
+  });
+
+  it("names the gemini command that runs a discovered id, and says so when none does", async () => {
+    const { fn } = server([PAGE_1, PAGE_2]);
+    const image = await discoverGeminiCatalog("image", { dir, keySource: keys("k1"), fetchFn: fn });
+    const views = mergeModelViews("image", [image], "gemini");
+    expect(views.find((v) => v.model === "gemini-2.5-flash-image")).toMatchObject({
+      verified: false,
+      listed: true,
+      command: "gemini generate",
+    });
+    expect(views.find((v) => v.model === "gemini-2.5-flash-image")?.note).toMatch(
+      /gemini generate takes this id/,
+    );
+    // Imagen is listed by the key, but no multix command runs it any more.
+    const imagen = views.find((v) => v.model === "imagen-4.0-generate-001");
+    expect(imagen).toMatchObject({ command: null, listed: true });
+    expect(imagen?.note).toBe("no multix command runs this Gemini model");
+
+    const edit = await discoverGeminiCatalog("image-edit", {
+      dir,
+      keySource: keys("k1"),
+      fetchFn: fn,
+    });
+    expect(
+      mergeModelViews("image-edit", [edit], "gemini").find(
+        (v) => v.model === "gemini-2.5-flash-image",
+      )?.command,
+    ).toBe("gemini image-to-image");
+
+    const speech = await discoverGeminiCatalog("speech", {
+      dir,
+      keySource: keys("k1"),
+      fetchFn: fn,
+    });
+    const speechViews = mergeModelViews("speech", [speech], "gemini");
+    expect(speechViews.find((v) => v.model === "gemini-2.5-flash-preview-tts")?.command).toBe(
+      "gemini generate-speech",
+    );
+    expect(
+      speechViews.find((v) => v.model === "gemini-2.5-flash-native-audio-preview-09-2025"),
+    ).toMatchObject({ command: null, note: "no multix command runs this Gemini model" });
+
+    const video = await discoverGeminiCatalog("video", { dir, keySource: keys("k1"), fetchFn: fn });
+    expect(
+      mergeModelViews("video", [video], "gemini").find((v) => v.model === "gemini-omni-1.1-flash")
+        ?.command,
+    ).toBe("gemini generate-video");
   });
 });

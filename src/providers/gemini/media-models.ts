@@ -18,6 +18,10 @@
 
 import type { DiscoveredModel, Task } from "../../capabilities/capability-types.js";
 import { type FetchLike, fetchJson } from "../../core/fetch-json.js";
+import { LYRIA_REALTIME_MODEL } from "./lyria-realtime.js";
+import { LYRIA_MODELS } from "./lyria.js";
+import { GEMINI_IMAGE_MODELS, isOmniVideoModel, isVeoVideoModel } from "./models.js";
+import { GEMINI_TTS_MODELS } from "./voices.js";
 
 export const GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -175,4 +179,32 @@ export async function listGeminiMediaModels(
 /** The media models of a listing that serve `task`. */
 export function geminiModelsForTask(listing: GeminiListing, task: Task): DiscoveredModel[] {
   return listing.models.filter((m) => m.task === task);
+}
+
+/**
+ * The gemini command whose own model list takes `id` for `task`, or undefined.
+ * Mirrors each command's check (image list, Omni/Veo prefix, TTS list, Lyria
+ * ids), so an id named here is one the command accepts, not one known to work
+ * for every option.
+ */
+export function geminiCommandFor(id: string, task: Task): string | undefined {
+  switch (task) {
+    case "image":
+      return GEMINI_IMAGE_MODELS.has(id) ? "gemini generate" : undefined;
+    case "image-edit":
+      return GEMINI_IMAGE_MODELS.has(id) ? "gemini image-to-image" : undefined;
+    case "video":
+      return isOmniVideoModel(id) || isVeoVideoModel(id) ? "gemini generate-video" : undefined;
+    case "image-to-video":
+      return isOmniVideoModel(id) || isVeoVideoModel(id) ? "gemini image-to-video" : undefined;
+    case "video-edit":
+      return isOmniVideoModel(id) ? "gemini edit-video" : undefined;
+    case "speech":
+      return GEMINI_TTS_MODELS.has(id) ? "gemini generate-speech" : undefined;
+    case "music":
+      if (Object.hasOwn(LYRIA_MODELS, id)) return "gemini generate-music";
+      return id === LYRIA_REALTIME_MODEL ? "gemini music-live" : undefined;
+    default:
+      return undefined;
+  }
 }
