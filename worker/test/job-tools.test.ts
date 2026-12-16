@@ -310,6 +310,26 @@ describe("CLI runner tools", () => {
     expect(spec?.upload?.keyPrefix).toMatch(/^team\/out\/[0-9a-f]{16}\/[0-9a-f-]{36}$/);
   });
 
+  it("records the provider and model a job runs with its owner record", async () => {
+    const store = new JobStore(fakeKv());
+    const jobs = jobsContext(new FakeBackend(succeeded), { store });
+    const result = await callTool(
+      env,
+      "multix_run",
+      {
+        command: "gemini generate",
+        options: { prompt: "a cat", model: "imagen-4.0-generate-001" },
+      },
+      { jobs },
+    );
+    const record = await store.ownedBy(result.structuredContent.job_id, "gh-1");
+    expect(record).toMatchObject({
+      command: "gemini generate",
+      provider: "gemini",
+      model: "imagen-4.0-generate-001",
+    });
+  });
+
   it("returns a running job after wait_seconds and lets only its owner read or cancel it", async () => {
     const backend = new FakeBackend(succeeded, 100);
     const store = new JobStore(fakeKv());

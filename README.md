@@ -1084,7 +1084,8 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   (with the team/public rating as a factor) and `usage` (empty until the server
   has a usage ledger); always listed),
   `multix_model_review` (write your team or public review or use-case note;
-  verified only with a successful job of your own account on that server;
+  verified only with a successful job of your own account on that server that
+  ran the offering's provider and model;
   listed with the `MULTIX_REVIEWS` binding),
   `multix_run` (run one CLI command, for example
   `gemini analyze` or `media optimize`, in its own Cloudflare Container with

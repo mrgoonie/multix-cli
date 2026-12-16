@@ -10,8 +10,10 @@ import { MIN_SHARED_RATINGS } from "../../src/catalog/shared-reviews.js";
 import { DEFAULT_API_KEY_SCOPES } from "../src/accounts/api-key-scopes.js";
 import { openApiDocument } from "../src/api/openapi-document.js";
 import type { JobView } from "../src/jobs/job-protocol.js";
-import { type JobBackend, JobStore } from "../src/jobs/job-store.js";
+import { type JobBackend, type JobRecord, JobStore } from "../src/jobs/job-store.js";
+import { CatalogReviews } from "../src/reviews/catalog-reviews.js";
 import { REVIEW_CAPS, ReviewBook, reviewBookRefusal } from "../src/reviews/review-book.js";
+import { isReviewModerator } from "../src/reviews/review-moderators.js";
 import type { ReviewsContext } from "../src/reviews/shared-review-service.js";
 import { fakeDoStorage } from "./fake-do-storage.js";
 import { fakeKv } from "./fake-kv.js";
@@ -35,6 +37,12 @@ const JOB_A = "11111111-1111-4111-8111-111111111111";
 const JOB_B = "22222222-2222-4222-8222-222222222222";
 const JOB_FAILED = "33333333-3333-4333-8333-333333333333";
 const JOB_GEMINI = "44444444-4444-4444-8444-444444444444";
+const JOB_OTHER_MODEL = "55555555-5555-4555-8555-555555555555";
+const JOB_NO_MODEL = "66666666-6666-4666-8666-666666666666";
+const JOB_SPEECH = "77777777-7777-4777-8777-777777777777";
+const SEEDANCE_PROVIDER = SEEDANCE.slice(0, SEEDANCE.indexOf(":"));
+const SEEDANCE_MODEL = SEEDANCE.slice(SEEDANCE.indexOf(":") + 1);
+const ELEVEN = "elevenlabs:eleven_v3";
 
 function bookAt(start = Date.parse("2026-12-01T00:00:00Z")) {
   let now = start;
@@ -51,14 +59,35 @@ async function server() {
   const kv = fakeKv();
   const store = new JobStore(kv);
   const statuses = new Map<string, JobView["status"]>();
-  const job = async (id: string, userId: string, command: string, status: JobView["status"]) => {
-    await store.create(id, { userId, command, createdAt: 1 });
+  const job = async (
+    id: string,
+    userId: string,
+    command: string,
+    status: JobView["status"],
+    target: Partial<Pick<JobRecord, "provider" | "model">> = {
+      provider: SEEDANCE_PROVIDER,
+      model: SEEDANCE_MODEL,
+    },
+  ) => {
+    await store.create(id, { userId, command, createdAt: 1, ...target });
     statuses.set(id, status);
   };
   await job(JOB_A, ALICE, "fal run", "succeeded");
   await job(JOB_B, BOB, "fal run", "succeeded");
   await job(JOB_FAILED, ALICE, "fal run", "failed");
-  await job(JOB_GEMINI, ALICE, "gemini generate", "succeeded");
+  await job(JOB_GEMINI, ALICE, "gemini generate", "succeeded", {
+    provider: "gemini",
+    model: "gemini-3-pro-image-preview",
+  });
+  await job(JOB_OTHER_MODEL, ALICE, "fal run", "succeeded", {
+    provider: SEEDANCE_PROVIDER,
+    model: "fal-ai/flux/dev",
+  });
+  await job(JOB_NO_MODEL, ALICE, "fal run", "succeeded", {});
+  await job(JOB_SPEECH, ALICE, "speech generate", "succeeded", {
+    provider: "elevenlabs",
+    model: "eleven_v3",
+  });
   const backend: JobBackend = {
     start: async () => {
       throw new Error("not used");
@@ -144,6 +173,63 @@ describe("ReviewBook", () => {
   });
 });
 
+describe("isReviewModerator", () => {
+  const github = { id: "gh-101", login: "Bob" };
+  const local = { id: "local-AbC123", login: "bob" };
+
+  it("matches provider-qualified logins and account ids, never a bare login", () => {
+    expect(isReviewModerator("github:bob", github)).toBe(true);
+    expect(isReviewModerator("github:bob", local)).toBe(false);
+    expect(isReviewModerator("local:BOB", local)).toBe(true);
+    expect(isReviewModerator("local:bob", github)).toBe(false);
+    expect(isReviewModerator("bob", github)).toBe(false);
+    expect(isReviewModerator("bob", local)).toBe(false);
+    expect(isReviewModerator("x, gh-101", github)).toBe(true);
+    expect(isReviewModerator("local-AbC123", local)).toBe(true);
+    expect(isReviewModerator("local-abc123", local)).toBe(false);
+    expect(isReviewModerator(undefined, github)).toBe(false);
+  });
+});
+
+describe("CatalogReviews", () => {
+  /** A ctx whose blockConcurrencyWhile resets the object when its callback throws, as Cloudflare does. */
+  function catalogReviews() {
+    let resets = 0;
+    let queue: Promise<unknown> = Promise.resolve();
+    const ctx = {
+      id: { name: "catalog:shared" },
+      storage: fakeDoStorage().storage,
+      // One callback at a time; once one throws, the object is reset and queued calls fail.
+      blockConcurrencyWhile<T>(fn: () => Promise<T>): Promise<T> {
+        const result = queue.then(() => {
+          if (resets > 0) throw new Error("Durable Object reset");
+          return fn();
+        });
+        queue = result.catch(() => {
+          resets++;
+        });
+        return result;
+      },
+    };
+    return { object: new CatalogReviews(ctx as never, {}), resets: () => resets };
+  }
+
+  it("fails only the refused write and never throws inside blockConcurrencyWhile", async () => {
+    const { object, resets } = catalogReviews();
+    const fields = { offering: SEEDANCE, scope: "team" as const, score: 4 };
+    await object.saveReview(ALICE, { ...fields, job_id: JOB_A });
+    const [refused, other] = await Promise.allSettled([
+      object.saveReview(ALICE, { ...fields, use_case: "ads", job_id: JOB_A }),
+      object.saveReview(BOB, fields),
+    ]);
+    expect(refused.status).toBe("rejected");
+    expect(reviewBookRefusal((refused as PromiseRejectedResult).reason)).toBe("conflict");
+    expect(other).toMatchObject({ status: "fulfilled", value: { author: BOB } });
+    expect(resets()).toBe(0);
+    expect(await object.reviews()).toHaveLength(2);
+  });
+});
+
 describe("multix_model_review and the reviews view", () => {
   it("scrubs text and hides the author and job from other accounts", async () => {
     const { as } = await server();
@@ -184,7 +270,9 @@ describe("multix_model_review and the reviews view", () => {
     for (const [job, message] of [
       [JOB_B, `No job ${JOB_B} of yours`],
       [JOB_FAILED, "did not succeed"],
-      [JOB_GEMINI, "ran a gemini command, not fal"],
+      [JOB_GEMINI, "ran on gemini, not fal"],
+      [JOB_OTHER_MODEL, `ran fal:fal-ai/flux/dev, not ${SEEDANCE}`],
+      [JOB_NO_MODEL, "has no recorded model"],
     ] as const) {
       const result = await tool(as(ALICE), {
         action: "save_review",
@@ -195,6 +283,36 @@ describe("multix_model_review and the reviews view", () => {
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain(message);
     }
+  });
+
+  it("verifies a speech job by the provider and model it ran", async () => {
+    const { as } = await server();
+    const saved = await tool(as(ALICE), {
+      action: "save_review",
+      offering: ELEVEN,
+      score: 5,
+      job_id: JOB_SPEECH,
+    });
+    expect(saved.isError).toBeFalsy();
+    expect(saved.structuredContent.review).toMatchObject({ verified: true });
+  });
+
+  it("keeps the stored scope when a save omits it, and the default for a new review", async () => {
+    const { as } = await server();
+    const first = await tool(as(ALICE), {
+      action: "save_review",
+      offering: SEEDANCE,
+      score: 3,
+      scope: "public",
+    });
+    const again = await tool(as(ALICE), { action: "save_review", offering: SEEDANCE, score: 5 });
+    expect(again.structuredContent.review).toMatchObject({
+      id: first.structuredContent.review.id,
+      score: 5,
+      scope: "public",
+    });
+    const fresh = await tool(as(BOB), { action: "save_review", offering: SEEDANCE, score: 2 });
+    expect(fresh.structuredContent.review.scope).toBe("team");
   });
 
   it("keeps a review without a job, shown as unverified", async () => {

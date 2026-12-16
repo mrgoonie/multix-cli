@@ -49,6 +49,12 @@ export interface ReviewFields extends ReviewBody {
   job_id?: string;
 }
 
+/** saveReview fields: without a scope, an update keeps the stored one and a new review is `team`. */
+export type SaveReviewFields = Omit<ReviewFields, "scope"> & { scope?: SharedScope };
+
+/** Scope of a review saved without one. */
+export const DEFAULT_SHARED_SCOPE: SharedScope = "team";
+
 export interface NoteFields extends NoteBody {
   scope: SharedScope;
 }
@@ -107,7 +113,7 @@ export interface BookStorage {
 export interface ReviewBookStub {
   reviews(): Promise<StoredReview[]>;
   notes(): Promise<StoredNote[]>;
-  saveReview(author: string, fields: ReviewFields): Promise<StoredReview>;
+  saveReview(author: string, fields: SaveReviewFields): Promise<StoredReview>;
   replaceReview(author: string, id: string, fields: ReviewFields): Promise<StoredReview>;
   deleteReview(author: string, id: string, moderator: boolean): Promise<boolean>;
   addNote(author: string, fields: NoteFields): Promise<StoredNote>;
@@ -170,9 +176,9 @@ export class ReviewBook {
   /**
    * Add a review, or update the author's review of the same offering and use
    * case (one per account): fields given now replace the stored ones, the
-   * others are kept.
+   * others (the scope included) are kept.
    */
-  async saveReview(author: string, fields: ReviewFields): Promise<StoredReview> {
+  async saveReview(author: string, fields: SaveReviewFields): Promise<StoredReview> {
     const all = await this.reviews();
     const prev = all.find(
       (r) =>
@@ -188,6 +194,7 @@ export class ReviewBook {
     const review: StoredReview = {
       ...prev,
       ...fields,
+      scope: fields.scope ?? prev?.scope ?? DEFAULT_SHARED_SCOPE,
       id: prev?.id ?? newId("r", this.now()),
       author,
       created_at: prev?.created_at ?? at,

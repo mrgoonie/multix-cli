@@ -1165,3 +1165,34 @@ describe("prepareRun: runs the caps cannot bound", () => {
     ).not.toThrow();
   });
 });
+
+describe("run target", () => {
+  const target = (command: string, options: Record<string, string | string[]>) =>
+    run({ command, options }).target;
+
+  it("records the provider and model a request fixes, else none", () => {
+    expect(target("openai generate", { prompt: "a cat" })).toEqual({
+      provider: "openai",
+      model: "gpt-image-2",
+    });
+    expect(target("openai generate", { prompt: "a cat", model: "gpt-image-1" })).toEqual({
+      provider: "openai",
+      model: "gpt-image-1",
+    });
+    // No catalog default: the CLI picks the model at run time.
+    expect(target("gemini generate", { prompt: "a cat" })).toBeUndefined();
+    expect(
+      target("speech generate", { provider: "elevenlabs", model: "eleven_v3", text: "hi" }),
+    ).toEqual({ provider: "elevenlabs", model: "eleven_v3" });
+    // The provider's default model comes from the job's environment.
+    expect(target("speech generate", { provider: "elevenlabs", text: "hi" })).toBeUndefined();
+    expect(
+      target("speech generate", {
+        provider: "elevenlabs",
+        model: "eleven_v3",
+        text: "hi",
+        fallback: ["openai"],
+      }),
+    ).toBeUndefined();
+  });
+});

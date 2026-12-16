@@ -8,7 +8,8 @@
  * A multix server also passes its team and public ratings (`shared`): they
  * become the `shared_rating` factor once enough accounts rated the offering,
  * with the sample size per source (team, public) in the evidence. Without
- * `shared` the weights and scores are exactly those of the local factors.
+ * `shared`, or while no offering has enough shared ratings, the weights and
+ * scores are exactly those of the local factors.
  * Runtime-neutral: the caller supplies usage rows, reviews and notes.
  */
 
@@ -28,9 +29,9 @@ export const MIN_RATINGS = 3;
 
 export const WEIGHTS = { reliability: 0.35, rating: 0.25, note: 0.2, price: 0.2 } as const;
 /**
- * Weight of the shared (team and public) rating, next to WEIGHTS. When shared
- * ratings are passed, every weight is divided by the new total so the weights
- * still sum to 1.
+ * Weight of the shared (team and public) rating, next to WEIGHTS. When some
+ * offering has enough shared ratings to count, every weight is divided by the
+ * new total so the weights still sum to 1.
  */
 export const SHARED_WEIGHT = 0.25;
 type Factor = keyof typeof WEIGHTS | "shared_rating";
@@ -131,7 +132,23 @@ export function recommend(input: RecommendInput): RecommendResult {
   const prices = [...quote.values()];
   const [lo, hi] = [Math.min(...prices), Math.max(...prices)];
   const usage = new Map(input.usage.map((u) => [u.key, u]));
-  const total = 1 + (input.shared ? SHARED_WEIGHT : 0);
+  // Shared samples per offering; the factor (and the weight rescale) applies only
+  // once some offering has enough accounts, so otherwise scores equal the CLI's.
+  const shared = input.shared;
+  const sharedSample = new Map(
+    shared
+      ? kept.map((o) => [
+          o.id,
+          summarizeShared(
+            shared.filter((r) => r.offering === o.id && (!use_case || r.use_case === use_case)),
+          ),
+        ])
+      : [],
+  );
+  const sharedCounts = (s: SharedRatingSummary): s is SharedRatingSummary & { average: number } =>
+    s.average !== null && s.accounts >= MIN_SHARED_RATINGS;
+  const sharedActive = [...sharedSample.values()].some(sharedCounts);
+  const total = 1 + (sharedActive ? SHARED_WEIGHT : 0);
   const weight = (raw: number) => raw / total;
 
   const recommendations = kept.map((o): Recommendation => {
@@ -158,11 +175,9 @@ export function recommend(input: RecommendInput): RecommendResult {
       };
     } else reasons.push(`rating: ${summary.rated} ratings (needs ${MIN_RATINGS})`);
 
-    if (input.shared) {
-      const sample = summarizeShared(
-        input.shared.filter((r) => r.offering === o.id && (!use_case || r.use_case === use_case)),
-      );
-      if (sample.average !== null && sample.accounts >= MIN_SHARED_RATINGS) {
+    const sample = sharedSample.get(o.id);
+    if (sample) {
+      if (sharedCounts(sample)) {
         const { team, public: pub } = sample.by_source;
         factors.shared_rating = {
           value: (sample.average - 1) / 4,

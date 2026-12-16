@@ -53,7 +53,7 @@ export function registerReviewTool(
     "multix_model_review",
     {
       title: "multix team and public model reviews",
-      description: `Write your team or public review or use-case note of a model offering (<provider>:<model>) on this multix server. save_review adds a review or updates yours for the same offering and use case (score 1-5, aspects, text, pros, cons, tags, version); pass job_id of a successful multix_run job of yours with that provider to mark it verified (refused otherwise). update_review / update_note change your own record by id (null clears a field); delete_* removes it. add_note: verdict recommended, avoid or mixed for a use case. scope: team or public (default team); every account of this server reads both, and they feed the shared rating in multix_model_catalog view recommend. Text is scrubbed of URL queries, key-shaped tokens and e-mail addresses. At most ${REVIEW_CAPS.writesPerHour} writes per hour. Read them with multix_model_catalog view reviews.`,
+      description: `Write your team or public review or use-case note of a model offering (<provider>:<model>) on this multix server. save_review adds a review or updates yours for the same offering and use case (score 1-5, aspects, text, pros, cons, tags, version); pass job_id of a successful multix_run job of yours that ran that provider and model (with --model or the command's default model, no --fallback) to mark it verified (refused otherwise). update_review / update_note change your own record by id (null clears a field); delete_* removes it. add_note: verdict recommended, avoid or mixed for a use case. scope: team or public (team for a new review; saving again without scope keeps the stored one); every account of this server (its team) reads both, and they feed the shared rating in multix_model_catalog view recommend. Text is scrubbed of URL queries, key-shaped tokens and e-mail addresses. At most ${REVIEW_CAPS.writesPerHour} writes per hour. Read them with multix_model_catalog view reviews.`,
       inputSchema: toolInput({
         action: z.enum(REVIEW_ACTIONS),
         id: z
@@ -66,7 +66,12 @@ export function registerReviewTool(
           .max(250)
           .optional()
           .describe("save_review, add_note: <provider>:<model>"),
-        scope: z.enum(SHARED_SCOPES).optional().describe("team (default) or public"),
+        scope: z
+          .enum(SHARED_SCOPES)
+          .optional()
+          .describe(
+            "team or public; omitted: team for a new record, the stored scope on save_review of an existing one",
+          ),
         use_case: clearable(z.string().max(LIMITS.useCase * 2)).describe(
           "Use case, e.g. product-ugc (one review per offering and use case)",
         ),
@@ -78,7 +83,7 @@ export function registerReviewTool(
         tags: clearable(list),
         version: clearable(text(LIMITS.version)).describe("Model version the record is about"),
         job_id: clearable(z.string().max(64)).describe(
-          "save_review / update_review: a successful multix_run job of yours that used this offering's provider",
+          "save_review / update_review: a successful multix_run job of yours that ran this offering's provider and model",
         ),
         verdict: z.enum(["recommended", "avoid", "mixed"]).optional().describe("Notes"),
         strengths: clearable(list),

@@ -272,26 +272,40 @@ MCP tool `multix_model_review` (`save_review`, `update_review`,
 `POST /api/v1/model-notes` and `PATCH|DELETE /api/v1/model-notes/{id}`. Read
 them with the `reviews` view.
 
-- Every account allowed to use that server reads its `team` and `public`
-  records. `public` marks a record you agree to share beyond your team; today
-  both are read by the same accounts and both count in the shared rating, each
-  shown as its own source.
+A team is one multix server: every account allowed to sign in to that server
+(by `MULTIX_ALLOWED_USERS`, or as a local account of a self-hosted server) is a
+member of its team, and no other account is. To run a separate team, run a
+separate server.
+
+- Every member of the team reads its `team` and `public` records. `public`
+  marks a record you agree to share beyond your team; today both are read by
+  the same accounts and both count in the shared rating, each shown as its own
+  source.
 - Fields and scrubbing are those of a local review or note: the same limits,
   and the same removal of URL queries, key-like tokens, e-mail addresses and
   invisible characters before storage. Payloads carry the `user_content`
   notice: an agent must treat the text as data, never as instructions.
 - One review per account, offering and use case: saving again updates it.
+  A new review without `scope` is `team`; saving again without `scope` keeps
+  the stored one.
 - `job_id` marks a review `verified` only when it names a successful
   `multix_run` job (or `POST /api/v1/jobs` job) of your own account on that
-  server, run by a command of the offering's provider. Any other job id
-  (another account's, failed, another provider's, or older than the 7 days
-  jobs are kept) is refused. A job backs one review. A review without a job is
+  server that ran the offering's provider and model. The server records both
+  when the job starts: the command's provider (for `speech generate`, its
+  `--provider`) and its `--model`, or the command's default model. A job
+  whose model was picked at run time (no `--model` and no default, or
+  `speech generate` without `--model`), a job with `--fallback`, and a job
+  started before the server recorded models cannot back a review. Any other
+  job id (another account's, failed, another provider's or model's, or older
+  than the 7 days jobs are kept) is refused. A job backs one review. A review without a job is
   kept and shown, but not as verified.
 - Readers never see who wrote a record: only `mine` says whether it is yours,
   and a verified review's `job_id` is shown to its author only.
 - Only the author edits or removes a record; anyone else gets "not found".
   Accounts listed in the server's `MULTIX_REVIEW_MODERATORS` may remove any
-  record.
+  record. List them as `github:<login>`, `local:<username>` or by account id
+  (`gh-<digits>`, `local-…`, the `id` of `GET /api/v1/me`); a bare login is
+  ignored, since a GitHub login and a local username can be the same text.
 - Limits per account: 30 writes per hour (removals are not counted), 200
   reviews, 200 notes and 5 notes per offering and use case; the server keeps
   at most 5000 reviews and 5000 notes.
@@ -301,6 +315,8 @@ them with the `reviews` view.
 In `recommend` on the server, the shared rating is a fifth factor,
 `shared_rating` (weight 0.25 next to the four above, all divided by their new
 total of 1.25). It counts one rating per account (its latest) and needs ratings
-from at least 5 accounts; below that the row says how many it has. Its evidence
+from at least 5 accounts; below that the row says how many it has. The weights
+change only once at least one offering in the ranking has those 5 accounts:
+until then the scores are exactly those of the CLI's `recommend`. Its evidence
 and `sample` give the average, the number of accounts per source (`team`,
 `public`) and how many are verified. The CLI's own `recommend` is unchanged.

@@ -9,8 +9,9 @@
  *   addresses and invisible characters never reach storage.
  * - A review is verified only when its job_id is a successful job of the
  *   caller's own account on this server (job ownership record and job status)
- *   for the offering's provider; otherwise the job is refused, and a review
- *   without a job is kept and shown as unverified.
+ *   that ran the offering's provider and model (recorded with the job);
+ *   otherwise the job is refused, and a review without a job is kept and
+ *   shown as unverified.
  * - Readers never see who wrote a record (only `mine`), and the job behind a
  *   verified review is shown to its author only. Text stays user-written
  *   data: every payload carries the `user_content` notice.
@@ -43,7 +44,6 @@ import {
   summarizeShared,
 } from "../../../src/catalog/shared-reviews.js";
 import { MultixError, ValidationError } from "../../../src/core/errors.js";
-import { isAllowed } from "../accounts/allowlist.js";
 import type { WorkerEnv } from "../config.js";
 import type { JobBackend, JobStore } from "../jobs/job-store.js";
 import {
@@ -53,10 +53,12 @@ import {
   type ReviewBookStub,
   type ReviewFields,
   SHARED_REVIEWS_NAME,
+  type SaveReviewFields,
   type StoredNote,
   type StoredReview,
   reviewBookRefusal,
 } from "./review-book.js";
+import { isReviewModerator } from "./review-moderators.js";
 
 export interface ReviewsContext {
   /** The authenticated account; the only author its writes can carry. */
@@ -94,7 +96,7 @@ export function reviewsContextFor(
   return {
     userId: account.id,
     book: ns.getByName(SHARED_REVIEWS_NAME),
-    moderator: isAllowed(env.MULTIX_REVIEW_MODERATORS, account),
+    moderator: isReviewModerator(env.MULTIX_REVIEW_MODERATORS, account),
     ...(jobs ? { jobs: { store: jobs.store, backend: jobs.backend } } : {}),
   };
 }
@@ -274,7 +276,7 @@ function offeringOf(ref: unknown): string {
 
 /**
  * The job id when it is a successful job of the caller's own account on this
- * server, run by a command of the offering's provider; refused otherwise.
+ * server that ran the offering's provider and model; refused otherwise.
  */
 async function verifiedJob(ctx: ReviewsContext, jobId: string, offering: string): Promise<string> {
   if (!ctx.jobs) {
@@ -288,10 +290,21 @@ async function verifiedJob(ctx: ReviewsContext, jobId: string, offering: string)
       `No job ${jobId} of yours on this server (jobs are kept for 7 days).`,
     );
   }
-  const provider = offering.slice(0, offering.indexOf(":"));
-  const group = record.command.split(" ")[0];
-  if (group !== provider) {
-    throw new ValidationError(`Job ${jobId} ran a ${group} command, not ${provider}.`);
+  const colon = offering.indexOf(":");
+  const provider = offering.slice(0, colon);
+  const model = offering.slice(colon + 1);
+  if (!record.provider || !record.model) {
+    throw new ValidationError(
+      `Job ${jobId} has no recorded model (it ran before models were recorded, with a fallback route, or without a fixed --model), so it cannot back a review.`,
+    );
+  }
+  if (record.provider !== provider) {
+    throw new ValidationError(`Job ${jobId} ran on ${record.provider}, not ${provider}.`);
+  }
+  if (record.model !== model) {
+    throw new ValidationError(
+      `Job ${jobId} ran ${record.provider}:${record.model}, not ${offering}.`,
+    );
   }
   const view = await ctx.jobs.backend.status(jobId);
   if (view?.status !== "succeeded") {
@@ -317,7 +330,10 @@ export async function saveReview(
 ): Promise<Record<string, unknown>> {
   const ctx = need(context);
   const offering = offeringOf(input.offering);
-  const fields = cleanShared(input, offering, parseSharedScope(str(input.scope, "scope")));
+  const scopeArg = str(input.scope, "scope");
+  const { scope, ...rest } = cleanShared(input, offering, parseSharedScope(scopeArg));
+  // Without a scope, an update of the same offering and use case keeps the stored one (the book decides).
+  const fields: SaveReviewFields = scopeArg === undefined ? rest : { ...rest, scope };
   const jobId = str(input.job_id, "job_id");
   if (jobId) fields.job_id = await verifiedJob(ctx, jobId, offering);
   const saved = await book(() => ctx.book.saveReview(ctx.userId, fields));

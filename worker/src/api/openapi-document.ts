@@ -150,7 +150,12 @@ const REVIEW_BODY: Json = {
   type: "object",
   properties: {
     offering: { type: "string", description: "<provider>:<model>; POST only" },
-    scope: { type: "string", enum: [...SHARED_SCOPES], default: "team" },
+    scope: {
+      type: "string",
+      enum: [...SHARED_SCOPES],
+      description:
+        "team for a new review when omitted; an update without it keeps the stored scope",
+    },
     use_case: { type: ["string", "null"] },
     score: SCORE,
     aspects: {
@@ -163,7 +168,11 @@ const REVIEW_BODY: Json = {
     cons: STRINGS,
     tags: STRINGS,
     version: { type: ["string", "null"] },
-    job_id: { type: ["string", "null"], description: "A successful job of yours on this server" },
+    job_id: {
+      type: ["string", "null"],
+      description:
+        "A successful job of yours on this server that ran this offering's provider and model",
+    },
   },
 };
 
@@ -481,7 +490,7 @@ function buildDocument(origin: string): Json {
       "/model-reviews": {
         post: {
           summary: "Save a team or public model review",
-          description: `Adds your review of an offering, or updates yours for the same offering and use case (fields you send replace the stored ones). scope: team (default) or public; every account of this server reads both. job_id marks it verified only when it is a successful job of your own account on this server that ran a command of the offering's provider; any other job_id is refused. Text is scrubbed of URL queries, key-shaped tokens and e-mail addresses. At most ${REVIEW_CAPS.writesPerHour} writes per hour per account (429).`,
+          description: `Adds your review of an offering, or updates yours for the same offering and use case (fields you send replace the stored ones). scope: team or public (team for a new review; saving again without scope keeps the stored one); every account of this server (its team) reads both. job_id marks it verified only when it is a successful job of your own account on this server that ran the offering's provider and model (a job whose model was picked at run time, or with --fallback, cannot); any other job_id is refused. Text is scrubbed of URL queries, key-shaped tokens and e-mail addresses. At most ${REVIEW_CAPS.writesPerHour} writes per hour per account (429).`,
           operationId: "saveModelReview",
           requestBody: jsonBody(REVIEW_BODY, {
             offering: "fal:bytedance/seedance-2.5/text-to-video",

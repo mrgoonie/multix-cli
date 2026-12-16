@@ -83,6 +83,21 @@ describe("shared_rating in recommend", () => {
     }
   });
 
+  it("scores exactly like the CLI while no offering has enough shared ratings", () => {
+    const local = recommend(base()).recommendations;
+    const few = Array.from({ length: MIN_SHARED_RATINGS - 1 }, (_, i) => rating(`u${i}`, 5));
+    for (const shared of [[], few]) {
+      const rows = recommend(base({ shared })).recommendations;
+      expect(rows.map((r) => [r.offering, r.score, r.coverage])).toEqual(
+        local.map((r) => [r.offering, r.score, r.coverage]),
+      );
+      for (const r of rows) {
+        expect(r.factors.shared_rating).toBeUndefined();
+        if (r.factors.price) expect(r.factors.price.weight).toBe(WEIGHTS.price);
+      }
+    }
+  });
+
   it("needs ratings from MIN_SHARED_RATINGS accounts and says how many it has", () => {
     const few = Array.from({ length: MIN_SHARED_RATINGS - 1 }, (_, i) => rating(`u${i}`, 5));
     const row = recommend(base({ shared: few })).recommendations.find(

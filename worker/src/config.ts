@@ -126,8 +126,9 @@ export interface WorkerEnv extends ServerSettings {
   /** Durable Object namespace of CatalogReviews (the server's team and public catalogue reviews). */
   MULTIX_REVIEWS?: ReviewBookNamespace;
   /**
-   * Comma-separated GitHub logins and/or verified emails (like MULTIX_ALLOWED_USERS)
-   * that may delete any team or public review or note. Empty: only authors remove theirs.
+   * Comma-separated `github:<login>`, `local:<username>` and/or account ids
+   * (`gh-<digits>`, `local-…`) that may delete any team or public review or
+   * note; bare logins are ignored (review-moderators.ts). Empty: only authors remove theirs.
    */
   MULTIX_REVIEW_MODERATORS?: string;
   /** Jobs one account may run at the same time (default 2, at most 50). */
