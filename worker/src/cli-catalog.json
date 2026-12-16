@@ -8640,7 +8640,7 @@
             {
               "long": "--format",
               "flags": "--format <fmt>",
-              "description": "Mesh format, e.g. GLB, OBJ, FBX (model-dependent)",
+              "description": "Mesh format, e.g. glb, obj, fbx (model-dependent; matched to the model schema's spelling)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
