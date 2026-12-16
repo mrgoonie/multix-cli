@@ -774,6 +774,135 @@ describe("Lyria 4", () => {
     expect(calls.every((c) => c.method === "GET")).toBe(true);
   });
 
+  it("refuses to edit a song that has not completed, with GET requests only", async () => {
+    const { fn, calls } = recorder(() => ({
+      body: { id: "v1_parent", status: "in_progress", model: "lyria-4" },
+    }));
+    vi.stubGlobal("fetch", fn);
+    await expect(
+      generateGeminiMusic({
+        model: "lyria-4",
+        prompt: "x",
+        outputFormat: "mp3",
+        previousInteractionId: "v1_parent",
+      }),
+    ).rejects.toThrow(/is in_progress; only a completed song can be edited/);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+    expect(run.postUsage).toEqual([]);
+  });
+
+  /** A WAV over the 20 MB inline limit (sparse zeros after the header), about 125 s long. */
+  function largeWav(): string {
+    const file = path.join(tmp, "long.wav");
+    const dataBytes = 22 * 1024 * 1024;
+    const header = wavOf(0);
+    header.writeUInt32LE(36 + dataBytes, 4);
+    header.writeUInt32LE(44_100, 24);
+    header.writeUInt32LE(176_400, 28);
+    header.writeUInt16LE(4, 32);
+    header.writeUInt16LE(2, 22);
+    header.writeUInt32LE(dataBytes, 40);
+    fs.writeFileSync(file, header);
+    fs.truncateSync(file, 44 + dataBytes);
+    return file;
+  }
+
+  it("uploads a reference over the inline limit with the submitting key, then sends its URI", async () => {
+    const ref = largeWav();
+    const calls: { method: string; url: string; key: string | null; body?: unknown }[] = [];
+    const fn = async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      const headers = new Headers(init.headers);
+      const json = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({
+        method,
+        url,
+        key: headers.get("x-goog-api-key"),
+        ...(json ? { body: json } : {}),
+      });
+      if (url.includes("/upload/") && headers.get("x-goog-upload-command") === "start") {
+        return new Response("{}", {
+          headers: { "x-goog-upload-url": "https://upload.example.test/session-1" },
+        });
+      }
+      if (url === "https://upload.example.test/session-1") {
+        return new Response(
+          JSON.stringify({
+            file: {
+              name: "files/ref1",
+              uri: "https://generativelanguage.googleapis.com/v1beta/files/ref1",
+              mimeType: "audio/wav",
+              state: "ACTIVE",
+            },
+          }),
+          { headers: { "x-goog-upload-status": "final", "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ ...completed(MP3), id: "v1_up", model: "lyria-4" }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+    vi.stubGlobal("fetch", fn as unknown as typeof fetch);
+    const result = await generateGeminiMusic({
+      model: "lyria-4",
+      prompt: "x",
+      outputFormat: "mp3",
+      audioPath: ref,
+      audioMode: "style",
+    });
+    const interactionPosts = calls.filter(
+      (c) => c.method === "POST" && c.url.includes("/interactions"),
+    );
+    expect(interactionPosts).toHaveLength(1);
+    // The upload finished before the music request was sent.
+    expect(calls.indexOf(interactionPosts[0] as never)).toBe(calls.length - 1);
+    expect(calls[0]?.key).toBe("l4-key-0001");
+    expect(interactionPosts[0]?.key).toBe("l4-key-0001");
+    const input = (interactionPosts[0]?.body as { input: Record<string, unknown>[] }).input;
+    expect(input[1]).toEqual({
+      type: "audio",
+      mime_type: "audio/wav",
+      uri: "https://generativelanguage.googleapis.com/v1beta/files/ref1",
+    });
+    expect(result.interactionId).toBe("v1_up");
+  });
+
+  it("reports a failed upload as not sent: no music request, no spend, not UNKNOWN_REMOTE_STATE", async () => {
+    const ref = largeWav();
+    const warnings: string[] = [];
+    const logger = {
+      info() {},
+      debug() {},
+      success() {},
+      error() {},
+      warn: (m: string) => warnings.push(m),
+    };
+    for (const failure of ["gateway", "network"] as const) {
+      const urls: string[] = [];
+      const fn = async (url: string) => {
+        urls.push(url);
+        if (failure === "network")
+          throw new TypeError("fetch failed", { cause: new Error("ECONNRESET") });
+        return new Response("upstream timeout", { status: 504 });
+      };
+      vi.stubGlobal("fetch", fn as unknown as typeof fetch);
+      const err = (await generateGeminiMusic({
+        model: "lyria-4",
+        prompt: "x",
+        outputFormat: "mp3",
+        audioPath: ref,
+        logger: logger as never,
+      }).catch((e: Error) => e)) as Error;
+      expect(err).toBeInstanceOf(HttpError);
+      expect(err.message).toMatch(/File upload failed/);
+      expect(classifyError(err).code).not.toBe("UNKNOWN_REMOTE_STATE");
+      expect(urls.some((u) => u.includes("/interactions"))).toBe(false);
+    }
+    expect(warnings.join("\n")).toMatch(/the music request was not sent/);
+    expect(run.postUsage).toEqual([]);
+  });
+
   it("explains a paid-tier denial and neither retries nor records spend", async () => {
     process.env.GEMINI_API_KEY_2 = "l4-key-0002";
     const warnings: string[] = [];

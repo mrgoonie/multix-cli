@@ -277,15 +277,25 @@ export async function generateGeminiMusic(opts: GeminiMusicOpts): Promise<Gemini
   );
   const deadline = Date.now() + (opts.waitTimeoutMs ?? MUSIC_DEFAULT_WAIT_MS);
 
-  const submit = async (apiKey: string, keyName: string) => {
+  // Errors of the --audio upload. The music request is only sent after the
+  // upload has finished, so these never leave Google holding a song.
+  const uploadFailures = new WeakSet<object>();
+  const audioPartFor = async (apiKey: string): Promise<LyriaAudio | undefined> => {
+    if (!audio) return undefined;
+    if (audio.inline) return { mimeType: audio.mimeType, data: audio.inline };
     // A reference over the inline limit goes through the Files API of the submitting key.
-    let audioPart: LyriaAudio | undefined;
-    if (audio?.inline) audioPart = { mimeType: audio.mimeType, data: audio.inline };
-    else if (audio) {
-      logger?.info(`Uploading ${path.basename(audio.path)} to the Gemini Files API...`);
+    logger?.info(`Uploading ${path.basename(audio.path)} to the Gemini Files API...`);
+    try {
       const ref = await uploadLocalFile(audio.path, { apiKey, ...(logger ? { logger } : {}) });
-      audioPart = { mimeType: audio.mimeType, uri: ref.uri };
+      return { mimeType: audio.mimeType, uri: ref.uri };
+    } catch (e) {
+      if (e && typeof e === "object") uploadFailures.add(e);
+      throw e;
     }
+  };
+
+  const submit = async (apiKey: string, keyName: string) => {
+    const audioPart = await audioPartFor(apiKey);
     const body = buildLyriaInteractionBody({
       ...base,
       images,
@@ -328,6 +338,10 @@ export async function generateGeminiMusic(opts: GeminiMusicOpts): Promise<Gemini
       ? await submit(parent.apiKey, parent.keyName)
       : await withGeminiKey((apiKey, keyName) => submit(apiKey, keyName), { logger });
   } catch (e) {
+    if (e && typeof e === "object" && uploadFailures.has(e)) {
+      logger?.warn("Uploading --audio failed; the music request was not sent.");
+      throw e;
+    }
     if (e instanceof HttpError && [400, 403].includes(e.status) && PAID_TIER_RE.test(e.snippet)) {
       logger?.warn(
         `${model} needs a billing-enabled (paid tier) Gemini API key; nothing was generated.`,
