@@ -16,6 +16,7 @@ import { modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
 import { type RunRequest, prepareRun } from "../jobs/run-argv-builder.js";
 import { assertSpendGuard } from "../jobs/run-option-caps.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
+import { MAX_PAGE, type ReviewsContext } from "../reviews/shared-review-service.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 
 const GROUP_RE = /^[a-z0-9-]{1,40}$/;
@@ -58,8 +59,20 @@ function numberParam(url: URL, name: string, max: number, whole = false): number
   return n;
 }
 
+function wholeParam(url: URL, name: string): number | undefined {
+  const v = url.searchParams.get(name);
+  if (v === null) return undefined;
+  if (!/^\d{1,6}$/.test(v))
+    throw new ApiError(400, "bad_request", `${name} must be a whole number`);
+  return Number(v);
+}
+
 /** GET /model-catalog: the same views as `multix catalog --json` and multix_model_catalog. */
-export async function getModelCatalog(keys: ProviderKeys, url: URL): Promise<Response> {
+export async function getModelCatalog(
+  keys: ProviderKeys,
+  url: URL,
+  reviews?: ReviewsContext,
+): Promise<Response> {
   const p = url.searchParams;
   const text = (name: string, max: number) => {
     const v = p.get(name) ?? undefined;
@@ -83,9 +96,18 @@ export async function getModelCatalog(keys: ProviderKeys, url: URL): Promise<Res
     audio: boolParam(url, "audio"),
     duration_s: numberParam(url, "duration_s", 3600),
     images: numberParam(url, "images", 100, true),
+    use_case: text("use_case", 120),
+    scope: text("scope", 20),
+    by: text("by", 20),
+    mine: boolParam(url, "mine"),
+    limit: numberParam(url, "limit", MAX_PAGE, true),
+    offset: wholeParam(url, "offset"),
   };
   const defined = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined));
-  return json(200, await modelCatalogPayloadAsync(keys, defined as typeof query));
+  return json(
+    200,
+    await modelCatalogPayloadAsync(keys, defined as typeof query, undefined, reviews),
+  );
 }
 
 function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {

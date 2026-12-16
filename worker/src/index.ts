@@ -39,6 +39,7 @@ import { handleMcpRequest } from "./mcp-api-handler.js";
 import { apiDocsPage } from "./pages/api-docs-page.js";
 import { resolvePreferences, withPreferenceCookies } from "./pages/preferences.js";
 import { logEvent } from "./redaction.js";
+import { reviewsContextFor } from "./reviews/shared-review-service.js";
 import { handleDashboard } from "./routes/dashboard-routes.js";
 import { GITHUB_CALLBACK_PATH, finishGithubSignIn } from "./routes/github-sign-in-routes.js";
 import { handleModels, isModelsPath } from "./routes/models-routes.js";
@@ -97,7 +98,8 @@ async function handleAuthenticatedMcp(
   const registries = deps.skills ?? env.MULTIX_SKILLS;
   const skills = { userId: account.id, registries };
   const authoring = registries ? { userId: account.id, registries } : undefined;
-  return handleMcpRequest(request, toolEnv, { jobs, events, skills, authoring });
+  const reviews = reviewsContextFor(env, account, jobs, deps.reviews);
+  return handleMcpRequest(request, toolEnv, { jobs, events, skills, authoring, reviews });
 }
 
 /** Everything that is not the protected /mcp resource or a library-owned OAuth endpoint. */
@@ -210,6 +212,7 @@ export function createWorker(deps: AppDeps = {}): ExportedHandler<WorkerEnv> {
 export { AccountEvents } from "./events/account-events.js";
 export { AccountJobQuota } from "./jobs/account-job-quota.js";
 export { MultixJobContainer } from "./jobs/multix-job-container.js";
+export { CatalogReviews } from "./reviews/catalog-reviews.js";
 export { AccountSkills } from "./skills/account-skills.js";
 
 export default createWorker();

@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { bootstrapTokenValid } from "../../src/accounts/local-auth.js";
+import { CatalogReviews } from "../../src/reviews/catalog-reviews.js";
+import { type ReviewBookStub, reviewBookRefusal } from "../../src/reviews/review-book.js";
 import { DurableObjectHost, releaseTurnDuring } from "../durable-object-host.js";
 import { type MultixDatabase, SCHEMA_VERSION, openDatabase } from "../sqlite-database.js";
 import { SqliteKvNamespace, sweepExpired } from "../sqlite-kv-namespace.js";
@@ -173,6 +175,29 @@ describe("DurableObjectHost", () => {
       .namespace("COUNTER", Counter as never)
       .getByName("acct-1") as unknown as Counter;
     expect((await again.read()).n).toBe(20);
+  });
+
+  it("keeps team and public reviews in MULTIX_REVIEWS across restarts", async () => {
+    const { path, db } = tempDb();
+    const host = new DurableObjectHost(db, () => ({}), log);
+    const book = host
+      .namespace("MULTIX_REVIEWS", CatalogReviews as never)
+      .getByName("catalog:shared") as unknown as ReviewBookStub;
+    const fields = { offering: "fal:a/b", scope: "team" as const, score: 4, job_id: "j1" };
+    const saved = await book.saveReview("local-a", fields);
+    const refused = await book
+      .saveReview("local-a", { ...fields, use_case: "ads" })
+      .catch((e: unknown) => e);
+    expect(reviewBookRefusal(refused)).toBe("conflict");
+    expect(await book.deleteReview("local-b", saved.id, false)).toBe(false);
+    await host.stop(100);
+    db.close();
+    const reopened = openDatabase(path);
+    dbs.push(reopened);
+    const again = new DurableObjectHost(reopened, () => ({}), log)
+      .namespace("MULTIX_REVIEWS", CatalogReviews as never)
+      .getByName("catalog:shared") as unknown as ReviewBookStub;
+    expect((await again.reviews()).map((r) => r.id)).toEqual([saved.id]);
   });
 
   it("runs each call as one turn, so read-then-write is not lost", async () => {

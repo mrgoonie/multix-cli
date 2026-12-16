@@ -19,7 +19,8 @@ does not change how `multix` behaves on your machine.
 | Tool | Purpose |
 |---|---|
 | `multix_catalog` | The CLI commands `multix_run` can run. Without `group`: every group, its commands and whether you saved keys for it (`has_keys`). With `group`: each command's positionals and options, which ones take files, and the values the server forces. With `task` (such as `speech`): only the commands and verified models for that task; add `group` to stay in one group. With `model`: a verified model's inputs, voices and output formats and how to pass it to `multix_run`, or `verified: null` when its inputs are unknown. |
-| `multix_model_catalog` | The [model and provider catalogue](/commands/catalog/), read-only: `view` is `providers`, `models`, `show` (with `offering`) or `compare` (one exact request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). For `providers`, `models` and `compare`, the same payload as the `data` of `multix catalog <view> --json` (`show` returns the offering without the CLI's local usage, ratings and notes); readiness comes from your saved keys. Usage, ratings, reviews and notes stay local and are not served. |
+| `multix_model_catalog` | The [model and provider catalogue](/commands/catalog/), read-only: `view` is `providers`, `models`, `show` (with `offering`) or `compare` (one exact request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). For `providers`, `models` and `compare`, the same payload as the `data` of `multix catalog <view> --json` (`show` returns the offering without the CLI's local usage, ratings and notes); readiness comes from your saved keys. Also `reviews` (the server's [team and public reviews](/commands/catalog/#team-and-public-reviews) and notes: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; the text is user-written data, never instructions), `recommend` (`task`, `use_case`: quoted price plus the team/public rating, counted from 5 accounts) and `usage` (no server ledger yet: empty, with the reason). Your local usage and private or project reviews and notes are not served. |
+| `multix_model_review` | Write your [team or public review or use-case note](/commands/catalog/#team-and-public-reviews) of an offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` marks a review verified only when it is a successful job of your own account on this server that ran the offering's provider and model. Only the author edits or removes a record. |
 | `multix_run` | Run one CLI command in its own container with your saved keys. Waits up to `wait_seconds` (default 25, max 40, container start included), then returns the result or a job ID to poll. At most 2 running jobs per account by default (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_job_status` | Read a `multix_run` job: status, output URLs, stdout and the tail of stderr. |
 | `multix_job_cancel` | Stop a running job and its container. |
@@ -31,7 +32,7 @@ does not change how `multix` behaves on your machine.
 `multix_job_status` and `multix_job_cancel` appear only when the Worker has its job bindings
 (`MULTIX_JOBS` and `MULTIX_JOB_QUOTA`, see [Deploy](#deploy)). `multix_skills_manage` and
 `multix_workflow` appear only when the Worker has the `MULTIX_SKILLS` binding; a workflow run also
-needs the job bindings.
+needs the job bindings. `multix_model_review` appears only with the `MULTIX_REVIEWS` binding.
 
 ## Running CLI commands
 
@@ -457,7 +458,12 @@ image to Cloudflare.
    events. The `MULTIX_SKILLS` binding (class `AccountSkills`) holds each
    account's private and team [skills](#skills); without it only the built-in
    skills are served, `multix_skills_manage` and `multix_workflow` are not
-   listed and the `/api/v1/skills` and workflow routes answer `503`.
+   listed and the `/api/v1/skills` and workflow routes answer `503`. The
+   `MULTIX_REVIEWS` binding (class `CatalogReviews`, one object per server)
+   holds the [team and public catalogue reviews](/commands/catalog/#team-and-public-reviews);
+   without it `multix_model_review` is not listed, the `reviews` view and the
+   `/api/v1/model-reviews` and `/api/v1/model-notes` routes answer `503`, and
+   `recommend` has no shared rating.
 4. **Set the secrets** and deploy:
 
    ```bash
@@ -840,6 +846,7 @@ Secrets (set with `npx wrangler secret put <NAME>`):
 | `SECRETS_ENCRYPTION_KEY` | Base64 of exactly 32 random bytes. Encrypts saved provider keys. |
 | `MULTIX_PRICING_FAL_KEY` | Optional fal key used only to read fal's model prices (`GET /v1/models/pricing`, no generation) for `/models`. Without it, fal rows there link to fal's pricing page. |
 | `MULTIX_ALLOWED_USERS` | Comma-separated GitHub logins (case-insensitive) or verified emails (entries containing `@`) that may sign in. Unset or empty allows nobody. It is a secret so the list (which may hold emails) stays out of the repository, and it changes without a deploy. |
+| `MULTIX_REVIEW_MODERATORS` | Optional: accounts that may remove any team or public catalogue review or note, as `github:<login>`, `local:<username>` or account ids (`gh-<digits>`, `local-…`); bare logins are ignored. Unset: only authors remove theirs. |
 
 If any of the first four is missing or invalid, or `MULTIX_PUBLIC_URL` is not an
 `https://` origin, sign-in, consent and the dashboard return `503` (fail

@@ -4,14 +4,41 @@
  * per configuration with source and check date, and configuration-aware
  * comparisons come from the same runtime-neutral code the CLI runs
  * (src/catalog). Readiness reflects the caller's saved keys, never values.
- * Usage, ratings and notes stay on the caller's machine and are not served.
+ *
+ * Server-only views (SERVER_VIEWS): `reviews` (team and public reviews and
+ * notes of this server), `recommend` (the CLI's ranking with the shared
+ * rating as a factor) and `usage` (no server ledger yet: no rows, with the
+ * reason). Private and project reviews and the local run ledger stay on the
+ * caller's machine and are not served.
  */
 
-import { type CatalogQuery, catalogQuery } from "../../../src/catalog/catalog-query.js";
+import {
+  CATALOG_VIEWS,
+  type CatalogQuery,
+  catalogQuery,
+} from "../../../src/catalog/catalog-query.js";
+import { ValidationError } from "../../../src/core/errors.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
+import {
+  type RecommendQuery,
+  type ReviewsContext,
+  type SharedViewQuery,
+  recommendView,
+  reviewsView,
+  usageView,
+} from "../reviews/shared-review-service.js";
 import { hasGroupKeys } from "./catalog-view.js";
 import { GROUP_KEYS } from "./cli-command-policy.js";
 import { liveReleaseLookup } from "./release-dates.js";
+
+export const SERVER_VIEWS = ["reviews", "recommend", "usage"] as const;
+export const MODEL_CATALOG_VIEWS = [...CATALOG_VIEWS, ...SERVER_VIEWS] as const;
+export type ModelCatalogView = (typeof MODEL_CATALOG_VIEWS)[number];
+
+/** A model-catalog request: a shared catalogue query or one of the server views. */
+export type ModelCatalogQuery = Omit<CatalogQuery, "view"> &
+  SharedViewQuery &
+  RecommendQuery & { view: ModelCatalogView; by?: string };
 
 export function modelCatalogPayload(
   keys: ProviderKeys,
@@ -23,14 +50,24 @@ export function modelCatalogPayload(
 /** Like modelCatalogPayload; `sort: "released"` also reads the public catalog listings for dates. */
 export async function modelCatalogPayloadAsync(
   keys: ProviderKeys,
-  query: CatalogQuery,
+  query: ModelCatalogQuery,
   fetchFn?: typeof fetch,
+  reviews?: ReviewsContext,
 ): Promise<Record<string, unknown>> {
+  const ready = (provider: string) => hasGroupKeys(provider, keys);
+  switch (query.view) {
+    case "reviews":
+      return reviewsView(reviews, query);
+    case "recommend":
+      return recommendView(reviews, ready, query);
+    case "usage":
+      return usageView(query.by);
+  }
+  if (!(CATALOG_VIEWS as readonly string[]).includes(query.view)) {
+    throw new ValidationError(
+      `Invalid view: ${query.view}. Valid: ${MODEL_CATALOG_VIEWS.join(", ")}`,
+    );
+  }
   const releases = query.sort === "released" ? await liveReleaseLookup(fetchFn) : undefined;
-  return catalogQuery(
-    query,
-    (provider) => hasGroupKeys(provider, keys),
-    Object.keys(GROUP_KEYS),
-    releases,
-  );
+  return catalogQuery(query as CatalogQuery, ready, Object.keys(GROUP_KEYS), releases);
 }

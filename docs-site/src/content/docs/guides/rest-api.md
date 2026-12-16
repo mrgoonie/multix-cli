@@ -49,7 +49,7 @@ scope under `security`.
 | Scope | Allows |
 |---|---|
 | `account` | `/provider-keys`, `/storage` and `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/jobs` and `/events` (spends provider credits). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-reviews`, `/model-notes`, `/jobs` and `/events` (spends provider credits). |
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
@@ -96,7 +96,11 @@ All paths are relative to `/api/v1`.
 | `PUT` | `/storage` | Check access to the bucket, then save the storage settings. |
 | `DELETE` | `/storage` | Remove the storage settings. |
 | `GET` | `/catalog[?group=&task=&model=]` | CLI commands the server can run; same payload and filters as `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`. See [Catalogue](/commands/catalog/). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`. See [Catalogue](/commands/catalog/). Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=`), see [Remote access](/commands/catalog/#remote-access). |
+| `POST` | `/model-reviews` | Save your [team or public review](/commands/catalog/#team-and-public-reviews) of an offering (one per offering and use case); same fields as `multix_model_review`. |
+| `PATCH`, `DELETE` | `/model-reviews/{id}` | Change (`null` clears a field) or remove your own review; anyone else's answers `404`. |
+| `POST` | `/model-notes` | Add a team or public use-case note (`201`). |
+| `PATCH`, `DELETE` | `/model-notes/{id}` | Change or remove your own note. |
 | `POST` | `/jobs` | Run one CLI command; same input as `multix_run`. |
 | `GET` | `/jobs/{id}` | Job status, outputs, stdout and the tail of stderr. |
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |

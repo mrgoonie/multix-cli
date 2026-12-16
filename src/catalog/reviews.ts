@@ -1,9 +1,10 @@
 /**
  * Ratings, reviews and use-case notes: validation, bounds and scrubbing
  * (runtime-neutral; the CLI keeps the records in a local file). Reviews are
- * personal: "private" (default) or "project". Sharing beyond this machine
- * (team/public scopes with moderation) needs the remote store and is refused
- * here rather than silently kept local.
+ * personal: "private" (default) or "project". Team and public reviews live on
+ * a multix server (shared-reviews.ts, the Worker's CatalogReviews); the CLI
+ * has no signed-in path to one, so it refuses those scopes rather than
+ * silently keeping them local.
  *
  * Free text is scrubbed before it is stored: URL queries (signed media URLs),
  * key-shaped tokens and e-mail addresses are replaced, invisible characters
@@ -334,7 +335,7 @@ export function parseScope(value: string | undefined): ReviewScope {
   if ((REVIEW_SCOPES as readonly string[]).includes(v)) return v as ReviewScope;
   if (v === "team" || v === "public") {
     throw new ValidationError(
-      `Scope ${v} shares the review beyond this machine; that needs the remote multix store, which is not available yet. Use private or project.`,
+      `Scope ${v} shares the review beyond this machine: the CLI keeps reviews on this machine only (private or project). Post team and public reviews and notes to a multix server with the MCP tool multix_model_review or the REST API (POST /api/v1/model-reviews, /api/v1/model-notes).`,
     );
   }
   throw new ValidationError(`Invalid scope ${value}. Valid: ${REVIEW_SCOPES.join(", ")}`);

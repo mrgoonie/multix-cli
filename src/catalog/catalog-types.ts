@@ -150,6 +150,10 @@ export interface QuoteRow {
   price_rank?: number;
 }
 
+/** How `catalog usage` (and the server's usage view) groups rows. */
+export const USAGE_GROUPS = ["provider", "model", "offering", "task", "command"] as const;
+export type UsageGroup = (typeof USAGE_GROUPS)[number];
+
 export type ReviewScope = "private" | "project";
 export const REVIEW_SCOPES: readonly ReviewScope[] = ["private", "project"];
 

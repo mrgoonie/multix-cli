@@ -9,7 +9,9 @@
  * tool; modern servers also declare the MCP Skills Extension and answer
  * skills/list, skills/get and resources/directory/read. With an account
  * registry, multix_skills_manage authors the caller's own skills and
- * multix_workflow runs skill workflows the caller authorized over REST.
+ * multix_workflow runs skill workflows the caller authorized over REST. With
+ * the server's review store, multix_model_review writes team and public
+ * catalogue reviews and notes (reviews/review-tool.ts).
  */
 
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
@@ -21,6 +23,8 @@ import { type EventsContext, registerEventMethods } from "./events/events-method
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
 import { logEvent, sanitizeText } from "./redaction.js";
+import { registerReviewTool } from "./reviews/review-tool.js";
+import type { ReviewsContext } from "./reviews/shared-review-service.js";
 import type { SkillsContext } from "./skills/skill-catalog.js";
 import type { AuthoringContext } from "./skills/skill-manager.js";
 import { registerSkillsManageTool } from "./skills/skills-manage-tool.js";
@@ -49,6 +53,8 @@ export interface ServerDeps {
   skills?: SkillsContext;
   /** The caller's own skills registry; multix_skills_manage and multix_workflow are registered only when present. */
   authoring?: AuthoringContext;
+  /** The server's team and public catalogue reviews; multix_model_review only when present. */
+  reviews?: ReviewsContext;
 }
 
 function ok(payload: Record<string, unknown>): CallToolResult {
@@ -60,7 +66,7 @@ function ok(payload: Record<string, unknown>): CallToolResult {
 
 /** Server-side refusals the CLI classifier does not know: both clear on their own. */
 function classifyToolError(message: string): ErrorInfo {
-  if (/^(busy|server at capacity):/.test(message)) {
+  if (/^(busy|server at capacity|rate limited):/.test(message)) {
     return { ...classifyMessage(message), code: "RATE_LIMITED", retryable: true, hint: message };
   }
   return classifyMessage(message);
@@ -139,9 +145,14 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
   const skills: SkillsContext = deps.skills ?? { userId: "anonymous" };
 
   // `env` holds only the caller's own provider keys (toolEnvFor in index.ts).
-  registerJobTools(server, limits, env, deps.jobs, (tool, fields, body) =>
+  registerJobTools(server, limits, env, deps.jobs, deps.reviews, (tool, fields, body) =>
     runTool(env, tool, fields, body),
   );
+  if (deps.reviews) {
+    registerReviewTool(server, deps.reviews, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+  }
   if (events) registerEventMethods(server, events);
   registerSkillResources(server, skills);
   if (deps.era === "modern") registerSkillMethods(server, skills);

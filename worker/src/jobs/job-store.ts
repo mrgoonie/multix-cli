@@ -11,6 +11,9 @@ export interface JobRecord {
   userId: string;
   command: string;
   createdAt: number;
+  /** Provider and model the request fixed; absent on older records and when picked at run time. */
+  provider?: string;
+  model?: string;
 }
 
 /** crypto.randomUUID() output. */
