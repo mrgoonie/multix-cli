@@ -58,7 +58,17 @@ export function effectiveScopes(stored: unknown): ApiKeyScope[] {
   return API_KEY_SCOPES.filter((scope) => stored.includes(scope));
 }
 
-const RESOURCE_SCOPES: Record<string, ApiKeyScope> = {
+/**
+ * The scope required for a path that has no entry in RESOURCE_SCOPES. It is
+ * not in API_KEY_SCOPES, so no key can hold it: a route added to the router
+ * without a scope here is refused to every key instead of open to all of them.
+ */
+export const UNMAPPED_RESOURCE_SCOPE = "unmapped-resource" as const;
+
+export type RequiredScope = ApiKeyScope | typeof UNMAPPED_RESOURCE_SCOPE;
+
+/** The scope each top-level `/api/v1` resource needs. */
+export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   "provider-keys": "account",
   storage: "account",
   "api-keys": "account",
@@ -75,21 +85,24 @@ const RESOURCE_SCOPES: Record<string, ApiKeyScope> = {
 
 /**
  * The scope a request needs, from the path segments after `/api/v1` and the
- * method. Null means any valid key may call it: GET /me, a key revoking
- * itself, and unknown paths (which answer 404).
+ * method. Null means any valid key may call it: only /me and a key revoking
+ * itself. Any other resource missing from RESOURCE_SCOPES (including the bare
+ * prefix) needs UNMAPPED_RESOURCE_SCOPE, which no key holds (fail closed).
  */
 export function requiredScope(
   parts: readonly string[],
   method: string,
   callerKeyId?: string,
-): ApiKeyScope | null {
+): RequiredScope | null {
   const [resource, id] = parts;
-  if (!resource || resource === "me") return null;
+  if (resource === "me") return null;
   if (resource === "api-keys" && method === "DELETE" && id !== undefined && id === callerKeyId) {
     return null;
   }
   if (resource === "workflow-authorizations" && !id && method === "POST") {
     return "workflows:authorize";
   }
-  return RESOURCE_SCOPES[resource] ?? null;
+  const scope =
+    resource && Object.hasOwn(RESOURCE_SCOPES, resource) ? RESOURCE_SCOPES[resource] : undefined;
+  return scope ?? UNMAPPED_RESOURCE_SCOPE;
 }

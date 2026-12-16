@@ -52,7 +52,7 @@
 
 import { toolEnvFor } from "../accounts/account-store.js";
 import { accountAllowed } from "../accounts/allowlist.js";
-import { requiredScope } from "../accounts/api-key-scopes.js";
+import { UNMAPPED_RESOURCE_SCOPE, requiredScope } from "../accounts/api-key-scopes.js";
 import { ApiKeyStore } from "../accounts/api-key-store.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { limitsFrom, secretValues, serverSettings } from "../config.js";
@@ -299,6 +299,8 @@ export async function handleApi(
     const caller = await authenticate(app, request);
     if (caller instanceof Response) return caller;
     const scope = requiredScope(parts, request.method, caller.keyId);
+    // A resource without a scope is open to no key; it answers like any unknown path.
+    if (scope === UNMAPPED_RESOURCE_SCOPE) throw new ApiError(404, "not_found", "Not found");
     if (scope && !caller.scopes.includes(scope)) {
       return apiError(403, "insufficient_scope", `This API key lacks the ${scope} scope`, {
         "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${scope}"`,
