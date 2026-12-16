@@ -39,6 +39,8 @@ ffmpeg_version=$(in_image 'ffmpeg -hide_banner -version')
 echo "${ffmpeg_version%%$'\n'*}"
 
 version=$(in_image 'multix --version')
+# `multix --version` prints the bare version on line 1, then agent hints.
+version=${version%%$'\n'*}
 if [ "$version" != "$expected" ]; then
   echo "::error::$image: multix --version printed '$version', expected '$expected'."
   exit 1
