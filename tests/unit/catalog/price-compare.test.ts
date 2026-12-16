@@ -75,7 +75,7 @@ describe("rate cards", () => {
   });
 
   it("marks every Atlas Seedance row as an estimate, not a list price", () => {
-    const atlas = RATE_CARDS.filter((c) => c.provider === "atlas");
+    const atlas = RATE_CARDS.filter((c) => c.provider === "atlas" && c.family === "seedance-2.5");
     expect(atlas).toHaveLength(3);
     expect(atlas.every((c) => c.basis === "estimated")).toBe(true);
   });

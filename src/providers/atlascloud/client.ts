@@ -12,6 +12,9 @@
  * - Poll:   GET  /model/prediction/{id} -> { code, data: { status, outputs, error } }
  * - Upload: POST /model/uploadMedia (multipart `file`) -> { data: { download_url } }
  * - Catalog: GET /models (public) -> { data: [{ model, type, schema, ... }] }
+ * - Quote:  POST /model/calculate (same body as submit; starts no task, charges nothing)
+ *           -> { data: { price, origin_price, discount, estimated? } }
+ *           (https://www.atlascloud.ai/docs/billing/model-billing)
  * Atlas documents no cancel endpoint, so none is offered.
  */
 
@@ -130,6 +133,22 @@ function envelopeData<T>(env: AtlasEnvelope<T> | undefined, what: string): T {
   return env.data;
 }
 
+/** Atlas's quote for one request (POST /model/calculate). */
+export interface AtlasCalculation {
+  price: number;
+  origin_price?: number;
+  /** Token-billed models return an estimate. */
+  estimated: boolean;
+}
+
+/** A non-negative USD amount from a number or numeric string; anything else is none. */
+function amount(v: unknown): number | undefined {
+  const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
+  if (!/^\d+(\.\d+)?(e-?\d+)?$/i.test(s)) return undefined;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
 export class AtlasCloudClient {
   readonly baseUrl: string;
   private readonly apiKey: string;
@@ -187,6 +206,36 @@ export class AtlasCloudClient {
       throw new ProviderError("Atlas Cloud submit returned no prediction id", ATLAS_PROVIDER);
     }
     return data;
+  }
+
+  /**
+   * Atlas's price for one request before it is submitted: the same body as
+   * submit, priced for this key's account (discounts applied). Starts no task
+   * and charges nothing. The price is account-specific: never cache or share it.
+   */
+  async calculate(body: Record<string, unknown>): Promise<AtlasCalculation> {
+    if (typeof body.model !== "string" || !body.model.trim()) {
+      throw new ValidationError("Atlas Cloud request body needs a non-empty `model`");
+    }
+    const env = await fetchJson<AtlasEnvelope<Record<string, unknown>>>({
+      url: `${this.baseUrl}/model/calculate`,
+      method: "POST",
+      headers: this.authHeaders(),
+      body,
+      timeoutMs: this.catalogTimeoutMs(),
+      fetch: this.fetchImpl,
+    });
+    const data = envelopeData(env, "price quote");
+    const price = amount(data.price);
+    if (price === undefined) {
+      throw new ProviderError("Atlas Cloud price quote has no price", ATLAS_PROVIDER);
+    }
+    const origin = amount(data.origin_price);
+    return {
+      price,
+      ...(origin !== undefined ? { origin_price: origin } : {}),
+      estimated: data.estimated === true,
+    };
   }
 
   /** Fetch a prediction once. A failed task reported as HTTP 5xx is returned, not thrown. */

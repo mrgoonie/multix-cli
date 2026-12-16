@@ -19,11 +19,16 @@ import {
 } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
 import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/cost-receipt.js";
+import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
+import { klingPreviewRun } from "../budget/kling-preview-cost.js";
 import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
 import { envDefault } from "../core/env-default.js";
 import { BudgetError } from "../core/errors.js";
 import { parseJsonInput } from "../core/json-input.js";
-import { atlasDefaultModel } from "../providers/atlascloud/commands/env.js";
+import {
+  atlasDefaultModel,
+  createAtlasClientFromEnv,
+} from "../providers/atlascloud/commands/env.js";
 import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
 import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
@@ -222,6 +227,59 @@ async function atlasDefaults(
   };
 }
 
+/** `fal run --file field=path`: the input fields the uploads will set. */
+function fileFields(files: unknown): string[] {
+  return (Array.isArray(files) ? files : [])
+    .filter((f): f is string => typeof f === "string" && f.includes("="))
+    .map((f) => f.slice(0, f.indexOf("=")).replace(/\[\]$/, "").trim())
+    .filter(Boolean);
+}
+
+/**
+ * Atlas's own price for one request (free; starts no task). Only when a price
+ * is asked for, never on a dry run; the quote is the account's, so it stays in
+ * this run's estimate and receipt and is never cached.
+ */
+async function atlasQuote(
+  body: Record<string, unknown>,
+  model: string,
+): Promise<AtlasQuote | AtlasQuoteFailure> {
+  if (run.dryRun) return { error: "not read on a dry run" };
+  let client: ReturnType<typeof createAtlasClientFromEnv>;
+  try {
+    client = createAtlasClientFromEnv(untrackedFetch());
+  } catch {
+    return { error: "ATLASCLOUD_API_KEY is not set" };
+  }
+  try {
+    const q = await client.calculate({ ...body, model });
+    return { ...q, quoted_at: new Date().toISOString() };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * `fal run` / `atlas run` of a Kling 4.5 Preview endpoint: the parsed body,
+ * and for Atlas, its quote when a price is asked for.
+ */
+async function klingPreviewDefaults(
+  command: string,
+  options: Record<string, unknown>,
+  model: string,
+  asked: boolean,
+): Promise<CommandDefaults> {
+  const body = atlasRunInput(options.input) ?? (options.input === undefined ? {} : undefined);
+  if (command === "fal run") {
+    if (!body) return { model };
+    const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
+    return { model, falInput: { ...body, ...files } };
+  }
+  if (!body) return { model };
+  const quote = asked ? await atlasQuote(body, model) : undefined;
+  return { model, atlasInput: body, ...(quote ? { atlasQuote: quote } : {}) };
+}
+
 /**
  * Before the action: price the run when asked (or when it is priceable) and
  * apply --max-cost. Throws BudgetError when the guard refuses; returns true
@@ -235,7 +293,12 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   const maxCost = hasMax ? parseMaxCost(o.maxCost) : undefined;
   const policy = parseCostPolicy(o.costPolicy);
   const asked = estimateOnly || hasMax;
-  if (run.command === "atlas 3d" || run.command === "atlas run") {
+  const kling = klingPreviewRun(run.command, typeof args[0] === "string" ? args[0] : undefined);
+  if (kling) {
+    // Priced on every run (no network unless asked), so the receipt carries the estimate.
+    const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
+    run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
     if (priced) run.estimate = estimateCommand(run.command, o, defaults);
   } else if (asked || pricedCommands().includes(run.command)) {

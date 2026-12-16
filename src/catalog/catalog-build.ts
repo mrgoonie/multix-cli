@@ -182,6 +182,7 @@ export function buildOfferings(
     o.name = cap.name;
     o.command = cap.command;
     o.verified_capability = true;
+    if (cap.preview) o.preview = true;
     for (const t of cap.tasks) addTask(o, t);
   }
   for (const entry of PRICING_CATALOG) {

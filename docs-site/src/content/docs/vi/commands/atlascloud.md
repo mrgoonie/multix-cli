@@ -119,6 +119,35 @@ multix catalog models --task 3d     # một mức giá cho mỗi cấu hình, k�
 - Khi không có bảng giá trong cache và không có mạng, hoặc bảng giá cũ hơn 7
   ngày, giá là `unknown` và `--max-cost` từ chối chạy.
 
+### Giá Kling 4.5 Preview
+
+Atlas cung cấp Kling 4.5 Preview (bản preview: input và giá có thể thay đổi) dưới
+các id `kwaivgi/kling-v4.5-preview/text-to-video`, `.../image-to-video` (`image`,
+`last_image` hoặc cả hai) và `.../draft-complete` (`draft_id` của một bản nháp
+480p, không quá 14 ngày). Chạy chúng bằng `atlas run`; các trường và giới hạn có
+trong `multix models --model kwaivgi/kling-v4.5-preview/text-to-video`.
+
+```bash
+multix atlas run kwaivgi/kling-v4.5-preview/text-to-video \
+  --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
+multix atlas run kwaivgi/kling-v4.5-preview/draft-complete --input '{"draft_id":"<prediction id>"}' --max-cost 2
+```
+
+- Bảng giá của Atlas ghi $0.06006 mỗi giây ở 480p và $0.22386 mỗi giây ở 1080p
+  (kiểm tra ngày 2026-12-16), tính theo `duration` được yêu cầu (mặc định 10 giây);
+  lần hoàn thiện bản nháp tính theo giá 1080p cho độ dài của bản nháp. Atlas báo
+  giá lại từng request khi submit, nên đây là ước tính.
+- Khi có `ATLASCLOUD_API_KEY`, `--estimate` và `--max-cost` hỏi
+  `POST /model/calculate` của Atlas giá của đúng request này (miễn phí, không tạo
+  task). Báo giá đó là giá của tài khoản bạn, đã gồm giảm giá: nó là mức trần đã
+  chứng minh, và multix chỉ giữ nó trong ước tính và biên nhận của lần chạy này.
+- Không có báo giá (không có key, `--dry-run`, hoặc báo giá lỗi) thì text-to-video
+  và image-to-video dùng giá niêm yết theo giây làm ước tính (`--max-cost` cần
+  `--cost-policy estimate`), còn lần hoàn thiện bản nháp là `unknown`, nên
+  `--max-cost` từ chối chạy.
+- Việc chuyển đổi một bản nháp 480p là request riêng, tính phí riêng; multix không
+  bao giờ tự submit nó.
+
 ## Mọi model: `run`
 
 ```bash

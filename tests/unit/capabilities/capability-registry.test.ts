@@ -87,7 +87,17 @@ describe("command capabilities", () => {
       models: "provider-catalog",
     });
     const falRun = modelRows(program).filter((r) => r.command === "fal run");
-    expect(falRun.map((r) => r.task).sort()).toEqual(["any", "speech"]);
+    // Rows per task come only from verified ids routed to fal run (speech, Kling 4.5 Preview video).
+    expect(falRun.map((r) => r.task).sort()).toEqual([
+      "any",
+      "image-to-video",
+      "speech",
+      "video",
+      "video-edit",
+    ]);
+    const video = falRun.find((r) => r.task === "video");
+    expect(video?.any_model).toBeUndefined();
+    expect(video?.verified_models).toEqual(["kling/v4.5-preview/text-to-video"]);
     const speech = falRun.find((r) => r.task === "speech");
     // Speech through fal run is only the verified ids routed to it, not "any model".
     expect(speech?.any_model).toBeUndefined();

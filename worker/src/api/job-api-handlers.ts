@@ -182,6 +182,7 @@ export async function postJob(
   // The estimate cannot see the uncapped part, so only a proven ceiling counts.
   costPreflight(prepared.command, {
     options: run.options,
+    ...(run.args ? { args: run.args } : {}),
     ...budget,
     ...(prepared.uncappedSpend ? { cost_policy: "strict" } : {}),
   });

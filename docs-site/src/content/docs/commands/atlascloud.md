@@ -118,6 +118,35 @@ multix catalog models --task 3d     # one price per configuration, with source a
 - With no cached list and no network, or a list older than 7 days, the price is
   `unknown` and `--max-cost` refuses the run.
 
+### Kling 4.5 Preview prices
+
+Atlas serves Kling 4.5 Preview (a preview: inputs and prices may change) as
+`kwaivgi/kling-v4.5-preview/text-to-video`, `.../image-to-video` (`image`,
+`last_image` or both) and `.../draft-complete` (`draft_id` of a 480p draft, at
+most 14 days old). Run them with `atlas run`; fields and bounds are in
+`multix models --model kwaivgi/kling-v4.5-preview/text-to-video`.
+
+```bash
+multix atlas run kwaivgi/kling-v4.5-preview/text-to-video \
+  --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
+multix atlas run kwaivgi/kling-v4.5-preview/draft-complete --input '{"draft_id":"<prediction id>"}' --max-cost 2
+```
+
+- Atlas's price list shows $0.06006 per second at 480p and $0.22386 per second
+  at 1080p (checked 2026-12-16), billed for the requested `duration` (default
+  10 s); a draft completion is billed at the 1080p rate for the draft's length.
+  Atlas quotes each request at submit time, so these are estimates.
+- With `ATLASCLOUD_API_KEY` set, `--estimate` and `--max-cost` ask Atlas's
+  `POST /model/calculate` for the price of exactly this request (free; it starts
+  no task). That quote is your account's price, discounts included: it is a
+  proven cap, and multix keeps it only in this run's estimate and receipt.
+- Without a quote (no key, `--dry-run`, or the quote failed) text-to-video and
+  image-to-video use the listed per-second price as an estimate
+  (`--max-cost` needs `--cost-policy estimate`), and a draft completion is
+  `unknown`, so `--max-cost` refuses it.
+- The conversion of a 480p draft is a separate request, billed separately;
+  multix never submits it for you.
+
 ## Any model: `run`
 
 ```bash

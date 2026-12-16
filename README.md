@@ -87,8 +87,10 @@ and actual cost, variance; unknown stays `null`, never $0). Only
 `elevenlabs music` (per minute of the requested length), `fish tts`, `fish voice-design`, `openrouter tts`,
 `openrouter transcribe` and `elevenlabs transcribe` (Scribe v2/v3, $0.20 per hour; local files, measured with `ffprobe`) and
 `speech generate` on its Gemini, ElevenLabs and Fish routes (a `--fallback` plan at
-its most expensive route), and `atlas 3d` / `atlas run` with a 3D model (from Atlas
-Cloud's live price list) are priced so far; `--max-cost`
+its most expensive route), `atlas 3d` / `atlas run` with a 3D model (from Atlas
+Cloud's live price list), and `fal run` / `atlas run` of a Kling 4.5 Preview endpoint
+(per second of the requested duration and resolution; Atlas's own quote when
+`ATLASCLOUD_API_KEY` is set) are priced so far; `--max-cost`
 refuses anything it cannot price. With `--json`, exit codes are `2` usage or
 input (including a refused `--max-cost`), `3` key or setup, `4` temporary
 (retry), `5` rejected (quota, safety, model), `6` timed out (job may still run),
@@ -707,6 +709,7 @@ multix fal result <model> <requestId> [--download] [--output-dir <dir>] [--forma
 - `tts` maps flags to each model's schema (Gemini 3.8 Flash / Flash-Lite TTS: `prompt`, `voice`, `style_instructions`; ElevenLabs v4 / v4 Turbo: `text`, `voice`, `output_format`, `language_code`) and refuses a flag the model has no field for. Other fal TTS ids need `--text-field` (and `--voice-field`). Audio is saved under the extension its bytes have (raw `pcm_*`/`ulaw_8000`/`alaw_8000` from the requested format); empty, error-page or mislabelled downloads are refused.
 - `--file` / `fal upload` accept image, video and audio files only (up to `FAL_MAX_UPLOAD_MB`, default 1024). fal storage URLs are public to anyone with the link and fal controls retention; the key goes only to `https://rest.fal.ai`, never to the pre-signed upload URL.
 - Media URLs are extracted generically from the result JSON (any `url` field, recursively) and downloaded to `MULTIX_OUTPUT_DIR`.
+- Kling 4.5 Preview runs through `fal run` with its own fields: `kling/v4.5-preview/text-to-video` and `.../image-to-video` (`duration` 3-45 s, default 10; `resolution` `480p` draft or `1080p`, default) and `.../draft-to-video` (`draft_id`). fal bills $0.049/s at 480p, $0.197/s at 1080p and $0.197/s of the draft to convert it (checked 2026-12-16); `--estimate` / `--max-cost` price them, and a conversion (the draft's length is not in the request) is `unknown`. See the [fal page](https://multix.zuey.me/commands/fal/#kling-45-preview).
 - For a verified model (`multix models --task speech` lists the fal speech endpoints), `run` warns about unknown, missing or out-of-choice `--input` fields; fal still validates. Other ids run unchecked.
 
 ### `multix atlas`
@@ -749,6 +752,7 @@ multix atlas upload ./photo.png
 - `--ref` takes one value per flag; repeat it for several references. Local `--ref` / `--audio` files are uploaded first: only image, video and audio files, up to 200 MB (`ATLASCLOUD_MAX_UPLOAD_MB`).
 - Text outputs (transcripts, lyrics) are printed instead of downloaded. A failed prediction, or a download where some outputs fail, exits non-zero with the resume command (including your `--output`). Ctrl-C, SIGTERM or a closed terminal (SIGHUP) while waiting, in a generation command or in `status --wait`, exits 130, 143 or 129 with that resume command (first in `next` with `--json`, the id in `provider_ids`): the prediction keeps running and is billed, so resume it rather than rerunning. A signal while the submit request is in flight cannot tell whether Atlas Cloud accepted it: check your predictions in the Atlas Cloud console before resubmitting. A signal before the submit (while the model schema loads or local `--ref` / `--audio` files upload) is a clean cancel; nothing was submitted. Atlas Cloud has no cancel endpoint.
 - `run --no-validate` skips the schema, so pass `--type` with it.
+- Kling 4.5 Preview (`kwaivgi/kling-v4.5-preview/text-to-video`, `.../image-to-video`, `.../draft-complete`) runs through `atlas run`. Atlas lists $0.06006/s at 480p and $0.22386/s at 1080p (checked 2026-12-16) but quotes each request at submit time: with `ATLASCLOUD_API_KEY` set, `--estimate` / `--max-cost` ask Atlas's free `POST /model/calculate` for this request's price (your account's, kept only in the run's estimate and receipt); without it the listed price is an estimate and a draft completion is `unknown`. See the [Atlas Cloud page](https://multix.zuey.me/commands/atlascloud/#kling-45-preview-prices).
 
 ### `multix replicate`
 

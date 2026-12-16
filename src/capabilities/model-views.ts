@@ -27,6 +27,8 @@ export interface ModelView {
    * no longer lists, "not-listed-for-key" for one a per-key list omits.
    */
   status?: string;
+  /** The provider labels the model a preview (inputs, prices and availability may change). */
+  preview?: boolean;
   voices?: number;
   pricing?: Record<string, string>;
   /** ISO date from the provider listing; absent when no catalog gave one. */
@@ -133,6 +135,7 @@ export function mergeModelViews(
               }
           : {}),
       ...(cap.deprecated ? { status: "deprecated" } : {}),
+      ...(cap.preview ? { preview: true } : {}),
       ...(found?.released_at
         ? { released_at: found.released_at, released_source: found.released_source }
         : {}),

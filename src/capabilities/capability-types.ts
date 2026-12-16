@@ -87,6 +87,8 @@ export interface ModelCapability {
   streaming?: boolean;
   limits?: Readonly<Record<string, number>>;
   deprecated?: boolean;
+  /** The provider labels the model a preview: its inputs, prices and availability may change. */
+  preview?: boolean;
   /** Where the facts come from and when they were last checked. */
   source: { url: string; verified_at: string };
 }

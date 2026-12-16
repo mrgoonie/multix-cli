@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { catalogQuery } from "../../src/catalog/catalog-query.js";
 import type { WorkerEnv } from "../src/config.js";
 import { HTML_SECURITY_HEADERS } from "../src/http-responses.js";
 import { MODELS_SCRIPT, MODELS_SCRIPT_HASH } from "../src/pages/models-page-script.js";
@@ -178,5 +179,58 @@ describe("live snapshot cache", () => {
     const down = (async () => new Response("{}", { status: 503 })) as unknown as typeof fetch;
     const snap = await liveSnapshot(down, undefined, kv as never, now);
     expect(snap.fetched_at).toBe("2026-11-01T00:00:00.000Z");
+  });
+});
+
+describe("models page: Kling 4.5 Preview", () => {
+  const AT = new Date("2026-12-16T12:00:00Z");
+  const listing = {
+    ...snapshot,
+    listings: [
+      {
+        provider: "atlas",
+        model: "kwaivgi/kling-v4.5-preview/text-to-video",
+        task: "video" as const,
+        prices: [{ label: "base_price", usd: 0.06, unit: "second" }],
+      },
+    ],
+  };
+  const data = buildModelsData(listing, AT);
+  const ids = [
+    "fal:kling/v4.5-preview/text-to-video",
+    "fal:kling/v4.5-preview/image-to-video",
+    "fal:kling/v4.5-preview/draft-to-video",
+    "atlas:kwaivgi/kling-v4.5-preview/text-to-video",
+    "atlas:kwaivgi/kling-v4.5-preview/image-to-video",
+    "atlas:kwaivgi/kling-v4.5-preview/draft-complete",
+  ];
+
+  it("agrees with the catalogue on ids and keeps list, estimate and listing apart", () => {
+    const offerings = catalogQuery(
+      { view: "models", family: "kling-v4.5-preview", at: AT },
+      () => false,
+      [],
+    ).offerings as Array<{ id: string; rates: Array<{ id: string }> }>;
+    expect(offerings.map((o) => o.id).sort()).toEqual([...ids].sort());
+    for (const id of ids) {
+      const row = data.rows.find((r) => r.id === id);
+      const offering = offerings.find((o) => o.id === id);
+      expect(row, id).toMatchObject({ kind: "verified", preview: true });
+      expect(row?.rates.map((r) => r.id)).toEqual(offering?.rates.map((r) => r.id));
+      const basis = id.startsWith("fal:") ? "list" : "estimated";
+      expect(row?.rates.every((r) => r.basis === basis && r.status === "current")).toBe(true);
+      expect(row?.price_link).toBeUndefined();
+    }
+    // The listing's figure stays a provider-listed figure next to the rate cards.
+    expect(data.rows.find((r) => r.id === ids[3])?.listed).toEqual([
+      { label: "base_price", usd: 0.06, unit: "second" },
+    ]);
+  });
+
+  it("marks stale prices instead of showing them as current", () => {
+    const later = buildModelsData(undefined, new Date("2027-09-01T00:00:00Z"));
+    const row = later.rows.find((r) => r.id === ids[0]);
+    expect(row?.rates.every((r) => r.status === "stale")).toBe(true);
+    expect(row?.price_link).toMatch(/^https:\/\//);
   });
 });

@@ -89,6 +89,8 @@ export interface Offering {
   command?: string;
   /** True when multix checked the model's inputs against the provider schema. */
   verified_capability: boolean;
+  /** The provider labels the model a preview (inputs, prices and availability may change). */
+  preview?: boolean;
   rates: RateView[];
   /** ISO date the provider's catalog lists this model (see ReleaseSource); absent when unknown. */
   released_at?: string;
