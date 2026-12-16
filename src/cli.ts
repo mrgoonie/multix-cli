@@ -44,6 +44,9 @@ installAgentRuntime(program, pkg.version as string);
 
 program.parseAsync(process.argv).catch(async (err: unknown) => {
   // A failure right after a response still reports the usage, model and job it carried.
-  await settleTelemetry();
+  // Shorter than the success path's 2 s: a JSON body that already arrived parses in
+  // milliseconds, and only a stalled one (which the command gave up on) reaches the bound,
+  // so the wait must not hold an error exit long.
+  await settleTelemetry(1_000);
   exitWithError(err);
 });

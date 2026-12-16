@@ -22,6 +22,10 @@ const FAKE_MEDIA_CDN = pathToFileURL(
   path.resolve(__dirname, "fixtures/fake-media-cdn-fetch.mjs"),
 ).href;
 
+const FAKE_CF_JSON = pathToFileURL(
+  path.resolve(__dirname, "fixtures/fake-cloudflare-json-fetch.mjs"),
+).href;
+
 // Windows cannot deliver POSIX signals to a child process: kill() ends it outright.
 const describeSignals = process.platform === "win32" ? describe.skip : describe;
 
@@ -218,6 +222,64 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  describe("a command that throws after a JSON response it never read", () => {
+    const cloudflare = (delay: string) =>
+      execa(
+        "node",
+        [
+          "--import",
+          FAKE_CF_JSON,
+          CLI,
+          "cloudflare",
+          "generate-speech",
+          "--text",
+          "hi",
+          // Named, so the request path pairs the response's served model with it.
+          "--model",
+          "@cf/myshell-ai/melotts",
+          "--json",
+        ],
+        {
+          reject: false,
+          cwd: tmp,
+          extendEnv: false,
+          env: {
+            ...env,
+            CLOUDFLARE_API_TOKEN: "test-key-not-real",
+            CLOUDFLARE_ACCOUNT_ID: "acct-not-real",
+            FAKE_CF_BODY_DELAY_MS: delay,
+          },
+          timeout: SPAWN_TIMEOUT - 1_000,
+        },
+      );
+
+    it("still reports the job, usage and served model the body carried", async () => {
+      // The body lands after the command has thrown, so only the settle wait records it.
+      const result = await cloudflare("300");
+      expect(result.exitCode).not.toBe(0);
+      const out = envelope(result.stdout);
+      expect(out.ok).toBe(false);
+      expect(out.error.message).toContain("did not return MPEG audio");
+      expect(out).toMatchObject({
+        model_requested: "@cf/myshell-ai/melotts",
+        model_resolved: "@cf/myshell-ai/melotts-served",
+        job: { provider: "cloudflare", id: "cf-req-1" },
+      });
+      expect(out.usage.tokens).toEqual({ input: 12, output: 34, total: 46 });
+    });
+
+    it("bounds the wait when the body never ends", async () => {
+      const started = Date.now();
+      const result = await cloudflare("never");
+      // The settle bound (1 s on this path) plus process start-up, with CI headroom.
+      expect(Date.now() - started).toBeLessThan(6_000);
+      expect(result.timedOut).toBe(false);
+      const out = envelope(result.stdout);
+      expect(out.ok).toBe(false);
+      expect(out.error.message).toContain("did not return MPEG audio");
+    });
   });
 
   it("redacts a signed URL a provider echoes in its error from the envelope and ledger", async () => {
