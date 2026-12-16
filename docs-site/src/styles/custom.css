@@ -5,8 +5,8 @@
  *
  * Starlight scales run from --sl-color-white (strongest text) to
  * --sl-color-black (page background), so the ramp flips with the theme. The
- * light ramp is declared twice: once for the resolved html[data-theme=light]
- * and once for the no-JS case, where the system preference decides.
+ * light ramp is declared once, for the resolved html[data-theme=light]; the
+ * no-JS case, where the system preference decides, is filled from it at build.
  * Component styling lives in starlight-chrome.css and starlight-content.css.
  */
 
@@ -46,44 +46,13 @@
  * No-JS fallback. Starlight renders html[data-theme="dark"] on the server and
  * its inline ThemeProvider script resolves it before first paint, so the
  * tokens.css fallback (:root:not([data-theme])) never applies here. Without
- * scripting the system preference decides instead: these are the light values
- * of tokens.css, repeated because that file keys them on the attribute.
+ * scripting the system preference decides instead. The marker below is
+ * replaced at build time by the light rules of tokens.css and of this file
+ * (scripts/no-js-light-theme.mjs), so the two themes cannot drift apart.
  */
 @media (prefers-color-scheme: light) and (scripting: none) {
   :root[data-theme] {
-    color-scheme: light;
-    --mx-bg: var(--mx-porcelain-1);
-    --mx-bg-deep: var(--mx-porcelain-2);
-    --mx-surface: var(--mx-porcelain-3);
-    --mx-surface-raised: var(--mx-white);
-    --mx-surface-glass: rgba(245, 245, 242, 0.72);
-    --mx-line: rgba(10, 11, 13, 0.09);
-    --mx-line-strong: rgba(10, 11, 13, 0.18);
-    --mx-text: #0a0b0d;
-    --mx-text-muted: #545963;
-    --mx-text-faint: #6b707a;
-    --mx-accent: #0a0b0d;
-    --mx-accent-contrast: var(--mx-porcelain-1);
-    --mx-glow: rgba(10, 11, 13, 0.18);
-    --mx-glow-soft: rgba(10, 11, 13, 0.05);
-    --mx-ok: #0d7a4c;
-    --mx-warn: #8a5800;
-    --mx-danger: #b4261b;
-    --mx-focus: #0a0b0d;
-    --mx-shadow-lg: 0 30px 70px -30px rgba(10, 11, 13, 0.35), 0 0 0 1px var(--mx-line);
-
-    --mxd-gray-5: #d6d7d2;
-    --mxd-tint: 10%;
-
-    --sl-color-white: var(--mx-text);
-    --sl-color-gray-1: var(--mx-obsidian-4);
-    --sl-color-gray-2: var(--mx-graphite-1);
-    --sl-color-gray-3: var(--mx-text-muted);
-    --sl-color-gray-4: var(--mx-graphite-3);
-    --sl-color-gray-5: var(--mxd-gray-5);
-    --sl-color-gray-6: var(--mx-porcelain-2);
-    --sl-color-gray-7: var(--mx-porcelain-3);
-    --sl-color-black: var(--mx-bg);
+    /* mx:no-js-light-theme */
   }
 }
 
