@@ -8,6 +8,7 @@
  * sits, so downloads are never buffered twice.
  */
 
+import { redactUrl, redactUrlsInText } from "../core/redact.js";
 import { extractUsage, hasUsage } from "../core/usage-extract.js";
 import { namesJob, run } from "./run-state.js";
 
@@ -41,14 +42,23 @@ export function safeUrl(url: string): string {
   }
 }
 
-/** Query strings of http(s) URLs anywhere in a string (pre-signed URLs carry credentials). */
-const URL_QUERY = /(https?:\/\/[^\s?#]*)\?[^\s#]*/gi;
+/**
+ * A string as a dry run shows it: every URL's query, fragment and userinfo
+ * redacted (pre-signed URLs carry credentials), then capped, so a long signed
+ * URL keeps its origin and path. Data URLs and long text show only their length.
+ */
+export function shortenText(value: string): string {
+  if (value.startsWith("data:")) return `<${value.length} chars>`;
+  // A single URL goes through redactUrl whole (a quote inside its query included);
+  // in text, the rest of a query cut at a quote is dropped with it.
+  const redacted = /^[a-z][a-z0-9+.-]{0,31}:\/\/\S+$/i.test(value)
+    ? redactUrl(value)
+    : redactUrlsInText(value).replace(/\?\[redacted\][^\s"<>\\]+/g, "?[redacted]");
+  return redacted.length > 400 ? `<${value.length} chars>` : redacted;
+}
 
 function shorten(value: unknown, depth = 0): unknown {
-  if (typeof value === "string") {
-    if (value.startsWith("data:") || value.length > 400) return `<${value.length} chars>`;
-    return value.replace(URL_QUERY, "$1?[redacted]");
-  }
+  if (typeof value === "string") return shortenText(value);
   if (Array.isArray(value)) {
     const items = value.slice(0, 10).map((v) => shorten(v, depth + 1));
     return value.length > 10 ? [...items, `<+${value.length - 10} more>`] : items;

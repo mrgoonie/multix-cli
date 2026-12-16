@@ -66,6 +66,101 @@ describe("redactArgv URLs and ids", () => {
   });
 });
 
+describe("redactArgv credentials in URLs", () => {
+  const leaks = (argv: string[]) => {
+    const text = JSON.stringify(redactArgv(argv));
+    return ["LEAK", "SECRET"].filter((s) => text.includes(s));
+  };
+
+  it("redacts token queries under any credential-like name", () => {
+    expect(
+      redactArgv([
+        "--image-url",
+        "https://x.example.com/a.png?auth=SECRET1",
+        "--ref",
+        "https://cdn.example.com/b.png?access_token=SECRET2&w=10",
+        "--ref",
+        "https://acct.blob.core.windows.net/c/d.png?sv=2024-01-01&sr=b&se=2026&sp=r&sig=SECRET3",
+        "--ref",
+        "https://d111.cloudfront.net/e.png?Policy=SECRET4&Key-Pair-Id=K1&Signature=SECRET5",
+        "--ref",
+        "https://storage.googleapis.com/b/f.png?X-Goog-Credential=SECRET6&X-Goog-Signature=S",
+        "--ref",
+        "https://x.example.com/g.png?credential=SECRET7",
+        "--ref",
+        "https://x.example.com/h.png?jwt=SECRET8",
+        "--ref",
+        "https://x.example.com/i.png?session_id=SECRET9",
+        "--ref",
+        "https://x.example.com/j.png?api%5Fkey=SECRET10",
+      ]),
+    ).toEqual([
+      "--image-url",
+      "https://x.example.com/a.png?[redacted]",
+      "--ref",
+      "https://cdn.example.com/b.png?[redacted]",
+      "--ref",
+      "https://acct.blob.core.windows.net/c/d.png?[redacted]",
+      "--ref",
+      "https://d111.cloudfront.net/e.png?[redacted]",
+      "--ref",
+      "https://storage.googleapis.com/b/f.png?[redacted]",
+      "--ref",
+      "https://x.example.com/g.png?[redacted]",
+      "--ref",
+      "https://x.example.com/h.png?[redacted]",
+      "--ref",
+      "https://x.example.com/i.png?[redacted]",
+      "--ref",
+      "https://x.example.com/j.png?[redacted]",
+    ]);
+  });
+
+  it("redacts the joined --flag=<url> form", () => {
+    expect(
+      redactArgv([
+        "--image-url=https://b.s3.amazonaws.com/a.png?X-Amz-Signature=LEAK&X-Amz-Expires=60",
+      ]),
+    ).toEqual(["--image-url=https://b.s3.amazonaws.com/a.png?[redacted]"]);
+  });
+
+  it("redacts fragment tokens, userinfo and queries after a space in the path", () => {
+    expect(
+      redactArgv([
+        "https://r2.example.com/b.png#access_token=LEAK1",
+        "https://cdn.example.com/my photo.png?sig=LEAK2",
+        "https://user:LEAK3@x.com/a.png",
+        "--input=ftp://u:LEAK4@files.example.com/a.wav",
+      ]),
+    ).toEqual([
+      "https://r2.example.com/b.png?[redacted]",
+      "https://cdn.example.com/my photo.png?[redacted]",
+      "https://[redacted]@x.com/a.png",
+      "--input=ftp://[redacted]@files.example.com/a.wav",
+    ]);
+  });
+
+  it("redacts URLs inside text arguments such as a prompt", () => {
+    const [prompt] = redactArgv([
+      "compare https://a.example/x.png?token=LEAK1 with https://u:LEAK2@b.example/y.png now",
+    ]);
+    expect(prompt).toBe(
+      "compare https://a.example/x.png?[redacted] with https://[redacted]@b.example/y.png now",
+    );
+    expect(leaks(["see https://a.example/my file.png?X-Amz-Signature=LEAK3 ok"])).toEqual([]);
+  });
+
+  it("keeps plain queries so rerun can replay them", () => {
+    const argv = [
+      "--url",
+      "https://www.youtube.com/watch?v=abc123&t=10",
+      "--ref=https://example.com/a.png?w=512&format=png",
+      "a prompt with ?question=marks",
+    ];
+    expect(redactArgv(argv)).toEqual(argv);
+  });
+});
+
 describe("parseSince", () => {
   it("parses relative ages and ISO dates", () => {
     expect(parseSince("2h", 10_000_000)).toBe(10_000_000 - 7_200_000);

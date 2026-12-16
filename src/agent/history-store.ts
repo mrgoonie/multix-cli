@@ -51,8 +51,22 @@ const ROTATE_BYTES = 20 * 1024 * 1024;
 // --image-key is an image id (Leonardo), not a credential.
 const SECRET_OPTION =
   /^(?!--?image-key$)--?[\w-]*(key|token|secret|password|authorization)[\w-]*$/i;
-/** Query parameters that make a URL a bearer credential (presigned storage, tokens). */
-const SIGNED_QUERY = /[?&](x-amz-[\w-]+|signature|sig|se|sp|token|key|expires|x-goog-[\w-]+)=/i;
+/**
+ * Query or fragment parameter names that make a URL a bearer credential:
+ * presigned storage (S3 `X-Amz-*`, GCS `X-Goog-*`, Azure SAS `sv`/`se`/`sp`/`sig`,
+ * CloudFront `Policy`/`Signature`/`Key-Pair-Id`) and tokens under any name that
+ * says so (`auth`, `access_token`, `apikey`, `jwt`, `session`, ...). Other
+ * queries (a YouTube `watch?v=`) stay, so `multix rerun` can replay the argv.
+ */
+const CREDENTIAL_PARAM =
+  /token|key|sig|secret|auth|credential|passw|pwd|jwt|session|policy|hmac|^(se|sp|sv|sr|st|skoid|sktid|expires)$|^x-(amz|goog)-/i;
+const SCHEME = "[a-z][a-z0-9+.-]{0,31}:\\/\\/";
+/** A URL that is the whole argument, or the value of `--opt=<url>`. */
+const WHOLE_URL = new RegExp(`^(--?[\\w-]+=)?(${SCHEME}\\S+)$`, "i");
+/** URLs inside text (a prompt); a query cut off by a space is caught by QUERY_TAIL. */
+const URL_IN_TEXT = new RegExp(`\\b${SCHEME}[^\\s"'<>]+`, "gi");
+const USERINFO = new RegExp(`^(${SCHEME})[^/?#@]*@`, "i");
+const QUERY_TAIL = /[?#][^\s"'<>]*/g;
 
 export function historyEnabled(): boolean {
   const flag = process.env.MULTIX_HISTORY?.trim().toLowerCase();
@@ -70,7 +84,11 @@ export function newHistoryId(now = Date.now()): string {
   return `h_${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-/** argv with values of secret-looking options replaced. */
+/**
+ * argv with values of secret-looking options replaced, and credentials in
+ * URLs (userinfo, signed or token query parameters) replaced wherever a URL
+ * appears: as an argument, as `--opt=<url>`, or inside text.
+ */
 export function redactArgv(argv: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -83,11 +101,46 @@ export function redactArgv(argv: string[]): string[] {
         out.push(arg, "[redacted]");
         i++;
       }
-    } else if (/^https?:\/\//i.test(arg) && SIGNED_QUERY.test(arg)) {
-      out.push(`${arg.split("?")[0]}?[redacted]`);
-    } else out.push(arg);
+    } else out.push(redactArgUrls(arg));
   }
   return out;
+}
+
+/** True when a query/fragment tail (its leading `?` or `#` removed) has a credential-named parameter. */
+function namesCredential(tail: string): boolean {
+  return tail.split(/[?#&;]/).some((pair) => {
+    if (!pair.includes("=")) return false;
+    const name = pair.slice(0, pair.indexOf("="));
+    let decoded = name;
+    try {
+      decoded = decodeURIComponent(name);
+    } catch {}
+    return CREDENTIAL_PARAM.test(decoded.trim());
+  });
+}
+
+/**
+ * A URL with its userinfo (`user:password@`) replaced and, when any query or
+ * fragment parameter names a credential, its whole query and fragment replaced.
+ */
+export function redactUrlCredentials(url: string): string {
+  let out = url.replace(USERINFO, "$1[redacted]@");
+  const cut = out.search(/[?#]/);
+  if (cut >= 0 && namesCredential(out.slice(cut + 1))) out = `${out.slice(0, cut)}?[redacted]`;
+  return out;
+}
+
+/** One argv value with credentials in its URLs redacted: a whole URL, `--opt=<url>`, or URLs in text. */
+function redactArgUrls(arg: string): string {
+  if (!arg.includes("://")) return arg;
+  const whole = arg.match(WHOLE_URL);
+  if (whole) return `${whole[1] ?? ""}${redactUrlCredentials(whole[2] ?? "")}`;
+  // In text, a query cut off by a space in the URL's path is caught as a tail.
+  return arg
+    .replace(URL_IN_TEXT, (u) => redactUrlCredentials(u))
+    .replace(QUERY_TAIL, (tail) =>
+      tail !== "?[redacted]" && namesCredential(tail.slice(1)) ? "?[redacted]" : tail,
+    );
 }
 
 export function appendHistory(entry: HistoryEntry): void {

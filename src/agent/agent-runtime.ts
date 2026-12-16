@@ -31,6 +31,7 @@ import {
   installFetchTelemetry,
   recordUnfinishedCalls,
   settleTelemetry,
+  shortenText,
 } from "./fetch-telemetry.js";
 import { appendHistory, newHistoryId, redactArgv } from "./history-store.js";
 import { type OutputFile, type OutputWarning, inspectOutput } from "./output-file-inspect.js";
@@ -540,7 +541,8 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
       run.externalRuns.push(name);
       return;
     }
-    const body = args.map((a) => (a.length > 400 ? `<${a.length} chars>` : a));
+    // Shown only, never replayed: every URL query is redacted, as in request bodies.
+    const body = args.map(shortenText);
     realExit(finalizeRun({ exitCode: 0, dryRunRequest: { method: "EXEC", url: name, body } }));
   });
 

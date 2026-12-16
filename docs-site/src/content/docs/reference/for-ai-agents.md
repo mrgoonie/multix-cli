@@ -101,7 +101,7 @@ https://multix.zuey.me/llms.txt
 | `model_requested` / `model_resolved` | The model the run asked for (named in the provider request, else `--model`) and the one the provider response reported serving (a top-level `model`, Gemini `modelVersion`, or the same keys under `data`). `model_resolved` is `null` when the provider reported none, and always on a dry run or estimate; it is never guessed. `model` is kept and equals `model_requested`. |
 | `job` | `{ provider, id, attempt }` for the job the run is about: the in-flight job (an Atlas prediction, a Sume job or a fal request the run was waiting on), else the job the command was given (`fal result <model> <requestId>`, `replicate status <id>` and the other status readers, named even when the read fails, so a failed read joins that job's operation), else the first id a successful submit returned (file uploads excluded), else the first id a successful status read returned. Ids of failed requests stay in `provider_ids` only. `attempt` is 1, plus one for each failed send of the same submit before it (for example a Gemini call retried on another key after a 429); failed status reads do not count. |
 | `provider_ids` | Request, job or prediction ids the provider returned: the first 10, plus the job's id when a run saw more ids before its submit (for example many uploaded inputs). |
-| `request` | With `--dry-run`: the request that would have been sent. Header values, secret-named fields and URL query strings (pre-signed URLs) are redacted; the one header value shown is Fish Audio's `model` (in `header_values`), because it chooses what runs and is billed and holds no secret. |
+| `request` | With `--dry-run`: the request that would have been sent. Header values, secret-named fields, and the query string, fragment and `user:password@` of every URL (in the body and in the Codex driver's `EXEC` args) are redacted; the one header value shown is Fish Audio's `model` (in `header_values`), because it chooses what runs and is billed and holds no secret. |
 | `estimate` | Pre-flight price of the run (with `--estimate`, `--max-cost`, or on a priced command). `estimate_only: true` marks an `--estimate` run. |
 | `budget` | With `--max-cost`: `ok`, `max_cost_usd`, `policy`, and the refusal `code` and `message`. |
 | `cost` | The run's cost receipt (`multix.cost/v1`); see [Cost receipt](#cost-receipt). |
@@ -257,7 +257,11 @@ Set it in the shell for the run; a project `.env` cannot set it.
 
 Each provider command appends one line to `~/.multix/history.jsonl` (file mode
 0600, rotated at 20 MB): id, time, duration, command, provider, model (`model_requested`, `model_resolved`, `job`), argv
-(values of options named like key, token, secret or password are redacted),
+(values of options named like key, token, secret or password are redacted, and so
+are `user:password@` and the query string of any URL, given whole, as `--opt=<url>` or
+inside text, with a parameter named like a credential: `sig`, `token`, `key`, `auth`,
+`policy`, `X-Amz-*`, `X-Goog-*` and so on; plain queries such as `watch?v=` are kept
+so `multix rerun` can replay them; `next[]` uses the same argv),
 outcome and error code, outputs with size and hash, provider usage (tokens,
 cost, credits, metrics), HTTP counts and provider ids. Keys and signed URLs are
 never written.

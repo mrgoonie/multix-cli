@@ -101,7 +101,7 @@ https://multix.zuey.me/llms.txt
 | `model_requested` / `model_resolved` | Model mà lần chạy yêu cầu (ghi trong request gửi provider, nếu không thì lấy từ `--model`) và model mà response của provider báo đã dùng (`model` cấp cao nhất, `modelVersion` của Gemini, hoặc các khóa đó bên trong `data`). `model_resolved` là `null` khi provider không báo, và luôn là `null` khi dry run hoặc estimate; không bao giờ đoán. Trường `model` vẫn giữ nguyên và bằng `model_requested`. |
 | `job` | `{ provider, id, attempt }` cho job mà lần chạy nhắm tới: job đang chạy (prediction của Atlas, job của Sume hoặc request fal mà lần chạy đang chờ), nếu không thì job được truyền cho lệnh (`fal result <model> <requestId>`, `replicate status <id>` và các lệnh đọc trạng thái khác, vẫn được nêu khi lần đọc lỗi, nên lần đọc lỗi thuộc về operation của job đó), nếu không thì id đầu tiên mà một lần submit thành công trả về (không tính upload file), nếu không nữa thì id đầu tiên mà một lần đọc trạng thái thành công trả về. Id của request thất bại chỉ nằm trong `provider_ids`. `attempt` là 1, cộng thêm một cho mỗi lần gửi cùng submit đó thất bại trước đó (ví dụ một lệnh Gemini thử lại bằng key khác sau 429); lần đọc trạng thái thất bại không được tính. |
 | `provider_ids` | Request id, job id hoặc prediction id provider trả về: 10 id đầu tiên, cộng thêm id của job khi lần chạy đã thấy nhiều id hơn trước lần submit (ví dụ upload nhiều input). |
-| `request` | Với `--dry-run`: request lẽ ra đã được gửi. Giá trị header, các trường có tên dạng secret và query string của URL (URL đã ký) đều bị che; giá trị header duy nhất được hiển thị là `model` của Fish Audio (trong `header_values`), vì nó quyết định model nào chạy và bị tính phí, và không chứa secret. |
+| `request` | Với `--dry-run`: request lẽ ra đã được gửi. Giá trị header, các trường có tên dạng secret, cùng query string, fragment và `user:password@` của mọi URL (trong body và trong đối số `EXEC` của driver Codex) đều bị che; giá trị header duy nhất được hiển thị là `model` của Fish Audio (trong `header_values`), vì nó quyết định model nào chạy và bị tính phí, và không chứa secret. |
 | `estimate` | Giá ước tính trước khi chạy (với `--estimate`, `--max-cost`, hoặc với lệnh có bảng giá). `estimate_only: true` đánh dấu lần chạy `--estimate`. |
 | `budget` | Với `--max-cost`: `ok`, `max_cost_usd`, `policy`, cùng `code` và `message` khi bị từ chối. |
 | `cost` | Biên nhận chi phí của lần chạy (`multix.cost/v1`); xem [Biên nhận chi phí](#biên-nhận-chi-phí). |
@@ -256,7 +256,10 @@ mà bất kỳ phản hồi nào trả về, hoặc `run:<history id>` khi provi
 
 Mỗi lệnh provider ghi thêm một dòng vào `~/.multix/history.jsonl` (quyền file
 0600, xoay vòng ở 20 MB): id, thời điểm, thời lượng, lệnh, provider, model (`model_requested`, `model_resolved`, `job`),
-argv (giá trị của option có tên kiểu key, token, secret hoặc password bị che),
+argv (giá trị của option có tên kiểu key, token, secret hoặc password bị che; `user:password@`
+và query string của mọi URL, dù là cả đối số, dạng `--opt=<url>` hay nằm trong văn bản, có tham số
+mang tên kiểu credential như `sig`, `token`, `key`, `auth`, `policy`, `X-Amz-*`, `X-Goog-*` cũng bị che;
+query thường như `watch?v=` được giữ để `multix rerun` chạy lại được; `next[]` dùng cùng argv này),
 kết quả và mã lỗi, output kèm kích thước và hash, usage của provider (tokens,
 cost, credits, metrics), số liệu HTTP và id phía provider. Key và signed URL
 không bao giờ được ghi.

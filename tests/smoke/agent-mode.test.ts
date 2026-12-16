@@ -139,6 +139,58 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     );
   });
 
+  it("dry run next[] and the ledger hide a token query under any credential name", async () => {
+    const result = await run(
+      [
+        "fal",
+        "video",
+        "a cat",
+        "--image-url=https://x.example.com/a.png?auth=SECRET",
+        "--dry-run",
+        "--json",
+      ],
+      { FAL_KEY: "test-key-not-real", HTTPS_PROXY: "http://127.0.0.1:9" },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout + result.stderr).not.toContain("SECRET");
+    expect(envelope(result.stdout).next[0]).toBe(
+      "multix fal video 'a cat' '--image-url=https://x.example.com/a.png?[redacted]' --json",
+    );
+    expect(fs.readFileSync(path.join(tmp, "h.jsonl"), "utf8")).not.toContain("SECRET");
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "Codex EXEC dry run redacts URL queries in the program args",
+    async () => {
+      // A fake `codex` that only answers `codex login status`; the dry run stops before exec.
+      const bin = path.join(tmp, "bin");
+      fs.mkdirSync(bin);
+      fs.writeFileSync(path.join(bin, "codex"), "#!/bin/sh\necho 'Logged in using ChatGPT'\n", {
+        mode: 0o755,
+      });
+      const result = await run(
+        [
+          "openai",
+          "generate",
+          "--prompt",
+          "https://y.example/w?v=PLAINQ https://x.example.com/a.png?auth=SECRET",
+          "--driver",
+          "codex",
+          "--dry-run",
+          "--json",
+        ],
+        { PATH: `${bin}:${env.PATH ?? ""}` },
+      );
+      expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+      const out = envelope(result.stdout);
+      expect(out.request).toMatchObject({ method: "EXEC", url: "codex" });
+      const args = JSON.stringify(out.request.body);
+      expect(args).not.toContain("SECRET");
+      expect(args).not.toContain("PLAINQ");
+      expect(args).toContain("https://x.example.com/a.png?[redacted]");
+    },
+  );
+
   it("redacts a signed URL a provider echoes in its error from the envelope and ledger", async () => {
     const server = http.createServer((_req, res) => {
       res.writeHead(400, { "content-type": "application/json" });
