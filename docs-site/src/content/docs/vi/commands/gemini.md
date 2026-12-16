@@ -216,10 +216,28 @@ multix gemini generate-music --prompt "a soundtrack for this scene" --image scen
   trúc bài mà model trả về được lưu cạnh đó thành `gemini_music_<stamp>.txt`.
 - Lyria tính phí theo bài (US$0,04 cho một đoạn clip, US$0,08 cho một bài
   `lyria-3.5`, không có free tier), nên `--estimate` và `--max-cost` dùng được.
-  Request chỉ gửi một lần: khi timeout hoặc mất kết nối, request không được gửi
-  lại vì Google có thể đã tạo và tính phí bài hát; lỗi trả về là
-  `UNKNOWN_REMOTE_STATE` và không retry được. Chỉ khi bị giới hạn tốc độ
-  (rate limit) thì mới chuyển sang key `GEMINI_API_KEY_<n>` kế tiếp.
+- Request chạy dưới dạng background interaction có lưu trữ. ID của nó được in
+  ra và ghi vào `gemini_lyria_<stamp>.json` trước khi lệnh bắt đầu poll chờ
+  bài hát (`--wait-timeout`, mặc định 600000 ms). Nếu hết thời gian chờ hoặc
+  lệnh bị ngắt, bài hát vẫn tiếp tục được tạo và đã bị tính phí: hãy lấy nó
+  bằng lệnh `music-status` mà thông báo lỗi in ra, thay vì chạy lại
+  `generate-music`. `--no-wait` in ID rồi thoát.
+- Request gửi đi chỉ một lần: khi timeout hoặc mất kết nối trước khi nhận được
+  ID, request không được gửi lại vì Google có thể đã tạo và tính phí bài hát;
+  lỗi trả về là `UNKNOWN_REMOTE_STATE` và không retry được. Chỉ khi bị giới hạn
+  tốc độ (rate limit) thì mới chuyển sang key `GEMINI_API_KEY_<n>` kế tiếp.
+
+```bash
+multix gemini generate-music --model lyria-3.5 --prompt "indie pop" --no-wait
+multix gemini music-status <interaction-id>              # trạng thái JSON, không kèm audio
+multix gemini music-status <interaction-id> --download --output song.mp3
+```
+
+`music-status <id>` chỉ gửi request GET và không bao giờ tạo hay tính phí bài
+mới. `--wait` poll đến khi interaction kết thúc; `--download` chờ nếu cần rồi
+lưu bài hát (cùng lời bài nếu có) và in đường dẫn. Lệnh tự tìm key có project
+sở hữu interaction trong các key `GEMINI_API_KEY_<n>` đã cấu hình. Google chỉ
+lưu interaction trong một thời gian giới hạn.
 
 ### Lyria RealTime
 

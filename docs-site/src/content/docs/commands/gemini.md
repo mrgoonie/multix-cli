@@ -218,11 +218,29 @@ multix gemini generate-music --prompt "a soundtrack for this scene" --image scen
 - The song is saved as `gemini_music_<stamp>.mp3` (or `.wav`). Lyrics or a song
   structure the model returns are saved next to it as `gemini_music_<stamp>.txt`.
 - Lyria is billed per song (US$0.04 for a clip, US$0.08 for a `lyria-3.5`
-  song, no free tier), so `--estimate` and `--max-cost` work. The request is
-  sent once: after a timeout or a dropped connection it is not re-sent,
-  because Google may already have generated and billed the song; the error is
-  `UNKNOWN_REMOTE_STATE` and not retryable. Only a
-  rate-limit answer moves on to the next `GEMINI_API_KEY_<n>` key.
+  song, no free tier), so `--estimate` and `--max-cost` work.
+- The request runs as a stored background interaction. Its id is printed and
+  written to `gemini_lyria_<stamp>.json` before the command polls for the
+  song (`--wait-timeout`, default 600000 ms). If the wait times out or the run
+  is interrupted, the song keeps generating and is already billed: fetch it
+  with the `music-status` command the error prints instead of running
+  `generate-music` again. `--no-wait` prints the id and exits.
+- The submit is sent once: after a timeout or a dropped connection before the
+  id arrives it is not re-sent, because Google may already have generated and
+  billed the song; the error is `UNKNOWN_REMOTE_STATE` and not retryable. Only
+  a rate-limit answer moves on to the next `GEMINI_API_KEY_<n>` key.
+
+```bash
+multix gemini generate-music --model lyria-3.5 --prompt "indie pop" --no-wait
+multix gemini music-status <interaction-id>              # JSON status, no audio bytes
+multix gemini music-status <interaction-id> --download --output song.mp3
+```
+
+`music-status <id>` sends GET requests only and never creates or bills a song.
+`--wait` polls until the interaction finishes; `--download` waits if needed,
+then saves the song (and any lyrics) and prints its path. It finds the key
+whose project owns the interaction among the configured `GEMINI_API_KEY_<n>`
+keys. Google keeps stored interactions for a limited time.
 
 ### Lyria RealTime
 

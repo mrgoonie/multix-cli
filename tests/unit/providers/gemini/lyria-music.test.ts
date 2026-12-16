@@ -7,12 +7,21 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Command } from "commander";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { run } from "../../../../src/agent/run-state.js";
+import { PollTimeoutError } from "../../../../src/core/async-poll.js";
 import { classifyError } from "../../../../src/core/error-classify.js";
-import { ProviderError, ValidationError } from "../../../../src/core/errors.js";
+import {
+  ProviderError,
+  ProviderJobFailedError,
+  ValidationError,
+} from "../../../../src/core/errors.js";
 import { _resetOutputDir } from "../../../../src/core/output-dir.js";
-import { readLyricsFile } from "../../../../src/providers/gemini/commands/generate-music.js";
+import {
+  readLyricsFile,
+  registerGeminiGenerateMusicCommand,
+} from "../../../../src/providers/gemini/commands/generate-music.js";
 import { generateGeminiMusic } from "../../../../src/providers/gemini/generators/music.js";
 import { _resetGeminiKeyCooldowns } from "../../../../src/providers/gemini/key-pool.js";
 import {
@@ -50,7 +59,12 @@ describe("buildLyriaInteractionBody", () => {
   it("sends a plain string input and no response_format for the default MP3", () => {
     expect(
       buildLyriaInteractionBody({ model: "lyria-3-clip-preview", prompt: " lo-fi beat " }),
-    ).toEqual({ model: "lyria-3-clip-preview", input: "lo-fi beat" });
+    ).toEqual({
+      model: "lyria-3-clip-preview",
+      input: "lo-fi beat",
+      store: true,
+      background: true,
+    });
   });
 
   it("appends lyrics to the prompt and asks for WAV only when requested", () => {
@@ -64,6 +78,8 @@ describe("buildLyriaInteractionBody", () => {
       model: "lyria-3.5",
       input: "pop ballad\n\nUse the following lyrics:\n[Verse]\nhello",
       response_format: { type: "audio", mime_type: "audio/wav" },
+      store: true,
+      background: true,
     });
   });
 
@@ -205,6 +221,8 @@ describe("generateGeminiMusic", () => {
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
       model: "lyria-3-clip-preview",
       input: "synthwave",
+      store: true,
+      background: true,
     });
 
     expect(result.generatedAudio).toMatch(/gemini_music_.*\.mp3$/);
@@ -242,8 +260,9 @@ describe("generateGeminiMusic", () => {
     await expect(
       generateGeminiMusic({ model: "lyria-3.5", prompt: "x", outputFormat: "mp3", fetch: fn }),
     ).rejects.toThrow(/neither MP3 nor WAV/);
+    // Only the session record (the song was accepted and billed); no audio file.
     const out = path.join(tmp, "out");
-    expect(fs.existsSync(out) ? fs.readdirSync(out) : []).toEqual([]);
+    expect(fs.readdirSync(out).every((f) => f.endsWith(".json"))).toBe(true);
   });
 
   it("never re-sends the request after a dropped connection", async () => {
@@ -305,6 +324,244 @@ describe("generateGeminiMusic", () => {
       }),
     ).rejects.toThrow(/Image not found/);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("generateGeminiMusic as a background interaction", () => {
+  let tmp: string;
+  const saved: Record<string, string | undefined> = {};
+  const noSleep = async () => {};
+
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multix-lyria-bg-"));
+    for (const k of Object.keys(process.env)) {
+      if (k.startsWith("GEMINI_API_KEY") || k === "MULTIX_OUTPUT_DIR") {
+        saved[k] = process.env[k];
+        Reflect.deleteProperty(process.env, k);
+      }
+    }
+    process.env.GEMINI_API_KEY = "music-key-0001";
+    process.env.MULTIX_OUTPUT_DIR = path.join(tmp, "out");
+    _resetOutputDir();
+    _resetGeminiKeyCooldowns();
+    run.postUsage.length = 0;
+    run.inFlight = undefined;
+    run.ids.length = 0;
+  });
+
+  afterEach(() => {
+    _resetOutputDir();
+    fs.rmSync(tmp, { recursive: true, force: true });
+    for (const k of Object.keys(process.env)) {
+      if (k.startsWith("GEMINI_API_KEY") || k === "MULTIX_OUTPUT_DIR") {
+        Reflect.deleteProperty(process.env, k);
+      }
+    }
+    for (const [k, v] of Object.entries(saved)) if (v !== undefined) process.env[k] = v;
+    for (const k of Object.keys(saved)) delete saved[k];
+    run.postUsage.length = 0;
+    run.inFlight = undefined;
+    run.ids.length = 0;
+  });
+
+  const ID = "v1_song42";
+  const pending = { id: ID, status: "in_progress", model: "lyria-3.5" };
+
+  /** POST answers `submit`; each GET answers the next of `reads` (the last repeats). */
+  function server(submit: unknown, reads: unknown[]) {
+    const calls: { method: string; url: string; key: string | null }[] = [];
+    let n = 0;
+    const fn = (async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      calls.push({ method, url, key: new Headers(init.headers).get("x-goog-api-key") });
+      const body = method === "POST" ? submit : reads[Math.min(n++, reads.length - 1)];
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    return { fn, calls };
+  }
+
+  function records(): Record<string, unknown>[] {
+    const out = path.join(tmp, "out");
+    return fs
+      .readdirSync(out)
+      .filter((f) => /^gemini_lyria_.*\.json$/.test(f))
+      .map((f) => JSON.parse(fs.readFileSync(path.join(out, f), "utf8")));
+  }
+
+  it("records the id, polls the accepting key with GETs and saves the song", async () => {
+    process.env.GEMINI_API_KEY_2 = "music-key-0002";
+    const { fn, calls } = server(pending, [pending, { ...completed(MP3), id: ID }]);
+    const result = await generateGeminiMusic({
+      model: "lyria-3.5",
+      prompt: "indie pop",
+      outputFormat: "mp3",
+      fetch: fn,
+      sleep: noSleep,
+    });
+    expect(calls.map((c) => c.method)).toEqual(["POST", "GET", "GET"]);
+    expect(calls.slice(1).every((c) => c.url.endsWith(`/v1beta/interactions/${ID}`))).toBe(true);
+    expect(new Set(calls.map((c) => c.key))).toEqual(new Set(["music-key-0001"]));
+    expect(fs.readFileSync(result.generatedAudio as string)).toEqual(MP3);
+    expect(result).toMatchObject({ interactionId: ID, status: "completed" });
+    const [record] = records();
+    expect(record).toMatchObject({
+      interaction_id: ID,
+      key_alias: "GEMINI_API_KEY",
+      status: "completed",
+      output_path: result.generatedAudio,
+    });
+    expect(JSON.stringify(record)).not.toContain("music-key");
+    expect(run.inFlight).toEqual({ id: ID, resume: `multix gemini music-status ${ID} --download` });
+    expect(run.postUsage).toHaveLength(1);
+  });
+
+  it("--no-wait returns the id and the resume command after one POST", async () => {
+    const { fn, calls } = server(pending, []);
+    const result = await generateGeminiMusic({
+      model: "lyria-3.5",
+      prompt: "indie pop",
+      outputFormat: "mp3",
+      wait: false,
+      fetch: fn,
+    });
+    expect(calls.map((c) => c.method)).toEqual(["POST"]);
+    expect(result.generatedAudio).toBeUndefined();
+    expect(result).toMatchObject({ interactionId: ID, status: "in_progress" });
+    expect(records()[0]).toMatchObject({ interaction_id: ID });
+    expect(run.inFlight?.resume).toBe(`multix gemini music-status ${ID} --download`);
+    await expect(
+      generateGeminiMusic({
+        model: "lyria-3.5",
+        prompt: "x",
+        outputFormat: "mp3",
+        wait: false,
+        output: path.join(tmp, "a.mp3"),
+        fetch: fn,
+      }),
+    ).rejects.toThrow(ValidationError);
+  });
+
+  it("a timed-out wait names music-status <id> --download and never re-submits", async () => {
+    const { fn, calls } = server(pending, [pending]);
+    const err = (await generateGeminiMusic({
+      model: "lyria-3.5",
+      prompt: "indie pop",
+      outputFormat: "mp3",
+      waitTimeoutMs: 1,
+      fetch: fn,
+      sleep: noSleep,
+    }).catch((e: Error) => e)) as Error;
+    expect(err).toBeInstanceOf(PollTimeoutError);
+    expect(err.message).toContain(`multix gemini music-status ${ID} --download`);
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+    expect(run.inFlight?.id).toBe(ID);
+  });
+
+  it("reports a failed interaction as a failed job and records the error", async () => {
+    const failed = { id: ID, status: "failed", error: { message: "prohibited_content" } };
+    const { fn } = server(pending, [failed]);
+    const err = (await generateGeminiMusic({
+      model: "lyria-3.5",
+      prompt: "x",
+      outputFormat: "mp3",
+      fetch: fn,
+      sleep: noSleep,
+    }).catch((e: Error) => e)) as Error;
+    expect(err).toBeInstanceOf(ProviderJobFailedError);
+    expect(err.message).toContain("prohibited_content");
+    expect(records()[0]).toMatchObject({ status: "failed" });
+  });
+});
+
+describe("gemini music-status", () => {
+  const API = "https://generativelanguage.googleapis.com/v1beta";
+  const ID = "v1_song42";
+  let tmp: string;
+  let stdout: string[];
+  let calls: { method: string; url: string }[];
+  const savedEnv: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multix-lyria-status-"));
+    stdout = [];
+    calls = [];
+    for (const k of Object.keys(process.env)) {
+      if (k.startsWith("GEMINI_API_KEY") || k === "MULTIX_OUTPUT_DIR") {
+        savedEnv[k] = process.env[k];
+        Reflect.deleteProperty(process.env, k);
+      }
+    }
+    process.env.GEMINI_API_KEY = "status-key-1";
+    process.env.MULTIX_OUTPUT_DIR = path.join(tmp, "out");
+    _resetOutputDir();
+    _resetGeminiKeyCooldowns();
+    vi.spyOn(console, "log").mockImplementation((m?: unknown) => {
+      stdout.push(String(m));
+    });
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    _resetOutputDir();
+    fs.rmSync(tmp, { recursive: true, force: true });
+    for (const k of Object.keys(process.env)) {
+      if (k.startsWith("GEMINI_API_KEY") || k === "MULTIX_OUTPUT_DIR") {
+        Reflect.deleteProperty(process.env, k);
+      }
+    }
+    for (const [k, v] of Object.entries(savedEnv)) if (v !== undefined) process.env[k] = v;
+    for (const k of Object.keys(savedEnv)) delete savedEnv[k];
+  });
+
+  function stub(...reads: unknown[]) {
+    let n = 0;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      calls.push({ method: init.method ?? "GET", url });
+      if ((init.method ?? "GET") !== "GET" || url !== `${API}/interactions/${ID}`) {
+        throw new Error(`unexpected ${init.method} ${url}`);
+      }
+      return new Response(JSON.stringify(reads[Math.min(n++, reads.length - 1)]), {
+        status: 200,
+      });
+    });
+  }
+
+  function program(): Command {
+    const root = new Command();
+    root.exitOverride();
+    registerGeminiGenerateMusicCommand(root);
+    return root;
+  }
+
+  it("--download saves a finished song with GET requests only", async () => {
+    stub({ ...completed(MP3, "[Verse] hi"), id: ID, model: "lyria-3.5" });
+    const output = path.join(tmp, "copy", "song.mp3");
+    await program().parseAsync(["music-status", ID, "--download", "--output", output], {
+      from: "user",
+    });
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+    expect(stdout[0]).toMatch(/gemini_music_.*\.mp3$/);
+    expect(fs.readFileSync(stdout[0] as string)).toEqual(MP3);
+    expect(fs.readFileSync(output)).toEqual(MP3);
+  });
+
+  it("prints a summary without audio bytes and refuses a non-Lyria interaction", async () => {
+    stub({ ...completed(MP3), id: ID, model: "lyria-3.5" });
+    await program().parseAsync(["music-status", ID], { from: "user" });
+    const summary = JSON.parse(stdout[0] as string);
+    expect(summary).toMatchObject({ interaction_id: ID, status: "completed" });
+    expect(summary.audio).toEqual({ mime_type: "audio/mpeg", bytes: MP3.length });
+    expect(stdout[0]).not.toContain(MP3.toString("base64"));
+
+    stub({ id: ID, status: "completed", model: "gemini-omni-1.1-flash" });
+    await expect(program().parseAsync(["music-status", ID], { from: "user" })).rejects.toThrow(
+      /not Lyria music/,
+    );
   });
 });
 

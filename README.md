@@ -290,7 +290,8 @@ multix gemini generate-speech --text "Joe: How's it going? Jane: Not too bad!" \
   --speaker Joe:Kore --speaker Jane:Puck
 
 # Music (Lyria): 30 s clip by default, full song with lyria-3.5
-multix gemini generate-music --prompt "upbeat synthwave" [--model lyria-3-clip-preview|lyria-3.5] [--lyrics <str>|--lyrics-file <path>] [--image <path>]... [--output-format mp3|wav] [--output <path>]
+multix gemini generate-music --prompt "upbeat synthwave" [--model lyria-3-clip-preview|lyria-3.5] [--lyrics <str>|--lyrics-file <path>] [--image <path>]... [--output-format mp3|wav] [--output <path>] [--no-wait] [--wait-timeout <ms>]
+multix gemini music-status <interactionId> [--wait] [--download] [--output <path>] [--wait-timeout <ms>]
 
 # Lyria RealTime (experimental, Node 22+): record an instrumental session to WAV
 multix gemini music-live --prompt "minimal techno" [--prompt <text> --weight <n>]... [--prompts-file session.json] [--duration 30] [--bpm 60-200] [--density 0-1] [--brightness 0-1] [--scale <scale>] [--output live.wav]
@@ -301,7 +302,7 @@ multix gemini music-live --prompt "minimal techno" [--prompt <text> --weight <n>
 - Image gen: `gemini-3.1-flash-image` (Nano Banana 2, default), `gemini-3.1-flash-lite-image` (fast, low cost), `gemini-3-pro-image` (4K text), `gemini-nano-banana-2.1` (Google's recommended successor). Imagen 4 is no longer served on the Gemini API, and the `-preview` image ids are past their earliest announced shutdown date and may stop at any time.
 - Video: `gemini-omni-1.1-flash` (default, Interactions API, requires billing). Legacy `veo-*` models still run with an explicit `--model`; see [Gemini video migration](#gemini-video-migration-veo-to-omni-flash).
 - TTS: `gemini-3.8-flash-lite-tts` (default, fast/cheap, 101 languages), `gemini-3.8-flash-tts` (highest fidelity, 130 languages), legacy `gemini-3.1-flash-tts-preview`, `gemini-2.5-flash-preview-tts`, `gemini-2.5-pro-preview-tts`. Gemini 3.8 models use the Interactions API, read the text verbatim, take delivery direction via `--style`, and also accept custom `voice_…`/`voicekey_…` voice ids.
-- Music: `lyria-3-clip-preview` (default, 30 s MP3, US$0.04 per clip), `lyria-3.5` (full song, MP3 or WAV, US$0.08 per song); override with `GEMINI_MUSIC_MODEL`. Lyrics and section tags go in `--lyrics`/`--lyrics-file`; up to 10 `--image` references steer the mood. The request is never re-sent after a timeout, since the song may already be billed. `music-live` streams `lyria-realtime-exp` (instrumental, 48 kHz stereo WAV, price not yet published) and is not available through the remote MCP server.
+- Music: `lyria-3-clip-preview` (default, 30 s MP3, US$0.04 per clip), `lyria-3.5` (full song, MP3 or WAV, US$0.08 per song); override with `GEMINI_MUSIC_MODEL`. Lyrics and section tags go in `--lyrics`/`--lyrics-file`; up to 10 `--image` references steer the mood. The request runs as a stored background interaction: its id is written to `gemini_lyria_<timestamp>-<random>.json` before polling, and a timed-out, interrupted or `--no-wait` run is resumed with `multix gemini music-status <id> --download` (GET requests only, no new song). The submit is never re-sent after a timeout, since the song may already be billed. `music-live` streams `lyria-realtime-exp` (instrumental, 48 kHz stereo WAV, price not yet published) and is not available through the remote MCP server.
 
 `gemini-3.6-flash` is a text-output model. Use Nano Banana for images, Gemini Omni Flash for video, and Gemini Flash TTS for speech.
 

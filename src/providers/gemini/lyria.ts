@@ -7,6 +7,9 @@
  * - `lyria-3.5`: full song (about a couple of minutes, steered by the prompt),
  *   MP3 by default or WAV through `response_format`.
  *
+ * Requests are stored background interactions: the submit returns the id at
+ * once and the song is read with GET /v1beta/interactions/{id}.
+ *
  * Both take a text prompt plus up to 10 images. Lyrics and section timing are
  * plain prompt text (`[Verse]`, `[0:00 - 0:10] Intro: …`). The response carries
  * the song as a base64 audio block in a `model_output` step, and the lyrics or
@@ -111,6 +114,10 @@ export function buildLyriaInteractionBody(req: LyriaRequest): Record<string, unk
             { type: "text", text },
             ...images.map((img) => ({ type: "image", mime_type: img.mimeType, data: img.data })),
           ],
+    // A stored background interaction answers at once with its id, so a song
+    // that outlives the connection can still be fetched by GET (music-status).
+    store: true,
+    background: true,
   };
   // MP3 is the default; only WAV is asked for explicitly.
   if (req.outputFormat === "wav") body.response_format = { type: "audio", mime_type: "audio/wav" };
@@ -185,4 +192,46 @@ export function parseLyriaInteraction(resp: unknown): LyriaResult {
     );
   }
   return { ...(id ? { id } : {}), audio, ...(text ? { text } : {}) };
+}
+
+/**
+ * Small, log-safe view of a Lyria interaction: status, model and the audio's
+ * type and size, never the audio bytes.
+ */
+export function summarizeLyriaInteraction(resp: unknown): Record<string, unknown> {
+  const r = asRecord(resp) ?? {};
+  const summary: Record<string, unknown> = {
+    interaction_id: r.id,
+    status: r.status,
+    model: r.model,
+  };
+  if (typeof r.created === "string") summary.created_at = r.created;
+  if (typeof r.updated === "string") summary.updated_at = r.updated;
+  const blocks = outputBlocks(r);
+  const audio = blocks.filter((b) => b.type === "audio" && typeof b.data === "string").pop();
+  if (audio) {
+    const mime = audio.mime_type ?? audio.mimeType;
+    const data = audio.data as string;
+    const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
+    summary.audio = {
+      mime_type: typeof mime === "string" ? mime : "audio/mpeg",
+      bytes: Math.floor((data.length * 3) / 4) - padding,
+    };
+  }
+  const text = blocks
+    .filter((b) => b.type === "text" && typeof b.text === "string")
+    .map((b) => b.text as string)
+    .join("\n")
+    .trim();
+  if (text) summary.text = text.slice(0, 2000);
+  if (r.usage !== undefined) summary.usage = r.usage;
+  if (r.error !== undefined) summary.error = r.error;
+  return summary;
+}
+
+/** True when an interaction names a Lyria model (or names none, which Google omits at times). */
+export function isLyriaInteraction(resp: unknown): boolean {
+  const model = asRecord(resp)?.model;
+  if (typeof model !== "string" || !model) return true;
+  return isLyriaModel(model.replace(/^models\//, ""));
 }
