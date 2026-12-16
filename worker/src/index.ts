@@ -169,6 +169,7 @@ function isAuthRequest(request: Request, pathname: string): boolean {
     pathname === "/dashboard/login" ||
     pathname === "/dashboard/login/github" ||
     pathname === "/dashboard/setup" ||
+    pathname === "/dashboard/set-password" ||
     pathname === GITHUB_CALLBACK_PATH ||
     pathname === AUTHORIZE_PATH
   ) {

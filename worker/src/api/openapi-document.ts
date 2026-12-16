@@ -451,7 +451,7 @@ function buildDocument(origin: string): Json {
         post: {
           summary: "Claim the server's owner (once)",
           description:
-            "Self-hosted servers only: the route exists while MULTIX_LOCAL_AUTH is true and MULTIX_BOOTSTRAP_TOKEN (32+ characters) is set, and answers 404 otherwise. Authenticate with `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>`, not an API key. The first claim creates the owner's local account and closes the one-time setup, so the token no longer opens /dashboard/setup. Afterwards the same owner (same owner_email and owner_external_id) gets the same response; any other owner, or a server whose admin was created in /dashboard/setup, gets 409 already_claimed. Every attempt counts against a per-client-IP limit, checked before the token: 429 once it is used up, even with the right token.",
+            "Self-hosted servers only: the route exists while MULTIX_LOCAL_AUTH is true and MULTIX_BOOTSTRAP_TOKEN (32+ characters) is set, and answers 404 otherwise. Authenticate with `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>`, not an API key. The first claim creates the owner's local account and closes the one-time setup, so the token no longer opens /dashboard/setup. Afterwards the same owner (same owner_email and owner_external_id) gets the same account; any other owner, or a server whose admin was created in /dashboard/setup, gets 409 already_claimed. Every attempt counts against a per-client-IP limit, checked before the token: 429 once it is used up, even with the right token. While the owner has no password, each 200 carries a fresh one-time set_password_url (valid 15 minutes, single use) where the owner chooses a username and password for local sign-in; issuing it invalidates any earlier link, and once the password is set both set_password fields are null. Hand the link to the owner only; do not log or store it.",
           operationId: "claimBootstrapOwner",
           security: [{ bootstrapToken: [] }],
           requestBody: jsonBody(
@@ -467,7 +467,7 @@ function buildDocument(origin: string): Json {
           ),
           responses: {
             ...ok(
-              "The owner account (the same on every repeat by the same owner)",
+              "The owner account (the same on every repeat by the same owner) and, while it has no password, a one-time set-password link",
               ref("BootstrapClaim"),
             ),
             "400": { $ref: "#/components/responses/BadRequest" },
@@ -1167,12 +1167,26 @@ function buildDocument(origin: string): Json {
         },
         BootstrapClaim: {
           type: "object",
-          required: ["account_id", "owner_email", "owner_external_id", "claimed_at"],
+          required: [
+            "account_id",
+            "owner_email",
+            "owner_external_id",
+            "claimed_at",
+            "set_password_url",
+            "set_password_expires_at",
+          ],
           properties: {
             account_id: { type: "string", description: "The owner's account id (`local-…`)" },
             owner_email: { type: ["string", "null"], description: "Lower-cased" },
             owner_external_id: { type: ["string", "null"] },
             claimed_at: { type: "string", format: "date-time" },
+            set_password_url: {
+              type: ["string", "null"],
+              format: "uri",
+              description:
+                "One-time link to /dashboard/set-password, single use, valid 15 minutes; each claim replaces the previous link. Null once the owner has a password. A secret: never log it.",
+            },
+            set_password_expires_at: { type: ["string", "null"], format: "date-time" },
           },
         },
         Me: {

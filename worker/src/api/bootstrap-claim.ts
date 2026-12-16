@@ -5,7 +5,8 @@
  *
  *   Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>
  *   { "owner_email"?: string, "owner_external_id"?: string }   (at least one)
- *   → 200 { account_id, owner_email, owner_external_id, claimed_at }
+ *   → 200 { account_id, owner_email, owner_external_id, claimed_at,
+ *           set_password_url, set_password_expires_at }
  *
  * The route exists only while MULTIX_LOCAL_AUTH is "true" and
  * MULTIX_BOOTSTRAP_TOKEN is at least MIN_BOOTSTRAP_TOKEN_LENGTH long; otherwise
@@ -20,6 +21,13 @@
  * owner (identical email and external id) gets the same 200 body, anyone
  * else gets 409 already_claimed. A setup finished through the form is also
  * 409 already_claimed.
+ *
+ * While the owner has no password, every 200 carries a fresh one-time
+ * `set_password_url` (accounts/password-link.ts) where the owner chooses a
+ * username and password for local sign-in; it expires after
+ * PASSWORD_LINK_TTL_SECONDS. Issuing a link invalidates the previous one, so
+ * a replay never leaves more than one live link, and once the password is set
+ * both fields are null: the bootstrap token can no longer reach the account.
  *
  * The token is compared in constant time and never logged; neither is the
  * owner's email or external id. Every attempt counts against
@@ -39,6 +47,11 @@ import {
   readSetupRecord,
   serializedSetup,
 } from "../accounts/local-auth.js";
+import {
+  type IssuedPasswordLink,
+  accountHasPassword,
+  issuePasswordLink,
+} from "../accounts/password-link.js";
 import type { AppContext } from "../app-context.js";
 import { tokensMatch } from "../http-guards.js";
 import { json } from "../http-responses.js";
@@ -94,13 +107,26 @@ function sameOwner(a: ClaimedOwner | undefined, b: ClaimedOwner): boolean {
   return !!a && a.email === b.email && a.externalId === b.externalId;
 }
 
-function claimBody(record: SetupRecord & { owner: ClaimedOwner }): Record<string, unknown> {
+function claimBody(
+  record: SetupRecord & { owner: ClaimedOwner },
+  link: IssuedPasswordLink | null,
+): Record<string, unknown> {
   return {
     account_id: record.accountId,
     owner_email: record.owner.email ?? null,
     owner_external_id: record.owner.externalId ?? null,
     claimed_at: new Date(record.doneAt).toISOString(),
+    set_password_url: link?.url ?? null,
+    set_password_expires_at: link ? new Date(link.expiresAt).toISOString() : null,
   };
+}
+
+/** A fresh set-password link while the owner has no password, else null. */
+async function linkFor(ctx: AppContext, accountId: string): Promise<IssuedPasswordLink | null> {
+  const kv = ctx.env.ACCOUNTS_KV;
+  const account = await ctx.accounts.get(accountId);
+  if (!account || (await accountHasPassword(kv, account))) return null;
+  return issuePasswordLink(kv, ctx.origin, accountId);
 }
 
 function alreadyClaimed(): Response {
@@ -145,7 +171,8 @@ export async function handleBootstrapClaim(ctx: AppContext, request: Request): P
     const existing = await readSetupRecord(kv);
     if (existing) {
       if (existing.owner && sameOwner(existing.owner, owner)) {
-        return json(200, claimBody({ ...existing, owner: existing.owner }));
+        const link = await linkFor(ctx, existing.accountId);
+        return json(200, claimBody({ ...existing, owner: existing.owner }, link));
       }
       logEvent("warn", "bootstrap_claim_conflict", {});
       return alreadyClaimed();
@@ -155,6 +182,6 @@ export async function handleBootstrapClaim(ctx: AppContext, request: Request): P
     await ctx.accounts.createClaimedOwner(accountId, owner.email, now);
     const record = await markBootstrapDone(kv, accountId, now, owner);
     logEvent("info", "bootstrap_owner_claimed", { user: accountId });
-    return json(200, claimBody({ ...record, owner }));
+    return json(200, claimBody({ ...record, owner }, await linkFor(ctx, accountId)));
   });
 }

@@ -104,6 +104,10 @@ describe("POST /api/v1/bootstrap/claim", () => {
       owner_email: "owner@example.com",
       owner_external_id: "tose-user-42",
       claimed_at: expect.any(String),
+      set_password_url: expect.stringMatching(
+        new RegExp(`^${ORIGIN}/dashboard/set-password\\?token=[A-Za-z0-9_-]{43}$`),
+      ),
+      set_password_expires_at: expect.any(String),
     });
     expect(new Date(String(result.claimed_at)).toISOString()).toBe(result.claimed_at);
 
@@ -117,10 +121,21 @@ describe("POST /api/v1/bootstrap/claim", () => {
 
   it("returns the same result when the same owner repeats the claim", async () => {
     const browser = browserFor(localEnv());
-    const first = await body(await claim(browser));
+    const {
+      set_password_url: firstLink,
+      set_password_expires_at: _a,
+      ...first
+    } = await body(await claim(browser));
     const again = await claim(browser, { ...OWNER, owner_email: " OWNER@example.COM " });
     expect(again.status).toBe(200);
-    expect(await body(again)).toEqual(first);
+    const {
+      set_password_url: secondLink,
+      set_password_expires_at: _b,
+      ...rest
+    } = await body(again);
+    expect(rest).toEqual(first);
+    // Each claim re-issues the one-time link (tested in set-password-link.test.ts).
+    expect(secondLink).not.toBe(firstLink);
   });
 
   it("refuses a different owner with 409 already_claimed", async () => {

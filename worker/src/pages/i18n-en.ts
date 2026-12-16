@@ -346,6 +346,14 @@ export const EN = {
       "The username must be 3–32 lower-case letters, digits, dots, underscores or hyphens, starting with a letter or digit.",
     badPassword: "The password must be 12–256 characters.",
     passwordMismatch: "The passwords do not match.",
+    setPasswordTitle: "Set your password",
+    setPasswordBody:
+      "This link works once and expires 15 minutes after it was issued. Choose the username and password you will sign in with.",
+    setPasswordSubmit: "Save and sign in",
+    linkInvalidTitle: "Link not valid",
+    linkInvalid:
+      "This set-password link is not valid: it was already used, replaced by a newer one or has expired. Ask for a new link by repeating the owner claim.",
+    usernameTaken: "This username is already in use. Choose another one.",
   },
   messages: {
     back: "Back to the dashboard",

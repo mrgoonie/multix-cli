@@ -41,9 +41,12 @@ import { startGithubSignIn } from "./github-sign-in-routes.js";
 import {
   LOCAL_LOGIN_PATH,
   SETUP_PATH,
+  SET_PASSWORD_PATH,
   finishLocalLogin,
+  finishSetPassword,
   finishSetup,
   showLocalLogin,
+  showSetPassword,
   showSetup,
 } from "./local-sign-in-routes.js";
 import { handleR2SettingsPost } from "./r2-settings-routes.js";
@@ -233,11 +236,15 @@ export async function handleDashboard(
       return startGithubSignIn(ctx, returnTo ?? "/dashboard");
     }
     if (pathname === SETUP_PATH && ctx.localAuth) return showSetup(ctx, request);
+    if (pathname === SET_PASSWORD_PATH && ctx.localAuth) {
+      return showSetPassword(ctx, request, url.searchParams.get("token") ?? "");
+    }
     return text(404, "Not Found");
   }
   if (request.method === "POST") {
     if (ctx.localAuth && pathname === LOCAL_LOGIN_PATH) return finishLocalLogin(ctx, request);
     if (ctx.localAuth && pathname === SETUP_PATH) return finishSetup(ctx, request);
+    if (ctx.localAuth && pathname === SET_PASSWORD_PATH) return finishSetPassword(ctx, request);
     return handlePost(ctx, deps, request, pathname);
   }
   return text(405, "Method Not Allowed", { allow: "GET, POST" });

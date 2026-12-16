@@ -5,10 +5,12 @@
  *   POST /dashboard/login                     check the password, start a dashboard session
  *   GET  /dashboard/setup                     one-time form for the bootstrap admin
  *   POST /dashboard/setup                     check the bootstrap token, create the admin, sign in
+ *   GET  /dashboard/set-password?token=…      form behind a one-time link from the owner claim
+ *   POST /dashboard/set-password              use the link: set username and password, sign in
  *
  * Every failed sign-in gets the same message whether the username exists or
  * not, and an unknown username still costs one PBKDF2 derivation. Passwords,
- * tokens and usernames of failed attempts are never logged. The routes sit
+ * tokens, set-password links and usernames of failed attempts are never logged. The routes sit
  * under /dashboard, so AUTH_RATE_LIMITER (per IP) covers them.
  */
 
@@ -26,17 +28,25 @@ import {
   verifyPassword,
   writeLocalCredential,
 } from "../accounts/local-auth.js";
+import {
+  PASSWORD_LINK_PATH,
+  accountHasPassword,
+  deletePasswordLink,
+  passwordLinkAccount,
+} from "../accounts/password-link.js";
 import { type AppContext, sameOriginPost } from "../app-context.js";
 import { sessionCookie } from "../auth/signed-cookies.js";
 import { html, redirect, text } from "../http-responses.js";
 import { messagesFor } from "../pages/i18n.js";
-import { localLoginPage, setupPage } from "../pages/local-auth-pages.js";
+import { localLoginPage, setPasswordPage, setupPage } from "../pages/local-auth-pages.js";
+import { messagePage } from "../pages/page-layout.js";
 import { resolvePreferences, withPreferenceCookies } from "../pages/preferences.js";
 import { logEvent } from "../redaction.js";
 import { safeReturnTo } from "./github-sign-in-routes.js";
 
 export const LOCAL_LOGIN_PATH = "/dashboard/login";
 export const SETUP_PATH = "/dashboard/setup";
+export const SET_PASSWORD_PATH = PASSWORD_LINK_PATH;
 
 function field(form: FormData, name: string): string {
   const value = form.get(name);
@@ -153,4 +163,83 @@ export async function finishSetup(ctx: AppContext, request: Request): Promise<Re
   return redirect("/dashboard", {
     "set-cookie": await sessionCookie(ctx.sessionSecret, createdId),
   });
+}
+
+function invalidLink(request: Request): Response {
+  const preferences = resolvePreferences(request);
+  const m = messagesFor(preferences.prefs.lang).localAuth;
+  logEvent("warn", "password_link_rejected", {});
+  return html(
+    404,
+    messagePage(m.linkInvalidTitle, m.linkInvalid, undefined, preferences.prefs),
+    withPreferenceCookies(preferences),
+  );
+}
+
+/** The form behind a set-password link; the link is checked but not used up. */
+export async function showSetPassword(
+  ctx: AppContext,
+  request: Request,
+  token: string,
+): Promise<Response> {
+  const kv = ctx.env.ACCOUNTS_KV;
+  const accountId = await passwordLinkAccount(kv, token);
+  const account = accountId ? await ctx.accounts.get(accountId) : null;
+  if (!account || (await accountHasPassword(kv, account))) return invalidLink(request);
+  const preferences = resolvePreferences(request);
+  return html(
+    200,
+    setPasswordPage({ prefs: preferences.prefs, token, username: account.login }),
+    withPreferenceCookies(preferences),
+  );
+}
+
+/**
+ * Use a set-password link: give its account a username and password and sign
+ * in. A rejected form keeps the link valid; a successful one deletes it.
+ */
+export async function finishSetPassword(ctx: AppContext, request: Request): Promise<Response> {
+  if (!sameOriginPost(ctx, request)) return text(403, "Forbidden");
+  const kv = ctx.env.ACCOUNTS_KV;
+  const form = await request.formData();
+  const token = field(form, "token");
+  if (!(await passwordLinkAccount(kv, token))) return invalidLink(request);
+
+  const preferences = resolvePreferences(request);
+  const m = messagesFor(preferences.prefs.lang).localAuth;
+  const rawUsername = field(form, "username");
+  const reject = (status: number, error: string) =>
+    html(
+      status,
+      setPasswordPage({
+        prefs: preferences.prefs,
+        token,
+        username: rawUsername.trim().slice(0, 32),
+        error,
+      }),
+      withPreferenceCookies(preferences),
+    );
+  const username = normalizeUsername(rawUsername);
+  if (!username) return reject(400, m.badUsername);
+  const password = field(form, "password");
+  if (!isAcceptablePassword(password)) return reject(400, m.badPassword);
+  if (password !== field(form, "confirm")) return reject(400, m.passwordMismatch);
+
+  // Re-check and use the link in the setup queue, so two submissions of the
+  // same link cannot both set a password (KV has no transactions).
+  const outcome = await serializedSetup(async (): Promise<"invalid" | "taken" | string> => {
+    const accountId = await passwordLinkAccount(kv, token);
+    const account = accountId ? await ctx.accounts.get(accountId) : null;
+    if (!account || (await accountHasPassword(kv, account))) return "invalid";
+    const existing = await readLocalCredential(kv, username);
+    if (existing && existing.accountId !== account.id) return "taken";
+    await writeLocalCredential(kv, username, await hashPassword(password, account.id));
+    await ctx.accounts.upsertLocal(account.id, username);
+    await deletePasswordLink(kv);
+    return account.id;
+  });
+  if (outcome === "invalid") return invalidLink(request);
+  if (outcome === "taken") return reject(409, m.usernameTaken);
+  logEvent("info", "owner_password_set", { user: outcome });
+  return redirect("/dashboard", { "set-cookie": await sessionCookie(ctx.sessionSecret, outcome) });
 }

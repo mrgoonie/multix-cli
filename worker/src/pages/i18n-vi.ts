@@ -338,6 +338,14 @@ export const VI: Messages = {
       "Tên người dùng phải gồm 3–32 ký tự chữ thường, chữ số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ cái hoặc chữ số.",
     badPassword: "Mật khẩu phải dài 12–256 ký tự.",
     passwordMismatch: "Hai mật khẩu không khớp.",
+    setPasswordTitle: "Đặt mật khẩu",
+    setPasswordBody:
+      "Liên kết này chỉ dùng được một lần và hết hạn 15 phút sau khi được cấp. Chọn tên người dùng và mật khẩu bạn sẽ dùng để đăng nhập.",
+    setPasswordSubmit: "Lưu và đăng nhập",
+    linkInvalidTitle: "Liên kết không hợp lệ",
+    linkInvalid:
+      "Liên kết đặt mật khẩu này không hợp lệ: nó đã được dùng, đã bị thay bằng liên kết mới hơn hoặc đã hết hạn. Gửi lại yêu cầu nhận chủ sở hữu (owner claim) để có liên kết mới.",
+    usernameTaken: "Tên người dùng này đã được dùng. Hãy chọn tên khác.",
   },
   messages: {
     back: "Quay lại bảng điều khiển",

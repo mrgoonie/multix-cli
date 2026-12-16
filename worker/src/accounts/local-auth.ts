@@ -19,6 +19,9 @@
  * - `local-setup-token`: `{ hash }`, base64url SHA-256 of a bootstrap token
  *   the Node server generates at boot (storeBootstrapTokenHash). Deleted when
  *   setup completes. MULTIX_BOOTSTRAP_TOKEN is accepted as well.
+ * - `local-password-link`: the hash of the one-time set-password link the
+ *   owner claim returns while the claimed owner has no password
+ *   (password-link.ts).
  *
  * KV has no transactions: the form setup and the owner claim both run their
  * final check-and-write through serializedSetup, one at a time in this
@@ -226,7 +229,7 @@ export function configuredBootstrapToken(
   return configured.length >= MIN_BOOTSTRAP_TOKEN_LENGTH ? configured : undefined;
 }
 
-async function sha256Base64Url(value: string): Promise<string> {
+export async function sha256Base64Url(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
   return bytesToBase64Url(new Uint8Array(digest));
 }

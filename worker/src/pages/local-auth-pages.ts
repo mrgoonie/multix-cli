@@ -92,3 +92,38 @@ ${errorNotice(view.error)}
     "/dashboard/setup",
   );
 }
+
+export interface SetPasswordView {
+  prefs: Preferences;
+  /** The link's token, carried to the POST in a hidden field (the page is no-store). */
+  token: string;
+  /** Pre-fills the username (the account's current login, or the rejected attempt). */
+  username?: string;
+  error?: string;
+}
+
+/**
+ * The form behind a one-time set-password link (accounts/password-link.ts).
+ * No language or theme switches: their links would repeat the URL, token included.
+ */
+export function setPasswordPage(view: SetPasswordView): string {
+  const l = messagesFor(view.prefs.lang).localAuth;
+  return focusPage(
+    l.setPasswordTitle,
+    `<section class="panel">
+<h1>${escapeHtml(l.setPasswordTitle)}</h1>
+<p class="muted">${escapeHtml(l.setPasswordBody)}</p>
+${errorNotice(view.error)}
+<form method="post" action="/dashboard/set-password">
+<input type="hidden" name="token" value="${escapeHtml(view.token)}">
+<div class="fields">
+<label>${escapeHtml(l.username)}<input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="32" pattern="[a-z0-9][a-z0-9._\\-]{2,31}" value="${escapeHtml(view.username ?? "")}"><small>${escapeHtml(l.usernameHint)}</small></label>
+<label>${escapeHtml(l.password)}<input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256"><small>${escapeHtml(l.passwordHint)}</small></label>
+<label>${escapeHtml(l.confirmPassword)}<input type="password" name="confirm" autocomplete="new-password" required minlength="12" maxlength="256"></label>
+</div>
+<p class="actions"><button class="btn">${escapeHtml(l.setPasswordSubmit)}</button></p>
+</form>
+</section>`,
+    view.prefs,
+  );
+}

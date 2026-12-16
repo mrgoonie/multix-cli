@@ -79,8 +79,13 @@ describe("owner claim on the standalone server", () => {
     expect(first.state).toBe("env_token");
     const response = await claim(first.app);
     expect(response.status).toBe(200);
-    const result = (await response.json()) as { account_id: string };
+    const {
+      set_password_url: firstLink,
+      set_password_expires_at: _,
+      ...result
+    } = (await response.json()) as Record<string, string | null>;
     expect(result.account_id).toMatch(/^local-/);
+    expect(firstLink).toMatch(/\/dashboard\/set-password\?token=[A-Za-z0-9_-]{43}$/);
     expect((await first.app.fetch(new Request(`${BASE}/dashboard/setup`))).status).toBe(404);
     await open.splice(0)[0]?.close();
 
@@ -89,7 +94,18 @@ describe("owner claim on the standalone server", () => {
     expect(second.printed).toEqual([]);
     const repeat = await claim(second.app);
     expect(repeat.status).toBe(200);
-    expect(await repeat.json()).toEqual(result);
+    const {
+      set_password_url: secondLink,
+      set_password_expires_at: __,
+      ...again
+    } = (await repeat.json()) as Record<string, string | null>;
+    expect(again).toEqual(result);
+    // The replay re-issues the link (persisted in SQLite KV) and the first one stops working.
+    expect(secondLink?.startsWith(`${BASE}/dashboard/set-password?token=`)).toBe(true);
+    expect(secondLink).not.toBe(firstLink);
+    const page = (link: string | null | undefined) => second.app.fetch(new Request(String(link)));
+    expect((await page(firstLink)).status).toBe(404);
+    expect((await page(secondLink)).status).toBe(200);
     const other = await claim(second.app, TOKEN, { owner_email: "else@example.com" });
     expect(other.status).toBe(409);
   });

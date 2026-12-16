@@ -154,14 +154,16 @@ response is `200`:
   "account_id": "local-…",
   "owner_email": "owner@example.com",
   "owner_external_id": "workspace-owner-42",
-  "claimed_at": "2026-12-16T09:30:00.000Z"
+  "claimed_at": "2026-12-16T09:30:00.000Z",
+  "set_password_url": "https://multix.example.com/dashboard/set-password?token=…",
+  "set_password_expires_at": "2026-12-16T09:45:00.000Z"
 }
 ```
 
 - The first claim creates the owner's local account and closes setup: from
   then on `/dashboard/setup` answers `404` and the token no longer opens it.
 - The token then only replays the claim. The same owner (the same email,
-  compared lower-case, and the same external id) gets the same response, so
+  compared lower-case, and the same external id) gets the same account, so
   retries are safe; any other owner gets `409` with code `already_claimed`, as
   does a server whose admin was created in `/dashboard/setup`.
 - A missing or wrong token gets `401`. Every attempt counts against the
@@ -170,8 +172,17 @@ response is `200`:
 - Without `MULTIX_BOOTSTRAP_TOKEN`, or with `MULTIX_LOCAL_AUTH` unset, the route
   answers `404`. A token the server generated and printed is not accepted, and
   the hosted Cloudflare deployment has no such route.
-- The claim sets no password, so the owner account cannot sign in with a
-  username and password; nobody else can create the admin either.
+- The claim sets no password. Instead, while the owner has none, the response
+  carries `set_password_url`: a one-time link to `/dashboard/set-password`
+  where the owner chooses a username and password (the same rules as the setup
+  form) and is signed in. Hand the link to the owner, for example by opening
+  it in their browser; do not log or store it.
+- The link is single use and expires after 15 minutes
+  (`set_password_expires_at`). The server keeps only a hash of it. Each claim
+  issues a fresh link and invalidates the previous one, so there is never more
+  than one live link; replay the claim if the link expired. Once the owner has
+  set a password, `set_password_url` and `set_password_expires_at` are `null`,
+  and the bootstrap token can no longer reach the account.
 
 The admin is the only local account. Other people sign in with GitHub: set
 `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (callback
