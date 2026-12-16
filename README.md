@@ -660,7 +660,7 @@ multix fish voice-design "A calm Vietnamese narrator" [--count 2] [--language vi
 
 # Voice clone from samples (private by default; --consent required; sent once)
 multix fish clone --title "My narrator" --sample take1.wav [--sample take2.wav] [--transcript <text> ...] --consent
-# --design-signature <sig> (one per sample) sends voice_design_signatures; /v1/voice-design does not return one, Fish's own CLI does
+# --design-signature <sig> (one per sample) sends voice_design_signatures; if a voice-design candidate carries `signature`, pass it here
 
 # Voice models (free reads): your own, or the public library; delete needs --yes
 multix fish voices list [--public] [--title <text>] [--language <code>] [--page-size 20] [--page 1]

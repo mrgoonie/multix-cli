@@ -5,8 +5,8 @@
  * once, never retried (a retry could create a second voice).
  * --design-signature passes `voice_design_signatures` for samples that are
  * Voice Design candidates. Fish's /v1/voice-design response schema does not
- * list a signature, so multix cannot produce one; it forwards a signature
- * obtained elsewhere (Fish's own CLI keeps one in its design receipt).
+ * list a signature; `multix fish voice-design` passes one through when a
+ * candidate carries it, and Fish's own CLI keeps one in its design receipt.
  * Docs: https://docs.fish.audio/api-reference/endpoint/model/create-model
  */
 

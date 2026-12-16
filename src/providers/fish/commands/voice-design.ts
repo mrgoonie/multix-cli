@@ -3,7 +3,9 @@
  * /v1/voice-design, header `model: voice-design-1`). Billed once per
  * successful request ($0.01), however many candidates come back; the request
  * is sent once and never retried. Candidates are saved as WAV files; keep one
- * with `multix fish clone --sample <file>`.
+ * with `multix fish clone --sample <file>`. A candidate that carries a
+ * `signature` (not in Fish's schema, so usually absent) can be cloned with
+ * `--design-signature`; `response_keys` records each candidate's field names.
  */
 
 import { createHash } from "node:crypto";
@@ -129,6 +131,9 @@ export function registerFishVoiceDesignCommand(parent: Command): void {
           sample_rate_hz: c.check.sample_rate_hz ?? c.sample_rate_hz,
           duration_s: c.check.duration_s ?? Math.round(c.duration_ms) / 1000,
           language: c.language,
+          // Only when Fish sent one; its response schema does not list it.
+          ...(c.signature !== undefined ? { signature: c.signature } : {}),
+          response_keys: c.response_keys,
         };
       });
       const result = { ...plan, candidates: saved };
@@ -139,6 +144,11 @@ export function registerFishVoiceDesignCommand(parent: Command): void {
       }
       for (const c of saved) {
         logger.success(`Candidate ${c.index}: ${c.path} (${c.duration_s}s)`);
+        if (c.signature !== undefined) {
+          console.log(
+            "  Carries a voice design signature: pass it to multix fish clone --design-signature (see --json)",
+          );
+        }
       }
       console.log(
         `\nKeep one as a reusable voice: multix fish clone --title "..." --sample ${saved[0]?.path ?? "<file>"} --consent`,

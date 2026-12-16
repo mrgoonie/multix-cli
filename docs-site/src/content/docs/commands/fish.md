@@ -182,8 +182,11 @@ multix fish voice-design "Gravelly old sailor" --estimate          # $0.01, a pr
 | `--speed`, `--steps`, `--guidance`, `--instruct-guidance`, `--seed` | Generation controls, checked before sending |
 
 Each candidate in the `--json` result has `path`, `bytes`, `sha256`,
-`audio_kind`, `sample_rate_hz`, `duration_s` and `language`. To keep a
-candidate as a reusable voice, clone its saved file.
+`audio_kind`, `sample_rate_hz`, `duration_s`, `language` and
+`response_keys` (the field names Fish returned for that candidate, never their
+values). To keep a candidate as a reusable voice, clone its saved file. Fish's
+response schema does not list a signature, so a candidate usually has none; if
+one carries `signature`, pass it to `multix fish clone --design-signature`.
 
 ## Voice cloning
 
@@ -209,9 +212,9 @@ multix fish clone --title "Narrator" --sample a.wav --sample b.wav --transcript-
   `voice_design_signatures`. When every sample's signature verifies, Fish marks
   the voice as made by Voice Design (`source=voice_design`); an invalid one
   rejects the request. Fish's `/v1/voice-design` response schema does not list
-  a signature, so `multix fish voice-design` cannot give you one; Fish's own
-  CLI keeps it in its design receipt. Without it, a designed candidate is
-  cloned like any other recording.
+  a signature; if a `multix fish voice-design` candidate carries `signature`,
+  pass that value here. Fish's own CLI keeps one in its design receipt.
+  Without it, a designed candidate is cloned like any other recording.
 - The upload is sent once. If the connection breaks after Fish may have
   accepted it, the run ends with `UNKNOWN_REMOTE_STATE`: check
   `multix fish voices list` before sending it again, or you may get a second

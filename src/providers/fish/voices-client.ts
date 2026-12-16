@@ -13,6 +13,7 @@ import { type FetchLike, fetchJson } from "../../core/fetch-json.js";
 import { readCappedBytes } from "../../core/response-read.js";
 import { FISH_API_BASE } from "./models.js";
 import { fishHeaders, fishUnknownState, postFishOnce } from "./tts-client.js";
+import { MAX_DESIGN_SIGNATURE_CHARS, isDesignSignature } from "./voice-design-client.js";
 
 /** Sample files one clone may upload. */
 export const MAX_CLONE_SAMPLES = 20;
@@ -170,9 +171,6 @@ export interface CreateFishCloneOptions {
   fetch?: FetchLike;
 }
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this rejects
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
-
 /** The multipart form for POST /model (type=tts, train_mode=fast). */
 export function cloneForm(opts: CreateFishCloneOptions): FormData {
   const title = opts.title.trim();
@@ -191,9 +189,9 @@ export function cloneForm(opts: CreateFishCloneOptions): FormData {
     );
   }
   for (const g of signatures) {
-    if (g !== undefined && (g.trim() === "" || g.length > 8192 || CONTROL_CHARS.test(g))) {
+    if (g !== undefined && !isDesignSignature(g)) {
       throw new ValidationError(
-        "A voice design signature must be one line of text, at most 8192 characters",
+        `A voice design signature must be one line of text, at most ${MAX_DESIGN_SIGNATURE_CHARS} characters`,
       );
     }
   }

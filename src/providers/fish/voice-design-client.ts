@@ -3,7 +3,8 @@
  * passes the key and `fetch`). POST /v1/voice-design with the header
  * `model: voice-design-1` returns 1-4 candidate voices as base64 WAV. It is
  * billed once per successful request, however many candidates come back, so
- * the request is sent once and never retried.
+ * the request is sent once and never retried. A candidate's `signature` is
+ * passed through when Fish sends a valid one (its schema does not list it).
  * Docs: https://docs.fish.audio/features/voice-design
  */
 
@@ -88,6 +89,14 @@ export interface DesignedVoice {
   check: AudioCheck;
   text: string | null;
   language: string | null;
+  /**
+   * A signature, when the candidate carries one. Fish's /v1/voice-design
+   * response schema does not list it, so it is usually absent; when present it
+   * is what `fish clone --design-signature` sends as `voice_design_signatures`.
+   */
+  signature?: string;
+  /** Field names (never values) of the candidate as Fish returned it. */
+  response_keys: string[];
 }
 
 interface RawCandidate {
@@ -98,6 +107,34 @@ interface RawCandidate {
   duration_ms?: unknown;
   text?: unknown;
   language?: unknown;
+  signature?: unknown;
+}
+
+/** Longest voice design signature accepted, here and by `fish clone`. */
+export const MAX_DESIGN_SIGNATURE_CHARS = 8192;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this rejects
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+/** True for a usable voice design signature: one non-blank line of at most 8192 characters. */
+export function isDesignSignature(v: unknown): v is string {
+  return (
+    typeof v === "string" &&
+    v.trim() !== "" &&
+    v.length <= MAX_DESIGN_SIGNATURE_CHARS &&
+    !CONTROL_CHARS.test(v)
+  );
+}
+
+const MAX_RESPONSE_KEYS = 64;
+const MAX_KEY_CHARS = 64;
+
+/** The candidate's own field names, capped and limited to plain identifiers; never its values. */
+function responseKeys(c: unknown): string[] {
+  if (typeof c !== "object" || c === null || Array.isArray(c)) return [];
+  return Object.keys(c)
+    .filter((k) => k.length <= MAX_KEY_CHARS && /^[A-Za-z0-9_.-]+$/.test(k))
+    .sort()
+    .slice(0, MAX_RESPONSE_KEYS);
 }
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -204,6 +241,8 @@ export async function designFishVoice(opts: DesignFishVoiceOptions): Promise<Des
       check: checkFishAudio(audio, "wav", rate),
       text: str(c.text),
       language: str(c.language),
+      ...(isDesignSignature(c.signature) ? { signature: c.signature } : {}),
+      response_keys: responseKeys(c),
     };
   });
 }

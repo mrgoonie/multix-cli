@@ -184,8 +184,12 @@ multix fish voice-design "Gravelly old sailor" --estimate          # $0.01, mứ
 | `--speed`, `--steps`, `--guidance`, `--instruct-guidance`, `--seed` | Tham số sinh, được kiểm tra trước khi gửi |
 
 Mỗi ứng viên trong kết quả `--json` có `path`, `bytes`, `sha256`,
-`audio_kind`, `sample_rate_hz`, `duration_s` và `language`. Muốn giữ
-một ứng viên làm giọng dùng lại, hãy clone file đã lưu của nó.
+`audio_kind`, `sample_rate_hz`, `duration_s`, `language` và `response_keys`
+(tên các trường Fish trả về cho ứng viên đó, không bao giờ kèm giá trị). Muốn
+giữ một ứng viên làm giọng dùng lại, hãy clone file đã lưu của nó. Schema
+response của Fish không có trường chữ ký, nên ứng viên thường không có; nếu
+một ứng viên có `signature`, hãy truyền nó cho
+`multix fish clone --design-signature`.
 
 ## Clone giọng
 
@@ -212,9 +216,10 @@ multix fish clone --title "Narrator" --sample a.wav --sample b.wav --transcript-
   `voice_design_signatures`. Khi chữ ký của mọi mẫu đều hợp lệ, Fish đánh dấu
   giọng là tạo bằng Voice Design (`source=voice_design`); một chữ ký sai sẽ
   khiến request bị từ chối. Schema response của `/v1/voice-design` không có
-  trường chữ ký, nên `multix fish voice-design` không cung cấp được; CLI riêng
-  của Fish lưu nó trong biên nhận thiết kế. Không có chữ ký, ứng viên đã thiết
-  kế được clone như mọi bản ghi âm khác.
+  trường chữ ký; nếu một ứng viên của `multix fish voice-design` có
+  `signature`, hãy truyền giá trị đó vào đây. CLI riêng của Fish lưu chữ ký
+  trong biên nhận thiết kế. Không có chữ ký, ứng viên đã thiết kế được clone
+  như mọi bản ghi âm khác.
 - Upload chỉ gửi một lần. Nếu kết nối đứt sau khi Fish có thể đã nhận, lệnh
   kết thúc với `UNKNOWN_REMOTE_STATE`: kiểm tra `multix fish voices list`
   trước khi gửi lại, nếu không có thể tạo ra giọng thứ hai.

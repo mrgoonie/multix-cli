@@ -93,10 +93,11 @@ multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
 # Voice design: header model: voice-design-1, $0.01 per successful request (any --count 1-4), never retried; saves WAV candidates
 multix fish voice-design "A calm Vietnamese narrator" --count 3 --language vi --json   # candidates[].path
+# candidates[].response_keys = field names Fish returned (names only); candidates[].signature appears only when Fish sent one (not in its schema)
 # Clone: POST /model multipart type=tts train_mode=fast, private by default; --consent required; sent once
 # (UNKNOWN_REMOTE_STATE = check `fish voices list` before resending, or you may create a second voice)
 multix fish clone --title "My narrator" --sample a.wav [--sample b.wav] [--transcript-file lines.txt] --consent
-# [--design-signature <sig> per sample] = voice_design_signatures (from Fish's own CLI receipt; /v1/voice-design returns none)
+# [--design-signature <sig> per sample] = voice_design_signatures: if a voice-design candidate carries `signature`, pass it here (or one from Fish's own CLI receipt)
 # Native Fish and OpenRouter fish-audio/* are separate routes and prices; multix never falls back between them.
 ```
 

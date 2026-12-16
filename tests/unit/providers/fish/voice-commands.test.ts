@@ -148,6 +148,49 @@ describe("fish voice-design", () => {
     expect(output.join("\n")).not.toContain(KEY);
   });
 
+  it("reports a candidate's signature only when Fish sent one, with each candidate's field names", async () => {
+    stubFetch(() =>
+      json({
+        candidates: [
+          {
+            id: "c-1",
+            audio_base64: wavBase64(44_100, 4_410),
+            sample_rate: 44_100,
+            signature: "sig-value-1",
+          },
+          { id: "c-2", audio_base64: wavBase64(44_100, 4_410), sample_rate: 44_100 },
+        ],
+      }),
+    );
+    runState.json = true;
+    await run("voice-design", "A calm narrator");
+    const result = jsonResult();
+    expect(result.candidates[0].signature).toBe("sig-value-1");
+    expect(result.candidates[0].response_keys).toEqual([
+      "audio_base64",
+      "id",
+      "sample_rate",
+      "signature",
+    ]);
+    expect(result.candidates[1]).not.toHaveProperty("signature");
+    expect(result.candidates[1].response_keys).toEqual(["audio_base64", "id", "sample_rate"]);
+    expect(runState.data).toMatchObject({
+      candidates: [{ signature: "sig-value-1" }, { response_keys: expect.any(Array) }],
+    });
+  });
+
+  it("points a signed candidate at fish clone --design-signature in text output", async () => {
+    stubFetch(() =>
+      json({
+        candidates: [
+          { audio_base64: wavBase64(44_100, 4_410), sample_rate: 44_100, signature: "sig-1" },
+        ],
+      }),
+    );
+    await run("voice-design", "A calm narrator", "--count", "1");
+    expect(output.join("\n")).toMatch(/--design-signature/);
+  });
+
   it("records the billed request even when the answer is unusable", async () => {
     stubFetch(() => json({ candidates: [] }));
     await expect(run("voice-design", "A calm narrator")).rejects.toThrow(/no candidates/);
