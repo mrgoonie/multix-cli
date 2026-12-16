@@ -109,6 +109,36 @@ describe("aggregators", () => {
     expect(est("replicate video", { input: "@extra.json" }).reason).toBe("missing_input");
   });
 
+  it("replicate image: reads a string num_outputs and never assumes 1 for a bad one", () => {
+    expect(est("replicate image", { input: '{"num_outputs":"4"}' })).toMatchObject({
+      high_usd: 0.012,
+      upper_bound: "proven",
+    });
+    for (const bad of ['"four"', '"2.5"', "0", "-1", "true", "null"]) {
+      expect(est("replicate image", { input: `{"num_outputs":${bad}}` }), bad).toMatchObject({
+        status: "unknown",
+        reason: "missing_input",
+      });
+    }
+    // The flag wins over --input, as in the command.
+    expect(est("replicate image", { numOutputs: "2", input: '{"num_outputs":"x"}' }).high_usd).toBe(
+      0.006,
+    );
+  });
+
+  it("replicate video: --image-key audio is an audio input, not a 5 s run", () => {
+    expect(est("replicate video", { image: "./voice.wav", imageKey: "audio" })).toMatchObject({
+      status: "unknown",
+      reason: "missing_input",
+    });
+    expect(est("replicate video", { input: '{"audio":"https://x.test/a.wav"}' }).reason).toBe(
+      "missing_input",
+    );
+    expect(est("replicate video", { image: "./frame.png", imageKey: "image" })).toMatchObject({
+      upper_bound: "proven",
+    });
+  });
+
   it("cloudflare video is billed by Replicate at p-video's price", () => {
     const e = est("cloudflare generate-video", { duration: "5", resolution: "720p" });
     expect(e).toMatchObject({ provider: "cloudflare", high_usd: 0.1, upper_bound: "proven" });
@@ -123,6 +153,16 @@ describe("aggregators", () => {
     });
     expect(est("openrouter image-to-image", {}).high_usd).toBe(0.0387);
     expect(est("openrouter generate", { model: "acme/unknown" }).reason).toBe("no_price");
+    // The command sends every requested image (no upper clamp), so every one is priced.
+    const one = est("openrouter generate", { imageSize: "1K" }).high_usd as number;
+    expect(est("openrouter generate", { imageSize: "1K", numImages: "150" }).high_usd).toBeCloseTo(
+      one * 150,
+      6,
+    );
+    // gemini generate clamps to 4 images itself.
+    expect(est("gemini generate", { size: "1K", numImages: "9" }).units).toMatchObject({
+      output_images: { high: 4 },
+    });
   });
 });
 

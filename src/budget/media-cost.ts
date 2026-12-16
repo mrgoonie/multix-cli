@@ -114,8 +114,12 @@ function tiersOf(rate: MediaRate, tier: string | undefined, flag: string): strin
 const IMAGE_TOKENS_NOTE =
   "Input and text/thinking output tokens are billed on top of the image price and are not counted, so the high end is not a cap.";
 
-/** `gemini generate` / `openrouter generate`: one request per image, the size picks the price. */
-function tokenImage(provider: string, fallbackModel: string, maxCount: number): Builder {
+/**
+ * `gemini generate` / `openrouter generate`: one request per image, the size picks the price.
+ * `maxCount` is the command's own clamp (gemini 1-4); without one (openrouter)
+ * every requested image is priced, never fewer than the command sends.
+ */
+function tokenImage(provider: string, fallbackModel: string, maxCount?: number): Builder {
   return (o, d) => {
     const model = (str(o, "model") ?? d.model ?? fallbackModel).trim();
     const rate = rateFor(provider, model);
@@ -123,7 +127,8 @@ function tokenImage(provider: string, fallbackModel: string, maxCount: number): 
     const v = str(o, "num-images");
     // The commands clamp (gemini 1-4) or floor (openrouter >= 1) a bad count instead of refusing it.
     const parsed = v === undefined ? 1 : Number.parseInt(v, 10) || 1;
-    const n = Math.min(Math.max(parsed, 1), maxCount);
+    const n =
+      maxCount === undefined ? Math.max(parsed, 1) : Math.min(Math.max(parsed, 1), maxCount);
     const size = str(o, provider === "gemini" ? "size" : "image-size")?.toUpperCase();
     const tiers = tiersOf(rate, size, provider === "gemini" ? "--size" : "--image-size");
     if (tiers instanceof Unpriced) return tiers;
@@ -260,10 +265,24 @@ const replicateImage: Builder = (o, d) => {
   const input = replicateInput(o, d);
   if (input instanceof Unpriced) return input;
   const fromInput = input.num_outputs;
-  const flag = str(o, "num-outputs") ?? (typeof fromInput === "number" ? String(fromInput) : "1");
-  const n = Number(flag);
+  const flag = str(o, "num-outputs");
+  // An --input num_outputs that is present but not a positive whole number is never
+  // assumed to be 1: Replicate (or the model) decides what it means.
+  const value =
+    flag ??
+    (fromInput === undefined
+      ? "1"
+      : typeof fromInput === "number" || typeof fromInput === "string"
+        ? String(fromInput).trim()
+        : "");
+  const n = /^\d+$/.test(value) ? Number(value) : Number.NaN;
   if (!Number.isInteger(n) || n < 1) {
-    return new Unpriced("missing_input", "--num-outputs must be a positive integer");
+    return new Unpriced(
+      "missing_input",
+      flag !== undefined
+        ? "--num-outputs must be a positive integer"
+        : "--input num_outputs must be a positive integer",
+    );
   }
   return plan("replicate", model, rate, ["*"], exactly(n), true);
 };
@@ -280,7 +299,10 @@ function pVideo(
   if (rate instanceof Unpriced) return rate;
   const input = provider === "replicate" ? replicateInput(o, d) : {};
   if (input instanceof Unpriced) return input;
-  if (input.audio !== undefined) {
+  // `--image-key audio` sends --image as the audio input.
+  const imageIsAudio =
+    provider === "replicate" && str(o, "image") !== undefined && str(o, "image-key") === "audio";
+  if (input.audio !== undefined || imageIsAudio) {
     return new Unpriced("missing_input", "With an audio input p-video takes the audio's length");
   }
   const durationRaw =
@@ -342,7 +364,7 @@ const BUILDERS: Readonly<Record<string, Builder>> = {
   "minimax generate": perImage("minimax", "image-01", "num-images", { min: 1, max: 9 }),
   "minimax image-to-image": perImage("minimax", "image-01", "num-images", { min: 1, max: 9 }),
   "minimax generate-video": minimaxVideo,
-  "openrouter generate": tokenImage("openrouter", "google/gemini-3.1-flash-image", 100),
+  "openrouter generate": tokenImage("openrouter", "google/gemini-3.1-flash-image"),
   "openrouter image-to-image": tokenEdit("openrouter", "google/gemini-2.5-flash-image"),
   "fal image": falImage,
   "fal video": falVideo,

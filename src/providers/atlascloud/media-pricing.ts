@@ -183,6 +183,7 @@ export function estimateAtlasMediaCost(input: AtlasMediaEstimateInput): CostEsti
     );
   }
   let units: UnitRange;
+  let durationAssumed = false;
   if (charge === "image") {
     const n = input.numImages === undefined ? 1 : Number(input.numImages);
     if (!Number.isInteger(n) || n < 1) {
@@ -190,17 +191,36 @@ export function estimateAtlasMediaCost(input: AtlasMediaEstimateInput): CostEsti
     }
     units = { low: n, expected: n, high: n };
   } else if (charge === "second") {
-    const defaults = [...new Set(matching.map((r) => r.settings?.duration))].filter(
-      (v): v is number => typeof v === "number",
-    );
-    const seconds = input.duration !== undefined ? Number(input.duration) : defaults[0];
-    if (seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) {
+    const defaults = [...new Set(matching.map((r) => r.settings?.duration))]
+      .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0)
+      .sort((a, b) => a - b);
+    if (input.duration !== undefined) {
+      const seconds = Number(input.duration);
+      if (!Number.isFinite(seconds) || seconds <= 0) {
+        return unknown(
+          model,
+          at,
+          "missing_input",
+          "--duration must be a positive number of seconds",
+        );
+      }
+      units = { low: seconds, expected: seconds, high: seconds };
+    } else if (defaults.length === 1) {
+      const seconds = defaults[0] as number;
+      assumptions.push(`No --duration set: priced at Atlas's quoted default of ${seconds} s.`);
+      units = { low: seconds, expected: seconds, high: seconds };
+    } else if (defaults.length > 1) {
+      // The rows quote different default lengths: the run's length is not known up front.
+      durationAssumed = true;
+      const low = defaults[0] as number;
+      const high = defaults.at(-1) as number;
+      assumptions.push(
+        `No --duration set and Atlas quotes defaults of ${defaults.join(", ")} s: priced from ${low} to ${high} s, not a cap. Pass --duration for a proven price.`,
+      );
+      units = { low, expected: high, high };
+    } else {
       return unknown(model, at, "missing_input", `Cannot price ${model} without --duration`);
     }
-    if (input.duration === undefined) {
-      assumptions.push(`No --duration set: priced at Atlas's quoted default of ${seconds} s.`);
-    }
-    units = { low: seconds, expected: seconds, high: seconds };
   } else units = { low: 1, expected: 1, high: 1 };
   const usd = matching.map((r) => r.usd);
   const low = Math.min(...usd);
@@ -219,7 +239,7 @@ export function estimateAtlasMediaCost(input: AtlasMediaEstimateInput): CostEsti
     );
   }
   assumptions.push("Atlas does not charge failed tasks.");
-  const proven = low === high && !price.quoted_at_run && !estimatedRow;
+  const proven = low === high && !price.quoted_at_run && !estimatedRow && !durationAssumed;
   return {
     status: "estimated",
     currency: "USD",
