@@ -230,7 +230,11 @@ lượng và độ phân giải không chặn được. `MULTIX_MCP_ALLOWED_VIDE
 luôn chạy `gemini-omni-1.1-flash`, nên cần có `gemini:gemini-omni-1.1-flash`
 trong danh sách. Không đặt thì mọi model đều chạy. Các lệnh video không có
 `--model` (`cloudflare generate-video`, `heygen`, `topview`, `elevenlabs dub`)
-không bị ảnh hưởng.
+không bị ảnh hưởng. Nếu danh sách của bạn còn các mục cũ
+`byteplus:seedance-2.0`, `byteplus:seedance-2.0-fast` hoặc
+`byteplus:seedance-2.0-pro`, hãy thay chúng bằng các ID có ngày
+`byteplus:dreamina-seedance-2-0-260128` và
+`byteplus:dreamina-seedance-2-0-fast-260128`.
 
 **Gemini edit và extend.** `gemini extend-video --duration` là độ dài của đoạn
 nối tiếp mới và bị giới hạn như mọi thời lượng khác, nhưng video trả về còn chứa

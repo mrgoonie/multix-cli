@@ -230,7 +230,11 @@ video commands). A model the server forces counts too: the `gemini` video
 commands always run `gemini-omni-1.1-flash`, so they need
 `gemini:gemini-omni-1.1-flash` in the list. Unset, any model runs. Video
 commands without `--model` (`cloudflare generate-video`, `heygen`, `topview`,
-`elevenlabs dub`) are not affected.
+`elevenlabs dub`) are not affected. If your list still has legacy
+`byteplus:seedance-2.0`, `byteplus:seedance-2.0-fast` or
+`byteplus:seedance-2.0-pro` entries, replace them with the dated IDs
+`byteplus:dreamina-seedance-2-0-260128` and
+`byteplus:dreamina-seedance-2-0-fast-260128`.
 
 **Gemini edit and extend.** `gemini extend-video --duration` is the length of
 the new continuation and is capped like any other duration, but the returned
