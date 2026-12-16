@@ -555,7 +555,8 @@ Tập mã lỗi được định nghĩa trong `worker/src/api/api-http.ts`.
   khoản; thời gian sống từ 1 giờ đến 90 ngày (mặc định 30 ngày).
 - **Skill:** xem [hướng dẫn MCP](/vi/guides/mcp-server/#tự-tạo-skill-của-bạn).
 - **Lần chạy workflow:** tối đa 5 đang hoạt động và 50 được lưu mỗi tài khoản;
-  lần chạy không tiến lên trong 24 giờ sẽ hết hạn và giải phóng slot;
+  lần chạy đang hoạt động không được cập nhật trong 24 giờ (không tiến lên bước
+  hay job mới) sẽ hết hạn và giải phóng slot;
   xem [Workflow của skill](/vi/guides/mcp-server/#workflow-của-skill).
 - **Body:** object JSON tối đa 64 KiB (khoảng 11 MiB, với tối đa 8 MiB file
   sau khi giải mã, cho `PUT /skills/{skill}/draft`).

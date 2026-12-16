@@ -555,8 +555,9 @@ The set of codes is defined in `worker/src/api/api-http.ts`.
 - **Event subscriptions:** at most 10 active per account; lifetime 1 hour to
   90 days (default 30 days).
 - **Skills:** see the [MCP guide](/guides/mcp-server/#author-your-own-skills).
-- **Workflow runs:** at most 5 active and 50 stored per account; a run that
-  has not advanced for 24 hours expires and frees its slot; see
+- **Workflow runs:** at most 5 active and 50 stored per account; a running
+  run not updated for 24 hours (it did not advance to a new step or job)
+  expires and frees its slot; see
   [Skill workflows](/guides/mcp-server/#skill-workflows).
 - **Bodies:** JSON objects up to 64 KiB (about 11 MiB, with at most 8 MiB of
   decoded files, for `PUT /skills/{skill}/draft`).

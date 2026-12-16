@@ -9,7 +9,7 @@
  * Each step is one multix_run job: same command policy, caps, URL guard,
  * spend guard and cost check. A run advances when it is read: the reader
  * collects the finished step's outputs and starts the next step. A running
- * run nobody has read for RUN_IDLE_EXPIRY_MS fails when the account's runs are
+ * run not updated (advanced) for RUN_IDLE_EXPIRY_MS fails when the account's runs are
  * listed or a new run starts, so abandoned runs do not hold the active slots.
  */
 

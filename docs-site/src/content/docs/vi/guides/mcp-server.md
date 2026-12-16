@@ -828,8 +828,10 @@ chối, một job thất bại, một quyền bị thu hồi hoặc một skill 
 revision đã được cấp quyền đều làm lần chạy thất bại trước khi job tiếp theo
 khởi động. Mỗi tài khoản có tối đa 5 lần chạy đang hoạt động (nếu vượt thì
 `busy`) và 50 lần chạy được lưu; các lần chạy đã kết thúc cũ nhất bị xóa trước.
-Một lần chạy đang hoạt động mà không tiến lên trong 24 giờ (không ai đọc nó) sẽ
-hết hạn: khi danh sách lần chạy được đọc hoặc một lần chạy mới bắt đầu, nó thất
+Một lần chạy đang hoạt động không được cập nhật trong 24 giờ sẽ hết hạn (lần
+chạy chỉ được cập nhật khi nó tiến lên, tức là khi một lần đọc thu kết quả của
+bước đã xong hoặc khởi động job tiếp theo; một lần đọc chỉ thấy job hiện tại
+vẫn đang chạy thì không tính): khi danh sách lần chạy được đọc hoặc một lần chạy mới bắt đầu, nó thất
 bại với lỗi `expired: …`, job hiện tại của nó bị hủy và slot hoạt động được giải
 phóng. Lần chạy đã hết hạn không được tiếp tục; hãy bắt đầu lại.
 Lỗi của tool bắt đầu bằng `INVALID_INPUT`, `NOT_FOUND`, `NOT_AUTHORIZED`,
