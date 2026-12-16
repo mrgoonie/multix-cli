@@ -131,6 +131,61 @@ function geminiTts(model: string, name: string): ModelCapability {
 }
 
 const LYRIA_DOCS = "https://aistudio.google.com/docs/music-generation";
+const ITERACOMPUTE_SCHEMA_URL = "https://api.iteracompute.com/v1/models";
+const ITERACOMPUTE_VERIFIED = "2026-12-16";
+
+function iteraGptImage(model: string, name: string): ModelCapability {
+  return {
+    provider: "iteracompute",
+    model,
+    name,
+    tasks: ["image", "image-edit"],
+    command: "iteracompute image",
+    example: `multix iteracompute image "Studio product photo of ceramic pour-over dripper" -m ${model} --size 1024x1024`,
+    inputs: {
+      prompt: { type: "string", required: true },
+      n: { type: "integer", default: 1, note: "1-4" },
+      size: { type: "string", note: "e.g. 1024x1024, 1024x1536, 1536x1024" },
+      quality: { type: "string", values: ["auto", "low", "medium", "high", "xhigh", "max"] },
+      output_format: { type: "string", values: ["png", "jpeg", "webp"] },
+      output_compression: { type: "integer", note: "0-100" },
+      background: { type: "string", values: ["auto", "opaque", "transparent"] },
+      moderation: { type: "string", values: ["auto", "low"] },
+      response_format: { type: "string", values: ["b64_json"] },
+    },
+    outputs: [{ field: "data", modality: "image", formats: ["png", "jpeg", "webp"] }],
+    async: false,
+    limits: { max_images: 4 },
+    source: { url: ITERACOMPUTE_SCHEMA_URL, verified_at: ITERACOMPUTE_VERIFIED },
+  };
+}
+
+function iteraMinimaxImage(model: string, name: string): ModelCapability {
+  return {
+    provider: "iteracompute",
+    model,
+    name,
+    tasks: ["image", "image-edit"],
+    command: "iteracompute image",
+    example: `multix iteracompute image "Warm editorial portrait in soft window light" -m ${model} --area 1K --aspect-ratio 1:1`,
+    inputs: {
+      prompt: { type: "string", required: true },
+      n: { type: "integer", default: 1, note: "1-10" },
+      area: { type: "string", values: ["1K", "2K", "4K"] },
+      size: { type: "string" },
+      aspect_ratio: { type: "string" },
+      output_format: { type: "string", values: ["png", "jpeg", "jpg", "webp"] },
+      output_compression: { type: "integer", note: "0-100" },
+      response_format: { type: "string", values: ["url", "b64_json"] },
+      aigc_watermark: { type: "boolean" },
+      disable_prompt_enhanced: { type: "boolean" },
+    },
+    outputs: [{ field: "data", modality: "image", formats: ["png", "jpeg", "webp"] }],
+    async: false,
+    limits: { max_images: 10 },
+    source: { url: ITERACOMPUTE_SCHEMA_URL, verified_at: ITERACOMPUTE_VERIFIED },
+  };
+}
 
 function lyria(
   model: string,
@@ -444,6 +499,52 @@ export const MODEL_CAPABILITIES: readonly ModelCapability[] = [
     limits: { max_chars: 10000 },
     source: { url: falSchema("fal-ai/minimax/speech-2.8-hd"), verified_at: VERIFIED },
   },
+  iteraGptImage("openai/gpt-image-2.6-sunburst", "GPT-Image 2.6 Sunburst (IteraCompute)"),
+  iteraGptImage("openai/gpt-image-2.6-flare", "GPT-Image 2.6 Flare (IteraCompute)"),
+  {
+    provider: "iteracompute",
+    model: "gemini/gemini-nano-banana-2.1",
+    name: "Gemini Nano Banana 2.1 (IteraCompute)",
+    tasks: ["image"],
+    command: "iteracompute image",
+    example:
+      'multix iteracompute image "Isometric architectural cutaway of a greenhouse" -m gemini/gemini-nano-banana-2.1 --size 1024x1024',
+    inputs: {
+      prompt: { type: "string", required: true },
+      n: { type: "integer", default: 1, note: "1-4" },
+      size: { type: "string", values: ["1024x1024"] },
+      response_format: { type: "string", values: ["b64_json"] },
+    },
+    outputs: [{ field: "data", modality: "image", formats: ["png"] }],
+    async: false,
+    limits: { max_images: 4 },
+    source: { url: ITERACOMPUTE_SCHEMA_URL, verified_at: ITERACOMPUTE_VERIFIED },
+  },
+  {
+    provider: "iteracompute",
+    model: "qwen/qwen-image-3.0-pro",
+    name: "Qwen Image 3.0 Pro (IteraCompute)",
+    tasks: ["image", "image-edit"],
+    command: "iteracompute image",
+    example:
+      'multix iteracompute image "Minimalist poster with crisp typography" -m qwen/qwen-image-3.0-pro --size 1024x1024',
+    inputs: {
+      prompt: { type: "string", required: true },
+      n: { type: "integer", default: 1, note: "1-6" },
+      size: { type: "string" },
+      seed: { type: "integer", note: "0-2147483647" },
+      watermark: { type: "boolean" },
+    },
+    outputs: [{ field: "data", modality: "image", formats: ["png"] }],
+    async: false,
+    limits: { max_images: 6 },
+    source: { url: ITERACOMPUTE_SCHEMA_URL, verified_at: ITERACOMPUTE_VERIFIED },
+  },
+  iteraMinimaxImage("minimax/MiniMax-H3-Image", "MiniMax H3 Image (IteraCompute)"),
+  iteraMinimaxImage(
+    "minimax/MiniMax-H3-Image-Highspeed",
+    "MiniMax H3 Image Highspeed (IteraCompute)",
+  ),
   falKlingPreview("text-to-video"),
   falKlingPreview("image-to-video"),
   falKlingPreview("draft-to-video"),

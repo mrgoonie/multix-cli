@@ -28,6 +28,7 @@ description: Chọn nhóm lệnh multix phù hợp với workflow media của b�
 | [Generate](/vi/commands/generate/) | Ảnh, video, lip-sync, upscale và 3D trên 15 provider với một bộ flag, routing tường minh và kiểm tra input trước mọi request. |
 | [WaveSpeedAI](/vi/commands/wavespeed/) | Model 3D với Seed3D 2.0, Tripo H3.1, Hunyuan3D và Meshy, chạy model bất kỳ theo ID, tải tệp lên và prediction tiếp tục được. |
 | [ToAPIs](/vi/commands/toapis/) | Model ảnh và video của nhiều nhà cung cấp (Seedance, Veo, Kling, Wan, gpt-image, ảnh Gemini, Seedream, Flux) bằng một key qua bên bán lại ToAPIs, kèm báo giá và status tác vụ. |
+| [IteraCompute](/vi/commands/iteracompute/) | Tạo và chỉnh sửa ảnh trả theo lượng dùng (GPT-Image, Gemini Nano Banana, Qwen Image, MiniMax H3) bằng một key qua cổng IteraCompute, kèm ước tính chi phí trước khi chạy. |
 | [Speech](/vi/commands/speech/) | Text-to-speech trên Gemini, OpenAI, ElevenLabs, MiniMax, Atlas Cloud hoặc Fish Audio với một bộ flag, kiểm tra khả năng của model và fallback phải tự bật. |
 | [Scene](/vi/commands/scene/) | Audio hội thoại nhiều nhân vật: voice profile, take được cache theo từng câu, duyệt take và xuất stem. |
 | [Danh mục](/vi/commands/catalog/) | So sánh provider và model trước khi chạy: giá theo từng cấu hình kèm nguồn và ngày kiểm tra, usage của bạn qua multix, rating, review và ghi chú use case. |

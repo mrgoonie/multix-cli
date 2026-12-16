@@ -9,6 +9,7 @@ import { ATLAS_ROUTING } from "./atlascloud/models.js";
 import { BYTEPLUS_ROUTING } from "./byteplus/models.js";
 import { FAL_ROUTING } from "./fal/models.js";
 import { HEYGEN_ROUTING } from "./heygen/models.js";
+import { ITERACOMPUTE_DASHBOARD_LINK, ITERACOMPUTE_ROUTING } from "./iteracompute/models.js";
 import { LEONARDO_ROUTING } from "./leonardo/models.js";
 import { REPLICATE_ROUTING } from "./replicate/models.js";
 import { RUNWAY_DASHBOARD_LINK, RUNWAY_ROUTING } from "./runway/models.js";
@@ -148,5 +149,11 @@ export const PROVIDER_KEYS: readonly ProviderEntry[] = [
     ...keyNames(TOAPIS_ROUTING),
     optional: true,
     link: TOAPIS_DASHBOARD_LINK,
+  },
+  {
+    name: "IteraCompute",
+    ...keyNames(ITERACOMPUTE_ROUTING),
+    optional: true,
+    link: ITERACOMPUTE_DASHBOARD_LINK,
   },
 ];
