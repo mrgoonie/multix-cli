@@ -106,15 +106,35 @@ function interactionReadLimits(timeoutMs: number): InteractionReadOptions {
   };
 }
 
+/**
+ * What a stored interaction produces and how to resume it: Omni video here,
+ * Lyria music in generators/music.ts. Only messages depend on it.
+ */
+export interface InteractionKind {
+  label: string;
+  media: string;
+  resume: (id: string) => string;
+}
+
+export const OMNI_INTERACTION: InteractionKind = {
+  label: "Gemini Omni",
+  media: "video",
+  resume: (id) => resumeCommand(id),
+};
+
 /** Explain an Interaction body over the cap; other errors pass through. */
-function oversizedInteraction(error: unknown, interactionId?: string): unknown {
+function oversizedInteraction(
+  error: unknown,
+  interactionId?: string,
+  kind: InteractionKind = OMNI_INTERACTION,
+): unknown {
   if (!(error instanceof ResponseTooLargeError)) return error;
   const what = interactionId ? `interaction ${interactionId}` : "response";
   const next = interactionId
-    ? `Raise MULTIX_MAX_DOWNLOAD_MB and resume with: ${resumeCommand(interactionId)}`
-    : "The video was not saved but may be billed; raise MULTIX_MAX_DOWNLOAD_MB before trying again.";
+    ? `Raise MULTIX_MAX_DOWNLOAD_MB and resume with: ${kind.resume(interactionId)}`
+    : `The ${kind.media} was not saved but may be billed; raise MULTIX_MAX_DOWNLOAD_MB before trying again.`;
   return new ProviderError(
-    `Gemini Omni ${what} is larger than ${error.limitBytes} bytes because the video came back inline. ${next}`,
+    `${kind.label} ${what} is larger than ${error.limitBytes} bytes because the ${kind.media} came back inline. ${next}`,
     "gemini",
     { cause: error },
   );
@@ -226,9 +246,9 @@ async function buildMediaParts(
 export async function findInteractionKey(
   interactionId: string,
   logger: Logger,
-  opts: { timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
+  opts: { timeoutMs?: number; env?: NodeJS.ProcessEnv; kind?: InteractionKind } = {},
 ): Promise<GeminiKeyChoice & { interaction: Interaction }> {
-  const { timeoutMs = DOWNLOAD_TIMEOUT_MS, env = process.env } = opts;
+  const { timeoutMs = DOWNLOAD_TIMEOUT_MS, env = process.env, kind = OMNI_INTERACTION } = opts;
   const id = assertInteractionId(interactionId);
   const keys = listGeminiKeys(env);
   if (keys.length === 0) {
@@ -246,7 +266,7 @@ export async function findInteractionKey(
       return { apiKey: key.value, keyName: key.name, interaction };
     } catch (error) {
       if (!(error instanceof HttpError) || ![403, 404, 429].includes(error.status)) {
-        throw oversizedInteraction(error, id);
+        throw oversizedInteraction(error, id, kind);
       }
       lastError = error;
       if (keys.length > 1) logger.debug(`${key.name} cannot read ${id} (HTTP ${error.status})`);
@@ -463,17 +483,20 @@ export async function waitForInteraction(
   timeoutMs: number,
   logger: Logger,
   sleep?: (ms: number) => Promise<void>,
+  opts: { kind?: InteractionKind; fetch?: InteractionReadOptions["fetch"] } = {},
 ): Promise<Interaction> {
+  const kind = opts.kind ?? OMNI_INTERACTION;
   return pollUntil<Interaction>({
-    // The final GET may carry the video inline, so its body gets the rest of
+    // The final GET may carry the media inline, so its body gets the rest of
     // the wait instead of a per-request limit that would cut it off and
     // download it again on every poll.
     fetchStatus: ({ remainingMs }) =>
       getInteraction(interactionId, {
         apiKey,
         ...interactionReadLimits(remainingMs),
+        ...(opts.fetch ? { fetch: opts.fetch } : {}),
       }).catch((error: unknown) => {
-        throw oversizedInteraction(error, interactionId);
+        throw oversizedInteraction(error, interactionId, kind);
       }) as Promise<Interaction>,
     isTerminal: (it) => isTerminalInteraction(it.status),
     timeoutMs,
@@ -481,7 +504,7 @@ export async function waitForInteraction(
     maxIntervalMs: 15_000,
     sleep,
     onPoll: (it, attempt) => logger.debug(`Status ${it.status ?? "?"} (poll ${attempt})`),
-    resumeHint: `Interaction ${interactionId} is still running server-side. Resume with: ${resumeCommand(interactionId)}`,
+    resumeHint: `Interaction ${interactionId} is still running server-side. Resume with: ${kind.resume(interactionId)}`,
   });
 }
 

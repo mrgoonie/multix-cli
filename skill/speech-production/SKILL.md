@@ -135,9 +135,12 @@ Gemini transcription (`multix gemini transcribe`) is in [../document-conversion/
 
 ```bash
 multix minimax generate-music --lyrics "..." [--model music-2.5]
-# Gemini Lyria: 30 s MP3 clip (default) or a full song with lyria-3.5 (mp3|wav); billed per song, never re-sent on timeout.
+# Gemini Lyria: 30 s MP3 clip (default), a full song with lyria-3.5 (mp3|wav, images) or lyria-4 (paid tier, 45 s-5 min, mp3|wav, no images); billed per song, never re-sent on timeout.
+# lyria-4: --audio <instrumental mp3|wav, 3-307 s> [--audio-mode style|arrange]; --previous-interaction-id <id> edits an earlier lyria-4 song ($0.10 per turn).
 # Lyrics/structure the model returns are saved next to the audio as gemini_music_<stamp>.txt.
-multix gemini generate-music --prompt "warm folk ballad" [--model lyria-3.5] [--lyrics-file lyrics.txt] [--image mood.png] [--output-format wav]
+multix gemini generate-music --prompt "warm folk ballad" [--model lyria-3.5] [--lyrics-file lyrics.txt] [--image mood.png] [--output-format wav] [--no-wait]
+# A timed-out, interrupted or --no-wait run is already billed: fetch it (GET only), never rerun generate-music.
+multix gemini music-status <interaction-id> --download [--output song.mp3]
 # Lyria RealTime (experimental, instrumental only, Node 22+, unpriced, local CLI only): weighted prompts to a 48 kHz WAV.
 # --prompts-file JSON {prompts:[{text,weight}], config?, changes?:[{at,prompts?,config?}]}; Ctrl-C keeps a valid WAV.
 multix gemini music-live --prompt "minimal techno" --prompt "rain" --weight 1 --weight 0.4 [--bpm 124] [--duration 60] [--output live.wav]

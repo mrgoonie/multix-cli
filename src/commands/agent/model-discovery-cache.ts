@@ -5,7 +5,7 @@
  * with no such copy the catalog is "unavailable" and every model it would have
  * confirmed stays unknown.
  *
- * Cache: ~/.multix/cache/models/<provider>-<task>.json (MULTIX_CACHE_DIR
+ * Cache: ~/.multix/cache/models/<provider>-<task>[-<scope>].json (MULTIX_CACHE_DIR
  * overrides the directory, MULTIX_MODELS_TTL the TTL in seconds).
  */
 
@@ -98,6 +98,11 @@ export interface DiscoverOptions {
   dir?: string;
   ttlSeconds?: number;
   now?: () => number;
+  /**
+   * Keeps lists read with different credentials apart (a keyed listing shows
+   * what that key may use): `<provider>-<task>-<scope>.json`. Never a key itself.
+   */
+  scope?: string;
 }
 
 function fromCache(cached: CacheFile, state: "cached" | "stale", error?: string): CatalogResult {
@@ -144,7 +149,8 @@ export async function cachedCatalog(
   opts: DiscoverOptions = {},
 ): Promise<CatalogResult> {
   const now = opts.now ?? Date.now;
-  const file = path.join(opts.dir ?? modelsCacheDir(), `${provider}-${task}.json`);
+  const scope = opts.scope && /^[a-z0-9]{1,32}$/.test(opts.scope) ? `-${opts.scope}` : "";
+  const file = path.join(opts.dir ?? modelsCacheDir(), `${provider}-${task}${scope}.json`);
   const cached = readCache(file, provider, task);
   const ttlMs = (opts.ttlSeconds ?? modelsTtlSeconds()) * 1000;
   const age = cached ? now() - Date.parse(cached.fetched_at) : Number.NaN;

@@ -48,6 +48,29 @@ describe("gemini generate-music cost", () => {
     expect(receipt).toMatchObject({ status: "computed", actual_usd: 0.08, variance_usd: 0 });
   });
 
+  it("prices lyria-4 at $0.10 per song or edit turn, with budget and receipt", () => {
+    const AT4 = new Date("2026-12-16T12:00:00Z");
+    const e = estimateCommand("gemini generate-music", { model: "lyria-4" }, { at: AT4 });
+    expect(e).toMatchObject({ status: "estimated", upper_bound: "proven", high_usd: 0.1 });
+    expect(e.rate?.id).toBe("gemini/lyria-4@paid-standard");
+    expect(() => checkBudget(e, 0.08, "strict")).toThrow(BudgetError);
+    expect(() => checkBudget(e, 0.1, "strict")).not.toThrow();
+    const receipt = buildCostReceipt({
+      operation_id: "op4",
+      outcome: "ok",
+      provider: "gemini",
+      model: "lyria-4",
+      calls: [
+        { method: "POST", status: 200 },
+        { method: "GET", status: 200 },
+      ],
+      usage: { metrics: { "request.count": 1 } },
+      estimate: e,
+      at: AT4,
+    });
+    expect(receipt).toMatchObject({ status: "computed", actual_usd: 0.1, variance_usd: 0 });
+  });
+
   it("leaves Lyria RealTime unpriced", () => {
     expect(pricedCommands()).not.toContain("gemini music-live");
     expect(estimateCommand("gemini music-live", {}, { at: AT }).status).not.toBe("estimated");

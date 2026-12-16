@@ -211,6 +211,7 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "catalog note edit",
   "catalog note rm",
   "gemini video-status",
+  "gemini music-status",
   "gemini video-cancel",
   "openrouter video-status",
   "openrouter video-models",

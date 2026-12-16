@@ -184,7 +184,8 @@ hạn):
   image`. Bỏ trống option, hoặc truyền đúng `default` mà `multix_catalog` liệt
   kê cho option đó, thì lần chạy vẫn được giới hạn;
 - `--model` của `gemini generate-music`, option quyết định giá mỗi bài
-  (`lyria-3.5` đắt gấp đôi model clip mặc định). Option này không có `default`
+  (`lyria-3.5` đắt gấp đôi model clip mặc định, `lyria-4` gấp hai lần rưỡi).
+  Option này không có `default`
   được liệt kê, nên mọi `--model` đều khiến lần chạy không được giới hạn; bỏ
   trống để dùng model clip.
 

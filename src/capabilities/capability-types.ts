@@ -114,6 +114,8 @@ export interface DiscoveredModel {
   released_source?: ReleaseSource;
   /** A per-run price list the provider publishes for this model (Atlas Cloud 3D). */
   price?: ListedPrice;
+  /** multix command whose own model list takes this id for `task` (set by the CLI, not the provider). */
+  command?: string;
 }
 
 /** One configuration of a per-run price list. */
@@ -150,5 +152,11 @@ export interface DiscoverySource {
   fetched_at?: string;
   /** Set when the catalog had more pages than multix reads. */
   truncated?: boolean;
+  /**
+   * "key" when the list is what one API key can use (Gemini), not the
+   * provider's public catalog: a model it omits may exist but be out of that
+   * key's reach (tier, region, allowlist), so it is never called removed.
+   */
+  scope?: "key";
   error?: string;
 }

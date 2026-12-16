@@ -466,6 +466,21 @@ export const PRICING_CATALOG: PriceEntry[] = [
     notes: "Billed per full song, whatever its length; no free tier.",
   },
   {
+    id: "gemini/lyria-4@paid-standard",
+    provider: "gemini",
+    task: "music",
+    models: ["lyria-4"],
+    tier: "paid-standard",
+    currency: "USD",
+    region: "global",
+    windows: [{ components: [{ meter: "requests", usd: 0.1, per: 1 }] }],
+    last_checked: "2026-12-16",
+    source: GEMINI_PRICING,
+    verified: true,
+    notes:
+      "Billed per request, whatever the song's length, including each editing turn; blocked requests are not billed; no free tier.",
+  },
+  {
     id: "elevenlabs/multilingual@api",
     provider: "elevenlabs",
     models: ["eleven_v4", "eleven_v3", "eleven_multilingual_v2"],

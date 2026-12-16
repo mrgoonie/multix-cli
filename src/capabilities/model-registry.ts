@@ -128,7 +128,12 @@ function geminiTts(model: string, name: string): ModelCapability {
 
 const LYRIA_DOCS = "https://ai.google.dev/gemini-api/docs/music-generation";
 
-function lyria(model: string, name: string, formats: string[]): ModelCapability {
+function lyria(
+  model: string,
+  name: string,
+  formats: string[],
+  opts: { images: boolean; audio?: boolean; edits?: boolean; verifiedAt: string },
+): ModelCapability {
   return {
     provider: "gemini",
     model,
@@ -143,20 +148,49 @@ function lyria(model: string, name: string, formats: string[]): ModelCapability 
         note: "genre, mood, instruments, structure, timing",
       },
       lyrics: { type: "string", note: "[Verse]/[Chorus] tags; sent in the prompt text" },
-      image: { type: "array", note: "up to 10 reference images" },
+      ...(opts.images ? { image: { type: "array", note: "up to 10 reference images" } } : {}),
+      ...(opts.audio
+        ? {
+            audio: {
+              type: "string",
+              note: "one instrumental MP3/WAV reference, 3-307 s, no vocals",
+            },
+            audio_mode: { type: "string", values: ["style", "arrange"] },
+          }
+        : {}),
+      ...(opts.edits
+        ? {
+            previous_interaction_id: {
+              type: "string",
+              note: "edit an earlier song of this model; each turn is billed",
+            },
+          }
+        : {}),
       output_format: { type: "string", values: formats, default: "mp3" },
-    },
+    } as Record<string, InputSpec>,
     outputs: [{ field: "audio", modality: "audio", formats }],
     languages: "auto",
-    async: false,
-    limits: { max_images: 10 },
-    source: { url: LYRIA_DOCS, verified_at: "2026-10-31" },
+    async: true,
+    ...(opts.images ? { limits: { max_images: 10 } } : { limits: { max_audio_seconds: 307 } }),
+    source: { url: LYRIA_DOCS, verified_at: opts.verifiedAt },
   };
 }
 
 export const MODEL_CAPABILITIES: readonly ModelCapability[] = [
-  lyria("lyria-3-clip-preview", "Lyria 3 Clip (30 s)", ["mp3"]),
-  lyria("lyria-3.5", "Lyria 3.5 (full song)", ["mp3", "wav"]),
+  lyria("lyria-3-clip-preview", "Lyria 3 Clip (30 s)", ["mp3"], {
+    images: true,
+    verifiedAt: "2026-10-31",
+  }),
+  lyria("lyria-3.5", "Lyria 3.5 (full song)", ["mp3", "wav"], {
+    images: true,
+    verifiedAt: "2026-10-31",
+  }),
+  lyria("lyria-4", "Lyria 4 (full song, paid tier)", ["mp3", "wav"], {
+    images: false,
+    audio: true,
+    edits: true,
+    verifiedAt: "2026-12-16",
+  }),
   {
     provider: "gemini",
     model: "lyria-realtime-exp",
