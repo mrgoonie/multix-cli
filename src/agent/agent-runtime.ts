@@ -550,6 +550,9 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
     realExit(finalizeRun({ exitCode: 0, dryRunRequest: { method: "EXEC", url: name, body } }));
   });
 
+  // Synchronous: a response the command read with json()/text() is already recorded
+  // (fetch-telemetry records it as that read resolves), so its usage, model and job
+  // are not lost; only a body the command never read can still be in flight here.
   process.exit = ((code?: number | string | null) => {
     const numeric = typeof code === "number" ? code : Number(code ?? process.exitCode ?? 0) || 0;
     return realExit(finalizeRun({ exitCode: numeric }));

@@ -259,38 +259,97 @@ export async function settleTelemetry(timeoutMs = 2_000): Promise<void> {
   ]);
 }
 
-/** Read at most `limit` bytes of a clone; undefined (and the clone cancelled) past it. */
-async function readCapped(
-  response: Response,
-  limit: number,
-): Promise<{ text?: string; tail?: string }> {
+/**
+ * Collects a JSON body's bytes as they are read: whole up to MAX_JSON_BYTES,
+ * then only a rolling tail; nothing past MAX_SCAN_BYTES.
+ */
+class BodyCollector {
+  private chunks: Uint8Array[] = [];
+  private size = 0;
+  private tail: Buffer | undefined;
+  overflow = false;
+
+  /** False once the body passed MAX_SCAN_BYTES (stop reading). */
+  push(value: Uint8Array): boolean {
+    this.size += value.byteLength;
+    if (this.size > MAX_SCAN_BYTES) {
+      this.overflow = true;
+      this.chunks = [];
+      this.tail = undefined;
+      return false;
+    }
+    if (this.tail) {
+      this.tail = Buffer.concat([this.tail, value]);
+      if (this.tail.byteLength > TAIL_BYTES * 2) {
+        this.tail = this.tail.subarray(this.tail.byteLength - TAIL_BYTES);
+      }
+      return true;
+    }
+    this.chunks.push(value);
+    if (this.size > MAX_JSON_BYTES) {
+      const all = Buffer.concat(this.chunks);
+      this.tail = all.subarray(Math.max(0, all.byteLength - TAIL_BYTES));
+      this.chunks = [];
+    }
+    return true;
+  }
+
+  result(): JsonRead {
+    if (this.overflow) return {};
+    if (this.tail) return { tail: this.tail.toString("utf8") };
+    return readFromText(Buffer.concat(this.chunks).toString("utf8"));
+  }
+}
+
+/** Read a clone of the response in the background (started before the caller reads the body). */
+async function readClone(response: Response): Promise<JsonRead> {
   const reader = response.clone().body?.getReader();
   if (!reader) return {};
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  let tail: Buffer | undefined;
+  const collector = new BodyCollector();
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    size += value.byteLength;
-    if (size > MAX_SCAN_BYTES) {
+    if (!collector.push(value)) {
       await reader.cancel();
       return {};
     }
-    if (tail) {
-      tail = Buffer.concat([tail, value]);
-      if (tail.byteLength > TAIL_BYTES * 2) tail = tail.subarray(tail.byteLength - TAIL_BYTES);
-      continue;
-    }
-    chunks.push(value);
-    if (size > limit) {
-      tail = Buffer.concat(chunks);
-      tail = tail.subarray(Math.max(0, tail.byteLength - TAIL_BYTES));
-      chunks.length = 0;
-    }
   }
-  if (tail) return { tail: tail.toString("utf8") };
-  return { text: Buffer.concat(chunks).toString("utf8") };
+  return collector.result();
+}
+
+/**
+ * Wrap the reader a caller takes from `response.body` (fetchJson reads in
+ * chunks this way) so the body is recorded as its last chunk is handed over.
+ */
+function tapBodyReader(response: Response, onBody: (read: JsonRead) => void): void {
+  const stream = response.body;
+  if (!stream) return;
+  const original = stream.getReader;
+  const tapped = () => {
+    const reader = original.call(stream) as ReadableStreamDefaultReader<Uint8Array>;
+    const read = reader.read.bind(reader);
+    const collector = new BodyCollector();
+    Object.defineProperty(reader, "read", {
+      configurable: true,
+      writable: true,
+      value: async () => {
+        const chunk = await read();
+        if (chunk.done) onBody(collector.result());
+        else collector.push(chunk.value);
+        return chunk;
+      },
+    });
+    return reader;
+  };
+  Object.defineProperty(stream, "getReader", {
+    configurable: true,
+    writable: true,
+    // A BYOB reader (never used for JSON here) is passed through untapped.
+    value: (...args: unknown[]) =>
+      (args[0] as { mode?: string } | undefined)?.mode
+        ? (original as (...a: unknown[]) => unknown).apply(stream, args)
+        : tapped(),
+  });
 }
 
 /**
@@ -319,6 +378,28 @@ export function usageFromTail(tail: string): Record<string, unknown> | undefined
   return undefined;
 }
 
+/** A JSON body as read: parsed whole, or only the tail of an oversized one. */
+interface JsonRead {
+  value?: unknown;
+  tail?: string;
+}
+
+function readFromText(text: string): JsonRead {
+  if (text.length > MAX_JSON_BYTES) return { tail: text.slice(-TAIL_BYTES) };
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Record a response's usage, model and ids. A JSON body is recorded once, by
+ * whichever read finishes first: the caller's own `json()` / `text()` (wrapped
+ * here, so the record is complete when the caller's await resumes, even if it
+ * then calls process.exit) or the background read of a clone (for callers
+ * that stream the body or never read it).
+ */
 async function recordUsage(
   response: Response,
   method: string,
@@ -328,19 +409,61 @@ async function recordUsage(
 ): Promise<void> {
   const type = response.headers.get("content-type") ?? "";
   const declared = Number(response.headers.get("content-length") ?? Number.NaN);
-  let body: unknown;
-  if (response.ok && type.includes("json") && !(declared > MAX_SCAN_BYTES)) {
-    const { text, tail } = await readCapped(response, MAX_JSON_BYTES);
-    if (text !== undefined) {
-      try {
-        body = JSON.parse(text);
-      } catch {}
-      if (run.generation?.call === callIndex) run.generation.served ??= modelFromResponse(body);
-    } else if (tail !== undefined) {
-      const responseId = tail.match(/"responseId"\s*:\s*"([^"\\]{1,128})"/)?.[1];
-      body = { ...usageFromTail(tail), ...(responseId ? { responseId } : {}) };
-      if (run.generation?.call === callIndex) run.generation.served ??= modelFromTail(tail);
+  const record = (read: JsonRead) => recordRead(response, method, host, path, callIndex, read);
+  if (!(response.ok && type.includes("json") && !(declared > MAX_SCAN_BYTES))) {
+    record({});
+    return;
+  }
+  let recorded = false;
+  const once = (read: JsonRead) => {
+    if (recorded) return;
+    recorded = true;
+    try {
+      record(read);
+    } catch {
+      // Telemetry never breaks a command.
     }
+  };
+  const json = response.json.bind(response);
+  const text = response.text.bind(response);
+  wrapRead(response, "json", async () => {
+    const value: unknown = await json();
+    once({ value });
+    return value;
+  });
+  wrapRead(response, "text", async () => {
+    const value = await text();
+    once(readFromText(value));
+    return value;
+  });
+  // Cloned before the caller can read the body (this runs before fetch returns);
+  // the clone tees the body, so the caller's stream is tapped after it.
+  const background = readClone(response);
+  tapBodyReader(response, once);
+  once(await background);
+}
+
+/** Replace one body reader on this response object only (telemetry errors never reach the caller). */
+function wrapRead(response: Response, name: "json" | "text", read: () => Promise<unknown>): void {
+  Object.defineProperty(response, name, { value: read, configurable: true, writable: true });
+}
+
+function recordRead(
+  response: Response,
+  method: string,
+  host: string,
+  path: string,
+  callIndex: number,
+  read: JsonRead,
+): void {
+  let body: unknown = read.value;
+  if (read.tail !== undefined) {
+    const tail = read.tail;
+    const responseId = tail.match(/"responseId"\s*:\s*"([^"\\]{1,128})"/)?.[1];
+    body = { ...usageFromTail(tail), ...(responseId ? { responseId } : {}) };
+    if (run.generation?.call === callIndex) run.generation.served ??= modelFromTail(tail);
+  } else if (read.value !== undefined && run.generation?.call === callIndex) {
+    run.generation.served ??= modelFromResponse(read.value);
   }
   const usage = extractUsage(body, response.headers);
   // A submit's id is kept past the cap once, so uploads before it never hide the job.

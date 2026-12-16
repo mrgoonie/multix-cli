@@ -21,6 +21,7 @@ async function runWith(
   responses: Response[],
   send: () => Promise<void>,
   setup: (run: typeof import("../../../src/agent/run-state.js").run) => void = () => {},
+  settle = true,
 ) {
   vi.resetModules();
   const original = globalThis.fetch;
@@ -48,8 +49,9 @@ async function runWith(
     run.group = group;
     setup(run);
     await send();
-    await telemetry.settleTelemetry();
-    finalizeRun({ exitCode: 0 });
+    // Without settling, finalize runs as the process.exit wrapper does: synchronously.
+    if (settle) await telemetry.settleTelemetry();
+    finalizeRun({ exitCode: settle ? 0 : 1 });
     return JSON.parse(written.join(""));
   } finally {
     spy.mockRestore();
@@ -552,5 +554,132 @@ describe("served model pairs with its own generation request", () => {
       post("https://openrouter.ai/api/v1/audio/speech", { model: "m/tts" }),
     );
     expect(out.job).toEqual({ provider: "openrouter.ai", id: "gen-9", attempt: 1 });
+  });
+});
+
+describe("a command that exits right after reading a response", () => {
+  beforeEach(() => vi.stubEnv("MULTIX_HISTORY", "0"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  /**
+   * A JSON response whose background read (of a clone) lags the caller's own
+   * read, as a large or slow body can: the clone's stream answers only later.
+   */
+  const chunked = (body: unknown) => {
+    const res = json(body);
+    const text = JSON.stringify(body);
+    Object.defineProperty(res, "clone", {
+      value: () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            async start(controller) {
+              await new Promise((resolve) => setTimeout(resolve, 50));
+              controller.enqueue(new TextEncoder().encode(text));
+              controller.close();
+            },
+          }),
+          { headers: res.headers },
+        ),
+    });
+    return res;
+  };
+  const big = (id: string) => ({
+    id,
+    model: "openai/gpt-5.1-2026-01-01",
+    usage: { prompt_tokens: 7, completion_tokens: 5, total_tokens: 12, cost: 0.25 },
+    padding: "x".repeat(50_000),
+  });
+
+  for (const reader of ["json", "text"] as const) {
+    it(`keeps usage, served model and job when the body was read with ${reader}()`, async () => {
+      const out = await runWith(
+        "openrouter",
+        [chunked(big("gen-exit"))],
+        async () => {
+          const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            body: JSON.stringify({ model: "openai/gpt-5.1" }),
+          });
+          await res[reader]();
+        },
+        () => {},
+        false,
+      );
+      expect(out.model_requested).toBe("openai/gpt-5.1");
+      expect(out.model_resolved).toBe("openai/gpt-5.1-2026-01-01");
+      expect(out.job).toEqual({ provider: "openrouter", id: "gen-exit", attempt: 1 });
+      expect(out.usage).toMatchObject({ tokens: { total: 12 }, cost_usd: 0.25 });
+    });
+  }
+
+  it("keeps them when the body was read in chunks from response.body", async () => {
+    const out = await runWith(
+      "openrouter",
+      [chunked(big("gen-chunks"))],
+      async () => {
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          body: JSON.stringify({ model: "openai/gpt-5.1" }),
+        });
+        const reader = res.body?.getReader();
+        while (reader && !(await reader.read()).done) {}
+      },
+      () => {},
+      false,
+    );
+    expect(out.model_resolved).toBe("openai/gpt-5.1-2026-01-01");
+    expect(out.job).toEqual({ provider: "openrouter", id: "gen-chunks", attempt: 1 });
+    expect(out.usage).toMatchObject({ tokens: { total: 12 }, cost_usd: 0.25 });
+  });
+
+  it("keeps them when openrouter generate exits right after a response with no image", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key-not-real");
+    const noImage = {
+      ...big("gen-noimg"),
+      choices: [{ message: { role: "assistant", content: "sorry" } }],
+    };
+    const out = await runWith(
+      "openrouter",
+      [chunked(noImage)],
+      async () => {
+        const { Command } = await import("commander");
+        const { registerOpenRouterGenerateCommand } = await import(
+          "../../../src/providers/openrouter/commands/generate.js"
+        );
+        const parent = new Command("openrouter").exitOverride();
+        registerOpenRouterGenerateCommand(parent);
+        const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+          throw new Error(`exit ${code}`);
+        }) as typeof process.exit);
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+          await expect(
+            parent.parseAsync(["generate", "--prompt", "a cat", "--model", "openai/gpt-5.1"], {
+              from: "user",
+            }),
+          ).rejects.toThrow("exit 1");
+        } finally {
+          exit.mockRestore();
+          quiet.mockRestore();
+        }
+      },
+      () => {},
+      false,
+    );
+    expect(out.model_resolved).toBe("openai/gpt-5.1-2026-01-01");
+    expect(out.job).toEqual({ provider: "openrouter", id: "gen-noimg", attempt: 1 });
+    expect(out.usage).toMatchObject({ tokens: { total: 12 }, cost_usd: 0.25 });
+  });
+
+  it("records a body once when both the caller and the background read finish", async () => {
+    const out = await runWith("openrouter", [json(big("gen-once"))], async () => {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({ model: "openai/gpt-5.1" }),
+      });
+      await res.json();
+    });
+    expect(out.usage).toMatchObject({ tokens: { total: 12 }, cost_usd: 0.25 });
+    expect(out.provider_ids).toEqual(["gen-once"]);
   });
 });
