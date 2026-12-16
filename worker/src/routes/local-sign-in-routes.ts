@@ -22,6 +22,7 @@ import {
   newLocalAccountId,
   normalizeUsername,
   readLocalCredential,
+  serializedSetup,
   verifyPassword,
   writeLocalCredential,
 } from "../accounts/local-auth.js";
@@ -138,13 +139,18 @@ export async function finishSetup(ctx: AppContext, request: Request): Promise<Re
 
   const accountId = newLocalAccountId();
   const credential = await hashPassword(password, accountId);
-  // KV has no transactions: re-check right before writing (see local-auth.ts).
-  if (await isBootstrapDone(kv)) return text(404, "Not Found");
-  const account = await ctx.accounts.upsertLocal(accountId, username);
-  await writeLocalCredential(kv, username, credential);
-  await markBootstrapDone(kv, account.id);
-  logEvent("info", "bootstrap_admin_created", { user: account.id });
+  // KV has no transactions: re-check and write in the queue the owner claim
+  // shares, so the form and a claim cannot both create the owner (local-auth.ts).
+  const createdId = await serializedSetup(async () => {
+    if (await isBootstrapDone(kv)) return null;
+    const account = await ctx.accounts.upsertLocal(accountId, username);
+    await writeLocalCredential(kv, username, credential);
+    await markBootstrapDone(kv, account.id);
+    return account.id;
+  });
+  if (!createdId) return text(404, "Not Found");
+  logEvent("info", "bootstrap_admin_created", { user: createdId });
   return redirect("/dashboard", {
-    "set-cookie": await sessionCookie(ctx.sessionSecret, account.id),
+    "set-cookie": await sessionCookie(ctx.sessionSecret, createdId),
   });
 }

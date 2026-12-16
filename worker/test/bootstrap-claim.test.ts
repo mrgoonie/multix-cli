@@ -183,6 +183,41 @@ describe("POST /api/v1/bootstrap/claim", () => {
     expect(accounts).toHaveLength(1);
   });
 
+  it("lets exactly one of a concurrent form setup and claim create the owner", async () => {
+    const env = localEnv();
+    const browser = browserFor(env);
+    // Fire the claim while the form, past its checks, is writing the admin's
+    // account, and give it time to finish before the form goes on.
+    let claimed: Promise<Response> | undefined;
+    const put = env.ACCOUNTS_KV.put.bind(env.ACCOUNTS_KV);
+    vi.spyOn(env.ACCOUNTS_KV, "put").mockImplementation(async (key, ...rest) => {
+      if (!claimed && key.startsWith("account:")) {
+        claimed = claim(browser);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return put(key, ...rest);
+    });
+    const setup = await browser.post("/dashboard/setup", {
+      token: BOOTSTRAP_TOKEN,
+      username: "admin",
+      password: PASSWORD,
+      confirm: PASSWORD,
+    });
+    expect(claimed).toBeDefined();
+    const claimResponse = await (claimed as Promise<Response>);
+    expect(setup.status).toBe(303);
+    expect(claimResponse.status).toBe(409);
+    expect(await body(claimResponse)).toMatchObject({ error: { code: "already_claimed" } });
+
+    const accounts = (await env.ACCOUNTS_KV.list({ prefix: "account:" })).keys;
+    expect(accounts).toHaveLength(1);
+    const ownerId = accounts[0]?.name.slice("account:".length);
+    const record = (await kvGet(env, "local-setup")) as Json;
+    expect(record.accountId).toBe(ownerId);
+    expect(record.owner).toBeUndefined();
+    expect(await kvGet(env, "local-user:admin")).toMatchObject({ accountId: ownerId });
+  });
+
   it("rejects a missing or wrong token without changing anything", async () => {
     const env = localEnv();
     const browser = browserFor(env);
@@ -200,7 +235,7 @@ describe("POST /api/v1/bootstrap/claim", () => {
     expect(await kvGet(env, "local-setup")).toBeNull();
   });
 
-  it("rate limits failed attempts per client IP", async () => {
+  it("rate limits attempts per client IP", async () => {
     const env = localEnv({ AUTH_RATE_LIMITER: countingLimiter(3) });
     const browser = browserFor(env);
     const attacker = { "cf-connecting-ip": "203.0.113.7" };
@@ -209,9 +244,23 @@ describe("POST /api/v1/bootstrap/claim", () => {
       statuses.push((await claim(browser, OWNER, `wrong-${i}`, attacker)).status);
     }
     expect(statuses).toEqual([401, 401, 401, 429, 429]);
-    // Another address is not affected, and a correct token is not counted.
+    // Another address is not affected.
     const ok = await claim(browser, OWNER, BOOTSTRAP_TOKEN, { "cf-connecting-ip": "198.51.100.1" });
     expect(ok.status).toBe(200);
+  });
+
+  it("answers 429 to a limited address even with the correct token", async () => {
+    const env = localEnv({ AUTH_RATE_LIMITER: countingLimiter(2) });
+    const browser = browserFor(env);
+    const attacker = { "cf-connecting-ip": "203.0.113.8" };
+    for (let i = 0; i < 2; i++) {
+      expect((await claim(browser, OWNER, `wrong-${i}`, attacker)).status).toBe(401);
+    }
+    const limited = await claim(browser, OWNER, BOOTSTRAP_TOKEN, attacker);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect(await body(limited)).toMatchObject({ error: { code: "rate_limited" } });
+    expect(await kvGet(env, "local-setup")).toBeNull();
   });
 
   it("validates the owner fields", async () => {

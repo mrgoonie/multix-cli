@@ -20,9 +20,10 @@
  *   the Node server generates at boot (storeBootstrapTokenHash). Deleted when
  *   setup completes. MULTIX_BOOTSTRAP_TOKEN is accepted as well.
  *
- * KV has no transactions: setup re-reads `local-setup` right before it writes,
- * which closes the race on the Node server (one replica, strongly consistent
- * SQLite KV). On Cloudflare KV, two setups at the same moment from different
+ * KV has no transactions: the form setup and the owner claim both run their
+ * final check-and-write through serializedSetup, one at a time in this
+ * process, which closes the race on the Node server (one replica, strongly
+ * consistent SQLite KV). On Cloudflare KV, two setups at the same moment from different
  * locations could both pass; both need the bootstrap token, so the operator
  * controls who can try.
  */
@@ -171,6 +172,21 @@ export async function writeLocalCredential(
   credential: LocalCredential,
 ): Promise<void> {
   await kv.put(credentialKey(username), JSON.stringify(credential));
+}
+
+/** Queue for the bootstrap check-and-write (KV has no transactions). */
+let setupQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Run `task` after every earlier one queued here has settled. The form setup
+ * (/dashboard/setup) and the owner claim (POST /api/v1/bootstrap/claim) both
+ * re-read `local-setup` and write it inside this queue, so at most one of
+ * them creates the owner.
+ */
+export function serializedSetup<T>(task: () => Promise<T>): Promise<T> {
+  const run = setupQueue.then(task, task);
+  setupQueue = run.catch(() => undefined);
+  return run;
 }
 
 /** Whether the bootstrap admin was created (setup is closed for good). */

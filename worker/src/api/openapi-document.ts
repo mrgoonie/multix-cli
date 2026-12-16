@@ -451,7 +451,7 @@ function buildDocument(origin: string): Json {
         post: {
           summary: "Claim the server's owner (once)",
           description:
-            "Self-hosted servers only: the route exists while MULTIX_LOCAL_AUTH is true and MULTIX_BOOTSTRAP_TOKEN (32+ characters) is set, and answers 404 otherwise. Authenticate with `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>`, not an API key. The first claim creates the owner's local account and closes the one-time setup, so the token no longer opens /dashboard/setup. Afterwards the same owner (same owner_email and owner_external_id) gets the same response; any other owner, or a server whose admin was created in /dashboard/setup, gets 409 already_claimed. Failed attempts are rate limited per client IP.",
+            "Self-hosted servers only: the route exists while MULTIX_LOCAL_AUTH is true and MULTIX_BOOTSTRAP_TOKEN (32+ characters) is set, and answers 404 otherwise. Authenticate with `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>`, not an API key. The first claim creates the owner's local account and closes the one-time setup, so the token no longer opens /dashboard/setup. Afterwards the same owner (same owner_email and owner_external_id) gets the same response; any other owner, or a server whose admin was created in /dashboard/setup, gets 409 already_claimed. Every attempt counts against a per-client-IP limit, checked before the token: 429 once it is used up, even with the right token.",
           operationId: "claimBootstrapOwner",
           security: [{ bootstrapToken: [] }],
           requestBody: jsonBody(

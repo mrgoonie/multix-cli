@@ -22,10 +22,12 @@
  * 409 already_claimed.
  *
  * The token is compared in constant time and never logged; neither is the
- * owner's email or external id. Each failed attempt counts against
- * AUTH_RATE_LIMITER per client IP (429 once exceeded). Claims run one at a
- * time in this process, which makes them atomic on the Node server (one
- * replica, strongly consistent SQLite KV).
+ * owner's email or external id. Every attempt counts against
+ * AUTH_RATE_LIMITER per client IP before the token is checked, so an address
+ * over the limit gets 429 even with the right token. Claims and the form
+ * setup run their check-and-write one at a time in this process
+ * (serializedSetup), which makes them atomic on the Node server (one replica,
+ * strongly consistent SQLite KV).
  */
 
 import {
@@ -35,6 +37,7 @@ import {
   markBootstrapDone,
   newLocalAccountId,
   readSetupRecord,
+  serializedSetup,
 } from "../accounts/local-auth.js";
 import type { AppContext } from "../app-context.js";
 import { tokensMatch } from "../http-guards.js";
@@ -50,15 +53,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Printable ASCII without spaces, 1–256 characters. */
 const EXTERNAL_ID_RE = /^[\x21-\x7e]{1,256}$/;
 const MAX_CLAIM_BODY_BYTES = 4096;
-
-/** Serializes claims in this process (the read-check-write below has no KV transaction). */
-let queue: Promise<unknown> = Promise.resolve();
-
-function serialized<T>(task: () => Promise<T>): Promise<T> {
-  const run = queue.then(task, task);
-  queue = run.catch(() => undefined);
-  return run;
-}
 
 function optionalString(body: Record<string, unknown>, name: string): string | undefined {
   const value = body[name];
@@ -113,16 +107,19 @@ function alreadyClaimed(): Response {
   return apiError(409, "already_claimed", "This server already has an owner");
 }
 
-async function rejectToken(ctx: AppContext, request: Request): Promise<Response> {
-  logEvent("warn", "bootstrap_claim_rejected", {});
+/** 429 when this client IP is over AUTH_RATE_LIMITER, else null. */
+async function rateLimited(ctx: AppContext, request: Request): Promise<Response | null> {
   const limiter = ctx.env.AUTH_RATE_LIMITER;
-  if (limiter) {
-    const key = request.headers.get("cf-connecting-ip") ?? "unknown";
-    const { success } = await limiter.limit({ key });
-    if (!success) {
-      return apiError(429, "rate_limited", "Too many requests", { "retry-after": "60" });
-    }
-  }
+  if (!limiter) return null;
+  const key = request.headers.get("cf-connecting-ip") ?? "unknown";
+  const { success } = await limiter.limit({ key });
+  if (success) return null;
+  logEvent("warn", "bootstrap_claim_rate_limited", {});
+  return apiError(429, "rate_limited", "Too many requests", { "retry-after": "60" });
+}
+
+function rejectToken(): Response {
+  logEvent("warn", "bootstrap_claim_rejected", {});
   return apiError(401, "unauthorized", "Send MULTIX_BOOTSTRAP_TOKEN as Authorization: Bearer", {
     "www-authenticate": 'Bearer realm="multix-bootstrap"',
   });
@@ -134,13 +131,16 @@ export async function handleBootstrapClaim(ctx: AppContext, request: Request): P
   if (request.method !== "POST") {
     return apiError(405, "method_not_allowed", "Method not allowed", { allow: "POST" });
   }
+  // Before the token check, so a limited address learns nothing about a guess.
+  const limited = await rateLimited(ctx, request);
+  if (limited) return limited;
   const presented = BEARER_RE.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
-  if (!presented || !(await tokensMatch(presented, expected))) return rejectToken(ctx, request);
+  if (!presented || !(await tokensMatch(presented, expected))) return rejectToken();
 
   // Throws ApiError (400, 413, 415); the router turns it into the error response.
   const owner = parseClaimedOwner(await readJsonObject(request, MAX_CLAIM_BODY_BYTES));
 
-  return serialized(async () => {
+  return serializedSetup(async () => {
     const kv = ctx.env.ACCOUNTS_KV;
     const existing = await readSetupRecord(kv);
     if (existing) {

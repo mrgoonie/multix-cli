@@ -163,8 +163,9 @@ tự, id dài 1 đến 256 ký tự in được, không có khoảng trắng). P
   sánh dạng chữ thường, và cùng external id) nhận lại đúng phản hồi cũ, nên có
   thể thử lại an toàn; chủ sở hữu khác nhận `409` với mã `already_claimed`,
   và server có admin đã tạo ở `/dashboard/setup` cũng vậy.
-- Thiếu token hoặc token sai nhận `401`. Các lần thất bại được tính vào giới
-  hạn đăng nhập theo IP (`MULTIX_AUTH_RATE_LIMIT`) và nhận `429` khi hết lượt.
+- Thiếu token hoặc token sai nhận `401`. Mọi lần gọi đều được tính vào giới
+  hạn đăng nhập theo IP (`MULTIX_AUTH_RATE_LIMIT`); khi hết lượt, địa chỉ đó
+  nhận `429`, kể cả khi gửi đúng token.
   Token, email và external id không bao giờ được ghi log.
 - Khi không đặt `MULTIX_BOOTSTRAP_TOKEN`, hoặc không đặt `MULTIX_LOCAL_AUTH`,
   route trả về `404`. Token do server tự tạo và in ra không được chấp nhận, và

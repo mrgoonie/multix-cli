@@ -164,9 +164,9 @@ response is `200`:
   compared lower-case, and the same external id) gets the same response, so
   retries are safe; any other owner gets `409` with code `already_claimed`, as
   does a server whose admin was created in `/dashboard/setup`.
-- A missing or wrong token gets `401`. Failed attempts count against the
-  per-IP sign-in limit (`MULTIX_AUTH_RATE_LIMIT`) and get `429` once it is
-  used up. The token, the email and the external id are never logged.
+- A missing or wrong token gets `401`. Every attempt counts against the
+  per-IP sign-in limit (`MULTIX_AUTH_RATE_LIMIT`); once it is used up the
+  address gets `429`, even with the right token. The token, the email and the external id are never logged.
 - Without `MULTIX_BOOTSTRAP_TOKEN`, or with `MULTIX_LOCAL_AUTH` unset, the route
   answers `404`. A token the server generated and printed is not accepted, and
   the hosted Cloudflare deployment has no such route.
