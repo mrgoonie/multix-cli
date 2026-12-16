@@ -6,12 +6,16 @@
  * camelCase (commander), so either caller can pass its own record.
  */
 
-import { BudgetError } from "../core/errors.js";
+import { BudgetError, ConfigError } from "../core/errors.js";
 import { ATLAS_DEFAULT_MODELS } from "../providers/atlascloud/models.js";
 import { type Atlas3dPriceSnapshot, estimateAtlas3dCost } from "../providers/atlascloud/pricing.js";
 import { TASK_DEFAULTS as ELEVENLABS_DEFAULTS } from "../providers/elevenlabs/models.js";
 import { DEFAULT_FISH_TTS_MODEL } from "../providers/fish/models.js";
 import { MUSIC_MODEL_DEFAULT as GEMINI_MUSIC_DEFAULT } from "../providers/gemini/lyria.js";
+import {
+  MUSIC_LIVE_COMMAND,
+  MUSIC_LIVE_RETIRED_MESSAGE,
+} from "../providers/gemini/music-live-retired.js";
 import { TTS_MODEL_DEFAULT as GEMINI_TTS_DEFAULT } from "../providers/gemini/voices.js";
 import {
   DEFAULT_OPENROUTER_STT_MODEL,
@@ -514,13 +518,16 @@ function estimateSpeech(o: Options, d: CommandDefaults): CostEstimate {
 
 /**
  * Estimate a command from its options. Commands without an estimator (or
- * missing the text to price) get an "unknown" estimate, never $0.
+ * missing the text to price) get an "unknown" estimate, never $0. A retired
+ * command (`gemini music-live`) throws the ConfigError the command itself
+ * throws, so `--estimate` / `--max-cost` give the same answer as a plain run.
  */
 export function estimateCommand(
   command: string,
   options: Options,
   defaults: CommandDefaults = {},
 ): CostEstimate {
+  if (command === MUSIC_LIVE_COMMAND) throw new ConfigError(MUSIC_LIVE_RETIRED_MESSAGE);
   // MCP callers may spell keys as CLI flags ("--text"), like multix_run accepts.
   const named = Object.fromEntries(
     Object.entries(options).map(([k, v]) => [k.replace(/^-+/, ""), v]),

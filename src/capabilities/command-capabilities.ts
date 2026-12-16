@@ -33,7 +33,6 @@ export const COMMAND_CAPABILITIES: Readonly<Record<string, CommandCapability>> =
   "gemini extend-video": fixed(["video-edit"], ["video"]),
   "gemini generate-speech": fixed(["speech"], ["audio"]),
   "gemini generate-music": fixed(["music"], ["audio"]),
-  "gemini music-live": fixed(["music"], ["audio"]),
   "minimax generate": fixed(["image"], ["image"]),
   "minimax image-to-image": fixed(["image-edit"], ["image"]),
   "minimax generate-video": fixed(["video", "image-to-video"], ["video"]),
@@ -212,6 +211,8 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "catalog note rm",
   "gemini video-status",
   "gemini music-status",
+  // Retired (Lyria RealTime shut down 2026-12-15): it only refuses, so it serves no task.
+  "gemini music-live",
   "gemini video-cancel",
   "openrouter video-status",
   "openrouter video-models",

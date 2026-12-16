@@ -162,8 +162,7 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "scene reject",
   "scene status",
   "scene export",
-  // A long-lived WebSocket stream (Lyria RealTime) with no published price;
-  // a request/response job cannot steer it or bound its spend.
+  // Retired: Google shut down Lyria RealTime on 2026-12-15, so the command only refuses.
   "gemini music-live",
 ]);
 
