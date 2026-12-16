@@ -13,15 +13,23 @@
 
 import type { Command } from "commander";
 import { ConfigError } from "../../../core/errors.js";
+import {
+  LYRIA_REALTIME_SHUTDOWN,
+  MUSIC_LIVE_REPLACEMENT_HINT,
+  MUSIC_LIVE_RETIRED_MESSAGE,
+} from "../music-live-retired.js";
 
-export const LYRIA_REALTIME_SHUTDOWN = "2026-12-15";
+export { LYRIA_REALTIME_SHUTDOWN, MUSIC_LIVE_RETIRED_MESSAGE } from "../music-live-retired.js";
 
-export const MUSIC_LIVE_RETIRED_MESSAGE = [
-  `gemini music-live is retired: Google shut down Lyria RealTime and the Live Music API (lyria-realtime-exp) on ${LYRIA_REALTIME_SHUTDOWN}.`,
-  "Generate music with `multix gemini generate-music --model lyria-4` (full song, paid tier),",
-  "`--model lyria-3.5` (full song) or `--model lyria-3-clip-preview` (30 s clip).",
-  "See https://aistudio.google.com/docs/music-generation",
-].join(" ");
+/**
+ * Print the replacement command on stderr (the agent runtime lifts it into
+ * `next[]`), then refuse. Used by the command and by the CLI cost preflight,
+ * which runs before the action for `--estimate` / `--max-cost`.
+ */
+export function refuseMusicLive(): never {
+  process.stderr.write(`${MUSIC_LIVE_REPLACEMENT_HINT}\n`);
+  throw new ConfigError(MUSIC_LIVE_RETIRED_MESSAGE);
+}
 
 export function registerGeminiMusicLiveCommand(parent: Command): void {
   parent
@@ -31,7 +39,5 @@ export function registerGeminiMusicLiveCommand(parent: Command): void {
     )
     .allowUnknownOption()
     .allowExcessArguments()
-    .action(() => {
-      throw new ConfigError(MUSIC_LIVE_RETIRED_MESSAGE);
-    });
+    .action(() => refuseMusicLive());
 }

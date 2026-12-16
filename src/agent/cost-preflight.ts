@@ -33,7 +33,9 @@ import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
 import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
 import { turnsToSpeakerText } from "../providers/fish/tts-request.js";
+import { refuseMusicLive } from "../providers/gemini/commands/music-live.js";
 import { getDefaultModel } from "../providers/gemini/models.js";
+import { MUSIC_LIVE_COMMAND } from "../providers/gemini/music-live-retired.js";
 import {
   DEFAULT_OPENROUTER_TTS_MODEL,
   OPENROUTER_TTS_MODEL_ENV,
@@ -290,6 +292,8 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   const o = run.options;
   const estimateOnly = Boolean(o.estimate);
   const hasMax = o.maxCost !== undefined;
+  // A retired command refuses before it is priced, as a plain run does.
+  if ((estimateOnly || hasMax) && run.command === MUSIC_LIVE_COMMAND) refuseMusicLive();
   const maxCost = hasMax ? parseMaxCost(o.maxCost) : undefined;
   const policy = parseCostPolicy(o.costPolicy);
   const asked = estimateOnly || hasMax;

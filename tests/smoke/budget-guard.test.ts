@@ -116,6 +116,25 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     expect(out.next[0]).not.toContain("--max-cost");
   });
 
+  it("the retired gemini music-live refuses --estimate and --max-cost as a plain run does", async () => {
+    const replacement = "multix gemini generate-music --model lyria-4 --prompt <text>";
+    for (const flags of [
+      [],
+      ["--estimate"],
+      ["--max-cost", "1"],
+      ["--estimate", "--max-cost", "1"],
+    ]) {
+      const result = await run(["gemini", "music-live", "--prompt", "techno", ...flags, "--json"]);
+      expect(result.exitCode, flags.join(" ")).toBe(3);
+      const out = envelope(result.stdout);
+      expect(out).toMatchObject({ ok: false, error: { code: "CONFIG_ERROR", retryable: false } });
+      expect(out.error.message).toContain("gemini music-live is retired");
+      expect(out.estimate_only ?? false).toBe(false);
+      expect(out.budget?.code).not.toBe("BUDGET_UNPROVEN");
+      expect(out.next).toContain(replacement);
+    }
+  });
+
   it("--max-cost refuses an estimated ceiling unless --cost-policy estimate", async () => {
     const strict = await run([
       "gemini",
