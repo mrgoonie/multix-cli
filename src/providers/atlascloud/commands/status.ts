@@ -15,6 +15,7 @@ import type { AtlasPrediction } from "../types.js";
 import { createAtlasClientFromEnv } from "./env.js";
 import {
   type RunCliOpts,
+  deliverOrResume,
   deliverPrediction,
   exitOnInterrupt,
   parseTimeoutMs,
@@ -43,9 +44,9 @@ export function registerAtlasStatusCommand(parent: Command): void {
       const logger = createLogger({ verbose: opts.verbose ?? false });
       const client = createAtlasClientFromEnv();
       const wait = Boolean(opts.wait || opts.download);
+      const resume = resumeCommand(predictionId, opts.output);
       let prediction: AtlasPrediction;
       if (wait) {
-        const resume = resumeCommand(predictionId, opts.output);
         // A stopped wait leaves the prediction running: report how to resume it.
         trackInFlight(predictionId, resume);
         prediction = await exitOnInterrupt(
@@ -69,10 +70,15 @@ export function registerAtlasStatusCommand(parent: Command): void {
         return;
       }
       assertPredictionSucceeded(prediction);
-      await deliverPrediction(prediction, {
-        logger,
-        opts: { ...opts, download: true },
+      await deliverOrResume(
+        () =>
+          deliverPrediction(prediction, {
+            logger,
+            opts: { ...opts, download: true },
+            predictionId,
+          }),
         predictionId,
-      });
+        resume,
+      );
     });
 }

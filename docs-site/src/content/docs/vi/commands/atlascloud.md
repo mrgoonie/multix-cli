@@ -197,7 +197,9 @@ multix atlas status <predictionId> --download [--output <path>]
 terminal (SIGHUP) trong lúc lệnh đang chờ, dù trong lệnh tạo nội dung hay
 `status --wait`, sẽ dừng việc thăm dò và thoát với mã 130, 143 hoặc 129 sau khi in
 lệnh tiếp tục đó; prediction vẫn chạy và vẫn bị tính phí, nên hãy tiếp tục nó thay
-vì chạy lại lệnh. Với `--json`, envelope ghi id trong `provider_ids` và đặt lệnh
+vì chạy lại lệnh. Điều này cũng đúng khi prediction đã xong và đang tải output
+(cả trong `status --download`), kể cả trước khi lượt tải đầu tiên phản hồi: lệnh
+thoát kèm lệnh tiếp tục đó và xóa các file tải dở. Với `--json`, envelope ghi id trong `provider_ids` và đặt lệnh
 tiếp tục đầu tiên trong `next`. Tín hiệu đến khi yêu cầu submit còn đang gửi thì
 không thể biết Atlas Cloud đã nhận hay chưa, và id chưa có: envelope nói rõ điều
 này (`retryable: false`), nên hãy kiểm tra danh sách prediction trong Atlas Cloud

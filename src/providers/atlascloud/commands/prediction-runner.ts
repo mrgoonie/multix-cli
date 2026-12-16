@@ -40,7 +40,12 @@ import {
   thumbnailSource,
 } from "../prediction-output.js";
 import type { AtlasMediaKind, AtlasModelSpec, AtlasPrediction } from "../types.js";
-import { type NamingPolicy, downloadClaimed, savedOutput } from "./output-claims.js";
+import {
+  type NamingPolicy,
+  cleanupActiveClaims,
+  downloadClaimed,
+  savedOutput,
+} from "./output-claims.js";
 
 export type { NamingPolicy };
 
@@ -212,7 +217,8 @@ export interface InterruptOptions {
 /**
  * Run `work` so that Ctrl-C, SIGTERM or a closed terminal stops it and exits
  * with 128 + the signal number through the agent runtime (envelope, history),
- * after printing the message. Nothing local needs cleanup in these phases.
+ * after printing the message. Output downloads this run has started are
+ * cleaned up first (their `.part` locks and temp files).
  */
 export async function exitOnInterrupt<T>(
   work: () => Promise<T>,
@@ -221,6 +227,7 @@ export async function exitOnInterrupt<T>(
   const signals = Object.keys(SIGNAL_EXIT) as Array<keyof typeof SIGNAL_EXIT>;
   const stop = (signal: keyof typeof SIGNAL_EXIT) => {
     if (outcome) run.interrupted = outcome;
+    cleanupActiveClaims();
     process.stderr.write(`${message}\n`);
     exit(SIGNAL_EXIT[signal]);
   };
@@ -283,13 +290,30 @@ export async function executePrediction(o: ExecuteOptions): Promise<ExecuteResul
       );
   assertPredictionSucceeded(final);
   // File names come from the submit-time id, which a resume also uses.
-  const delivered = await deliverPrediction(final, {
-    logger,
-    opts,
-    hint: o.hint,
-    predictionId: id,
-  });
+  const delivered = await deliverOrResume(
+    () => deliverPrediction(final, { logger, opts, hint: o.hint, predictionId: id }),
+    id,
+    resume,
+    o.exit,
+  );
   return { predictionId: id, prediction: final, ...delivered };
+}
+
+/**
+ * Save a finished prediction's outputs so that a signal, even before the first
+ * download answers, exits 128+n with the envelope and the resume command
+ * instead of Node's default kill, removing this run's partial downloads.
+ */
+export function deliverOrResume<T>(
+  work: () => Promise<T>,
+  id: string,
+  resume: string,
+  exit?: (code: number) => void,
+): Promise<T> {
+  return exitOnInterrupt(work, {
+    message: `Cancelled while saving the outputs of prediction ${id}; it has finished and is billed. Resume with: ${resume}`,
+    exit,
+  });
 }
 
 /** `--output` names a directory: trailing separator, no extension, or an existing directory. */

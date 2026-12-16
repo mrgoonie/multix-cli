@@ -196,7 +196,10 @@ command go to stderr. When a wait times out, in a generation command or in
 SIGTERM or a closed terminal (SIGHUP) while the command waits, in a generation
 command or in `status --wait`, stops polling and exits with 130, 143 or 129 after
 printing that resume command; the prediction keeps running and is billed, so
-resume it instead of running the command again. With `--json`, the envelope
+resume it instead of running the command again. The same holds once the
+prediction has finished and its outputs are downloading (also in
+`status --download`), even before the first download answers: the command exits
+with that resume command and removes its partial downloads. With `--json`, the envelope
 lists the id in `provider_ids` and the resume command first in `next`. A signal
 while the submit request is still in flight cannot tell whether Atlas Cloud
 accepted it, and the id is unknown: the envelope says so (`retryable: false`),

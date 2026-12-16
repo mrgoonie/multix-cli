@@ -5,8 +5,9 @@
  * A name is reserved by the lock file `<dest>.part`, created exclusively and
  * holding `{ pid, host, startedAt }`. A lock whose process is gone (Ctrl+C, a
  * killed shell, a crash) is stale and is taken over by the next run, which
- * also deletes that run's orphaned download temp files. On SIGINT/SIGTERM the
- * current run removes its own locks and temp files before exiting.
+ * also deletes that run's orphaned download temp files. On SIGINT/SIGTERM/SIGHUP
+ * the current run removes its own locks and temp files (also the temp file of a
+ * single-file `--output`, which takes no lock) before exiting.
  */
 
 import fs from "node:fs";
@@ -146,6 +147,8 @@ function isStaleLock(lock: string): boolean {
 
 /** Dests this run holds a lock for, so an interrupt can clean them up. */
 const activeClaims = new Set<string>();
+/** Single-file `--output` destinations this run is downloading to without a lock. */
+const activeOverwrites = new Set<string>();
 
 /** Create `<dest>.part` exclusively, taking over a stale one; false when a live run holds it. */
 function tryLock(dest: string): boolean {
@@ -190,17 +193,26 @@ export function releaseClaim(dest: string): void {
   removeQuietly(`${dest}${PART}`);
 }
 
+/** Delete this process's in-flight download temp files for `dest`. */
+function removeOwnTemps(dest: string): void {
+  const base = path.basename(dest);
+  const dir = path.dirname(dest);
+  for (const n of listDir(dir)) {
+    if (!n.startsWith(base)) continue;
+    const m = TEMP_TAIL.exec(n.slice(base.length));
+    if (m?.[1] && Number(m[1]) === process.pid) removeQuietly(path.join(dir, n));
+  }
+}
+
 /** Remove this run's locks and its in-flight download temp files. */
 export function cleanupActiveClaims(): void {
   for (const dest of [...activeClaims]) {
-    const base = path.basename(dest);
-    const dir = path.dirname(dest);
-    for (const n of listDir(dir)) {
-      if (!n.startsWith(base)) continue;
-      const m = TEMP_TAIL.exec(n.slice(base.length));
-      if (m?.[1] && Number(m[1]) === process.pid) removeQuietly(path.join(dir, n));
-    }
+    removeOwnTemps(dest);
     releaseClaim(dest);
+  }
+  for (const dest of [...activeOverwrites]) {
+    removeOwnTemps(dest);
+    activeOverwrites.delete(dest);
   }
 }
 
@@ -242,7 +254,11 @@ function heldMessage(dest: string): string {
  * are removed once it is held. Release with `releaseClaim`.
  */
 export function claimOutputPath(file: string, policy: NamingPolicy): string {
-  if (policy === "overwrite") return file;
+  if (policy === "overwrite") {
+    // No lock (the user chose this file), but an interrupt still removes its temp file.
+    activeOverwrites.add(file);
+    return file;
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (policy === "reuse") {
     if (!tryLock(file)) throw new ProviderError(heldMessage(file), ATLAS_PROVIDER);
@@ -289,13 +305,15 @@ export async function downloadClaimed(
     const { dest } = await downloadToFile(url, {
       ...opts,
       dest: (response) => {
-        const dest = claimOutputPath(choose(response), policy);
-        if (policy !== "overwrite") claimed = dest;
-        return dest;
+        claimed = claimOutputPath(choose(response), policy);
+        return claimed;
       },
     });
     return dest;
   } finally {
-    if (claimed) releaseClaim(claimed);
+    if (claimed) {
+      releaseClaim(claimed);
+      activeOverwrites.delete(claimed);
+    }
   }
 }
