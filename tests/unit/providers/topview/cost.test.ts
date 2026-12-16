@@ -88,11 +88,26 @@ describe("topview run pre-flight price", () => {
     expect(e.rate?.source).toBe(PRICES.url);
     // T1's API defaults: 720p, 5 s.
     expect(est("topview/topview-t1/text-to-video", { content: [] }).high_usd).toBe(0.8667);
-    // A reference video picks the referenceVideo row.
+  });
+
+  it("stays unknown with a reference video, whose input seconds are billed too", () => {
     const ref = est("topview/topview-t1/omni-reference-to-video", {
       content: [{ type: "video_url", video_url: { url: "https://x/v.mp4" } }],
+      duration: 5,
     });
-    expect(ref.high_usd).toBe(0.5184);
+    expect(ref).toMatchObject({ status: "unknown", reason: "missing_input", high_usd: null });
+    const wan = est("alibaba/wan-3.0/reference-to-video", {
+      input: { media: [{ type: "reference_video", url: "https://x/v.mp4" }] },
+      parameters: { resolution: "720P", duration: 5 },
+    });
+    expect(wan).toMatchObject({ status: "unknown", high_usd: null });
+    // Without one, the same Wan body is priced.
+    expect(
+      est("alibaba/wan-3.0/reference-to-video", {
+        input: { media: [] },
+        parameters: { resolution: "720P", duration: 5 },
+      }).high_usd,
+    ).toBe(0.242647);
   });
 
   it("adds reference images beyond the included ones to the high end", () => {
@@ -112,6 +127,15 @@ describe("topview run pre-flight price", () => {
       n: 2,
     });
     expect(e).toMatchObject({ status: "estimated", high_usd: 5.4016 });
+    // `size` is an alias of `aspect_ratio`: WxH there also takes the 4k tier.
+    expect(
+      est("openai/gpt-image-2/text-to-image", {
+        prompt: "x",
+        aspect_ratio: "3840x2160",
+        resolution: "1k",
+        quality: "high",
+      }).high_usd,
+    ).toBe(2.7008);
     expect(
       est("openai/gpt-image-2/edit", { prompt: "x", resolution: "1k", quality: "low" }).high_usd,
     ).toBe(0.0048);

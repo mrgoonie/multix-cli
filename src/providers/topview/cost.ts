@@ -4,8 +4,9 @@
  * the `saleUnitUsd` of each offer), which the CLI caches. Only the per-second
  * video and per-image routes are priced, and only from what the body states
  * (or the route's documented API default): the catalog row whose spec matches
- * the resolution (and quality / mode / reference video), times the seconds or
- * images. Seedance routes are billed by completion tokens and stay unknown.
+ * the resolution (and quality / mode), times the seconds or images. Seedance
+ * routes are billed by completion tokens and stay unknown, and so does a run
+ * with a reference video, whose input seconds are billed but not known.
  * TopView quotes the final amount when the prediction is created and reports
  * it as `charged_usd`, which the run's receipt records, so the high end here
  * is an estimate, never a proven cap.
@@ -73,6 +74,14 @@ function contentItems(body: Body, type: string): number {
   const content = Array.isArray(body.content) ? body.content : [];
   return content.filter((c) => record(c)?.type === type).length;
 }
+
+/** Media items of an input-parameters body (`input.media[].type`, Wan 3.0). */
+function inputMedia(body: Body, type: string): number {
+  const media = record(body.input)?.media;
+  return Array.isArray(media) ? media.filter((m) => record(m)?.type === type).length : 0;
+}
+
+const PIXEL_SIZE = /^\d+\s*x\s*\d+$/i;
 
 /** The offer whose spec matches every stated key (case-insensitive strings). */
 function matches(offer: PlatformOfferPrice, want: Record<string, string | boolean>): boolean {
@@ -153,7 +162,10 @@ export function estimateTopviewCost(input: {
   let extraUsd = { low: 0, high: 0 };
 
   if (spec.category === "image") {
-    const sizeIsPixels = /^\d+\s*x\s*\d+$/i.test(text(params.size) ?? "");
+    // `size` is an alias of `aspect_ratio`, so WxH pixels may come through either.
+    const sizeIsPixels = [params.size, params.aspect_ratio].some((v) =>
+      PIXEL_SIZE.test(text(v) ?? ""),
+    );
     // "Pixel dimensions use the published 4k price tier regardless of the resolution hint."
     const resolution = sizeIsPixels ? "4k" : text(params.resolution);
     const rawQuality = text(params.quality);
@@ -198,19 +210,25 @@ export function estimateTopviewCost(input: {
         "duration -1 (automatic) or a non-integer length has no price up front",
       );
     }
-    const referenceVideo = contentItems(body, "video_url") > 0;
-    const want = { resolution, referenceVideo };
+    if (contentItems(body, "video_url") + inputMedia(body, "reference_video") > 0) {
+      // Topview T1 (and Wan) bill reference video seconds on top of the output, and the body has no length.
+      return unknown(
+        route,
+        at,
+        "missing_input",
+        "a reference video's seconds are billed on top of the output, and its length is not known up front",
+      );
+    }
+    const want = { resolution, referenceVideo: false };
     main = model.offers.find((o) => o.componentCode === "video_seconds" && matches(o, want));
     meter = "output_video_seconds";
     units = { low: duration, expected: duration, high: duration };
-    assumptions.push(
-      `${duration} s at ${resolution}${referenceVideo ? " with a reference video" : ""}.`,
-    );
+    assumptions.push(`${duration} s at ${resolution}.`);
     const refOffer = model.offers.find(
       (o) => o.componentCode === "reference_images" && matches(o, want),
     );
     const refUsd = price(refOffer);
-    const images = contentItems(body, "image_url");
+    const images = contentItems(body, "image_url") + inputMedia(body, "reference_image");
     if (refOffer && refUsd !== undefined && images > 0) {
       const free = Number(refOffer.spec.freeReferenceImages ?? 0) || 0;
       const billable = Math.max(0, images - free);

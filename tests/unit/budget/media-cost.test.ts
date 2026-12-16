@@ -12,6 +12,8 @@ import { UNPRICED_MEDIA, estimateMediaCost } from "../../../src/budget/media-cos
 import { MEDIA_RATES } from "../../../src/budget/media-rates.js";
 import { extractUsage } from "../../../src/core/usage-extract.js";
 
+const usd6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
 const AT = new Date("2026-12-16T12:00:00Z");
 const est = (command: string, options: Record<string, unknown> = {}, model?: string) =>
   estimateCommand(command, options, { at: AT, ...(model ? { model } : {}) });
@@ -177,10 +179,10 @@ describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
     );
     expect(e).toMatchObject({ status: "estimated", upper_bound: "estimated", high_usd: 0.834048 });
     expect(e.rate?.source).toBe("https://aistudio.google.com/docs/pricing");
-    // No --duration: the model picks up to 10 s at the 720p default.
+    // No --duration: the model may generate up to 15 s at the 720p default.
     expect(est("gemini image-to-video", {}, "gemini-omni-1.2-flash")).toMatchObject({
       low_usd: 0.208512,
-      high_usd: 0.69504,
+      high_usd: 1.04256,
     });
     const def = est("gemini generate-video", {}, "gemini-omni-1.1-flash");
     expect(def).toMatchObject({ status: "unknown", reason: "no_price" });
@@ -195,8 +197,9 @@ describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
     expect(e).toMatchObject({ status: "estimated", upper_bound: "estimated", high_usd: 0.633 });
     // Defaults: medium, 1024x1024, one image.
     expect(est("openai image-to-image", {}).expected_usd).toBe(0.053);
+    // auto may pick sizes up to a 3840 px edge, which the per-size table does not price.
     const auto = est("openai generate", { quality: "low", size: "auto" });
-    expect(auto).toMatchObject({ low_usd: 0.005, expected_usd: 0.006, high_usd: 0.006 });
+    expect(auto).toMatchObject({ status: "unknown", reason: "missing_input", high_usd: null });
     expect(est("openai generate", { driver: "codex" })).toMatchObject({
       status: "unknown",
       reason: "unsupported",
@@ -222,9 +225,20 @@ describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
       { duration: "5", resolution: "720p" },
       "dreamina-seedance-2-0-260128",
     );
-    expect(e).toMatchObject({ status: "estimated", upper_bound: "estimated", high_usd: 0.76 });
-    // Default 1080p, 8 s: 1.87 / 5 per second.
+    // 720p: expected at the 16:9 example, high at the 21:9 frame (1504x640 vs 1248x704).
+    expect(e).toMatchObject({
+      status: "estimated",
+      upper_bound: "estimated",
+      expected_usd: 0.76,
+      high_usd: usd6((0.76 * 1504 * 640) / (1248 * 704)),
+    });
+    // Default 1080p, 8 s: 1.87 / 5 per second; 16:9 (1920x1088) is the largest 1080p frame.
     expect(est("byteplus video", {}, "dreamina-seedance-2-0-260128").high_usd).toBe(2.992);
+    // 480p: 16:9 (864x480) is the largest frame as well.
+    expect(
+      est("byteplus video", { resolution: "480p", duration: "5" }, "dreamina-seedance-2-0-260128")
+        .high_usd,
+    ).toBe(0.35);
     expect(
       est("byteplus video", { resolution: "1080p" }, "dreamina-seedance-2-0-fast-260128").reason,
     ).toBe("no_price");

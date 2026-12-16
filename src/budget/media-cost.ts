@@ -52,6 +52,8 @@ interface MediaPlan {
   /** True when billed units and tier are known up front (a proven ceiling). */
   proven: boolean;
   assumptions: string[];
+  /** Multiplies the high end only, when the listed price may undershoot the billed amount. */
+  highFactor?: number;
 }
 
 type Builder = (o: Options, d: MediaDefaults) => MediaPlan | Unpriced;
@@ -358,6 +360,9 @@ const runwayVideo: Builder = (o, d) => {
   return plan("runway", model, rate, ["*"], exactly(duration), true);
 };
 
+/** Longest video Gemini Omni 1.2 Flash may generate when no duration is sent. */
+const OMNI_MAX_AUTO_SECONDS = 15;
+
 const GEMINI_VIDEO =
   "Google's Gemini API pricing page (https://aistudio.google.com/docs/pricing) prices gemini-omni-1.2-flash by video output tokens but lists no price for the default gemini-omni-1.1-flash; pass --model gemini-omni-1.2-flash for a price";
 const BYTEPLUS_SEEDANCE =
@@ -390,13 +395,14 @@ const geminiVideo: Builder = (o, d) => {
   ];
   const duration = str(o, "duration");
   if (duration === undefined) {
-    assumptions.push("No --duration: the model picks 3 to 10 seconds; priced at up to 10.");
+    // --duration accepts 3-10, but left to itself the model may generate up to 15 s.
+    assumptions.push("No --duration: the model picks 3 to 15 seconds; priced at up to 15.");
     return plan(
       "gemini",
       model,
       rate,
       tiers,
-      { low: 3, expected: 10, high: 10 },
+      { low: 3, expected: OMNI_MAX_AUTO_SECONDS, high: OMNI_MAX_AUTO_SECONDS },
       false,
       assumptions,
     );
@@ -407,8 +413,6 @@ const geminiVideo: Builder = (o, d) => {
   }
   return plan("gemini", model, rate, tiers, exactly(n), false, assumptions);
 };
-
-const OPENAI_SIZES = ["1024x1024", "1024x1536", "1536x1024"] as const;
 
 /** `openai generate|image-to-image`: OpenAI's published output cost per image by quality and size. */
 function openaiImage(edit: boolean): Builder {
@@ -424,10 +428,15 @@ function openaiImage(edit: boolean): Builder {
     if (rate instanceof Unpriced) return rate;
     const quality = (str(o, "quality") ?? "medium").toLowerCase();
     const size = (str(o, "size") ?? "1024x1024").toLowerCase();
-    const sizes = size === "auto" ? [...OPENAI_SIZES] : [size];
-    const tiers = sizes.map((s) => `${quality}@${s}`);
-    const missing = tiers.find((t) => rate.usd[t] === undefined);
-    if (missing) {
+    if (size === "auto") {
+      // gpt-image-2 may pick any size up to a 3840 px edge, which OpenAI's per-size table does not cover.
+      return new Unpriced(
+        "missing_input",
+        "--size auto lets the model pick sizes up to a 3840 px edge, beyond the priced sizes; pass --size",
+      );
+    }
+    const tiers = [`${quality}@${size}`];
+    if (rate.usd[tiers[0] as string] === undefined) {
       return new Unpriced(
         "no_price",
         `${rate.id} has no list price for --quality ${quality} --size ${size}; priced: ${Object.keys(rate.usd).join(", ")}`,
@@ -439,8 +448,6 @@ function openaiImage(edit: boolean): Builder {
       `Text input${edit ? " and the input images (image input tokens)" : ""} are billed on top of OpenAI's per-image output cost and are not counted.`,
       "Priced for the Image API; with --driver auto it runs there when OPENAI_API_KEY is set.",
     ];
-    if (size === "auto")
-      assumptions.push("--size auto: priced across the sizes the model may pick.");
     return plan("openai", model, rate, tiers, exactly(n), false, assumptions);
   };
 }
@@ -495,6 +502,18 @@ const openrouterVideo: Builder = (o, d) => {
   return plan("openrouter", model, rate, tiers, exactly(n), tiers.length === 1, assumptions);
 };
 
+/**
+ * Seedance 2.0 output frame pixels (width x height) by resolution and aspect
+ * ratio, from BytePlus's frame size tables
+ * (https://docs.byteplus.com/en/docs/ModelArk/model-pricing, read 2026-12-16).
+ * Portrait ratios swap width and height, so they have the same pixel count.
+ */
+const SEEDANCE_FRAME_PIXELS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  "480p": { "16:9": 864 * 480, "4:3": 736 * 544, "1:1": 640 * 640, "21:9": 960 * 416 },
+  "720p": { "16:9": 1248 * 704, "4:3": 1120 * 832, "1:1": 960 * 960, "21:9": 1504 * 640 },
+  "1080p": { "16:9": 1920 * 1088, "4:3": 1664 * 1248, "1:1": 1440 * 1440, "21:9": 2176 * 928 },
+};
+
 /** `byteplus video|image-to-video`: seconds of output at BytePlus's per-second price examples. */
 const byteplusVideo: Builder = (o, d) => {
   const model = (str(o, "model") ?? d.model ?? "seedance-2.0").trim();
@@ -511,10 +530,17 @@ const byteplusVideo: Builder = (o, d) => {
   if (tiers instanceof Unpriced) return tiers;
   const duration = count(o, "duration", 8, { min: 4, max: 15 });
   if (duration instanceof Unpriced) return duration;
-  const ratio = str(o, "aspect-ratio") ?? "16:9";
-  return plan("byteplus", model, rate, tiers, exactly(duration), false, [
-    `BytePlus bills the video tokens it reports (usage.completion_tokens); the per-second price is its 16:9 example${ratio === "16:9" ? "" : `, and ${ratio} has a slightly different frame size`}.`,
-  ]);
+  const frames = SEEDANCE_FRAME_PIXELS[tiers[0] as string];
+  if (!frames) {
+    return new Unpriced("no_price", `no BytePlus frame size table for --resolution ${tiers[0]}`);
+  }
+  const highFactor = Math.max(...Object.values(frames)) / (frames["16:9"] as number);
+  return {
+    ...plan("byteplus", model, rate, tiers, exactly(duration), false, [
+      "BytePlus bills the video tokens it reports (usage.completion_tokens), which grow with the frame size; the per-second price is its 16:9 example, and the high end is scaled to the largest frame any aspect ratio has at this resolution.",
+    ]),
+    highFactor,
+  };
 };
 
 const BUILDERS: Readonly<Record<string, Builder>> = {
@@ -652,14 +678,16 @@ export function estimateMediaCost(
     model: p.model,
     low_usd: usd6(Math.min(...prices) * p.units.low),
     expected_usd: usd6(expectedPrice * p.units.expected),
-    high_usd: usd6(Math.max(...prices) * p.units.high),
+    high_usd: usd6(Math.max(...prices) * p.units.high * (p.highFactor ?? 1)),
     upper_bound: p.proven ? "proven" : "estimated",
     text: { characters: 0, nfc_characters: 0, utf8_bytes: 0, utf16_units: 0 },
     units: meter ? { [meter]: p.units } : {},
     rate: {
       id: rate.id,
       tier: "api",
-      components: meter ? [{ meter, usd: Math.max(...prices), per: 1 }] : [],
+      components: meter
+        ? [{ meter, usd: usd6(Math.max(...prices) * (p.highFactor ?? 1)), per: 1 }]
+        : [],
       last_checked: rate.last_checked,
       source: rate.source,
       ...(rate.notes ? { notes: rate.notes } : {}),
