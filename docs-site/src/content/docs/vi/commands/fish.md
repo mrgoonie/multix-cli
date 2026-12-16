@@ -101,6 +101,12 @@ multix tự tạo văn bản đã gắn tag; khi đó không được dùng `--v
 multix fish tts --turns-file scene.json --output scene.mp3
 ```
 
+Mỗi voice khác nhau nhận chỉ số speaker tiếp theo theo thứ tự xuất hiện đầu
+tiên, nên voice nói lại sẽ dùng lại chỉ số của nó. `multix openrouter tts` từ
+chối tag `<|speaker:N|>` cho model `fish-audio/*`: OpenRouter chỉ gửi một
+`voice`, không phải mảng `reference_id` mà các tag trỏ tới. Ở đó hãy dùng
+`--turns-file` của chính nó.
+
 ## Từ điển phát âm
 
 Mỗi request nhận tối đa ba từ điển, theo một trong hai dạng không được trộn

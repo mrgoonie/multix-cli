@@ -61,6 +61,8 @@ multix elevenlabs tts --text "Hello world" [--voice <voiceId>] [--model eleven_m
 # --format auto = WAV for pcm-only Gemini/HeyGen, MP3 otherwise (MiniMax: mp3 only). The request is never retried:
 # on UNKNOWN_REMOTE_STATE check `openrouter generation <id>` or openrouter.ai/activity before resending.
 multix openrouter tts --text "Xin chào" --model google/gemini-3.8-flash-lite-tts --voice Kore --output hello.wav
+# OpenRouter multi-speaker = --turns-file (Gemini TTS, fish-audio/* except s1). Native Fish <|speaker:N|> tags are refused
+# on OpenRouter (one voice, no reference_id array): use `multix fish tts` for them.
 multix openrouter speech-models [--model <id>]       # live model list / one model's voices
 multix openrouter generation <generation-id>         # cost, if it was not reported yet
 # Eleven v4 (quality) / v4 Turbo (low latency, 0.5 credits/char): 90+ languages, [audio tags], 10k chars.

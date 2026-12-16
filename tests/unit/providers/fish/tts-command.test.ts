@@ -195,6 +195,26 @@ describe("fish tts", () => {
     expect(jsonResult()).toMatchObject({ speakers: 2, turns: 3 });
   });
 
+  it("sends the Drama 3 scene fixture as one tagged text with a reference_id array", async () => {
+    stubFetch(() => audio());
+    const fixtures = path.join(import.meta.dirname, "fixtures");
+    const turns = path.join(fixtures, "drama3-scene-vi.turns.json");
+    const expected = JSON.parse(
+      fs.readFileSync(path.join(fixtures, "drama3-scene-vi.body.json"), "utf8"),
+    );
+    runState.json = true;
+    await run("tts", "--turns-file", turns);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.headers.get("model")).toBe("drama-3");
+    expect(calls[0]?.body).toEqual(expected);
+    expect(jsonResult()).toMatchObject({
+      speakers: 3,
+      turns: 5,
+      voices: expected.reference_id,
+      input_utf8_bytes: new TextEncoder().encode(expected.text).byteLength,
+    });
+  });
+
   it("reads --text-file without a BOM and sends options and inline dictionaries", async () => {
     stubFetch(() => audio(new Uint8Array(4410 * 2), "audio/pcm"));
     const file = path.join(tmp, "line.txt");

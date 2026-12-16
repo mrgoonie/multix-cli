@@ -100,6 +100,11 @@ build the tagged text; `--voice` is not allowed with it:
 multix fish tts --turns-file scene.json --output scene.mp3
 ```
 
+Each distinct voice gets the next speaker index in first-use order, so a voice
+that speaks again reuses its index. `multix openrouter tts` refuses
+`<|speaker:N|>` tags for `fish-audio/*` models: OpenRouter sends one `voice`, not
+the `reference_id` array the tags index. Use its own `--turns-file` there.
+
 ## Pronunciation dictionaries
 
 A request takes up to three dictionaries, in one of two forms that cannot be
