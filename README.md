@@ -67,6 +67,7 @@ multix models --model google/gemini-3.8-flash-tts  # a verified model's inputs, 
 multix models --task speech --live            # plus what fal and OpenRouter catalogs list now (cached), and the Gemini media models your GEMINI_API_KEY lists
 multix models --task video --live --json      # every generate provider for the task, with its models
 multix generate video "waves" --provider atlas --image frame.png --dry-run --json  # one request shape, any provider
+multix generate 3d --provider wavespeed --image chair.png --output chair.glb  # 3D too: atlas, byteplus, fal, wavespeed
 multix models --task image --live --sort released   # newest first by provider-listed date; undated last
 multix fal image "a red fox" --dry-run --json # validate; show the request instead of sending it
 multix fal image "a red fox" --json           # one-line multix.result/v1 envelope on stdout

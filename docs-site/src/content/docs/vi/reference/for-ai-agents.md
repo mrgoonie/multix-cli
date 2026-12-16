@@ -55,7 +55,7 @@ https://multix.zuey.me/llms.txt
    `MULTIX_MODELS_TTL` đổi thư mục và TTL tính bằng giây, tối đa 7 ngày). Khi offline, bản
    cache cũ (tối đa 7 ngày) được dùng; không có bản nào như vậy thì catalog là
    `unavailable` và không model nào được coi là có sẵn.
-   Với `image`, `video`, `lipsync` và `upscale`, `--live` còn thêm
+   Với `image`, `video`, `lipsync`, `upscale` và `3d`, `--live` còn thêm
    `providers`: mọi provider mà [`multix generate`](/vi/commands/generate/)
    có thể route task tới, kèm model của nó (live khi provider có catalog, nếu
    không thì static), `ready` và `command` để chạy.

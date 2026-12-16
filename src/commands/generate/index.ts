@@ -1,10 +1,11 @@
 /**
  * `multix generate <task> [prompt...]` — one request shape for image, video,
- * lip-sync and upscale across providers.
+ * lip-sync, upscale and 3D across providers.
  *
  *   multix generate image "a red fox" --provider fal --model fal-ai/flux/dev --output fox.png
  *   multix generate video "waves" --model atlas:bytedance/seedance-v1-pro-fast/image-to-video --image frame.png
  *   multix generate lipsync --provider heygen --video in.mp4 --audio line.wav --output out.mp4
+ *   multix generate 3d --provider wavespeed --image chair.png --output chair.glb
  *
  * The provider comes from --provider or a `<provider>:<model>` --model; there
  * is no automatic fallback. The provider's adapter maps the request onto the
@@ -167,14 +168,16 @@ function forwarded(opts: GenerateOpts, target: Command): string[] {
   return out;
 }
 
-const MEDIA_EXT: Record<"image" | "video", RegExp> = {
+const MEDIA_EXT: Record<"image" | "video" | "3D model", RegExp> = {
   image: /\.(png|jpe?g|webp|gif|avif)$/i,
   video: /\.(mp4|mov|webm|mkv)$/i,
+  "3D model": /\.(glb|gltf|obj|fbx|stl|usdz|3mf|ply|zip)$/i,
 };
 
 /** For commands without --output: copy the one media file the command saved to --output. */
 export function copyOutput(task: GenerateTask, output: string): void {
-  const kind = task === "image" || task === "upscale" ? "image" : "video";
+  const kind =
+    task === "image" || task === "upscale" ? "image" : task === "3d" ? "3D model" : "video";
   const target = path.resolve(output);
   const files = producedFiles().filter(
     (f) => MEDIA_EXT[kind].test(f) && path.resolve(f) !== target,
@@ -192,7 +195,7 @@ export function registerGenerateCommand(program: Command): void {
   program
     .command("generate")
     .description(
-      "Generate an image or video, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
+      "Generate an image, video or 3D model, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
     )
     .argument("<task>", `Task: ${GENERATE_TASKS.join("|")}`)
     .argument("[prompt...]", "Prompt (not used by lipsync or upscale)")
@@ -203,7 +206,7 @@ export function registerGenerateCommand(program: Command): void {
     )
     .option(
       "--image <path|url>",
-      "Input image: image edit, first frame for video, subject for lipsync, source for upscale (repeatable)",
+      "Input image: image edit, first frame for video, subject for lipsync, source for upscale, view of the object for 3d (repeatable)",
       collect,
       [] as string[],
     )

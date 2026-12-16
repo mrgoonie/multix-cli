@@ -15147,15 +15147,15 @@
     },
     {
       "group": "generate",
-      "description": "Generate an image or video, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
+      "description": "Generate an image, video or 3D model, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
       "commands": [
         {
           "command": "generate",
-          "description": "Generate an image or video, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
+          "description": "Generate an image, video or 3D model, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
           "positionals": [
             {
               "name": "task",
-              "description": "Task: image|video|lipsync|upscale",
+              "description": "Task: image|video|lipsync|upscale|3d",
               "required": true,
               "variadic": false
             },
@@ -15170,7 +15170,7 @@
             {
               "long": "--provider",
               "flags": "--provider <id>",
-              "description": "Provider (gemini|minimax|openai|openrouter|leonardo|byteplus|cloudflare|fal|atlas|replicate|runway|sume|topview|heygen)",
+              "description": "Provider (gemini|minimax|openai|openrouter|leonardo|byteplus|cloudflare|fal|atlas|replicate|runway|sume|topview|heygen|wavespeed)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -15190,7 +15190,7 @@
             {
               "long": "--image",
               "flags": "--image <path|url>",
-              "description": "Input image: image edit, first frame for video, subject for lipsync, source for upscale (repeatable)",
+              "description": "Input image: image edit, first frame for video, subject for lipsync, source for upscale, view of the object for 3d (repeatable)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16505,7 +16505,7 @@
             {
               "long": "--live",
               "flags": "--live",
-              "description": "Also list models the provider catalogs serve for --task now (cached; Gemini media models per GEMINI_API_KEY), and for image, video, lipsync and upscale every multix generate provider's models",
+              "description": "Also list models the provider catalogs serve for --task now (cached; Gemini media models per GEMINI_API_KEY), and for image, video, lipsync, upscale and 3d every multix generate provider's models",
               "required": false,
               "takesValue": false,
               "valueOptional": false,

@@ -175,8 +175,8 @@ export const COMMAND_CAPABILITIES: Readonly<Record<string, CommandCapability>> =
   // Maps one request shape onto the provider command --provider names and runs it;
   // inputs that command cannot take are refused before any request.
   generate: catalog(
-    ["image", "image-edit", "video", "image-to-video", "lipsync", "upscale"],
-    ["image", "video"],
+    ["image", "image-edit", "video", "image-to-video", "lipsync", "upscale", "3d"],
+    ["image", "video", "3d"],
     "any model id the chosen provider's command takes (multix models --task <task> --live)",
   ),
   // Routes to the one provider --provider names and checks --model against

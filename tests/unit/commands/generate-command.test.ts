@@ -48,6 +48,7 @@ function sample(provider: string, task: GenerateTask): GenerateInput {
     return { ...base, prompt: "a red fox", images: [URL_IMG] };
   }
   if (task === "image" || task === "video") return { ...base, prompt: "a red fox" };
+  if (task === "3d") return { ...base, images: [URL_IMG] };
   if (provider === "heygen") return { ...base, video: URL_VIDEO, audio: URL_AUDIO };
   if (task === "upscale") return { ...base, images: [image] };
   return { ...base, images: [URL_IMG], audio: URL_AUDIO };
@@ -145,6 +146,107 @@ describe("planGenerate", () => {
   });
 });
 
+describe("generate 3d", () => {
+  beforeEach(() => vi.stubEnv("MULTIX_WAIT_TIMEOUT", ""));
+  afterEach(() => vi.unstubAllEnvs());
+  const opts = { image: [] as string[] };
+
+  it("is served by the providers with verified 3D presets", () => {
+    expect(providersFor("3d").sort()).toEqual(["atlas", "byteplus", "fal", "wavespeed"]);
+  });
+
+  it.each([
+    ["atlas", "atlas 3d", ["a chair", "--ref", URL_IMG, "--async"]],
+    [
+      "byteplus",
+      "byteplus generate-3d",
+      ["--prompt", "a chair", "--input-image", URL_IMG, "--async"],
+    ],
+    ["wavespeed", "wavespeed 3d", ["--ref", URL_IMG, "--detach"]],
+  ])("routes %s to %s", (provider, command, args) => {
+    const prompt = provider === "wavespeed" ? [] : ["a chair"];
+    const r = planGenerate("3d", prompt, { ...opts, provider, image: [URL_IMG], async: true });
+    expect(r.plan).toMatchObject({ command, variant: "3d" });
+    expect(r.plan.args).toEqual(args);
+  });
+
+  it("passes several views to byteplus as one variadic --input-image", () => {
+    const r = planGenerate("3d", [], { ...opts, provider: "byteplus", image: ["a.png", "b.png"] });
+    expect(r.plan.args).toEqual(["--input-image", "a.png", "b.png"]);
+  });
+
+  it("routes fal to its preset command and copies the mesh to --output", () => {
+    const r = planGenerate("3d", ["a wooden chest"], {
+      ...opts,
+      provider: "fal",
+      model: "meshy/v7.1/text-to-3d",
+      output: "chest.glb",
+    });
+    expect(r.plan).toMatchObject({ command: "fal 3d", variant: "3d", writesOutput: false });
+    expect(r.plan.args).toEqual(["a wooden chest", "--model", "meshy/v7.1/text-to-3d"]);
+  });
+
+  it("forwards --output and --wait-timeout to wavespeed", () => {
+    const r = planGenerate("3d", ["a chest"], {
+      ...opts,
+      provider: "wavespeed",
+      output: "chest.glb",
+      waitTimeout: "60000",
+    });
+    expect(r.plan.args).toEqual(["a chest", "--wait-timeout", "60000", "--output", "chest.glb"]);
+  });
+
+  const IMG = [URL_IMG];
+  it.each([
+    ["no prompt and no image", "fal", [], {}, /a prompt \(text-to-3D\) or --image/],
+    ["no prompt and no image on atlas", "atlas", [], {}, /a prompt \(text-to-3D\) or --image/],
+    ["a prompt on an image-only preset", "fal", ["a chest"], { image: IMG }, /text prompt/],
+    [
+      "one view on a multiview preset",
+      "wavespeed",
+      [],
+      { image: IMG, model: "tripo3d/h3.1/multiview-to-3d" },
+      /needs 2-4/,
+    ],
+    [
+      "too many views",
+      "fal",
+      [],
+      { image: [URL_IMG, URL_IMG], model: "tripo3d/h3.1/image-to-3d" },
+      /expects 1-1/,
+    ],
+    [
+      "a model outside the verified presets",
+      "fal",
+      ["a chest"],
+      { model: "fal-ai/other/text-to-3d" },
+      /Unsupported fal 3D preset/,
+    ],
+    ["an unsafe wavespeed model id", "wavespeed", ["a chest"], { model: "../x" }, /model ID/],
+    ["an unknown byteplus 3D model", "byteplus", ["a chest"], { model: "seedance-2.0" }, /hyper3d/],
+    [
+      "text-only Hitem3d",
+      "byteplus",
+      ["a chest"],
+      { model: "hitem3d-2-0-251223" },
+      /Hitem3d 2\.0\) needs --image/,
+    ],
+    ["six byteplus views", "byteplus", [], { image: Array(6).fill(URL_IMG) }, /at most 5/],
+    ["a video-only flag", "atlas", ["a chest"], { duration: "5" }, /--duration/],
+    ["--aspect-ratio", "wavespeed", ["a chest"], { aspectRatio: "16:9" }, /--aspect-ratio/],
+  ] as const)("refuses %s before any request", (_name, provider, prompt, o, message) => {
+    const call = () => planGenerate("3d", [...prompt], { ...opts, provider, ...o });
+    expect(call).toThrow(ConfigError);
+    expect(call).toThrow(message);
+  });
+
+  it("names the providers that can when one cannot", () => {
+    expect(() => planGenerate("3d", ["a chest"], { ...opts, provider: "openai" })).toThrow(
+      /cannot generate 3D.*byteplus, fal, atlas, wavespeed/,
+    );
+  });
+});
+
 describe("copyOutput", () => {
   let tmp: string;
   beforeEach(() => {
@@ -167,6 +269,16 @@ describe("copyOutput", () => {
     const out = path.join(tmp, "out", "clip.mp4");
     copyOutput("video", out);
     expect(fs.readFileSync(out, "utf8")).toBe("video");
+  });
+
+  it("copies a saved 3D mesh to --output", () => {
+    const saved = path.join(tmp, "fal-request.glb");
+    fs.writeFileSync(saved, "mesh");
+    run.written.add(saved);
+    const out = path.join(tmp, "chest.glb");
+    copyOutput("3d", out);
+    expect(fs.readFileSync(out, "utf8")).toBe("mesh");
+    expect(() => copyOutput("3d", path.join(tmp, "x.glb"))).not.toThrow();
   });
 
   it("fails when the command saved no matching media", () => {

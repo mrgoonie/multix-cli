@@ -15,6 +15,18 @@ Check verified model capabilities before picking a model: `multix models --task 
 
 - Generate 3D models through WaveSpeedAI, fal.ai, Atlas Cloud and BytePlus
 
+## One request shape: `multix generate 3d`
+
+`multix generate 3d` routes to the provider's own 3D command (`atlas 3d`, `byteplus generate-3d`, `fal 3d`, `wavespeed 3d`) with one set of flags: a prompt (text-to-3D) and/or `--image` (repeatable, image-to-3D views), `--model`, `--output`, `--async`, `--wait-timeout`. There is no fallback: name `--provider` or `--model <provider>:<id>`. `multix models --task 3d --live --json` lists every provider with its models under `providers[]`.
+
+```bash
+multix generate 3d "a wooden chest" --provider fal --model meshy/v7.1/text-to-3d --output chest.glb
+multix generate 3d --provider wavespeed --image front.png --image left.png --model tripo3d/h3.1/multiview-to-3d
+multix generate 3d --model byteplus:hitem3d-2-0-251223 --image object.png --async
+```
+
+The input shape is checked before any upload or request (`CONFIG_ERROR`, exit 3): fal and WaveSpeedAI run only their verified presets (others through `fal run` / `wavespeed run`), BytePlus only Hyper3D Gen2 and Hitem3d 2.0 (Hitem3d needs an image; at most 5 images). Provider-specific settings (`--input`, `--flags`, `--format`, `--seed`) are only on the provider commands below.
+
 ## BytePlus Hyper3D / Hitem3d
 
 ```bash
@@ -55,4 +67,4 @@ Output follows each endpoint: Hunyuan3D 3.1 Rapid text-to-3D returns OBJ, Hi3D f
 
 ## Cost
 
-Neither command has a pre-flight price: texture, geometry and PBR settings change the charge. A model page's list price is not the cost of one run. WaveSpeedAI reports no charge for a prediction (its result API has no cost field), so the printed JSON carries none; check billing in the WaveSpeedAI account.
+`--max-cost` refuses every 3D run with `BUDGET_UNPROVEN` before anything is sent, through `generate 3d` or directly, except Atlas Cloud with `--cost-policy estimate` (its listed price is an estimate). The fal, WaveSpeedAI and BytePlus commands have no pre-flight price: texture, geometry and PBR settings change the charge. A model page's list price is not the cost of one run. WaveSpeedAI reports no charge for a prediction (its result API has no cost field), so the printed JSON carries none; check billing in the WaveSpeedAI account.

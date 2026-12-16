@@ -25,7 +25,7 @@ description: Choose the multix command group that matches your media workflow.
 | [HeyGen](/commands/heygen/) | Video Agent prompt-to-video, scripted avatar videos, video translation, lipsync, and TTS. |
 | [Sume](/commands/sume/) | Images and video (including lip-sync and captions) from Sume's model catalog with one key, cost pre-flight, and job status/cancel. |
 | [TopView](/commands/topview/) | Product marketing videos, talking and product avatars, and product shots (Legacy API), plus API Platform models such as Seedance, Wan, and GPT Image 2. |
-| [Generate](/commands/generate/) | Image, video, lip-sync and upscale on 14 providers with one set of flags, explicit routing, and inputs checked before any request. |
+| [Generate](/commands/generate/) | Image, video, lip-sync, upscale and 3D on 15 providers with one set of flags, explicit routing, and inputs checked before any request. |
 | [WaveSpeedAI](/commands/wavespeed/) | 3D models with Seed3D 2.0, Tripo H3.1, Hunyuan3D and Meshy, any model by ID, uploads and resumable predictions. |
 | [ToAPIs](/commands/toapis/) | Image and video models from many vendors (Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux) on one key through the ToAPIs reseller, with price quotes and task status. |
 | [Speech](/commands/speech/) | Text-to-speech on Gemini, OpenAI, ElevenLabs, MiniMax, Atlas Cloud, or Fish Audio with one set of flags, capability checks, and opt-in fallback. |
