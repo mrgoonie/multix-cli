@@ -21,21 +21,47 @@ job caps and output scrubbing.
 
 1. Sign in at `/dashboard`.
 2. In the **API keys** card, enter a name (for example `laptop` or `CI`, 1–64
-   printable characters) and choose **Create API key**.
+   printable characters), choose its [scopes](#scopes) and choose
+   **Create API key**.
 3. Copy the key (`mxk_…`) right away. It is shown **once**; only its SHA-256
    hash is stored, so a lost key cannot be recovered. Revoke it and create
    another.
 
 An account can hold at most **10** keys. The card lists each key's name, its
-first characters and when it was created; **Revoke** deletes it. A revoked key
+first characters, its scopes and when it was created; **Revoke** deletes it. A revoked key
 can keep working for up to about a minute in other Cloudflare locations,
 because the key store (KV) is eventually consistent.
 
-A key acts as your account: it can read which provider keys are set, change
-provider keys and output storage, run jobs that spend your provider credits, and
-revoke API keys. It cannot create API keys; that is only possible in the
-dashboard. Treat it like a password and keep it in a secret store or an
+A key acts as your account within its scopes: with all of them it can read
+which provider keys are set, change provider keys and output storage, run jobs
+that spend your provider credits, and revoke API keys. It cannot create API
+keys or change its scopes; that is only possible in the dashboard. Treat it like a password and keep it in a secret store or an
 environment variable, not in source code.
+
+### Scopes
+
+Each key holds the scopes ticked when it was created; they never change. A
+request outside them answers `403` with the code `insufficient_scope` and a
+`WWW-Authenticate` header that names the scope it needs. Each operation in the
+[OpenAPI document](https://multix.zuey.me/api/v1/openapi.json) lists its
+scope under `security`.
+
+| Scope | Allows |
+|---|---|
+| `account` | `/provider-keys`, `/storage` and `/api-keys`. |
+| `jobs` | `/catalog`, `/model-catalog`, `/jobs` and `/events` (spends provider credits). |
+| `skills` | `/skills` and `/skill-shares`. |
+| `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
+| `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
+
+`GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
+may always revoke itself with `DELETE /api-keys/{id}`.
+
+`workflows:authorize` is never ticked by default. Give it only to a key you use
+yourself, not to a key handed to an agent or CI: with it, a key that can also
+publish skills could approve a workflow it wrote. Keys created before scopes
+existed hold every scope except `workflows:authorize`; to authorize workflows,
+create a new key with that scope.
 
 ## Authenticate
 
@@ -462,7 +488,8 @@ curl -s -X POST https://multix.zuey.me/api/v1/skills/brand-voice/publish \
 The `/workflows`, `/workflow-authorizations` and `/workflow-runs` routes run a
 skill's `multix.workflow.json` with the same code as `multix_workflow`; the
 [MCP guide](/guides/mcp-server/#skill-workflows) explains the manifest and the
-rules. Authorizing is REST only: review the workflow, then authorize exactly
+rules. Authorizing is REST only and needs a key with the
+[`workflows:authorize` scope](#scopes): review the workflow, then authorize exactly
 the `revision` and `digest` that `GET /workflows` returns (another one is
 `409`). A new revision needs a new authorization.
 
@@ -499,6 +526,7 @@ submitted values:
 | `400` | `bad_request` | Invalid JSON, field or value, unknown provider key name, or a command, option or input `multix_run` would reject. |
 | `401` | `unauthorized` | Missing, malformed, unknown or revoked API key. |
 | `403` | `forbidden` | The account is no longer in the sign-in allowlist, or a workflow run has no matching authorization. |
+| `403` | `insufficient_scope` | The API key lacks the [scope](#scopes) the route needs (named in `WWW-Authenticate`). |
 | `404` | `not_found` | Unknown path, job, API key, event subscription, skill, draft, revision, file, workflow or workflow run, or one of another account. |
 | `405` | `method_not_allowed` | Wrong method; the `Allow` header lists the accepted ones. |
 | `413` | `payload_too_large` | Body over 64 KiB (about 11 MiB for `PUT /skills/{skill}/draft`). |
@@ -527,7 +555,9 @@ The set of codes is defined in `worker/src/api/api-http.ts`.
 - **Event subscriptions:** at most 10 active per account; lifetime 1 hour to
   90 days (default 30 days).
 - **Skills:** see the [MCP guide](/guides/mcp-server/#author-your-own-skills).
-- **Workflow runs:** at most 5 active and 50 stored per account; see
+- **Workflow runs:** at most 5 active and 50 stored per account; a running
+  run not updated for 24 hours (it did not advance to a new step or job)
+  expires and frees its slot; see
   [Skill workflows](/guides/mcp-server/#skill-workflows).
 - **Bodies:** JSON objects up to 64 KiB (about 11 MiB, with at most 8 MiB of
   decoded files, for `PUT /skills/{skill}/draft`).

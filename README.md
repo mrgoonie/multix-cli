@@ -1115,10 +1115,13 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   to 10 multix CLI steps with typed inputs and `{{inputs.x}}` /
   `{{steps.<id>.outputs[n]}}` templates (each value stays one argument).
   `multix_workflow` and `/api/v1/workflow-runs` run it only after the account
-  authorized that exact revision and manifest digest over REST
+  authorized that exact revision and manifest digest over REST with an API
+  key that has the `workflows:authorize` scope
   (`/api/v1/workflow-authorizations`, optional `max_cost_usd` for the whole
   run); MCP cannot authorize. Each step is a normal job under the same caps and
-  checks, and a run advances when it is read. See
+  checks, and a run advances when it is read; a running run not updated for
+  24 hours (it did not advance to a new step or job) expires and frees its
+  active slot. See
   [Skill workflows](https://multix.zuey.me/guides/mcp-server/#skill-workflows).
 - Auth: OAuth 2.1 (dynamic client registration, PKCE) with GitHub sign-in.
   Only GitHub logins or verified emails in the `MULTIX_ALLOWED_USERS` secret
@@ -1151,6 +1154,10 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   their group, given as `--model` or as the catalog default; a command without
   a catalog default needs an explicit listed `--model`, and a group with no
   entry is refused),
+  `MULTIX_MCP_ALLOWED_VIDEO_MODELS` (default any: the same rule for commands
+  that output video, whose model sets the price of each second, for example
+  `byteplus:seedance-2.0`; the `gemini` video commands force
+  `gemini-omni-1.1-flash`, so they need `gemini:gemini-omni-1.1-flash`),
   `MULTIX_MCP_UNCAPPED_SPEND` (default `budget`: runs those caps cannot bound,
   such as `fal run`, `heygen translate` or an image size/quality tier other
   than the default, start only with a `max_cost_usd`

@@ -6,6 +6,7 @@
 
 import type { Account, SecretChanges } from "../accounts/account-store.js";
 import { isProviderSecretName, isValidSecretValue } from "../accounts/account-store.js";
+import type { ApiKeyScope } from "../accounts/api-key-scopes.js";
 import { ApiKeyStore, publicApiKey } from "../accounts/api-key-store.js";
 import {
   type R2SettingsProblem,
@@ -26,6 +27,8 @@ export interface ApiCaller {
   account: Account;
   /** Id of the API key that authenticated the request. */
   keyId: string;
+  /** What that key may do (api-key-scopes.ts). */
+  scopes: ApiKeyScope[];
 }
 
 export function getMe(caller: ApiCaller): Response {
@@ -35,6 +38,7 @@ export function getMe(caller: ApiCaller): Response {
     login: account.login,
     name: account.name ?? null,
     api_key_id: caller.keyId,
+    api_key_scopes: caller.scopes,
   });
 }
 
@@ -227,7 +231,10 @@ export async function listApiKeys(app: AppContext, caller: ApiCaller): Promise<R
   return json(200, { api_keys: keys.map(publicApiKey) });
 }
 
-/** DELETE /api-keys/{id}. A key may revoke itself; creating keys is dashboard-only. */
+/**
+ * DELETE /api-keys/{id}. A key may always revoke itself; another key needs the
+ * `account` scope. Creating keys (and so choosing scopes) is dashboard-only.
+ */
 export async function revokeApiKey(
   app: AppContext,
   caller: ApiCaller,

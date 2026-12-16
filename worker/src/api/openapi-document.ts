@@ -6,6 +6,11 @@
  */
 
 import { TASKS } from "../../../src/capabilities/capability-types.js";
+import {
+  API_KEY_SCOPES,
+  LEGACY_API_KEY_SCOPES,
+  requiredScope,
+} from "../accounts/api-key-scopes.js";
 import { MAX_API_KEYS_PER_ACCOUNT } from "../accounts/api-key-store.js";
 import { EVENT_NAMES } from "../events/event-catalog.js";
 import {
@@ -16,7 +21,11 @@ import {
 } from "../events/event-hub.js";
 import { MAX_WAIT_SECONDS } from "../jobs/job-runner.js";
 import { MAX_WORKFLOW_COST_USD } from "../skills/workflow-manager.js";
-import { MAX_ACTIVE_RUNS, MAX_AUTHORIZATIONS } from "../skills/workflow-store.js";
+import {
+  MAX_ACTIVE_RUNS,
+  MAX_AUTHORIZATIONS,
+  RUN_IDLE_EXPIRY_MS,
+} from "../skills/workflow-store.js";
 
 type Json = Record<string, unknown>;
 
@@ -115,14 +124,38 @@ const WORKFLOW_RUN_ID = {
   description: "Run id returned by POST /api/v1/workflow-runs",
 };
 
+const HTTP_METHODS = ["get", "put", "post", "patch", "delete"];
+
+/**
+ * Set each operation's `security` to the API key scope it needs, from the
+ * same rule the router enforces (requiredScope), so the two cannot drift.
+ */
+function withScopes(paths: Record<string, Json>): Record<string, Json> {
+  for (const [path, item] of Object.entries(paths)) {
+    const parts = path.split("/").filter(Boolean);
+    for (const method of HTTP_METHODS) {
+      const operation = item[method] as Json | undefined;
+      if (!operation || operation.security) continue;
+      const scope = requiredScope(parts, method.toUpperCase());
+      operation.security = [{ apiKey: scope ? [scope] : [] }];
+    }
+  }
+  return paths;
+}
+
 export function openApiDocument(origin: string): Json {
+  const document = buildDocument(origin);
+  withScopes(document.paths as Record<string, Json>);
+  return document;
+}
+
+function buildDocument(origin: string): Json {
   return {
     openapi: "3.1.0",
     info: {
       title: "multix REST API",
       version: "1",
-      description:
-        "Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as `Authorization: Bearer <key>`. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.",
+      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
     },
     servers: [{ url: `${origin}/api/v1` }],
     security: [{ apiKey: [] }],
@@ -902,7 +935,7 @@ export function openApiDocument(origin: string): Json {
         },
         post: {
           summary: "Authorize a workflow",
-          description: `Lets your account run the workflow the skill serves now. revision and digest must be the ones GET /workflows returns (409 otherwise); a new revision, another digest or a recreated skill voids the authorization. Only this endpoint can authorize: MCP clients cannot. Optional max_cost_usd (0 to ${MAX_WORKFLOW_COST_USD}) caps a whole run: each step then needs a known price that fits what is left. Replaces your earlier authorization of the same skill (at most ${MAX_AUTHORIZATIONS}).`,
+          description: `Lets your account run the workflow the skill serves now. revision and digest must be the ones GET /workflows returns (409 otherwise); a new revision, another digest or a recreated skill voids the authorization. Only this endpoint can authorize, and only with an API key created with the workflows:authorize scope: MCP clients and other keys cannot. Optional max_cost_usd (0 to ${MAX_WORKFLOW_COST_USD}) caps a whole run: each step then needs a known price that fits what is left. Replaces your earlier authorization of the same skill (at most ${MAX_AUTHORIZATIONS}).`,
           operationId: "authorizeWorkflow",
           requestBody: jsonBody(
             {
@@ -975,7 +1008,7 @@ export function openApiDocument(origin: string): Json {
         },
         post: {
           summary: "Run an authorized workflow",
-          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active.`,
+          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active. Starting a run, or listing runs, first fails every running run that has not advanced for ${RUN_IDLE_EXPIRY_MS / 3_600_000} hours (error \`expired: …\`) and cancels its job, freeing its slot.`,
           operationId: "startWorkflowRun",
           requestBody: jsonBody(
             {
@@ -1039,7 +1072,8 @@ export function openApiDocument(origin: string): Json {
           content: { "application/json": { schema: ref("Error") } },
         },
         Forbidden: {
-          description: "The account is not on the server's sign-in allowlist",
+          description:
+            "The account is not on the server's sign-in allowlist (`forbidden`), or the API key lacks the operation's scope (`insufficient_scope`)",
           content: { "application/json": { schema: ref("Error") } },
         },
         PayloadTooLarge: {
@@ -1092,6 +1126,7 @@ export function openApiDocument(origin: string): Json {
             login: { type: "string" },
             name: { type: ["string", "null"] },
             api_key_id: { type: "string" },
+            api_key_scopes: { type: "array", items: { type: "string", enum: [...API_KEY_SCOPES] } },
           },
         },
         ProviderKeyList: {
@@ -1285,6 +1320,7 @@ export function openApiDocument(origin: string): Json {
                   name: { type: "string" },
                   prefix: { type: "string" },
                   created_at: { type: "string", format: "date-time" },
+                  scopes: { type: "array", items: { type: "string", enum: [...API_KEY_SCOPES] } },
                 },
               },
             },

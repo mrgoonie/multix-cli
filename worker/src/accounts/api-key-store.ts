@@ -9,11 +9,17 @@
  *   prefix, creation time). One entry per key, so two changes at once cannot
  *   drop a key from the list and leave it working but impossible to revoke.
  *
+ * Both entries carry the key's scopes (api-key-scopes.ts), fixed at
+ * creation. An entry without them is a key created before keys had scopes and
+ * holds LEGACY_API_KEY_SCOPES: every scope except `workflows:authorize`.
+ *
  * Keys are `mxk_` plus 43 base64url characters (32 random bytes), so they
  * cannot be guessed and a hash without a salt is enough. KV is eventually
  * consistent: a revoked key can keep working for up to about a minute in
  * other Cloudflare locations.
  */
+
+import { type ApiKeyScope, effectiveScopes } from "./api-key-scopes.js";
 
 const KEY_PREFIX = "mxk_";
 const KEY_RE = /^mxk_[A-Za-z0-9_-]{43}$/;
@@ -33,16 +39,20 @@ export interface ApiKeyRecord {
   createdAt: number;
   /** SHA-256 hex of the key: the lookup entry to delete on revoke. */
   hash: string;
+  /** Scopes chosen at creation; absent on keys created before scopes (see effectiveScopes). */
+  scopes?: ApiKeyScope[];
 }
 
 interface ApiKeyLookup {
   userId: string;
   id: string;
+  scopes?: ApiKeyScope[];
 }
 
 export interface ApiKeyOwner {
   userId: string;
   keyId: string;
+  scopes: ApiKeyScope[];
 }
 
 export class TooManyApiKeysError extends Error {
@@ -102,6 +112,7 @@ export class ApiKeyStore {
   async create(
     userId: string,
     name: string,
+    scopes: readonly ApiKeyScope[],
     now = Date.now(),
   ): Promise<{ key: string; record: ApiKeyRecord }> {
     if ((await this.list(userId)).length >= MAX_API_KEYS_PER_ACCOUNT) {
@@ -115,12 +126,16 @@ export class ApiKeyStore {
       prefix: key.slice(0, SHOWN_PREFIX_CHARS),
       createdAt: now,
       hash,
+      scopes: [...scopes],
     };
     // Record first, lookup last: a failure in between leaves a listed key that
     // does not authenticate, never a working key that cannot be revoked.
     const serialized = JSON.stringify(record);
     await this.kv.put(recordKey(userId, record.id), serialized, { metadata: record });
-    await this.kv.put(lookupKey(hash), JSON.stringify({ userId, id: record.id } as ApiKeyLookup));
+    await this.kv.put(
+      lookupKey(hash),
+      JSON.stringify({ userId, id: record.id, scopes: record.scopes } as ApiKeyLookup),
+    );
     return { key, record };
   }
 
@@ -140,7 +155,8 @@ export class ApiKeyStore {
     const lookup = await this.kv.get<ApiKeyLookup>(lookupKey(await sha256Hex(presented)), {
       type: "json",
     });
-    return lookup ? { userId: lookup.userId, keyId: lookup.id } : null;
+    if (!lookup) return null;
+    return { userId: lookup.userId, keyId: lookup.id, scopes: effectiveScopes(lookup.scopes) };
   }
 }
 
@@ -150,11 +166,13 @@ export function publicApiKey(record: ApiKeyRecord): {
   name: string;
   prefix: string;
   created_at: string;
+  scopes: ApiKeyScope[];
 } {
   return {
     id: record.id,
     name: record.name,
     prefix: record.prefix,
     created_at: new Date(record.createdAt).toISOString(),
+    scopes: effectiveScopes(record.scopes),
   };
 }

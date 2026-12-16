@@ -50,6 +50,9 @@ input[type=password],input[type=text],input[type=url]{flex:1 1 240px;min-width:0
 input::placeholder{color:var(--mx-text-muted);opacity:1}
 input:focus-visible{outline:2px solid var(--mx-focus);outline-offset:1px}
 .fields{display:grid;gap:var(--mx-space-3);margin-bottom:var(--mx-space-4)}
+.scopes{flex:1 1 100%;display:grid;gap:var(--mx-space-1);margin:0;padding:var(--mx-space-2) 0 0;border:0}
+.scopes legend{padding:0;color:var(--mx-text-muted);font-size:var(--mx-text-sm)}
+.scope-choice{display:flex;gap:var(--mx-space-2);align-items:baseline;flex-wrap:wrap}
 .fields label{display:grid;gap:var(--mx-space-1);color:var(--mx-text-muted)}
 .badge{display:inline-flex;align-items:center;gap:6px;font-size:var(--mx-text-xs);border-radius:var(--mx-radius-pill);padding:2px 10px;border:1px solid var(--mx-line-strong);color:var(--mx-text-muted);white-space:nowrap}
 .badge.ok{color:var(--mx-ok);border-color:currentColor}

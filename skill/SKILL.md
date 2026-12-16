@@ -301,9 +301,12 @@ A team skill reaches another account only after `grant` (owner) and
 64 KiB; upload larger files with REST `PUT /api/v1/skills/{skill}/draft`.
 `multix_workflow` runs a skill's `multix.workflow.json` (fixed CLI steps):
 `describe` (uri) → `run` (uri, inputs) → poll `status` (run_id) until
-`succeeded`, `failed` or `canceled` (a run advances only when read); `cancel`,
+`succeeded`, `failed` or `canceled` (a run advances only when read, and a
+running run not updated for 24 hours, i.e. not advanced to a new step or job,
+expires); `cancel`,
 `list`. A run needs the user's authorization for that exact revision and
-digest, given only over REST (`POST /api/v1/workflow-authorizations`); on
+digest, given only over REST (`POST /api/v1/workflow-authorizations`, with an
+API key that has the `workflows:authorize` scope); on
 `NOT_AUTHORIZED`, show the user the steps from `describe` and ask them to
 authorize. Never try to authorize it yourself.
 1. `multix_catalog` lists groups and whether the user saved keys

@@ -2,7 +2,8 @@
  * Operator caps for `multix_run`, the same limits the Worker's own image and
  * video tools enforce (MULTIX_MCP_MAX_OUTPUTS, MULTIX_MCP_MAX_VIDEO_SECONDS,
  * MULTIX_MCP_ALLOWED_RESOLUTIONS), plus MULTIX_MCP_MAX_AUDIO_SECONDS for
- * generated audio and MULTIX_MCP_ALLOWED_IMAGE_MODELS for image models.
+ * generated audio, and MULTIX_MCP_ALLOWED_IMAGE_MODELS and
+ * MULTIX_MCP_ALLOWED_VIDEO_MODELS for the models of image and video commands.
  * Applied to the value the CLI would really use: the caller's value, or else
  * the CLI default.
  */
@@ -127,46 +128,72 @@ export function applyCaps(
 
 const MODEL_OPTION = "model";
 
-/** True when `command` outputs images and takes --model, so the image model allowlist applies to it. */
-export function isImageModelCommand(
+/** Output kinds whose model an operator allowlist can bound. */
+export type ModelAllowlistKind = "image" | "video";
+
+const PRICE_UNIT: Record<ModelAllowlistKind, string> = {
+  image: "the model sets the price of each image",
+  video: "the model sets the price of each second of video",
+};
+
+/** True when `command` outputs `kind` and takes --model, so that kind's model allowlist applies. */
+export function isModelCommand(
+  kind: ModelAllowlistKind,
   command: string,
   options: ReadonlyMap<string, CliOption>,
 ): boolean {
-  return (
-    options.has(MODEL_OPTION) && (commandCapability(command)?.outputs.includes("image") ?? false)
-  );
+  return options.has(MODEL_OPTION) && (commandCapability(command)?.outputs.includes(kind) ?? false);
 }
 
-/**
- * The model sets the price of each image, so with MULTIX_MCP_ALLOWED_IMAGE_MODELS
- * set an image command runs only with a model listed for its group
- * (`<group>:<model>`, since one id can cost more on another provider): the
- * caller's --model, or else the catalog default. When the CLI picks the model
- * at run time (no catalog default), the caller must name one.
- */
-export function assertAllowedImageModel(
+function allowlistFor(kind: ModelAllowlistKind, limits: Limits): string[] {
+  return kind === "image" ? limits.allowedImageModels : limits.allowedVideoModels;
+}
+
+function assertAllowedModel(
+  kind: ModelAllowlistKind,
   command: string,
   group: string,
   options: ReadonlyMap<string, CliOption>,
   values: OptionValues,
   limits: Limits,
 ): void {
-  if (limits.allowedImageModels.length === 0 || !isImageModelCommand(command, options)) return;
+  const entries = allowlistFor(kind, limits);
+  if (entries.length === 0 || !isModelCommand(kind, command, options)) return;
   const prefix = `${group}:`;
-  const allowed = limits.allowedImageModels
+  const allowed = entries
     .filter((entry) => entry.startsWith(prefix))
     .map((entry) => entry.slice(prefix.length));
   const model = single(values, MODEL_OPTION) ?? defaultString(options.get(MODEL_OPTION));
   if (model !== undefined && allowed.includes(model)) return;
   if (allowed.length === 0) {
     throw new ValidationError(
-      `"${command}" is not available on this server: no ${group} image model is allowed (the model sets the price of each image)`,
+      `"${command}" is not available on this server: no ${group} ${kind} model is allowed (${PRICE_UNIT[kind]})`,
     );
   }
   const which = model === undefined ? "pass --model" : "--model must be";
   throw new ValidationError(
-    `${which} one of ${allowed.join(", ")} for "${command}" on this server (the model sets the price of each image)`,
+    `${which} one of ${allowed.join(", ")} for "${command}" on this server (${PRICE_UNIT[kind]})`,
   );
+}
+
+/**
+ * The model sets the price of each image or second of video, so with
+ * MULTIX_MCP_ALLOWED_IMAGE_MODELS (or MULTIX_MCP_ALLOWED_VIDEO_MODELS) set, a
+ * command that outputs images (or video) runs only with a model listed for its
+ * group (`<group>:<model>`, since one id can cost more on another provider):
+ * the caller's --model, a forced model, or else the catalog default. When the
+ * CLI picks the model at run time (no catalog default), the caller must name
+ * one. A command with both outputs must pass both lists that are set.
+ */
+export function assertAllowedModels(
+  command: string,
+  group: string,
+  options: ReadonlyMap<string, CliOption>,
+  values: OptionValues,
+  limits: Limits,
+): void {
+  assertAllowedModel("image", command, group, options, values, limits);
+  assertAllowedModel("video", command, group, options, values, limits);
 }
 
 /**

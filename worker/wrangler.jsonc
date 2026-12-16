@@ -87,6 +87,8 @@
     "MULTIX_MCP_ALLOWED_RESOLUTIONS": "480p,720p,768p,1080p",
     // <group>:<model> entries image commands may use (empty: any model), e.g. "fal:fal-ai/flux/schnell,openai:gpt-image-2".
     "MULTIX_MCP_ALLOWED_IMAGE_MODELS": "",
+    // <group>:<model> entries video commands may use (empty: any model), e.g. "byteplus:seedance-2.0,gemini:gemini-omni-1.1-flash".
+    "MULTIX_MCP_ALLOWED_VIDEO_MODELS": "",
     // Runs the caps above cannot bound (fal run, heygen translate, ...): budget | deny | allow.
     "MULTIX_MCP_UNCAPPED_SPEND": "budget",
     // multix_run jobs running at once: per account, and across the server.

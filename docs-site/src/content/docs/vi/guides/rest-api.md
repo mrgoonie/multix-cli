@@ -21,21 +21,47 @@ khỏi output.
 
 1. Đăng nhập tại `/dashboard`.
 2. Trong thẻ **API keys**, nhập tên (ví dụ `laptop` hoặc `CI`, 1–64 ký tự in
-   được) rồi chọn **Create API key**.
+   được), chọn [quyền (scope)](#scope) của key rồi chọn **Create API key**.
 3. Sao chép key (`mxk_…`) ngay. Key chỉ hiển thị **một lần**; server chỉ lưu
    mã băm SHA-256 của key, nên key bị mất không thể khôi phục. Hãy thu hồi nó
    và tạo key khác.
 
-Mỗi tài khoản có tối đa **10** key. Thẻ này liệt kê tên, vài ký tự đầu và thời
-điểm tạo của từng key; **Revoke** xóa key. Key đã thu hồi có thể vẫn dùng được
+Mỗi tài khoản có tối đa **10** key. Thẻ này liệt kê tên, vài ký tự đầu, scope và
+thời điểm tạo của từng key; **Revoke** xóa key. Key đã thu hồi có thể vẫn dùng được
 thêm khoảng một phút ở các location khác của Cloudflare, vì kho key (KV) chỉ
 nhất quán dần.
 
-Một key hành động thay cho tài khoản của bạn: nó đọc được key nào đã được đặt,
-thay đổi được provider key và lưu trữ đầu ra, chạy được job tiêu credit provider
-của bạn, và thu hồi được API key. Nó không tạo được API key; việc đó chỉ làm
-được trong dashboard. Hãy giữ key như mật khẩu, trong kho secret hoặc biến môi
+Một key hành động thay cho tài khoản của bạn trong phạm vi scope của nó: với
+đủ mọi scope, nó đọc được key nào đã được đặt, thay đổi được provider key và lưu
+trữ đầu ra, chạy được job tiêu credit provider của bạn, và thu hồi được API key.
+Nó không tạo được API key và không đổi được scope của mình; việc đó chỉ làm được
+trong dashboard. Hãy giữ key như mật khẩu, trong kho secret hoặc biến môi
 trường, không đặt trong mã nguồn.
+
+### Scope
+
+Mỗi key giữ các scope được tick lúc tạo; chúng không bao giờ thay đổi. Một
+request ngoài phạm vi đó trả về `403` với mã `insufficient_scope` và header
+`WWW-Authenticate` nêu scope cần có. Mỗi thao tác trong
+[tài liệu OpenAPI](https://multix.zuey.me/api/v1/openapi.json) ghi scope của nó
+trong `security`.
+
+| Scope | Cho phép |
+|---|---|
+| `account` | `/provider-keys`, `/storage` và `/api-keys`. |
+| `jobs` | `/catalog`, `/model-catalog`, `/jobs` và `/events` (tiêu credit provider). |
+| `skills` | `/skills` và `/skill-shares`. |
+| `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
+| `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
+
+`GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
+tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
+
+`workflows:authorize` không bao giờ được tick sẵn. Chỉ cấp nó cho key bạn tự
+dùng, không cho key giao cho agent hay CI: có nó, một key cũng phát hành được
+skill có thể tự duyệt workflow do chính nó viết. Key tạo trước khi có scope giữ
+mọi scope trừ `workflows:authorize`; muốn cấp quyền workflow, hãy tạo key mới có
+scope đó.
 
 ## Xác thực
 
@@ -461,7 +487,8 @@ curl -s -X POST https://multix.zuey.me/api/v1/skills/brand-voice/publish \
 Các route `/workflows`, `/workflow-authorizations` và `/workflow-runs` chạy
 `multix.workflow.json` của một skill bằng cùng đoạn code với `multix_workflow`;
 [hướng dẫn MCP](/vi/guides/mcp-server/#workflow-của-skill) giải thích manifest
-và các quy tắc. Chỉ cấp quyền được qua REST: xem lại workflow, rồi cấp quyền
+và các quy tắc. Chỉ cấp quyền được qua REST, bằng key có
+[scope `workflows:authorize`](#scope): xem lại workflow, rồi cấp quyền
 cho đúng `revision` và `digest` mà `GET /workflows` trả về (giá trị khác trả về
 `409`). Revision mới cần được cấp quyền lại.
 
@@ -497,6 +524,7 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `400` | `bad_request` | JSON, trường hoặc giá trị không hợp lệ, tên provider key không hợp lệ, hoặc lệnh, option hay input mà `multix_run` sẽ từ chối. |
 | `401` | `unauthorized` | Thiếu API key, sai định dạng, không tồn tại hoặc đã bị thu hồi. |
 | `403` | `forbidden` | Tài khoản không còn trong danh sách được phép đăng nhập, hoặc lần chạy workflow không có quyền khớp. |
+| `403` | `insufficient_scope` | API key thiếu [scope](#scope) mà route cần (nêu trong `WWW-Authenticate`). |
 | `404` | `not_found` | Path, job, API key, subscription sự kiện, skill, bản nháp, revision, file, workflow hoặc lần chạy workflow không tồn tại, hoặc thuộc tài khoản khác. |
 | `405` | `method_not_allowed` | Sai method; header `Allow` liệt kê các method được chấp nhận. |
 | `413` | `payload_too_large` | Body lớn hơn 64 KiB (khoảng 11 MiB với `PUT /skills/{skill}/draft`). |
@@ -527,6 +555,8 @@ Tập mã lỗi được định nghĩa trong `worker/src/api/api-http.ts`.
   khoản; thời gian sống từ 1 giờ đến 90 ngày (mặc định 30 ngày).
 - **Skill:** xem [hướng dẫn MCP](/vi/guides/mcp-server/#tự-tạo-skill-của-bạn).
 - **Lần chạy workflow:** tối đa 5 đang hoạt động và 50 được lưu mỗi tài khoản;
+  lần chạy đang hoạt động không được cập nhật trong 24 giờ (không tiến lên bước
+  hay job mới) sẽ hết hạn và giải phóng slot;
   xem [Workflow của skill](/vi/guides/mcp-server/#workflow-của-skill).
 - **Body:** object JSON tối đa 64 KiB (khoảng 11 MiB, với tối đa 8 MiB file
   sau khi giải mã, cho `PUT /skills/{skill}/draft`).

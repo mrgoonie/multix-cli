@@ -45,6 +45,12 @@ export interface ServerSettings {
    * The model sets the price of each image.
    */
   MULTIX_MCP_ALLOWED_IMAGE_MODELS?: string;
+  /**
+   * Comma-separated `<group>:<model>` entries the video commands of
+   * multix_run may use (default: any model), e.g. `byteplus:seedance-2.0`.
+   * The model sets the price of each second of video.
+   */
+  MULTIX_MCP_ALLOWED_VIDEO_MODELS?: string;
   /** Comma-separated browser origins allowed to call /mcp. Requests with other Origins get 403. */
   MULTIX_MCP_ALLOWED_ORIGINS?: string;
   /**
@@ -136,6 +142,7 @@ export function serverSettings(env: ServerSettings): ServerSettings {
     MULTIX_MCP_MAX_AUDIO_SECONDS: env.MULTIX_MCP_MAX_AUDIO_SECONDS,
     MULTIX_MCP_ALLOWED_RESOLUTIONS: env.MULTIX_MCP_ALLOWED_RESOLUTIONS,
     MULTIX_MCP_ALLOWED_IMAGE_MODELS: env.MULTIX_MCP_ALLOWED_IMAGE_MODELS,
+    MULTIX_MCP_ALLOWED_VIDEO_MODELS: env.MULTIX_MCP_ALLOWED_VIDEO_MODELS,
     MULTIX_MCP_ALLOWED_ORIGINS: env.MULTIX_MCP_ALLOWED_ORIGINS,
     MULTIX_MCP_UNCAPPED_SPEND: env.MULTIX_MCP_UNCAPPED_SPEND,
   };
@@ -184,6 +191,8 @@ export interface Limits {
   allowedResolutions: string[];
   /** `<group>:<model>` entries image commands may use; empty means any model. */
   allowedImageModels: string[];
+  /** `<group>:<model>` entries video commands may use; empty means any model. */
+  allowedVideoModels: string[];
   /** What a run the caps cannot bound needs (see MULTIX_MCP_UNCAPPED_SPEND). */
   uncappedSpend: UncappedSpendMode;
 }
@@ -215,6 +224,7 @@ export function limitsFrom(env: Env): Limits {
     ),
     allowedResolutions: resolutions.length > 0 ? resolutions : RESOLUTIONS_DEFAULT,
     allowedImageModels: csv(env.MULTIX_MCP_ALLOWED_IMAGE_MODELS),
+    allowedVideoModels: csv(env.MULTIX_MCP_ALLOWED_VIDEO_MODELS),
     uncappedSpend: uncappedSpendMode(env.MULTIX_MCP_UNCAPPED_SPEND),
   };
 }

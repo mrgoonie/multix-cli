@@ -44,12 +44,15 @@
  *   DELETE /api/v1/api-keys/{id}               revoke an API key
  *
  * Every authenticated request checks the key, the per-account rate limit
- * shared with /mcp and the sign-in allowlist. Failed authentication is rate
+ * shared with /mcp, the sign-in allowlist and then the key's scopes
+ * (accounts/api-key-scopes.ts): POST /workflow-authorizations needs
+ * `workflows:authorize`, which no key holds unless it was chosen at creation. Failed authentication is rate
  * limited per IP.
  */
 
 import { toolEnvFor } from "../accounts/account-store.js";
 import { accountAllowed } from "../accounts/allowlist.js";
+import { UNMAPPED_RESOURCE_SCOPE, requiredScope } from "../accounts/api-key-scopes.js";
 import { ApiKeyStore } from "../accounts/api-key-store.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { limitsFrom, secretValues, serverSettings } from "../config.js";
@@ -131,7 +134,7 @@ async function authenticate(app: AppContext, request: Request): Promise<ApiCalle
   if (!account || !(await accountAllowed(app.env, account))) {
     return apiError(403, "forbidden", "This account may not use the API");
   }
-  return { account, keyId: owner.keyId };
+  return { account, keyId: owner.keyId, scopes: owner.scopes };
 }
 
 /** Split `/api/v1/a/b/c` into validated segments after the prefix. */
@@ -295,6 +298,14 @@ export async function handleApi(
     routeName = parts[0] ?? "root";
     const caller = await authenticate(app, request);
     if (caller instanceof Response) return caller;
+    const scope = requiredScope(parts, request.method, caller.keyId);
+    // A resource without a scope is open to no key; it answers like any unknown path.
+    if (scope === UNMAPPED_RESOURCE_SCOPE) throw new ApiError(404, "not_found", "Not found");
+    if (scope && !caller.scopes.includes(scope)) {
+      return apiError(403, "insufficient_scope", `This API key lacks the ${scope} scope`, {
+        "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${scope}"`,
+      });
+    }
     // Only the catalogs, jobs and workflow runs use the decrypted keys; the other routes
     // must keep working (e.g. to revoke an API key) even if a stored key cannot be decrypted.
     const needsKeys =

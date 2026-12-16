@@ -8,7 +8,9 @@
  * re-checks that authorization and the served skill before its job starts.
  * Each step is one multix_run job: same command policy, caps, URL guard,
  * spend guard and cost check. A run advances when it is read: the reader
- * collects the finished step's outputs and starts the next step.
+ * collects the finished step's outputs and starts the next step. A running
+ * run not updated (advanced) for RUN_IDLE_EXPIRY_MS fails when the account's runs are
+ * listed or a new run starts, so abandoned runs do not hold the active slots.
  */
 
 import {
@@ -45,6 +47,7 @@ import {
 import {
   MAX_ACTIVE_RUNS,
   MAX_AUTHORIZATIONS,
+  RUN_IDLE_EXPIRY_MS,
   type StepState,
   type StepStatus,
   type WorkflowAuthorization,
@@ -269,7 +272,7 @@ export class WorkflowManager {
         ? {}
         : {
             authorize: {
-              note: "Running needs your authorization for this revision and digest. Review the steps, then authorize over REST with an API key from /dashboard; MCP cannot authorize.",
+              note: "Running needs your authorization for this revision and digest. Review the steps, then authorize over REST with an API key from /dashboard that has the workflows:authorize scope; MCP cannot authorize.",
               method: "POST",
               path: "/api/v1/workflow-authorizations",
               body: { uri: loaded.uri, revision: loaded.revision, digest: loaded.digest },
@@ -336,11 +339,12 @@ export class WorkflowManager {
     const auth = await this.own.workflowAuthorization(this.me, loaded.ownerId, loaded.name);
     if (!auth || !matches(auth, loaded)) {
       throw new WorkflowError(
-        `${loaded.uri} revision ${loaded.revision} (workflow digest ${loaded.digest}) is not authorized for your account. Review it with describe, then authorize it over REST: POST /api/v1/workflow-authorizations with an API key from /dashboard.`,
+        `${loaded.uri} revision ${loaded.revision} (workflow digest ${loaded.digest}) is not authorized for your account. Review it with describe, then authorize it over REST: POST /api/v1/workflow-authorizations with an API key from /dashboard that has the workflows:authorize scope.`,
         "not_authorized",
       );
     }
     const values = validateRunInputs(loaded.manifest, inputs);
+    await this.expireIdleRuns();
     const at = this.now();
     const run: WorkflowRun = {
       id: newRunId(at),
@@ -411,7 +415,42 @@ export class WorkflowManager {
     throw new WorkflowError("the run kept changing; retry", "conflict");
   }
 
+  /**
+   * Fail every running run not updated for RUN_IDLE_EXPIRY_MS and cancel its
+   * job, if it has one. Runs are not advanced first: an abandoned run must not
+   * start a new paid step without anyone watching it.
+   */
+  private async expireIdleRuns(): Promise<void> {
+    const cutoff = this.now() - RUN_IDLE_EXPIRY_MS;
+    const idle = (await this.own.workflowRuns(this.me)).filter(
+      // Index entries written before updatedAt was kept fall back to createdAt; the full run decides.
+      (r) => r.status === "running" && (r.updatedAt ?? r.createdAt) < cutoff,
+    );
+    for (const summary of idle) await this.expire(summary.id, cutoff);
+  }
+
+  private async expire(runId: string, cutoff: number): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const run = await this.own.workflowRun(this.me, runId);
+      if (!run || isFinished(run) || run.updatedAt >= cutoff) return;
+      const state = run.steps[run.step] as StepState;
+      const jobId = state.jobId ?? run.lease?.jobId;
+      const hours = Math.round(RUN_IDLE_EXPIRY_MS / 3_600_000);
+      state.status = "canceled";
+      run.status = "failed";
+      run.error = `expired: the run did not advance for ${hours} hours (a run advances only when read) while step "${state.id}" was current, so it was stopped to free its active-run slot; start it again`;
+      run.updatedAt = this.now();
+      run.lease = undefined;
+      if (!(await this.own.saveWorkflowRun(this.me, run))) continue;
+      if (jobId && this.ctx.jobs) {
+        await new JobRunner(this.ctx.jobs).cancel(jobId).catch(() => undefined);
+      }
+      return;
+    }
+  }
+
   async list() {
+    await this.expireIdleRuns();
     const [runs, auths] = await Promise.all([
       this.own.workflowRuns(this.me),
       this.own.workflowAuthorizations(this.me),

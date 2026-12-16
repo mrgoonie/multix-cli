@@ -1,9 +1,14 @@
 /**
- * Dashboard card for REST API keys: create, list (name, prefix, creation
- * time) and revoke. A new key is rendered once, in the response to the
+ * Dashboard card for REST API keys: create with chosen scopes, list (name,
+ * prefix, scopes, creation time) and revoke. A new key is rendered once, in the response to the
  * create request, and is never stored or shown again.
  */
 
+import {
+  API_KEY_SCOPES,
+  DEFAULT_API_KEY_SCOPES,
+  effectiveScopes,
+} from "../accounts/api-key-scopes.js";
 import type { ApiKeyRecord } from "../accounts/api-key-store.js";
 import { MAX_API_KEYS_PER_ACCOUNT } from "../accounts/api-key-store.js";
 import { escapeHtml } from "../http-responses.js";
@@ -30,6 +35,16 @@ ${copyField(created.key, t.apiKeys.newLabel, "new-api-key-value", lang)}
 </section>`;
 }
 
+/** Checkboxes for the scopes of a new key; `workflows:authorize` starts unticked. */
+function scopeChoices(t: Messages): string {
+  const a = t.apiKeys;
+  const boxes = API_KEY_SCOPES.map((scope) => {
+    const checked = DEFAULT_API_KEY_SCOPES.includes(scope) ? " checked" : "";
+    return `<label class="scope-choice"><input type="checkbox" name="scope" value="${scope}"${checked}> <span class="mono">${scope}</span> <small class="muted">${escapeHtml(a.scopeHelp[scope])}</small></label>`;
+  }).join("");
+  return `<fieldset class="scopes"><legend>${escapeHtml(a.scopesLegend)}</legend>${boxes}</fieldset>`;
+}
+
 export function apiKeysCard(
   keys: ApiKeyRecord[],
   csrf: string,
@@ -41,7 +56,7 @@ export function apiKeysCard(
     .map(
       (
         k,
-      ) => `<tr><td><strong>${escapeHtml(k.name)}</strong> <span class="mono muted">${escapeHtml(k.prefix)}…</span><br><small class="muted">${a.created(formatDate(k.createdAt))}</small></td>
+      ) => `<tr><td><strong>${escapeHtml(k.name)}</strong> <span class="mono muted">${escapeHtml(k.prefix)}…</span><br><small class="muted">${a.created(formatDate(k.createdAt))} · ${escapeHtml(a.scopes)}: <span class="mono">${escapeHtml(effectiveScopes(k.scopes).join(", ") || a.noScopes)}</span></small></td>
 <td class="end"><form method="post" action="/dashboard/api-keys">${hidden("csrf", csrf)}${hidden("id", k.id)}<button class="btn danger small" name="intent" value="revoke" aria-label="${escapeHtml(`${a.revoke} ${k.name}`)}">${escapeHtml(a.revoke)}</button></form></td></tr>`,
     )
     .join("");
@@ -52,6 +67,7 @@ export function apiKeysCard(
 ${hidden("csrf", csrf)}
 <input type="text" name="name" required maxlength="64" placeholder="${escapeHtml(a.namePlaceholder)}" aria-label="${escapeHtml(a.nameLabel)}" spellcheck="false">
 <button class="btn small" name="intent" value="create">${escapeHtml(a.create)}</button>
+${scopeChoices(t)}
 </form>`
       : `<p class="muted"><small>${escapeHtml(a.limit(MAX_API_KEYS_PER_ACCOUNT))}</small></p>`;
   return `<section class="card" id="api-keys" aria-labelledby="api-keys-h">
