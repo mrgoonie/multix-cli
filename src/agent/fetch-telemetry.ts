@@ -144,7 +144,11 @@ export function installFetchTelemetry(onDryRun: (request: DryRunRequest) => neve
       host = u.host;
       path = u.pathname;
     } catch {}
-    if (!run.requestModel) run.requestModel = modelFromRequest(path, init?.body);
+    // The model this request names; a GET is a poll or lookup (fal status and result
+    // paths carry the model too), never the generation request.
+    const named =
+      modelFromRequest(path, init?.body) ?? (method === "GET" ? undefined : modelInPath(path));
+    if (!run.requestModel) run.requestModel = named;
     let response: Response;
     run.requestsStarted++;
     const unfinished = { method, host, path, started };
@@ -159,6 +163,9 @@ export function installFetchTelemetry(onDryRun: (request: DryRunRequest) => neve
     }
     const callIndex =
       run.calls.push({ method, host, path, status: response.status, ms: Date.now() - started }) - 1;
+    if (response.ok && method !== "GET" && named && !run.generation) {
+      run.generation = { call: callIndex, requested: named };
+    }
     // Read in the background: the caller keeps its own size caps and stall detection.
     const pending = recordUsage(response, method, host, path, callIndex).catch(() => {
       // Telemetry never breaks a command.
@@ -185,6 +192,19 @@ export function modelFromRequest(path: string, body: unknown): string | undefine
       if (typeof value === "string" && value.length > 0 && value.length <= 200) return value;
     }
   } catch {}
+  return undefined;
+}
+
+/**
+ * The command's model (`--model` or a `<model>` argument) when the request path
+ * carries it, as fal (`/fal-ai/flux/dev`) and Replicate
+ * (`/v1/models/<owner>/<name>/predictions`) submit a job whose body names no model.
+ */
+export function modelInPath(path: string): string | undefined {
+  const option = typeof run.options.model === "string" ? run.options.model : undefined;
+  for (const model of [option, run.positionalModel]) {
+    if (model?.includes("/") && path.includes(`/${model}`)) return model;
+  }
   return undefined;
 }
 
@@ -315,11 +335,11 @@ async function recordUsage(
       try {
         body = JSON.parse(text);
       } catch {}
-      run.resolvedModel ??= modelFromResponse(body);
+      if (run.generation?.call === callIndex) run.generation.served ??= modelFromResponse(body);
     } else if (tail !== undefined) {
       const responseId = tail.match(/"responseId"\s*:\s*"([^"\\]{1,128})"/)?.[1];
       body = { ...usageFromTail(tail), ...(responseId ? { responseId } : {}) };
-      run.resolvedModel ??= modelFromTail(tail);
+      if (run.generation?.call === callIndex) run.generation.served ??= modelFromTail(tail);
     }
   }
   const usage = extractUsage(body, response.headers);

@@ -103,7 +103,12 @@ const ID_KEYS = new Set([
   "jobId",
   // Gemini generateContent names its response here.
   "responseId",
+  // ElevenLabs dubbing and HeyGen lipsync jobs.
+  "dubbing_id",
+  "lipsync_id",
 ]);
+/** A Gemini long-running operation (Veo `predictLongRunning`): `models/<model>/operations/<id>`. */
+const OPERATION_NAME = /^[\w./-]+\/operations\/[\w-]+$/;
 const USAGE_HEADERS = [
   "x-request-id",
   "request-id",
@@ -266,6 +271,10 @@ export function extractUsage(body: unknown, headers?: Headers | null): ResponseU
   const obj = asRecord(body);
   if (obj) {
     tokensFrom(obj, out.tokens);
+    const name = obj.name;
+    if (typeof name === "string" && name.length <= 200 && OPERATION_NAME.test(name)) {
+      out.ids.push(name);
+    }
     walk(obj, "", 0, out, held);
   }
   // With a charge summary in the body, only its captured amounts are spend:

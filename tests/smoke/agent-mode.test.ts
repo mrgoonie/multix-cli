@@ -191,6 +191,35 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     },
   );
 
+  it("replicate run takes its <model> argument as the requested model", async () => {
+    const paths: string[] = [];
+    const server = http.createServer((req, res) => {
+      paths.push(`${req.method} ${req.url}`);
+      res.writeHead(201, { "content-type": "application/json" });
+      res.end(JSON.stringify({ id: "pred-1", model: "acme/flux-pro", status: "starting" }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const result = await run(
+        ["replicate", "run", "acme/flux", "--input", "{}", "--async", "--json"],
+        {
+          REPLICATE_API_TOKEN: "test-key-not-real",
+          REPLICATE_BASE_URL: `http://127.0.0.1:${port}/v1`,
+        },
+      );
+      expect(paths).toEqual(["POST /v1/models/acme/flux/predictions"]);
+      const out = envelope(result.stdout);
+      expect(out).toMatchObject({
+        model_requested: "acme/flux",
+        model_resolved: "acme/flux-pro",
+        job: { provider: "replicate", id: "pred-1", attempt: 1 },
+      });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it("redacts a signed URL a provider echoes in its error from the envelope and ledger", async () => {
     const server = http.createServer((_req, res) => {
       res.writeHead(400, { "content-type": "application/json" });
