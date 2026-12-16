@@ -139,8 +139,11 @@ multix atlas run kwaivgi/kling-v4.5-preview/draft-complete --input '{"draft_id":
   giá lại từng request khi submit, nên đây là ước tính.
 - Khi có `ATLASCLOUD_API_KEY`, `--estimate` và `--max-cost` hỏi
   `POST /model/calculate` của Atlas giá của đúng request này (miễn phí, không tạo
-  task). Báo giá đó là giá của tài khoản bạn, đã gồm giảm giá: nó là mức trần đã
-  chứng minh, và multix chỉ giữ nó trong ước tính và biên nhận của lần chạy này.
+  task). Báo giá đó là giá Atlas công bố cho request này trên tài khoản của bạn,
+  đã gồm giảm giá, không phải cam kết về số tiền bị trừ cuối cùng. `--max-cost`
+  so sánh với báo giá này (báo giá mà Atlas đánh dấu là ước tính thì cần
+  `--cost-policy estimate`), và multix chỉ giữ nó trong ước tính và biên nhận của
+  lần chạy này.
 - Không có báo giá (không có key, `--dry-run`, hoặc báo giá lỗi) thì text-to-video
   và image-to-video dùng giá niêm yết theo giây làm ước tính (`--max-cost` cần
   `--cost-policy estimate`), còn lần hoàn thiện bản nháp là `unknown`, nên

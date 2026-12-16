@@ -138,8 +138,11 @@ multix atlas run kwaivgi/kling-v4.5-preview/draft-complete --input '{"draft_id":
   Atlas quotes each request at submit time, so these are estimates.
 - With `ATLASCLOUD_API_KEY` set, `--estimate` and `--max-cost` ask Atlas's
   `POST /model/calculate` for the price of exactly this request (free; it starts
-  no task). That quote is your account's price, discounts included: it is a
-  proven cap, and multix keeps it only in this run's estimate and receipt.
+  no task). That quote is Atlas's stated price for this request on your
+  account, discounts included, not a guarantee of the final charge. `--max-cost`
+  checks against it (a quote Atlas marks as estimated needs
+  `--cost-policy estimate`), and multix keeps it only in this run's estimate
+  and receipt.
 - Without a quote (no key, `--dry-run`, or the quote failed) text-to-video and
   image-to-video use the listed per-second price as an estimate
   (`--max-cost` needs `--cost-policy estimate`), and a draft completion is
