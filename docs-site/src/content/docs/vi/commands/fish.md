@@ -137,7 +137,10 @@ hơn, làm ngắn đi thì rẻ hơn, còn quy tắc phoneme không bao giờ đ
 tính, `--max-cost` và trường `billed_utf8_bytes_estimate` của kết quả áp dụng
 alias inline đúng như Fish mô tả. multix không thấy được quy tắc bên trong từ
 điển đã xuất bản, nên với `--dictionary` ước tính chỉ tính văn bản như khi gửi
-và có cảnh báo về điều đó.
+và có cảnh báo về điều đó. Khi không đọc được `--dictionary-file` ở nơi tính
+giá, như trên MCP server từ xa, nơi file đến dưới dạng URL input mà chỉ job mới
+tải về, giá là không xác định và `--max-cost` (`max_cost_usd`) từ chối chạy với
+`BUDGET_UNPROVEN` thay vì tính giá văn bản trước khi áp dụng alias.
 
 Fish bỏ qua tham chiếu đã xuất bản mà nó không tìm thấy và vẫn trả audio, nên
 multix cảnh báo rằng response 200 không chứng minh từ điển đã được áp dụng.

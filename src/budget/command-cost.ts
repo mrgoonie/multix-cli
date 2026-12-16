@@ -294,6 +294,12 @@ const BUILDERS: Record<string, RequestBuilder> = {
   "fish tts": (o, d) => {
     const text = opt(o, "text") ?? opt(o, "prompt") ?? d.text;
     if (text === undefined) return undefined;
+    // Alias rules can lengthen the text Fish bills, so the raw text is no ceiling.
+    if (opt(o, "dictionary-file") !== undefined && d.fishDictionaries === undefined) {
+      return new Unpriced(
+        "the --dictionary-file alias rules could not be read here, and Fish bills the text after them",
+      );
+    }
     // Fish bills the UTF-8 bytes of the text as synthesized (tags included, inline
     // alias rules applied); the model is the header.
     return {

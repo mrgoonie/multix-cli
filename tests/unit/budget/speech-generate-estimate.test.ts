@@ -192,6 +192,19 @@ describe("fish tts estimates", () => {
     expect(aliased.expected_usd).toBeCloseTo((22 * 50) / 1_000_000, 12);
   });
 
+  it("is unknown when a --dictionary-file is named but its rules were not read, so --max-cost fails closed", () => {
+    const unread = estimateCommand(
+      "fish tts",
+      { text: "50 km/h", "dictionary-file": "dict.json" },
+      { at: LIST },
+    );
+    expect(unread).toMatchObject({ status: "unknown", reason: "missing_input" });
+    expect(unread.detail).toMatch(/--dictionary-file alias rules could not be read/);
+    expect(() => checkBudget(unread, 1, "strict")).toThrow(
+      expect.objectContaining({ code: "BUDGET_UNPROVEN" }),
+    );
+  });
+
   it("reads a --dictionary-file in the CLI preflight; an invalid file is left out", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "multix-fish-dict-"));
     try {

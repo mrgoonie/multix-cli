@@ -134,7 +134,11 @@ costs more, one that shortens it costs less, and phoneme rules never change the
 price. The estimate, `--max-cost`, and the result's `billed_utf8_bytes_estimate`
 apply the inline alias rules the same way Fish documents them. Rules inside a
 published dictionary are not visible to multix, so with `--dictionary` the
-estimate covers the text as sent and a warning says so.
+estimate covers the text as sent and a warning says so. When the
+`--dictionary-file` cannot be read where the price is worked out, as on the
+remote MCP server, where it arrives as an input URL that only the job
+downloads, the price is unknown and `--max-cost` (`max_cost_usd`) refuses the
+run with `BUDGET_UNPROVEN` instead of pricing the text before the aliases.
 
 Fish skips a published reference it cannot resolve and still returns audio, so
 multix warns that a 200 does not prove the dictionary was applied.

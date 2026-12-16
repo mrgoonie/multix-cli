@@ -205,6 +205,7 @@ export async function postJob(
   costPreflight(prepared.command, {
     options: run.options,
     ...(run.args ? { args: run.args } : {}),
+    inputs: run.inputs,
     ...budget,
     ...(prepared.uncappedSpend ? { cost_policy: "strict" } : {}),
   });
