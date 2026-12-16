@@ -131,6 +131,59 @@ số, `.`, `_` hoặc `-`; mật khẩu dài 12 đến 256 ký tự. Nếu log �
 trung, hãy đặt `MULTIX_BOOTSTRAP_TOKEN` từ secret store để token không bao giờ
 xuất hiện trong log.
 
+### Nhận chủ sở hữu từ phía server
+
+Một nền tảng triển khai có thể hoàn tất bootstrap từ backend của nó thay vì
+dùng form, nên không ai nhìn thấy token. Đặt `MULTIX_BOOTSTRAP_TOKEN` (32+ ký
+tự, lấy từ secret store) cùng với `MULTIX_LOCAL_AUTH=true`, rồi gọi một lần
+ngay sau lần triển khai đầu tiên:
+
+```bash
+curl -X POST "$MULTIX_PUBLIC_URL/api/v1/bootstrap/claim" \
+  -H "Authorization: Bearer $MULTIX_BOOTSTRAP_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"owner_email":"owner@example.com","owner_external_id":"workspace-owner-42"}'
+```
+
+Gửi `owner_email`, `owner_external_id` hoặc cả hai (email dài tối đa 254 ký
+tự, id dài 1 đến 256 ký tự in được, không có khoảng trắng). Phản hồi là `200`:
+
+```json
+{
+  "account_id": "local-…",
+  "owner_email": "owner@example.com",
+  "owner_external_id": "workspace-owner-42",
+  "claimed_at": "2026-12-16T09:30:00.000Z",
+  "set_password_url": "https://multix.example.com/dashboard/set-password?token=…",
+  "set_password_expires_at": "2026-12-16T09:45:00.000Z"
+}
+```
+
+- Lần nhận đầu tiên tạo tài khoản cục bộ của chủ sở hữu và đóng setup: từ đó
+  `/dashboard/setup` trả về `404` và token không mở được nó nữa.
+- Sau đó token chỉ dùng để gọi lại lần nhận. Cùng chủ sở hữu (cùng email, so
+  sánh dạng chữ thường, và cùng external id) nhận lại đúng tài khoản cũ, nên có
+  thể thử lại an toàn; chủ sở hữu khác nhận `409` với mã `already_claimed`,
+  và server có admin đã tạo ở `/dashboard/setup` cũng vậy.
+- Thiếu token hoặc token sai nhận `401`. Mọi lần gọi đều được tính vào giới
+  hạn đăng nhập theo IP (`MULTIX_AUTH_RATE_LIMIT`); khi hết lượt, địa chỉ đó
+  nhận `429`, kể cả khi gửi đúng token.
+  Token, email và external id không bao giờ được ghi log.
+- Khi không đặt `MULTIX_BOOTSTRAP_TOKEN`, hoặc không đặt `MULTIX_LOCAL_AUTH`,
+  route trả về `404`. Token do server tự tạo và in ra không được chấp nhận, và
+  bản triển khai Cloudflare được host không có route này.
+- Lần nhận không đặt mật khẩu. Thay vào đó, khi chủ sở hữu chưa có mật khẩu,
+  phản hồi kèm `set_password_url`: một liên kết dùng một lần tới
+  `/dashboard/set-password`, nơi chủ sở hữu chọn username và mật khẩu (cùng
+  quy tắc với form setup) rồi được đăng nhập. Hãy chuyển liên kết cho chủ sở
+  hữu, ví dụ mở nó trong trình duyệt của họ; đừng ghi log hay lưu lại nó.
+- Liên kết chỉ dùng được một lần và hết hạn sau 15 phút
+  (`set_password_expires_at`). Server chỉ lưu bản băm của nó. Mỗi lần nhận
+  cấp một liên kết mới và vô hiệu hóa liên kết trước, nên không bao giờ có quá
+  một liên kết còn hiệu lực; nếu liên kết hết hạn, hãy gọi lại lần nhận. Khi
+  chủ sở hữu đã đặt mật khẩu, `set_password_url` và `set_password_expires_at`
+  là `null`, và bootstrap token không còn chạm được tới tài khoản.
+
 Admin là tài khoản cục bộ duy nhất. Người khác đăng nhập bằng GitHub: đặt
 `GITHUB_CLIENT_ID` và `GITHUB_CLIENT_SECRET` (callback
 `<origin>/oauth/github/callback`) và liệt kê họ trong `MULTIX_ALLOWED_USERS`.
@@ -218,7 +271,7 @@ Bắt buộc:
 
 | Biến | Tác dụng |
 |---|---|
-| `MULTIX_BOOTSTRAP_TOKEN` | Bootstrap token tùy chọn (32+ ký tự). Nếu không đặt, một token được tạo và in ra ở mỗi lần khởi động cho tới khi admin tồn tại. |
+| `MULTIX_BOOTSTRAP_TOKEN` | Bootstrap token tùy chọn (32+ ký tự). Nếu không đặt, một token được tạo và in ra ở mỗi lần khởi động cho tới khi admin tồn tại. Khi đặt, nó cũng bật [nhận chủ sở hữu](#nhận-chủ-sở-hữu-từ-phía-server) một lần tại `POST /api/v1/bootstrap/claim`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Đăng nhập GitHub tùy chọn. |
 | `MULTIX_ALLOWED_USERS` | Login GitHub hoặc email đã xác minh được phép đăng nhập bằng GitHub. Để trống thì không tài khoản GitHub nào được phép. |
 

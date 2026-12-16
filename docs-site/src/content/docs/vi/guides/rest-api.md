@@ -86,6 +86,7 @@ Mọi path đều tương đối với `/api/v1`.
 | Method | Path | Mục đích |
 |---|---|---|
 | `GET` | `/openapi.json` | Tài liệu OpenAPI 3.1. Công khai, không cần key. |
+| `POST` | `/bootstrap/claim` | Chỉ server tự host: nhận chủ sở hữu của server một lần bằng `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>` thay vì API key; trả về `account_id` của chủ sở hữu và, khi chủ sở hữu chưa có mật khẩu, một `set_password_url` dùng một lần. `404` nếu chưa bật. Xem [Nhận chủ sở hữu từ phía server](/vi/guides/self-hosted-server/#nhận-chủ-sở-hữu-từ-phía-server). |
 | `GET` | `/me` | Tài khoản đang gọi (`id`, `login`, `name`) và id của API key đang dùng. |
 | `GET` | `/provider-keys` | Mọi tên provider key kèm `set` và `updated_at`. Không bao giờ trả về giá trị. |
 | `PATCH` | `/provider-keys` | Đặt và xóa nhiều key cùng lúc: `{ "keys": { "NAME": "value" \| null } }`. Toàn bộ body được kiểm tra trước khi ghi bất cứ thứ gì. |

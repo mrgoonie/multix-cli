@@ -86,6 +86,7 @@ All paths are relative to `/api/v1`.
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/openapi.json` | OpenAPI 3.1 document. Public, no key needed. |
+| `POST` | `/bootstrap/claim` | Self-hosted servers only: claim the server's owner once with `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>` instead of an API key; returns the owner's `account_id` and, while the owner has no password, a one-time `set_password_url`. `404` unless enabled. See [Claim the owner from a server](/guides/self-hosted-server/#claim-the-owner-from-a-server). |
 | `GET` | `/me` | The calling account (`id`, `login`, `name`) and the id of the API key used. |
 | `GET` | `/provider-keys` | Every provider key name with `set` and `updated_at`. Values are never returned. |
 | `PATCH` | `/provider-keys` | Set and remove several keys at once: `{ "keys": { "NAME": "value" \| null } }`. The whole body is validated before anything is written. |

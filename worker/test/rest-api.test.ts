@@ -642,10 +642,11 @@ describe("REST API documentation", () => {
   it("documents only routes the router answers", async () => {
     const { browser } = await signedInBrowser({ MULTIX_SKILLS: fakeRegistries() });
     const key = await createApiKey(browser);
-    const paths = openApiDocument(ORIGIN).paths as Record<string, Record<string, unknown>>;
+    const paths = openApiDocument(ORIGIN).paths as Record<string, Record<string, Json>>;
     for (const [path, item] of Object.entries(paths)) {
       for (const method of ["get", "put", "patch", "post", "delete"]) {
-        if (!item[method]) continue;
+        // The bootstrap claim takes no API key and is off here (bootstrap-claim.test.ts).
+        if (!item[method] || !item[method].security[0].apiKey) continue;
         const concrete = path
           .replace("{name}", "GEMINI_API_KEY")
           .replace("{id}", "00000000-0000-4000-8000-000000000000")
@@ -680,7 +681,7 @@ describe("REST API documentation", () => {
       for (const [path, item] of Object.entries(paths)) {
         for (const method of ["get", "put", "patch", "post", "delete"]) {
           const operation = item[method];
-          if (!operation) continue;
+          if (!operation?.security[0].apiKey) continue;
           const [needed] = operation.security[0].apiKey;
           const concrete = path
             .replace("{name}", "GEMINI_API_KEY")
