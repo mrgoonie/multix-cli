@@ -132,9 +132,10 @@ cannot contain `<|` or `|>`. multix refuses these before sending.
 Fish bills the text after alias rules are applied: an alias that expands a key
 costs more, one that shortens it costs less, and phoneme rules never change the
 price. The estimate, `--max-cost`, and the result's `billed_utf8_bytes_estimate`
-apply the inline alias rules the same way Fish documents them. Rules inside a
-published dictionary are not visible to multix, so with `--dictionary` the
-estimate covers the text as sent and a warning says so. When the
+apply the inline alias rules the same way Fish documents them. Rules inside a published dictionary are not
+visible to multix, so with `--dictionary`, or `{id, version}` entries in a
+`--dictionary-file`, the price is unknown and `--max-cost` refuses the run with
+`BUDGET_UNPROVEN`; a warning says so. When the
 `--dictionary-file` cannot be read where the price is worked out, as on the
 remote MCP server, where it arrives as an input URL that only the job
 downloads, the price is unknown and `--max-cost` (`max_cost_usd`) refuses the

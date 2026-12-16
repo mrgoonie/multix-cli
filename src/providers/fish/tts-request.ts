@@ -461,7 +461,7 @@ export function planFishTts(input: FishTtsInput): FishTtsPlan {
   if (dictionaries && "id" in (dictionaries[0] ?? {})) {
     warnings.push(
       "Fish skips a dictionary reference it cannot resolve and still returns audio: a 200 does not prove the dictionary was applied",
-      "Fish bills the text after alias rules are applied; alias rules in a published dictionary version can change the billed length, and the estimate does not see them",
+      "Fish bills the text after alias rules are applied; alias rules in a published dictionary version can change the billed length, and multix cannot see them, so --max-cost refuses the run",
     );
   }
   const billedText = applyAliasRules(text, dictionaries);

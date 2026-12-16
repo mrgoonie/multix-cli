@@ -207,6 +207,24 @@ describe("fish tts estimates", () => {
     expect(aliased.expected_usd).toBeCloseTo((22 * 50) / 1_000_000, 12);
   });
 
+  it("is unknown with published dictionaries, whose alias rules multix cannot read", () => {
+    for (const [options, defaults] of [
+      [{ text: "50 km/h", dictionary: ["dict_1@ver_9"] }, {}],
+      [{ text: "50 km/h", dictionary: "dict_1@ver_9" }, {}],
+      [
+        { text: "50 km/h", dictionaryFile: "refs.json" },
+        { fishDictionaries: [{ id: "dict_1", version: "ver_9" }] },
+      ],
+    ] as const) {
+      const est = estimateCommand("fish tts", options, { at: LIST, ...defaults });
+      expect(est).toMatchObject({ status: "unknown", reason: "missing_input" });
+      expect(est.detail).toMatch(/published pronunciation dictionaries/);
+      expect(() => checkBudget(est, 1, "strict")).toThrow(
+        expect.objectContaining({ code: "BUDGET_UNPROVEN" }),
+      );
+    }
+  });
+
   it("is unknown when a --dictionary-file is named but its rules were not read, so --max-cost fails closed", () => {
     const unread = estimateCommand(
       "fish tts",

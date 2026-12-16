@@ -306,6 +306,15 @@ const BUILDERS: Record<string, RequestBuilder> = {
         "no_price",
       );
     }
+    // Alias rules in a published dictionary version can lengthen the text Fish
+    // bills, and multix cannot see them, so the raw text is no ceiling.
+    const published =
+      list(o.dictionary).length > 0 || (d.fishDictionaries ?? []).some((dict) => "id" in dict);
+    if (published) {
+      return new Unpriced(
+        "published pronunciation dictionaries (--dictionary id@version, or {id, version} entries in --dictionary-file) may hold alias rules multix cannot read, and Fish bills the text after them",
+      );
+    }
     // Alias rules can lengthen the text Fish bills, so the raw text is no ceiling.
     if (opt(o, "dictionary-file") !== undefined && d.fishDictionaries === undefined) {
       return new Unpriced(
