@@ -11,6 +11,7 @@
  */
 
 import type { Command } from "commander";
+import { ProviderError, ValidationError } from "../../../core/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { createLeonardoClient } from "../client.js";
 import { LEONARDO_DEFAULTS } from "../models.js";
@@ -67,8 +68,9 @@ export function registerLeonardoImageToVideoCommand(parent: Command): void {
         const logger = createLogger({ verbose: opts.verbose ?? false });
         const imageType = opts.imageType.toUpperCase() as ImageType;
         if (imageType !== "GENERATED" && imageType !== "UPLOADED") {
-          logger.error(`--image-type must be GENERATED or UPLOADED, got '${opts.imageType}'`);
-          process.exit(2);
+          throw new ValidationError(
+            `--image-type must be GENERATED or UPLOADED, got '${opts.imageType}'`,
+          );
         }
 
         const model = opts.model ?? LEONARDO_DEFAULTS.videoModel;
@@ -96,10 +98,8 @@ export function registerLeonardoImageToVideoCommand(parent: Command): void {
         );
         const jobId = res.motionVideoGenerationJob?.generationId;
 
-        if (!jobId) {
-          logger.error(`No generationId returned by Leonardo: ${JSON.stringify(res)}`);
-          process.exit(1);
-        }
+        // The response echoes the prompt: it stays out of the message.
+        if (!jobId) throw new ProviderError("No generationId returned by Leonardo", "leonardo");
 
         const shouldWait = !!(opts.wait || opts.download);
         if (!shouldWait) {

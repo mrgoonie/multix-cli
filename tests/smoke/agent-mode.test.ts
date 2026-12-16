@@ -22,6 +22,10 @@ const FAKE_MEDIA_CDN = pathToFileURL(
   path.resolve(__dirname, "fixtures/fake-media-cdn-fetch.mjs"),
 ).href;
 
+const FAKE_CF_JSON = pathToFileURL(
+  path.resolve(__dirname, "fixtures/fake-cloudflare-json-fetch.mjs"),
+).href;
+
 // Windows cannot deliver POSIX signals to a child process: kill() ends it outright.
 const describeSignals = process.platform === "win32" ? describe.skip : describe;
 
@@ -137,6 +141,145 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     expect(envelope(result.stdout).request.body.image_url).toBe(
       "https://cdn.example.com/x/a.png?[redacted]",
     );
+  });
+
+  it("dry run next[] and the ledger hide a token query under any credential name", async () => {
+    const result = await run(
+      [
+        "fal",
+        "video",
+        "a cat",
+        "--image-url=https://x.example.com/a.png?auth=SECRET",
+        "--dry-run",
+        "--json",
+      ],
+      { FAL_KEY: "test-key-not-real", HTTPS_PROXY: "http://127.0.0.1:9" },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout + result.stderr).not.toContain("SECRET");
+    expect(envelope(result.stdout).next[0]).toBe(
+      "multix fal video 'a cat' '--image-url=https://x.example.com/a.png?[redacted]' --json",
+    );
+    expect(fs.readFileSync(path.join(tmp, "h.jsonl"), "utf8")).not.toContain("SECRET");
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "Codex EXEC dry run redacts URL queries in the program args",
+    async () => {
+      // A fake `codex` that only answers `codex login status`; the dry run stops before exec.
+      const bin = path.join(tmp, "bin");
+      fs.mkdirSync(bin);
+      fs.writeFileSync(path.join(bin, "codex"), "#!/bin/sh\necho 'Logged in using ChatGPT'\n", {
+        mode: 0o755,
+      });
+      const result = await run(
+        [
+          "openai",
+          "generate",
+          "--prompt",
+          "https://y.example/w?v=PLAINQ https://x.example.com/a.png?auth=SECRET",
+          "--driver",
+          "codex",
+          "--dry-run",
+          "--json",
+        ],
+        { PATH: `${bin}:${env.PATH ?? ""}` },
+      );
+      expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+      const out = envelope(result.stdout);
+      expect(out.request).toMatchObject({ method: "EXEC", url: "codex" });
+      const args = JSON.stringify(out.request.body);
+      expect(args).not.toContain("SECRET");
+      expect(args).not.toContain("PLAINQ");
+      expect(args).toContain("https://x.example.com/a.png?[redacted]");
+    },
+  );
+
+  it("replicate run takes its <model> argument as the requested model", async () => {
+    const paths: string[] = [];
+    const server = http.createServer((req, res) => {
+      paths.push(`${req.method} ${req.url}`);
+      res.writeHead(201, { "content-type": "application/json" });
+      res.end(JSON.stringify({ id: "pred-1", model: "acme/flux-pro", status: "starting" }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const result = await run(
+        ["replicate", "run", "acme/flux", "--input", "{}", "--async", "--json"],
+        {
+          REPLICATE_API_TOKEN: "test-key-not-real",
+          REPLICATE_BASE_URL: `http://127.0.0.1:${port}/v1`,
+        },
+      );
+      expect(paths).toEqual(["POST /v1/models/acme/flux/predictions"]);
+      const out = envelope(result.stdout);
+      expect(out).toMatchObject({
+        model_requested: "acme/flux",
+        model_resolved: "acme/flux-pro",
+        job: { provider: "replicate", id: "pred-1", attempt: 1 },
+      });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  describe("a command that throws after a JSON response it never read", () => {
+    const cloudflare = (delay: string) =>
+      execa(
+        "node",
+        [
+          "--import",
+          FAKE_CF_JSON,
+          CLI,
+          "cloudflare",
+          "generate-speech",
+          "--text",
+          "hi",
+          // Named, so the request path pairs the response's served model with it.
+          "--model",
+          "@cf/myshell-ai/melotts",
+          "--json",
+        ],
+        {
+          reject: false,
+          cwd: tmp,
+          extendEnv: false,
+          env: {
+            ...env,
+            CLOUDFLARE_API_TOKEN: "test-key-not-real",
+            CLOUDFLARE_ACCOUNT_ID: "acct-not-real",
+            FAKE_CF_BODY_DELAY_MS: delay,
+          },
+          timeout: SPAWN_TIMEOUT - 1_000,
+        },
+      );
+
+    it("still reports the job, usage and served model the body carried", async () => {
+      // The body lands after the command has thrown, so only the settle wait records it.
+      const result = await cloudflare("300");
+      expect(result.exitCode).not.toBe(0);
+      const out = envelope(result.stdout);
+      expect(out.ok).toBe(false);
+      expect(out.error.message).toContain("did not return MPEG audio");
+      expect(out).toMatchObject({
+        model_requested: "@cf/myshell-ai/melotts",
+        model_resolved: "@cf/myshell-ai/melotts-served",
+        job: { provider: "cloudflare", id: "cf-req-1" },
+      });
+      expect(out.usage.tokens).toEqual({ input: 12, output: 34, total: 46 });
+    });
+
+    it("bounds the wait when the body never ends", async () => {
+      const started = Date.now();
+      const result = await cloudflare("never");
+      // The settle bound (1 s on this path) plus process start-up, with CI headroom.
+      expect(Date.now() - started).toBeLessThan(6_000);
+      expect(result.timedOut).toBe(false);
+      const out = envelope(result.stdout);
+      expect(out.ok).toBe(false);
+      expect(out.error.message).toContain("did not return MPEG audio");
+    });
   });
 
   it("redacts a signed URL a provider echoes in its error from the envelope and ledger", async () => {

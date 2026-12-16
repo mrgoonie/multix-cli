@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
+import { ValidationError } from "../../../core/errors.js";
 import { downloadFile } from "../../../core/http-client.js";
 import {
   finalizeGeneratedImages,
@@ -80,14 +81,14 @@ export function registerLeonardoImageToImageCommand(parent: Command): void {
         const logger = createLogger({ verbose: opts.verbose ?? false });
         const imageType = opts.imageType.toUpperCase() as ImageType;
         if (imageType !== "GENERATED" && imageType !== "UPLOADED") {
-          logger.error(`--image-type must be GENERATED or UPLOADED, got '${opts.imageType}'`);
-          process.exit(2);
+          throw new ValidationError(
+            `--image-type must be GENERATED or UPLOADED, got '${opts.imageType}'`,
+          );
         }
 
         const initStrength = Number.parseFloat(opts.initStrength);
         if (Number.isNaN(initStrength) || initStrength < 0 || initStrength > 0.9) {
-          logger.error("--init-strength must be a number in [0.0, 0.9]");
-          process.exit(2);
+          throw new ValidationError("--init-strength must be a number in [0.0, 0.9]");
         }
 
         const client = createLeonardoClient();

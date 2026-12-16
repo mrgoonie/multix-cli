@@ -161,6 +161,27 @@ describe("redactUrlsInText", () => {
     expect(out).not.toContain("SECRET4");
     expect(JSON.parse(out).error.message).toBe('cannot fetch "https://x.test/a.mp3?[redacted]"');
   });
+
+  it("redacts the rest of a query after an apostrophe and keeps a closing quote", () => {
+    expect(redactUrlsInText("https://a.example/x?name=it's&sig=SECRET8")).toBe(
+      "https://a.example/x?[redacted]",
+    );
+    expect(redactUrlsInText("failed https://a.example/x?a=it's&b='c'&sig=SECRET8 done")).toBe(
+      "failed https://a.example/x?[redacted] done",
+    );
+    // A tail left after a URL with a space is cut at the apostrophe the same way.
+    expect(redactUrlsInText("https://a.example/a b?name=it's&sig=SECRET8")).toBe(
+      "https://a.example/a b?[redacted]",
+    );
+    const body = JSON.stringify({ message: "bad https://a.example/x?q=it's&sig=SECRET8" });
+    const out = redactUrlsInText(body);
+    expect(out).not.toContain("SECRET8");
+    expect(JSON.parse(out).message).toBe("bad https://a.example/x?[redacted]");
+    expect(redactUrlsInText(out)).toBe(out);
+    expect(redactUrlsInText("see 'https://a.example/x?sig=SECRET8' now, n=1")).toBe(
+      "see 'https://a.example/x?[redacted]' now, n=1",
+    );
+  });
 });
 
 describe("HttpError", () => {

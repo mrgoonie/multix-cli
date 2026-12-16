@@ -63,8 +63,15 @@ export interface RunState {
   externalRuns: string[];
   /** Model named by the first provider request that names one. */
   requestModel?: string;
-  /** Model the first provider response that reports one names as served (alias or route resolved). */
-  resolvedModel?: string;
+  /** The action's `<model>` argument (`replicate run <model>`, `fal run <model>`). */
+  positionalModel?: string;
+  /**
+   * The generation request: the first successful non-GET request that named a
+   * model (body, path, or the command's model in its path), the model it asked
+   * for, and the model its own response reports serving (alias or route
+   * resolved). Polls, result reads and failed attempts never fill it.
+   */
+  generation?: { call: number; requested: string; served?: string };
   /** Structured result a command reports for the envelope's `data` (wins over parsed stdout). */
   data?: unknown;
   /** stdout/stderr text captured in JSON mode. */
@@ -187,6 +194,9 @@ export interface JobIdentity {
   attempt: number;
 }
 
+/** Command groups that send one command to other providers (`speech`, `scene`). */
+const ROUTING_GROUPS = new Set(["speech", "scene"]);
+
 /** Upload endpoints: the id they return names an input file, not the job. */
 const UPLOAD_PATH = /upload|\/(files|assets)(\/|$)/i;
 
@@ -200,7 +210,8 @@ export function namesJob(call: HttpCall | undefined, submit: boolean): boolean {
  * The provider job or request this run is about: the in-flight job when one
  * was tracked, else the job the command named, else the first id a successful submit (non-GET, not an upload)
  * returned, else the first id a successful GET returned. Ids from failed calls
- * stay in provider_ids but never name the job.
+ * stay in provider_ids but never name the job. `provider` is the command group,
+ * or the API host for a group that routes to other providers.
  */
 export function jobIdentity(state: RunState = run): JobIdentity | undefined {
   if (!state.group) return undefined;
@@ -227,7 +238,9 @@ export function jobIdentity(state: RunState = run): JobIdentity | undefined {
               (c.status === 0 || c.status >= 400),
           ).length
       : 0;
-  return { provider: state.group, id, attempt: 1 + failedBefore };
+  // Groups that route to other providers name the API host that returned the id.
+  const provider = ROUTING_GROUPS.has(state.group) && call?.host ? call.host : state.group;
+  return { provider, id, attempt: 1 + failedBefore };
 }
 
 /** Combine every response's usage into one summary. */

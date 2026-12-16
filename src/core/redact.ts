@@ -47,6 +47,13 @@ function redactTail(tail: string): string {
   return start >= 0 && tail.includes("=", start) ? `${tail.slice(0, start)}?[redacted]` : tail;
 }
 /**
+ * The rest of a query cut short at an apostrophe (`?name=it's&sig=S`): an
+ * apostrophe right after a redacted query, followed by a run that still holds
+ * a `=` or `&`. A closing quote (`'https://…?sig=S' now`) is followed by
+ * whitespace or punctuation without either, so it stays.
+ */
+const APOSTROPHE_REST = /\?\[redacted\]'(?=[^\s"<>\\]*[=&])[^\s"<>\\]*/g;
+/**
  * The rest of a query cut short at a JSON escape (`\u0026` for "&", `\/`),
  * as Go and PHP encoders write them. Stops before `\"` so JSON stays valid.
  */
@@ -62,5 +69,6 @@ export function redactUrlsInText(text: string): string {
   return text
     .replace(URL_IN_TEXT, (u) => (u.includes("?[redacted]") ? u : redactUrl(u)))
     .replace(QUERY_TAIL, redactTail)
+    .replace(APOSTROPHE_REST, "?[redacted]")
     .replace(ESCAPED_REST, "?[redacted]");
 }

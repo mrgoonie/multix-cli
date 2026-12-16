@@ -8,13 +8,19 @@
  * error (TIMEOUT) naming the command that finishes the job. A BytePlus task
  * that succeeds with no output URL is unusable output: a non-terminal job
  * failure naming the task, not a failed job. None of them call
- * process.exit. Fake timers skip the poll intervals. No network.
+ * process.exit. Input checks throw a ValidationError before any request, and a
+ * Leonardo response with no job id or no video URL throws a short provider
+ * error without the payload. Fake timers skip the poll intervals. No network.
  */
 
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { classifyError } from "../../../src/core/error-classify.js";
-import { ProviderJobFailedError } from "../../../src/core/errors.js";
+import {
+  ProviderError,
+  ProviderJobFailedError,
+  ValidationError,
+} from "../../../src/core/errors.js";
 import { registerBytePlusCommands } from "../../../src/providers/byteplus/commands/index.js";
 import { registerLeonardoCommands } from "../../../src/providers/leonardo/commands/index.js";
 import { registerOpenRouterCommands } from "../../../src/providers/openrouter/commands/index.js";
@@ -323,4 +329,89 @@ describe("leonardo generation waits", () => {
       });
     },
   );
+});
+
+describe("input checks throw a validation error before any request", () => {
+  const SIX_IMAGES = Array.from({ length: 6 }, (_, i) => `https://cdn.example.com/${i}.png`);
+
+  it.each([
+    [
+      "leonardo image-to-video --image-type",
+      ["leonardo", "image-to-video", "img-1", "--prompt", PROMPT, "--image-type", "OTHER"],
+      "--image-type must be GENERATED or UPLOADED, got 'OTHER'",
+    ],
+    [
+      "leonardo image-to-image --image-type",
+      ["leonardo", "image-to-image", "--prompt", PROMPT, "--ref", "img-1", "--image-type", "x"],
+      "--image-type must be GENERATED or UPLOADED, got 'x'",
+    ],
+    [
+      "leonardo image-to-image --init-strength",
+      ["leonardo", "image-to-image", "--prompt", PROMPT, "--ref", "img-1", "--init-strength", "2"],
+      "--init-strength must be a number in [0.0, 0.9]",
+    ],
+    [
+      "byteplus reference-to-video without references",
+      ["byteplus", "reference-to-video", "--prompt", PROMPT],
+      "At least one --ref-image / --ref-video / --ref-audio is required",
+    ],
+    [
+      "byteplus generate-3d with six images",
+      ["byteplus", "generate-3d", "--prompt", PROMPT, "--input-image", ...SIX_IMAGES],
+      "BytePlus 3D supports at most 5 reference images.",
+    ],
+    [
+      "byteplus generate-3d without prompt or image",
+      ["byteplus", "generate-3d"],
+      "Provide --prompt and/or --input-image to describe the 3D content.",
+    ],
+  ])("%s", async (_name, argv, message) => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const error = await runAndCatch(argv);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(classifyError(error)).toMatchObject({ code: "INVALID_INPUT", message });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("leonardo responses with nothing usable", () => {
+  const SUBMITTED = { motionVideoGenerationJob: { generationId: "gen-5" } };
+
+  it.each([
+    ["video", ["leonardo", "video", PROMPT]],
+    ["image-to-video", ["leonardo", "image-to-video", "img-1", "--prompt", PROMPT]],
+  ])("%s throws a missing generationId without the payload", async (_name, argv) => {
+    // The submit response echoes the prompt and a signed URL, and names no job.
+    stubFetch({}, { motionVideoGenerationJob: { prompt: PROMPT, imageUrl: SIGNED } });
+    const error = await runAndCatch(argv);
+    expect(error).toBeInstanceOf(ProviderError);
+    expect((error as Error).message).toBe("No generationId returned by Leonardo");
+  });
+
+  it.each([
+    ["video --download", ["leonardo", "video", PROMPT, "--download"]],
+    [
+      "image-to-video --download",
+      ["leonardo", "image-to-video", "img-1", "--prompt", PROMPT, "--download"],
+    ],
+  ])("%s throws a completed generation with no video URL without the payload", async (_n, argv) => {
+    stubFetch(
+      {
+        generations_by_pk: {
+          id: "gen-5",
+          status: "COMPLETE",
+          prompt: PROMPT,
+          generated_images: [{ url: SIGNED }],
+        },
+      },
+      SUBMITTED,
+    );
+    const error = await runAndCatch(argv);
+    const message =
+      "Leonardo generation gen-5 completed but returned no video URL; inspect it with: multix leonardo status gen-5";
+    expect(error).toBeInstanceOf(ProviderJobFailedError);
+    expect((error as ProviderJobFailedError).terminal).toBe(false);
+    expect(classifyError(error)).toMatchObject({ code: "UNKNOWN", message });
+  });
 });

@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { Command } from "commander";
 import { exitWithError, installAgentRuntime, writeOut } from "./agent/agent-runtime.js";
+import { settleTelemetry } from "./agent/fetch-telemetry.js";
 import { AGENT_INTRO } from "./commands/agent/agent-intro.js";
 import { registerCommands } from "./commands/index.js";
 import { loadEnv } from "./core/index.js";
@@ -41,4 +42,11 @@ registerCommands(program);
 // --json, --dry-run, classified errors and the run history for every command.
 installAgentRuntime(program, pkg.version as string);
 
-program.parseAsync(process.argv).catch((err: unknown) => exitWithError(err));
+program.parseAsync(process.argv).catch(async (err: unknown) => {
+  // A failure right after a response still reports the usage, model and job it carried.
+  // Shorter than the success path's 2 s: a JSON body that already arrived parses in
+  // milliseconds, and only a stalled one (which the command gave up on) reaches the bound,
+  // so the wait must not hold an error exit long.
+  await settleTelemetry(1_000);
+  exitWithError(err);
+});

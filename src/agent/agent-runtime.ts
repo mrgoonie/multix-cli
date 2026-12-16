@@ -31,6 +31,7 @@ import {
   installFetchTelemetry,
   recordUnfinishedCalls,
   settleTelemetry,
+  shortenText,
 } from "./fetch-telemetry.js";
 import { appendHistory, newHistoryId, redactArgv } from "./history-store.js";
 import { type OutputFile, type OutputWarning, inspectOutput } from "./output-file-inspect.js";
@@ -357,11 +358,15 @@ export function finalizeRun(input: FinalizeInput): number {
   const recorded =
     Boolean(run.command) && !UNRECORDED.test(run.command) && (run.actionStarted || failed);
   const historyId = recorded ? newHistoryId(run.startedAt) : undefined;
-  const optionModel = typeof run.options.model === "string" ? run.options.model : undefined;
+  const optionModel =
+    typeof run.options.model === "string" ? run.options.model : run.positionalModel;
   const model = run.requestModel ?? optionModel;
   const spendLookup = SPEND_LOOKUPS.test(run.command);
   // A spend lookup reads another run's generation: its model and id are not this run's.
-  const modelResolved = notSent || spendLookup ? null : (run.resolvedModel ?? null);
+  const generation = notSent || spendLookup ? undefined : run.generation;
+  // Requested and served model of the same (generation) request; never a guess.
+  const modelRequested = generation?.requested ?? model;
+  const modelResolved = generation?.served ?? null;
   const job = notSent || spendLookup ? undefined : jobIdentity();
   const usage = spendLookup ? undefined : summarizeUsage();
   const httpErrors = run.calls.filter((c) => c.status === 0 || c.status >= 400).length;
@@ -423,8 +428,8 @@ export function finalizeRun(input: FinalizeInput): number {
       command: run.command,
       provider: run.group,
       ...(model ? { model } : {}),
-      ...(model || modelResolved
-        ? { model_requested: model ?? null, model_resolved: modelResolved }
+      ...(modelRequested || modelResolved
+        ? { model_requested: modelRequested ?? null, model_resolved: modelResolved }
         : {}),
       ...(job ? { job } : {}),
       argv: redactArgv(run.argv),
@@ -461,7 +466,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(run.group ? { provider: run.group } : {}),
       ...(run.route ? { route: { ...run.route, args: redactArgv(run.route.args) } } : {}),
       ...(model ? { model } : {}),
-      model_requested: model ?? null,
+      model_requested: modelRequested ?? null,
       model_resolved: modelResolved,
       ...(job ? { job } : {}),
       ...(dryRun ? { dry_run: true } : {}),
@@ -540,10 +545,14 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
       run.externalRuns.push(name);
       return;
     }
-    const body = args.map((a) => (a.length > 400 ? `<${a.length} chars>` : a));
+    // Shown only, never replayed: every URL query is redacted, as in request bodies.
+    const body = args.map(shortenText);
     realExit(finalizeRun({ exitCode: 0, dryRunRequest: { method: "EXEC", url: name, body } }));
   });
 
+  // Synchronous: a response the command read with json()/text() is already recorded
+  // (fetch-telemetry records it as that read resolves), so its usage, model and job
+  // are not lost; only a body the command never read can still be in flight here.
   process.exit = ((code?: number | string | null) => {
     const numeric = typeof code === "number" ? code : Number(code ?? process.exitCode ?? 0) || 0;
     return realExit(finalizeRun({ exitCode: numeric }));
@@ -561,6 +570,7 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
       return;
     }
     run.options = action.opts();
+    run.positionalModel = positionalModel(action);
     run.dryRun = Boolean(run.options.dryRun) && !ownDryRun.has(action);
     if (run.dryRun && LOCAL_GROUPS.has(names[0] ?? "")) {
       realExit(finalizeRun({ exitCode: 0, dryRunLocal: true }));
@@ -577,6 +587,13 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
     const code = typeof process.exitCode === "number" ? process.exitCode : 0;
     process.exitCode = finalizeRun({ exitCode: code });
   });
+}
+
+/** The value of an action's `<model>` argument, when it has one. */
+function positionalModel(action: Command): string | undefined {
+  const at = action.registeredArguments.findIndex((a) => a.name() === "model");
+  const value = at >= 0 ? action.processedArgs[at] : undefined;
+  return typeof value === "string" && value.length > 0 && value.length <= 200 ? value : undefined;
 }
 
 /** Top-level error handler: classify, print, exit. */

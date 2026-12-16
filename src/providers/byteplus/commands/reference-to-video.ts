@@ -5,6 +5,7 @@
 
 import path from "node:path";
 import type { Command } from "commander";
+import { ValidationError } from "../../../core/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
@@ -93,8 +94,9 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
           ...opts.refAudio.map((s) => ({ kind: "audio" as const, spec: s })),
         ];
         if (specs.length === 0) {
-          logger.error("At least one --ref-image / --ref-video / --ref-audio is required");
-          process.exit(2);
+          throw new ValidationError(
+            "At least one --ref-image / --ref-video / --ref-audio is required",
+          );
         }
 
         const refs = await resolveRefSpecs(specs, logger);
