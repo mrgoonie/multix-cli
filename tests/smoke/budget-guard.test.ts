@@ -185,6 +185,50 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     expect(ledger()[0].cost.operation_id).toBe("job-42");
   });
 
+  it("generate --estimate prices a provider's default image and video model", async () => {
+    const image = await run([
+      "generate",
+      "image",
+      "--provider",
+      "replicate",
+      "a fox",
+      "--estimate",
+      "--json",
+    ]);
+    expect(image.exitCode).toBe(0);
+    expect(envelope(image.stdout).estimate).toMatchObject({
+      status: "estimated",
+      model: "black-forest-labs/flux-schnell",
+      high_usd: 0.003,
+      upper_bound: "proven",
+      rate: { source: "https://replicate.com/black-forest-labs/flux-schnell" },
+    });
+    const video = await run([
+      "generate",
+      "video",
+      "--provider",
+      "minimax",
+      "a fox",
+      "--max-cost",
+      "0.1",
+      "--json",
+    ]);
+    expect(video.exitCode).toBe(2);
+    expect(envelope(video.stdout).error.code).toBe("BUDGET_EXCEEDED");
+    const unpriced = await run([
+      "generate",
+      "image",
+      "--provider",
+      "leonardo",
+      "a fox",
+      "--max-cost",
+      "1",
+      "--json",
+    ]);
+    expect(unpriced.exitCode).toBe(2);
+    expect(envelope(unpriced.stdout).error.code).toBe("BUDGET_UNPROVEN");
+  });
+
   it("--estimate prices openrouter tts from the OpenRouter catalog and sends nothing", async () => {
     const result = await run([
       "openrouter",

@@ -607,13 +607,13 @@ describe("workflow runs", () => {
     expect(after.error).toMatch(/Refusing to run/);
     expect(backend.started).toHaveLength(1);
 
-    // A command with no price cannot run under a budget at all.
+    // A command without a proven ceiling (gemini image tokens) cannot run under a strict budget.
     const { registries: r2, backend: b2, manager: m2 } = setup();
     await publishWorkflow(r2);
     await authorize(m2(), URI, { max_cost_usd: 5 });
     const unknown = await m2().start(URI, { subject: "a fox" });
     expect(unknown.status).toBe("failed");
-    expect(unknown.error).toMatch(/cost of gemini/);
+    expect(unknown.error).toMatch(/Refusing to run: .*not a proven cap/);
     expect(b2.started).toEqual([]);
   });
 

@@ -75,6 +75,8 @@ multix generate upscale --provider leonardo --image <leonardo-image-id>
 | `--wait-timeout <ms>` | Thời gian chờ. Mặc định: `MULTIX_WAIT_TIMEOUT`, nếu không thì theo lệnh provider. |
 | `--json`, `--dry-run`, `--estimate`, `--max-cost`, `--cost-policy` | Chuyển cho lệnh provider. `--max-cost` bị từ chối khi lệnh đó không áp được. |
 
+`--estimate` định giá model ảnh và video mặc định của gemini (ảnh), minimax, openrouter (ảnh), fal, replicate, byteplus (ảnh), runway, cloudflare (video), atlas, sume và toapis theo bảng giá của chính provider. Video Gemini, OpenAI, Leonardo, ảnh Cloudflare, video BytePlus, HeyGen và TopView vẫn là `unknown` (không bao giờ là $0), nên `--max-cost` từ chối chúng; xem [Giá ảnh và video](/vi/reference/for-ai-agents/#giá-ảnh-và-video) để biết giá, nguồn và lý do.
+
 Request mà lệnh provider không nhận được (task không hỗ trợ, flag không có
 tương đương, file local khi cần URL) sẽ lỗi `CONFIG_ERROR` (exit 3) trước mọi
 request, nêu từng trường và các provider làm được task đó.

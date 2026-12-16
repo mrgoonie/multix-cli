@@ -180,9 +180,47 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | `speech generate` | Giá của từng route, tính như `gemini generate-speech`, `elevenlabs tts` hoặc `fish tts`; văn bản từ `--text` hoặc `--text-file` | Như provider đó. Với Gemini, `--style` được tính vào mức cao; với ElevenLabs, `--extra elevenlabs.previous_text`/`next_text` được tính vào mức cao. Kế hoạch có `--fallback` được tính theo route đắt nhất và chỉ được chứng minh khi mọi route đều được chứng minh. Một route trên provider khác (OpenAI, MiniMax, Atlas) hoặc model ElevenLabs chưa có giá (`eleven_v3_conversational`) khiến cả lần chạy là `unknown`. Qua MCP, `text-file` không được tính giá. |
 | `atlas 3d`, và `atlas run` với model 3D | Bảng giá trực tiếp của Atlas Cloud (`/api/v1/pricing/models`, được cache như `multix models --live`): mỗi model 3D một mức giá theo từng cấu hình. `atlas 3d` không đặt thiết lập nào ảnh hưởng đến giá, nên áp dụng giá với thiết lập mặc định của model; `atlas run` thu hẹp các cấu hình theo thiết lập mà `--input` đặt. `data.price` của prediction đã hoàn tất (số tiền Atlas đã tính) là `cost.actual_usd` (`provider_reported`) cho lần chạy có chờ kết quả và cho `atlas status`. Khi không có nó, nếu ước tính chỉ ra đúng một mức giá cho thiết lập của request, lần chạy thành công có chờ kết quả báo mức giá đó (`computed`, `actual_source: "list_price"`); lần submit `--async` thì không | Chỉ được chứng minh với model có một mức giá duy nhất mà Atlas không báo giá lại (Hi3D); các model khác là ước tính (Atlas báo giá cuối cùng lúc submit), nên `--max-cost` cần `--cost-policy estimate`. Khi không đọc được bảng giá, hoặc bảng giá cũ hơn 7 ngày, ước tính là `unknown`. Qua MCP, Atlas 3D không được tính giá. |
 | `fal run` / `atlas run` với endpoint Kling 4.5 Preview | Số giây của `duration` được yêu cầu (mặc định 10) ở `resolution` được yêu cầu (mặc định 1080p): fal $0.049/giây ở 480p và $0.197/giây ở 1080p, giá niêm yết của Atlas $0.06006/giây và $0.22386/giây. Khi có `ATLASCLOUD_API_KEY`, CLI tính giá lần chạy Atlas bằng báo giá `POST /model/calculate` của chính Atlas cho request (miễn phí, riêng cho tài khoản, không bao giờ được cache). Ước tính của bản nháp 480p ghi lần chuyển lên 1080p như một khoản phí riêng | fal: được chứng minh. Atlas: ước tính, hoặc được chứng minh khi Atlas đã báo giá request. Lần chuyển đổi bản nháp (request không có độ dài bản nháp), `duration: null` của fal, `duration` ngoài khoảng hoặc `resolution` không được hỗ trợ là `unknown`. Qua MCP, id model lấy từ `args[0]`; báo giá Atlas chỉ có trên CLI. |
+| Các lệnh ảnh và video mà `multix generate` chuyển tới, với model mặc định (xem [Giá ảnh và video](#giá-ảnh-và-video)) | Theo ảnh, theo giây video, theo video hoặc theo megapixel, lấy từ trang giá của chính từng provider (`src/budget/media-rates.ts`, kiểm tra 2026-12-16) | Đã chứng minh khi request cố định số đơn vị và bậc giá (MiniMax, Runway, fal, Replicate, BytePlus Seedream, video Cloudflare); là ước tính với ảnh Gemini và OpenRouter (token tính thêm ngoài giá ảnh) và khi không đặt kích thước hay độ phân giải (tính trên mọi bậc giá). |
+| `atlas image`, `atlas image-to-image`, `atlas video`, `atlas image-to-video` | Bảng giá trực tiếp của Atlas Cloud (`/api/v1/pricing/models`, cache 24 giờ): giá mỗi ảnh (`/pic`) nhân `--num-images`, hoặc giá mỗi giây (`/s`) nhân `--duration` (thời lượng mặc định Atlas dùng để báo giá khi không đặt), ở các dòng khớp `--resolution`/`--size`. Không bao giờ dùng `base_price` của `/models`, vốn chỉ là cấu hình rẻ nhất. Bảng giá chỉ được tải khi lần chạy yêu cầu tính giá | Là ước tính với model Atlas báo giá lại lúc submit (phần lớn), nên `--max-cost` cần `--cost-policy estimate`. Đơn vị tính khác (token, megapixel), không đọc được bảng giá, hoặc bảng giá cũ hơn 7 ngày: `unknown`. Qua MCP, ảnh và video Atlas không được tính giá. |
 
 Mọi lệnh hoặc model khác có trạng thái ước tính `unknown`, không bao giờ là $0,
 và `--max-cost` từ chối chạy.
+
+### Giá ảnh và video
+
+`multix generate image|video --estimate` chạy lệnh của provider và tính giá
+model mặc định của nó (áp dụng biến môi trường ghi đè như `REPLICATE_IMAGE_MODEL`).
+Giá kiểm tra ngày 2026-12-16:
+
+| Lệnh | Model mặc định | Giá (USD) | Nguồn |
+| --- | --- | --- | --- |
+| `gemini generate` | `gemini-3.1-flash-image` | $0.045 / $0.067 / $0.101 / $0.151 mỗi ảnh 0.5K / 1K / 2K / 4K, cộng token đầu vào và token văn bản/suy nghĩ | [Bảng giá Gemini API](https://aistudio.google.com/docs/pricing) |
+| `gemini image-to-image` | `gemini-2.5-flash-image` | $0.039 mỗi ảnh, cộng token | như trên |
+| `minimax generate`, `minimax image-to-image` | `image-01` | $0.0035 mỗi ảnh | [Bảng giá MiniMax](https://platform.minimax.io/docs/guides/pricing) |
+| `minimax generate-video` | `MiniMax-Hailuo-2.3` | $0.28 (768P 6 s), $0.56 (768P 10 s), $0.49 (1080P 6 s, mặc định) mỗi video; 1080P 10 s không có giá | như trên |
+| `openrouter generate` | `google/gemini-3.1-flash-image` | đầu ra ảnh $60 / 1M token: $0.0672 mỗi ảnh 1K (theo số token của Google), cộng token prompt/văn bản | [Endpoint OpenRouter](https://openrouter.ai/api/v1/models/google/gemini-3.1-flash-image/endpoints) |
+| `openrouter image-to-image` | `google/gemini-2.5-flash-image` | $0.0387 mỗi ảnh, cộng token | như trên, cho model đó |
+| `fal image` | `fal-ai/flux/schnell` | $0.003 mỗi megapixel, làm tròn lên theo từng ảnh | [Trang model fal](https://fal.ai/models/fal-ai/flux/schnell) |
+| `fal video` | `fal-ai/kling-video/v1.6/standard/{text,image}-to-video` | $0.056 mỗi giây (5 hoặc 10 s) | [Trang model fal](https://fal.ai/models/fal-ai/kling-video/v1.6/standard/text-to-video) |
+| `replicate image` | `black-forest-labs/flux-schnell` | $0.003 mỗi ảnh | [Trang model Replicate](https://replicate.com/black-forest-labs/flux-schnell) |
+| `replicate video`, `cloudflare generate-video` | `prunaai/p-video` | $0.02 / $0.04 mỗi giây ở 720p / 1080p, chế độ draft $0.005 / $0.01 (video Cloudflare do Replicate tính tiền) | [Trang model Replicate](https://replicate.com/prunaai/p-video) |
+| `byteplus generate`, `byteplus image-to-image` | `seedream-4-0-250828` | $0.03 mỗi ảnh đầu ra | [Bảng giá BytePlus ModelArk](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) |
+| `runway image` | `gen4_image` | 5 credit (720p) hoặc 8 credit (1080p) mỗi ảnh, $0.01 mỗi credit | [Bảng giá Runway API](https://docs.dev.runwayml.com/guides/pricing/) |
+| `runway video` | `gen4.5` | 12 credit mỗi giây | như trên |
+| `atlas image`, `atlas video` và dạng có ảnh đầu vào | `black-forest-labs/flux-schnell`, `bytedance/seedance-v1-pro-fast/*` | Bảng giá trực tiếp của Atlas | [Bảng giá Atlas](https://www.atlascloud.ai/pricing/models) |
+
+Không được tính giá, và lý do (`--estimate` báo `unknown` kèm lý do này; `--max-cost` từ chối):
+
+| Lệnh | Lý do |
+| --- | --- |
+| `gemini generate-video`, `gemini image-to-video` | Trang giá của Google không có giá cho model mặc định `gemini-omni-1.1-flash`. |
+| `openai generate`, `openai image-to-image` | `gpt-image-2` tính tiền theo token ảnh và OpenAI không công bố số token mỗi ảnh, chỉ có công cụ tính. |
+| `openrouter image-to-video` | Danh sách model video của OpenRouter không có giá cho mỗi lần chạy. |
+| `leonardo generate`, `image-to-image`, `video`, `image-to-video`, `upscale` | Leonardo tính bằng API credit; số credit mỗi lần tạo chỉ có từ công cụ tính trên web app, không có giá USD mỗi lần chạy. |
+| `cloudflare generate` | Workers AI tính theo ô 512x512 và theo step, và Cloudflare không ghi kích thước ảnh đầu ra. |
+| `byteplus video`, `byteplus image-to-video` | BytePlus định giá Seedance 2.0 dưới id `dreamina-seedance-2-0-260128`, không phải id `seedance-2.0` mà multix gửi. |
+| `heygen model-video`, `heygen lipsync` | HeyGen chỉ hiện giá API tự phục vụ sau khi đăng nhập; endpoint báo giá trả lời theo từng tài khoản. |
+| `topview run` | Danh mục giá API Platform của TopView chưa được dùng để tính giá trước khi chạy. |
 
 ### Bảng giá
 

@@ -7,6 +7,10 @@
  */
 
 import { BudgetError, ConfigError } from "../core/errors.js";
+import {
+  type AtlasMediaPriceSnapshot,
+  estimateAtlasMediaCost,
+} from "../providers/atlascloud/media-pricing.js";
 import { ATLAS_DEFAULT_MODELS } from "../providers/atlascloud/models.js";
 import { type Atlas3dPriceSnapshot, estimateAtlas3dCost } from "../providers/atlascloud/pricing.js";
 import { TASK_DEFAULTS as ELEVENLABS_DEFAULTS } from "../providers/elevenlabs/models.js";
@@ -41,6 +45,7 @@ import {
   estimateKlingPreviewCost,
   klingPreviewRun,
 } from "./kling-preview-cost.js";
+import { estimateMediaCost, isMediaCommand, mediaCommands } from "./media-cost.js";
 
 export type CostPolicy = "strict" | "estimate";
 export const COST_POLICIES: readonly CostPolicy[] = ["strict", "estimate"];
@@ -54,6 +59,12 @@ function camel(name: string): string {
 function opt(options: Options, name: string): string | undefined {
   const value = options[name] ?? options[camel(name)];
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/** A string or number option as text (commander gives strings, MCP may give numbers). */
+function optText(options: Options, name: string): string | undefined {
+  const value = options[name] ?? options[camel(name)];
+  return typeof value === "number" ? String(value) : opt(options, name)?.trim();
 }
 
 export interface CommandDefaults {
@@ -88,6 +99,13 @@ export interface CommandDefaults {
    * (POST /model/calculate with the caller's key), or why none was read.
    */
   atlasQuote?: AtlasQuote | AtlasQuoteFailure;
+  /**
+   * `atlas image|image-to-image|video|image-to-video`: the cached Atlas Cloud
+   * image or video price list, read by a caller that has the cache.
+   */
+  atlasMediaPrices?: AtlasMediaPriceSnapshot;
+  /** `replicate image|video --input`: the parsed extra input, read by a caller that can read an @file. */
+  mediaInput?: Record<string, unknown>;
   at?: Date;
 }
 
@@ -354,6 +372,13 @@ function inlineInput(options: Options): Record<string, unknown> | undefined {
     return undefined;
   }
 }
+/** Atlas image and video commands, priced from Atlas Cloud's live price list. */
+export const ATLAS_MEDIA_COMMANDS: Readonly<Record<string, "image" | "video">> = {
+  "atlas image": "image",
+  "atlas image-to-image": "image",
+  "atlas video": "video",
+  "atlas image-to-video": "video",
+};
 
 /** Commands with a pre-flight estimator. */
 export function pricedCommands(): string[] {
@@ -362,7 +387,9 @@ export function pricedCommands(): string[] {
     "speech generate",
     ...SUME_COMMANDS,
     "atlas 3d",
+    ...Object.keys(ATLAS_MEDIA_COMMANDS),
     ...TOAPIS_COMMANDS,
+    ...mediaCommands(),
   ];
 }
 
@@ -590,6 +617,27 @@ export function estimateCommand(
       ...(input ? { input } : {}),
       ...(defaults.atlas3dPrices ? { prices: defaults.atlas3dPrices } : {}),
       at: defaults.at,
+    });
+  }
+  const atlasKind = ATLAS_MEDIA_COMMANDS[command];
+  if (atlasKind) {
+    return estimateAtlasMediaCost({
+      command,
+      kind: atlasKind,
+      model: (opt(named, "model") ?? defaults.model ?? "").trim(),
+      resolution: opt(named, "resolution"),
+      size: opt(named, "size"),
+      duration: optText(named, "duration"),
+      numImages: optText(named, "num-images"),
+      ...(defaults.atlasMediaPrices ? { prices: defaults.atlasMediaPrices } : {}),
+      at: defaults.at,
+    });
+  }
+  if (isMediaCommand(command)) {
+    return estimateMediaCost(command, named, {
+      ...(defaults.model ? { model: defaults.model } : {}),
+      ...(defaults.mediaInput ? { input: defaults.mediaInput } : {}),
+      ...(defaults.at ? { at: defaults.at } : {}),
     });
   }
   if (command === "toapis image" || command === "toapis video") {

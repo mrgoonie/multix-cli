@@ -180,9 +180,47 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | `speech generate` | Each route's price, as `gemini generate-speech`, `elevenlabs tts` or `fish tts` would bill it; text from `--text` or `--text-file` | As for that provider. `--style` counts in the high end on Gemini; `--extra elevenlabs.previous_text`/`next_text` count in the high end on ElevenLabs. A `--fallback` plan is priced at its most expensive route and is proven only if every route is. A route on another provider (OpenAI, MiniMax, Atlas) or an ElevenLabs model without a listed price (`eleven_v3_conversational`) makes the whole run `unknown`. Over MCP, `text-file` is not priced. |
 | `atlas 3d`, and `atlas run` with a 3D model | Atlas Cloud's live price list (`/api/v1/pricing/models`, cached like `multix models --live`): one price per 3D model, by configuration. `atlas 3d` sets none of the settings the price depends on, so the model's default-settings price applies; `atlas run` narrows the configurations to the settings its `--input` sets. A finished prediction's `data.price` (what Atlas charged) is `cost.actual_usd` (`provider_reported`) for a run that waited and for `atlas status`. Without it, when the estimate names one price for exactly the request's settings, a successful run that waited for its result reports that price (`computed`, `actual_source: "list_price"`); an `--async` submit does not | Proven only for a single price Atlas does not re-quote (Hi3D); the others are estimated (Atlas quotes the final price at submit time), so `--max-cost` needs `--cost-policy estimate`. With no readable list, or one older than 7 days, the estimate is `unknown`. Over MCP, Atlas 3D is not priced. |
 | `fal run` / `atlas run` of a Kling 4.5 Preview endpoint | Seconds of the requested `duration` (default 10) at the requested `resolution` (default 1080p): fal $0.049/s at 480p and $0.197/s at 1080p, Atlas's listed $0.06006/s and $0.22386/s. With `ATLASCLOUD_API_KEY`, the CLI prices an Atlas run with Atlas's own `POST /model/calculate` quote for the request (free, account-specific, never cached). A 480p draft's estimate names its 1080p conversion as a separate charge | fal: proven. Atlas: estimated, or proven when Atlas quoted the request. A draft conversion (the draft's length is not in the request), fal `duration: null`, an out-of-range `duration` or an unoffered `resolution` are `unknown`. Over MCP the model id comes from `args[0]`; Atlas quotes are CLI only. |
+| Image and video commands `multix generate` routes to, default models (see [Image and video prices](#image-and-video-prices)) | Per image, per second of video, per video or per megapixel, from each provider's own price page (`src/budget/media-rates.ts`, checked 2026-12-16) | Proven when the units and price tier are fixed by the request (MiniMax, Runway, fal, Replicate, BytePlus Seedream, Cloudflare video); estimated for Gemini and OpenRouter images (token extras on top of the image price) and an unset size or resolution (priced across the tiers). |
+| `atlas image`, `atlas image-to-image`, `atlas video`, `atlas image-to-video` | Atlas Cloud's live price list (`/api/v1/pricing/models`, cached 24 h): per image (`/pic`) times `--num-images`, or per second (`/s`) times `--duration` (Atlas's quoted default duration when unset), at the rows matching `--resolution`/`--size`. Never the `base_price` of `/models`, which is the cheapest configuration at best. The list is fetched only when the run asks for a price | Estimated for models Atlas re-quotes at submit time (most of them), so `--max-cost` needs `--cost-policy estimate`. Other billing units (tokens, megapixels), no readable list, or one older than 7 days: `unknown`. Over MCP, Atlas images and video are not priced. |
 
 Any other command or model has estimate status `unknown`, never $0, and
 `--max-cost` refuses it.
+
+### Image and video prices
+
+`multix generate image|video --estimate` runs the provider command and prices
+its default model (env overrides such as `REPLICATE_IMAGE_MODEL` apply). Prices
+checked on 2026-12-16:
+
+| Command | Default model | Price (USD) | Source |
+| --- | --- | --- | --- |
+| `gemini generate` | `gemini-3.1-flash-image` | $0.045 / $0.067 / $0.101 / $0.151 per 0.5K / 1K / 2K / 4K image, plus input and text/thinking tokens | [Gemini API pricing](https://aistudio.google.com/docs/pricing) |
+| `gemini image-to-image` | `gemini-2.5-flash-image` | $0.039 per image, plus tokens | same |
+| `minimax generate`, `minimax image-to-image` | `image-01` | $0.0035 per image | [MiniMax pricing](https://platform.minimax.io/docs/guides/pricing) |
+| `minimax generate-video` | `MiniMax-Hailuo-2.3` | $0.28 (768P 6 s), $0.56 (768P 10 s), $0.49 (1080P 6 s, the default) per video; 1080P 10 s has no price | same |
+| `openrouter generate` | `google/gemini-3.1-flash-image` | image output $60 / 1M tokens: $0.0672 per 1K image (Google's token counts), plus prompt/text tokens | [OpenRouter endpoints](https://openrouter.ai/api/v1/models/google/gemini-3.1-flash-image/endpoints) |
+| `openrouter image-to-image` | `google/gemini-2.5-flash-image` | $0.0387 per image, plus tokens | same, for that model |
+| `fal image` | `fal-ai/flux/schnell` | $0.003 per megapixel, rounded up per image | [fal model page](https://fal.ai/models/fal-ai/flux/schnell) |
+| `fal video` | `fal-ai/kling-video/v1.6/standard/{text,image}-to-video` | $0.056 per second (5 or 10 s) | [fal model page](https://fal.ai/models/fal-ai/kling-video/v1.6/standard/text-to-video) |
+| `replicate image` | `black-forest-labs/flux-schnell` | $0.003 per image | [Replicate model page](https://replicate.com/black-forest-labs/flux-schnell) |
+| `replicate video`, `cloudflare generate-video` | `prunaai/p-video` | $0.02 / $0.04 per second at 720p / 1080p, draft $0.005 / $0.01 (Cloudflare video is billed by Replicate) | [Replicate model page](https://replicate.com/prunaai/p-video) |
+| `byteplus generate`, `byteplus image-to-image` | `seedream-4-0-250828` | $0.03 per output image | [BytePlus ModelArk pricing](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) |
+| `runway image` | `gen4_image` | 5 credits (720p) or 8 credits (1080p) per image, $0.01 per credit | [Runway API pricing](https://docs.dev.runwayml.com/guides/pricing/) |
+| `runway video` | `gen4.5` | 12 credits per second | same |
+| `atlas image`, `atlas video` and their image-input forms | `black-forest-labs/flux-schnell`, `bytedance/seedance-v1-pro-fast/*` | Atlas's live list | [Atlas pricing](https://www.atlascloud.ai/pricing/models) |
+
+Not priced, and why (`--estimate` reports `unknown` with this reason; `--max-cost` refuses):
+
+| Command | Reason |
+| --- | --- |
+| `gemini generate-video`, `gemini image-to-video` | Google's pricing page lists no price for the default `gemini-omni-1.1-flash`. |
+| `openai generate`, `openai image-to-image` | `gpt-image-2` is billed by image tokens and OpenAI publishes no per-image token count for it, only a calculator. |
+| `openrouter image-to-video` | OpenRouter's video model list carries no per-run price. |
+| `leonardo generate`, `image-to-image`, `video`, `image-to-video`, `upscale` | Leonardo bills API credits; the credits per generation come only from its web-app calculator, with no USD price per run. |
+| `cloudflare generate` | Workers AI bills per 512x512 tile and per step, and Cloudflare does not document the output size. |
+| `byteplus video`, `byteplus image-to-video` | BytePlus prices Seedance 2.0 under `dreamina-seedance-2-0-260128`, not the `seedance-2.0` id multix sends. |
+| `heygen model-video`, `heygen lipsync` | HeyGen shows self-serve API prices only after sign-in; its quote endpoint answers per account. |
+| `topview run` | TopView's API Platform price catalog is not used for pre-flight prices yet. |
 
 ### Pricing catalog
 

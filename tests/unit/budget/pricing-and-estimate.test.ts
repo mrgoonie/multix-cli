@@ -134,7 +134,7 @@ describe("estimates", () => {
   });
 
   it("commands without an estimator are unknown, not free", () => {
-    const e = estimateCommand("openai generate", { prompt: "x" }, { at: AT });
+    const e = estimateCommand("acme generate", { prompt: "x" }, { at: AT });
     expect(e).toMatchObject({ status: "unknown", reason: "unsupported", high_usd: null });
     expect(estimateCommand("elevenlabs tts", {}, { at: AT })).toMatchObject({
       status: "unknown",

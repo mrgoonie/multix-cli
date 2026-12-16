@@ -1,0 +1,156 @@
+/**
+ * Pre-flight prices of the image and video commands `multix generate` routes
+ * to: each provider's default model is priced from its verified list price,
+ * commands without a verifiable price stay "unknown" with the reason, and
+ * --max-cost keeps its proven/estimated ceilings. No network.
+ */
+
+import { describe, expect, it } from "vitest";
+import { checkBudget, estimateCommand, pricedCommands } from "../../../src/budget/command-cost.js";
+import { UNPRICED_MEDIA, estimateMediaCost } from "../../../src/budget/media-cost.js";
+import { MEDIA_RATES } from "../../../src/budget/media-rates.js";
+
+const AT = new Date("2026-12-16T12:00:00Z");
+const est = (command: string, options: Record<string, unknown> = {}, model?: string) =>
+  estimateCommand(command, options, { at: AT, ...(model ? { model } : {}) });
+
+describe("media rates", () => {
+  it("every rate names an https source and a checked date", () => {
+    for (const r of MEDIA_RATES) {
+      expect(r.source).toMatch(/^https:\/\//);
+      expect(r.last_checked).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      for (const usd of Object.values(r.usd)) expect(usd).toBeGreaterThan(0);
+    }
+  });
+
+  it("a rate older than the freshness limit prices nothing", () => {
+    const e = estimateMediaCost("minimax generate", {}, { at: new Date("2027-12-01T00:00:00Z") });
+    expect(e).toMatchObject({ status: "unknown", reason: "stale", high_usd: null });
+  });
+});
+
+describe("first-party providers", () => {
+  it("minimax image-01: $0.0035 per image, a proven ceiling", () => {
+    expect(est("minimax generate", { numImages: "3" })).toMatchObject({
+      status: "estimated",
+      model: "image-01",
+      high_usd: 0.0105,
+      upper_bound: "proven",
+      units: { output_images: { high: 3 } },
+      rate: {
+        id: "minimax/image-01@api",
+        source: "https://platform.minimax.io/docs/guides/pricing",
+      },
+    });
+  });
+
+  it("minimax Hailuo 2.3: per-video price by resolution and duration (default 1080P 6 s)", () => {
+    expect(est("minimax generate-video", {})).toMatchObject({
+      high_usd: 0.49,
+      upper_bound: "proven",
+    });
+    expect(est("minimax generate-video", { resolution: "768p", duration: "10" }).high_usd).toBe(
+      0.56,
+    );
+    // MiniMax lists no 1080P 10 s price: unknown, never guessed.
+    expect(est("minimax generate-video", { resolution: "1080P", duration: "10" })).toMatchObject({
+      status: "unknown",
+      reason: "no_price",
+    });
+  });
+
+  it("gemini 3.1 flash image: per-image price by size; token extras make it an estimate", () => {
+    const sized = est("gemini generate", { size: "2K", numImages: "2" });
+    expect(sized).toMatchObject({ status: "estimated", high_usd: 0.202, upper_bound: "estimated" });
+    const unsized = est("gemini generate", {});
+    expect(unsized).toMatchObject({ low_usd: 0.045, expected_usd: 0.067, high_usd: 0.151 });
+    // The command clamps --num-images to 1-4.
+    expect(est("gemini generate", { numImages: "9", size: "1K" }).high_usd).toBe(0.268);
+  });
+
+  it("runway: credits at $0.01, 720p vs 1080p images and per-second video", () => {
+    expect(est("runway image", {})).toMatchObject({ high_usd: 0.05, upper_bound: "proven" });
+    expect(est("runway image", { ratio: "1920:1080" }).high_usd).toBe(0.08);
+    expect(est("runway video", {})).toMatchObject({ high_usd: 0.6, upper_bound: "proven" });
+    expect(est("runway video", { duration: "10" }).high_usd).toBe(1.2);
+  });
+
+  it("byteplus seedream 4.0: $0.03 per output image", () => {
+    expect(est("byteplus generate", { "num-images": 2 })).toMatchObject({
+      high_usd: 0.06,
+      upper_bound: "proven",
+    });
+  });
+});
+
+describe("aggregators", () => {
+  it("fal flux schnell: per started megapixel, square_hd is ambiguous", () => {
+    expect(est("fal image", {})).toMatchObject({ high_usd: 0.003, upper_bound: "proven" });
+    expect(est("fal image", { imageSize: "square_hd" })).toMatchObject({
+      low_usd: 0.003,
+      high_usd: 0.006,
+      upper_bound: "estimated",
+    });
+    expect(est("fal image", { imageSize: "nope" })).toMatchObject({ reason: "missing_input" });
+  });
+
+  it("fal kling 1.6 standard: $0.056 per second, 5 or 10 s", () => {
+    expect(est("fal video", {})).toMatchObject({ high_usd: 0.28, upper_bound: "proven" });
+    expect(est("fal video", { imageUrl: "https://x/y.png", duration: "10" }).high_usd).toBe(0.56);
+    expect(est("fal video", { duration: "7" }).status).toBe("unknown");
+  });
+
+  it("replicate: flux-schnell per image, p-video per second (draft from --input)", () => {
+    expect(est("replicate image", { numOutputs: "4" }).high_usd).toBe(0.012);
+    expect(est("replicate image", { input: '{"num_outputs":2}' }).high_usd).toBe(0.006);
+    expect(est("replicate video", {})).toMatchObject({ high_usd: 0.1, upper_bound: "proven" });
+    expect(est("replicate video", { resolution: "1080p", duration: "10" }).high_usd).toBe(0.4);
+    expect(est("replicate video", { input: '{"draft":true}' }).high_usd).toBe(0.025);
+    expect(est("replicate video", { input: "@extra.json" }).reason).toBe("missing_input");
+  });
+
+  it("cloudflare video is billed by Replicate at p-video's price", () => {
+    const e = est("cloudflare generate-video", { duration: "5", resolution: "720p" });
+    expect(e).toMatchObject({ provider: "cloudflare", high_usd: 0.1, upper_bound: "proven" });
+    expect(e.rate?.id).toBe("replicate/prunaai/p-video@api");
+  });
+
+  it("openrouter image: image-output tokens per size, an estimate", () => {
+    expect(est("openrouter generate", { imageSize: "1K" })).toMatchObject({
+      model: "google/gemini-3.1-flash-image",
+      high_usd: 0.0672,
+      upper_bound: "estimated",
+    });
+    expect(est("openrouter image-to-image", {}).high_usd).toBe(0.0387);
+    expect(est("openrouter generate", { model: "acme/unknown" }).reason).toBe("no_price");
+  });
+});
+
+describe("unpriced commands", () => {
+  it("stay unknown with a specific reason, and --max-cost refuses them", () => {
+    for (const command of Object.keys(UNPRICED_MEDIA)) {
+      const e = est(command, { prompt: "x" });
+      expect(e).toMatchObject({ status: "unknown", reason: "no_price", high_usd: null });
+      expect(e.detail).toContain(UNPRICED_MEDIA[command]);
+      expect(() => checkBudget(e, 10, "estimate")).toThrow(/unknown/);
+    }
+  });
+
+  it("priced commands are listed", () => {
+    const priced = pricedCommands();
+    for (const c of ["fal image", "runway video", "minimax generate", "atlas video"]) {
+      expect(priced).toContain(c);
+    }
+    expect(priced).not.toContain("leonardo generate");
+  });
+});
+
+describe("--max-cost", () => {
+  it("a proven ceiling passes strict; an estimate needs --cost-policy estimate", () => {
+    expect(() => checkBudget(est("runway video", {}), 1, "strict")).not.toThrow();
+    expect(() => checkBudget(est("runway video", {}), 0.5, "strict")).toThrow(/exceeds/);
+    const gemini = est("gemini generate", { size: "1K" });
+    expect(() => checkBudget(gemini, 1, "strict")).toThrow(/not a proven cap/);
+    expect(() => checkBudget(gemini, 1, "estimate")).not.toThrow();
+  });
+});
