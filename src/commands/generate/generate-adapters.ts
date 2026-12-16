@@ -281,8 +281,10 @@ function shape(label: string, checkInput: () => unknown): void {
     checkInput();
   } catch (error) {
     if (error instanceof ValidationError) {
+      // The provider command's reference flag is --ref; here the same input is --image.
+      const message = error.message.replace(/--ref\b/g, "--image");
       throw new ConfigError(
-        `${label}: ${error.message}. Pick another model or provider (multix models --task 3d --live)`,
+        `${label}: ${message}. Pick another model or provider (multix models --task 3d --live)`,
       );
     }
     throw error;
@@ -1082,8 +1084,9 @@ const wavespeed: GenerateAdapter = {
     });
     a.pos(input.prompt).opt("--model", input.model).each("--ref", input.images);
     a.bool("--detach", input.async);
-    timeout(a, input).opt("--output", input.output);
-    return { command: "wavespeed 3d", args: a.list, variant: "3d", writesOutput: true };
+    timeout(a, input);
+    // Not --output: a model can return several files. copyOutput copies the mesh instead.
+    return { command: "wavespeed 3d", args: a.list, variant: "3d", writesOutput: false };
   },
 };
 

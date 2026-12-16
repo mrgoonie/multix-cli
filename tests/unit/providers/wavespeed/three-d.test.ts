@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { MultixError, ProviderError, ValidationError } from "../../../../src/core/errors.js";
-import { buildFal3dInput } from "../../../../src/providers/fal/commands/three-d.js";
+import {
+  buildFal3dInput,
+  fal3dResultUrls,
+} from "../../../../src/providers/fal/commands/three-d.js";
 import { WaveSpeedClient, waveOutputUrls } from "../../../../src/providers/wavespeed/client.js";
 import { buildWave3dInput } from "../../../../src/providers/wavespeed/commands/index.js";
 import {
@@ -79,6 +82,36 @@ describe("fal.ai 3D presets", () => {
   it("rejects a prompt on an image-only endpoint", () => {
     expect(() => buildFal3dInput("hitem3d/hi3d/v3.0/image-to-3d", "prompt", ["a.png"])).toThrow(
       ValidationError,
+    );
+  });
+});
+
+describe("fal.ai 3D result order", () => {
+  const tripo = {
+    rendered_image: { url: "https://v3.fal.media/files/render.webp" },
+    base_model: { url: "https://v3.fal.media/files/base.glb" },
+    pbr_model: { url: "https://v3.fal.media/files/pbr.glb" },
+    model_mesh: { url: "https://v3.fal.media/files/mesh.glb" },
+  };
+
+  it("puts the preset's primary mesh field first for Tripo", () => {
+    const urls = fal3dResultUrls("tripo3d/h3.1/image-to-3d", tripo);
+    expect(urls[0]).toBe("https://v3.fal.media/files/mesh.glb");
+    expect(urls).toHaveLength(4);
+    expect(new Set(urls).size).toBe(4);
+  });
+
+  it("uses model_glb for Hunyuan and keeps the scan order without a primary field", () => {
+    const hunyuan = {
+      thumbnail: { url: "https://v3.fal.media/files/thumb.png" },
+      model_glb: { url: "https://v3.fal.media/files/h.glb" },
+    };
+    expect(fal3dResultUrls("fal-ai/hunyuan-3d/v3.1/pro/image-to-3d", hunyuan)[0]).toBe(
+      "https://v3.fal.media/files/h.glb",
+    );
+    const { model_mesh: _m, ...rest } = tripo;
+    expect(fal3dResultUrls("tripo3d/h3.1/image-to-3d", rest)[0]).toBe(
+      "https://v3.fal.media/files/render.webp",
     );
   });
 });

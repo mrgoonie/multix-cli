@@ -22,6 +22,7 @@ import {
 import { copyOutput, planGenerate } from "../../../src/commands/generate/index.js";
 import { registerCommands } from "../../../src/commands/index.js";
 import { ConfigError } from "../../../src/core/errors.js";
+import { fal3dResultUrls } from "../../../src/providers/fal/commands/three-d.js";
 
 function program(): Command {
   const p = new Command().name("multix").enablePositionalOptions();
@@ -186,14 +187,28 @@ describe("generate 3d", () => {
     expect(r.plan.args).toEqual(["a wooden chest", "--model", "meshy/v7.1/text-to-3d"]);
   });
 
-  it("forwards --output and --wait-timeout to wavespeed", () => {
+  it("forwards --wait-timeout to wavespeed and copies the mesh to --output itself", () => {
     const r = planGenerate("3d", ["a chest"], {
       ...opts,
       provider: "wavespeed",
       output: "chest.glb",
       waitTimeout: "60000",
     });
-    expect(r.plan.args).toEqual(["a chest", "--wait-timeout", "60000", "--output", "chest.glb"]);
+    // wavespeed 3d refuses --output when a model returns several files, after billing.
+    expect(r.plan).toMatchObject({ command: "wavespeed 3d", writesOutput: false });
+    expect(r.plan.args).toEqual(["a chest", "--wait-timeout", "60000"]);
+  });
+
+  it.each(["fal", "wavespeed"])("names --image, not --ref, when %s refuses a shape", (p) => {
+    const call = () =>
+      planGenerate("3d", ["a chest"], {
+        ...opts,
+        provider: p,
+        model: "tripo3d/h3.1/text-to-3d",
+        image: [URL_IMG],
+      });
+    expect(call).toThrow(/no --image/);
+    expect(call).not.toThrow(/--ref/);
   });
 
   const IMG = [URL_IMG];
@@ -279,6 +294,23 @@ describe("copyOutput", () => {
     copyOutput("3d", out);
     expect(fs.readFileSync(out, "utf8")).toBe("mesh");
     expect(() => copyOutput("3d", path.join(tmp, "x.glb"))).not.toThrow();
+  });
+
+  it("copies Tripo's model_mesh, which fal 3d downloads first, not base or PBR", () => {
+    const urls = fal3dResultUrls("tripo3d/h3.1/text-to-3d", {
+      base_model: { url: "https://v3.fal.media/files/base.glb" },
+      pbr_model: { url: "https://v3.fal.media/files/pbr.glb" },
+      model_mesh: { url: "https://v3.fal.media/files/mesh.glb" },
+    });
+    // Saved in download order, as fal 3d does.
+    for (const url of urls) {
+      const saved = path.join(tmp, path.basename(url));
+      fs.writeFileSync(saved, path.basename(url, ".glb"));
+      run.written.add(saved);
+    }
+    const out = path.join(tmp, "out", "chest.glb");
+    copyOutput("3d", out);
+    expect(fs.readFileSync(out, "utf8")).toBe("mesh");
   });
 
   it("fails when the command saved no matching media", () => {

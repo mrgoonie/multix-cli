@@ -39,6 +39,27 @@ export function buildFal3dInput(
   return { ...extras, [preset.field]: preset.mode === "multi-image" ? [...refs] : refs[0] };
 }
 
+/**
+ * Result URLs with the preset's primary mesh field first, so the first mesh
+ * saved (the one `multix generate --output` copies) is that field's file,
+ * not whichever mesh the result happened to list first.
+ */
+export function fal3dResultUrls(model: string, result: unknown): string[] {
+  const preset = FAL_3D_PRESETS.find((item) => item.id === model);
+  const field =
+    preset && result !== null && typeof result === "object"
+      ? (result as Record<string, unknown>)[preset.output]
+      : undefined;
+  const primary =
+    field !== null && typeof field === "object" ? (field as { url?: unknown }).url : undefined;
+  const urls = extractMediaUrls(result);
+  return [
+    ...new Set(
+      typeof primary === "string" && /^https?:\/\//.test(primary) ? [primary, ...urls] : urls,
+    ),
+  ];
+}
+
 const collect = (value: string, previous: string[]) => [...previous, value];
 export function registerFal3dCommand(parent: Command): void {
   parent
@@ -114,7 +135,7 @@ export function registerFal3dCommand(parent: Command): void {
           console.log(JSON.stringify(result, null, 2));
           return;
         }
-        const urls = [...new Set(extractMediaUrls(result))];
+        const urls = fal3dResultUrls(model, result);
         if (!urls.length)
           throw new ProviderError("fal 3D completed without downloadable media", "fal");
         const saved = await downloadResultMedia(urls, outDir, requestId, logger);
