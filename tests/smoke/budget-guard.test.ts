@@ -105,9 +105,10 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
 
   it("--max-cost refuses an unknown price before any request", async () => {
     const result = await run(
-      ["openai", "generate", "--prompt", "a cat", "--max-cost", "1", "--json"],
+      ["cloudflare", "generate", "--prompt", "a cat", "--max-cost", "1", "--json"],
       {
-        OPENAI_API_KEY: "test-key-not-real",
+        CLOUDFLARE_API_TOKEN: "test-key-not-real",
+        CLOUDFLARE_ACCOUNT_ID: "test-account",
       },
     );
     expect(result.exitCode).toBe(2);
@@ -183,6 +184,50 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     });
     expect(out.cost.actual_usd).toBeCloseTo(0.00136, 9);
     expect(ledger()[0].cost.operation_id).toBe("job-42");
+  });
+
+  it("generate --estimate prices a provider's default image and video model", async () => {
+    const image = await run([
+      "generate",
+      "image",
+      "--provider",
+      "replicate",
+      "a fox",
+      "--estimate",
+      "--json",
+    ]);
+    expect(image.exitCode).toBe(0);
+    expect(envelope(image.stdout).estimate).toMatchObject({
+      status: "estimated",
+      model: "black-forest-labs/flux-schnell",
+      high_usd: 0.003,
+      upper_bound: "proven",
+      rate: { source: "https://replicate.com/black-forest-labs/flux-schnell" },
+    });
+    const video = await run([
+      "generate",
+      "video",
+      "--provider",
+      "minimax",
+      "a fox",
+      "--max-cost",
+      "0.1",
+      "--json",
+    ]);
+    expect(video.exitCode).toBe(2);
+    expect(envelope(video.stdout).error.code).toBe("BUDGET_EXCEEDED");
+    const unpriced = await run([
+      "generate",
+      "image",
+      "--provider",
+      "leonardo",
+      "a fox",
+      "--max-cost",
+      "1",
+      "--json",
+    ]);
+    expect(unpriced.exitCode).toBe(2);
+    expect(envelope(unpriced.stdout).error.code).toBe("BUDGET_UNPROVEN");
   });
 
   it("--estimate prices openrouter tts from the OpenRouter catalog and sends nothing", async () => {

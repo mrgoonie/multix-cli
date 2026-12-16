@@ -8,6 +8,7 @@
 
 import fs from "node:fs";
 import {
+  ATLAS_MEDIA_COMMANDS,
   type CommandDefaults,
   type CostPolicy,
   checkBudget,
@@ -22,6 +23,7 @@ import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/co
 import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
 import { klingPreviewRun } from "../budget/kling-preview-cost.js";
 import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
+import { atlasMediaPriceSnapshot } from "../commands/agent/atlas-media-prices.js";
 import { envDefault } from "../core/env-default.js";
 import { BudgetError } from "../core/errors.js";
 import { parseJsonInput } from "../core/json-input.js";
@@ -30,19 +32,27 @@ import {
   createAtlasClientFromEnv,
 } from "../providers/atlascloud/commands/env.js";
 import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
+import { BYTEPLUS_DEFAULTS } from "../providers/byteplus/models.js";
 import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
 import { turnsToSpeakerText } from "../providers/fish/tts-request.js";
 import { refuseMusicLive } from "../providers/gemini/commands/music-live.js";
-import { getDefaultModel } from "../providers/gemini/models.js";
+import { IMAGE_MODEL_FALLBACK, getDefaultModel } from "../providers/gemini/models.js";
 import { MUSIC_LIVE_COMMAND } from "../providers/gemini/music-live-retired.js";
+import { TASK_DEFAULTS as MINIMAX_DEFAULTS } from "../providers/minimax/models.js";
+import { DEFAULT_OPENAI_IMAGE_MODEL } from "../providers/openai/models.js";
+import { DEFAULT_OPENROUTER_MODEL } from "../providers/openrouter/client.js";
 import {
   DEFAULT_OPENROUTER_TTS_MODEL,
   OPENROUTER_TTS_MODEL_ENV,
 } from "../providers/openrouter/speech-defaults.js";
+import { replicateImageModel, replicateVideoModel } from "../providers/replicate/node-client.js";
+import { runwayImageModel, runwayVideoModel } from "../providers/runway/node-client.js";
 import { SUME_IMAGE_MODEL_ENV, SUME_VIDEO_MODEL_ENV } from "../providers/sume/models.js";
 import { sumeCatalogSnapshot } from "../providers/sume/node-catalog.js";
 import { toapisDefaultModel } from "../providers/toapis/commands/env.js";
+import { readPlatformCatalog } from "../providers/topview/node-catalog-cache.js";
+import { topviewPlatformBaseUrl } from "../providers/topview/node-client.js";
 import { untrackedFetch } from "./fetch-telemetry.js";
 import { probeDuration } from "./output-file-inspect.js";
 import { jobIdentity, run } from "./run-state.js";
@@ -128,11 +138,56 @@ export function musicPlanLengthMs(path: unknown): number | undefined {
   }
 }
 
+/** The default model of each image or video command, env overrides applied (as the command reads it). */
+const MEDIA_MODEL_DEFAULTS: Readonly<Record<string, (o: Record<string, unknown>) => string>> = {
+  "gemini generate": () => getDefaultModel("generate"),
+  "gemini image-to-image": () => IMAGE_MODEL_FALLBACK,
+  "minimax generate": () => MINIMAX_DEFAULTS.image,
+  "minimax image-to-image": () => MINIMAX_DEFAULTS.image,
+  "minimax generate-video": () => MINIMAX_DEFAULTS.video,
+  "openrouter generate": () => envDefault("OPENROUTER_IMAGE_MODEL", DEFAULT_OPENROUTER_MODEL),
+  "openrouter image-to-image": () =>
+    envDefault("OPENROUTER_IMAGE_MODEL", "google/gemini-2.5-flash-image"),
+  "fal image": () => FAL_DEFAULTS.imageModel,
+  "fal video": (o) => (o.imageUrl ? FAL_DEFAULTS.videoImageModel : FAL_DEFAULTS.videoModel),
+  "replicate image": () => replicateImageModel(),
+  "replicate video": () => replicateVideoModel(),
+  "byteplus generate": () => BYTEPLUS_DEFAULTS.imageModel,
+  "byteplus image-to-image": () => BYTEPLUS_DEFAULTS.imageModel,
+  "runway image": () => runwayImageModel(),
+  "runway video": () => runwayVideoModel(),
+  "gemini generate-video": () => getDefaultModel("generate-video"),
+  "gemini image-to-video": () => getDefaultModel("generate-video"),
+  "openai generate": () => envDefault("OPENAI_IMAGE_MODEL", DEFAULT_OPENAI_IMAGE_MODEL),
+  "openai image-to-image": () => envDefault("OPENAI_IMAGE_MODEL", DEFAULT_OPENAI_IMAGE_MODEL),
+  "openrouter image-to-video": () => envDefault("OPENROUTER_VIDEO_MODEL", "google/veo-3.1"),
+  "byteplus video": () => BYTEPLUS_DEFAULTS.videoModel,
+  "byteplus image-to-video": () => BYTEPLUS_DEFAULTS.videoModel,
+};
+
+/** The extra input `replicate image|video --input` sends (inline JSON or @file); unreadable input stays unpriced. */
+function replicateExtraInput(input: unknown): Record<string, unknown> | undefined {
+  if (typeof input !== "string") return undefined;
+  try {
+    return parseJsonInput(input);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Defaults a command resolves at run time (env overrides, file probes), not in commander. */
 export function runtimeDefaults(
   command: string,
   options: Record<string, unknown>,
 ): CommandDefaults {
+  const mediaModel = MEDIA_MODEL_DEFAULTS[command];
+  if (mediaModel) {
+    const mediaInput = command.startsWith("replicate ")
+      ? replicateExtraInput(options.input)
+      : undefined;
+    // An explicit --model wins in the estimator; this is only the command's own default.
+    return { model: mediaModel(options), ...(mediaInput ? { mediaInput } : {}) };
+  }
   if (command === "gemini generate-speech") return { model: getDefaultModel("generate-speech") };
   if (command === "gemini generate-music") return { model: getDefaultModel("generate-music") };
   if (command === "elevenlabs music" && options.plan !== undefined) {
@@ -283,6 +338,72 @@ async function klingPreviewDefaults(
 }
 
 /**
+ * `atlas image|image-to-image|video|image-to-video`: the model and the cached
+ * Atlas image or video price list. The list is fetched only when the run asks
+ * for a price (--estimate, --max-cost); otherwise only a cached copy is used,
+ * so ordinary runs never wait on it.
+ */
+async function atlasMediaDefaults(
+  command: string,
+  options: Record<string, unknown>,
+  asked: boolean,
+): Promise<CommandDefaults> {
+  const kind = ATLAS_MEDIA_COMMANDS[command] ?? "image";
+  const key =
+    command === "atlas image"
+      ? "image"
+      : command === "atlas image-to-image"
+        ? "imageEdit"
+        : command === "atlas video"
+          ? "video"
+          : "imageToVideo";
+  const flag = typeof options.model === "string" ? options.model.trim() : "";
+  const model = flag || atlasDefaultModel(key);
+  const atlasMediaPrices = await atlasMediaPriceSnapshot(kind, {
+    fetchFn: untrackedFetch(),
+    cacheOnly: run.dryRun || !asked,
+  });
+  return { model, ...(atlasMediaPrices ? { atlasMediaPrices } : {}) };
+}
+
+/**
+ * `topview run <route>`: the route, the --input body and the cached API
+ * Platform price catalog. The catalog is fetched only when the run asks for
+ * a price (--estimate, --max-cost); otherwise only a cached copy is used.
+ */
+async function topviewDefaults(
+  options: Record<string, unknown>,
+  args: readonly unknown[],
+  asked: boolean,
+): Promise<CommandDefaults> {
+  const route = typeof args[0] === "string" ? args[0].trim() : "";
+  let topviewBody: Record<string, unknown> | undefined;
+  try {
+    if (typeof options.input === "string") topviewBody = parseJsonInput(options.input);
+  } catch {
+    topviewBody = undefined;
+  }
+  const catalog = await readPlatformCatalog({
+    baseUrl: topviewPlatformBaseUrl(),
+    fetch: untrackedFetch(),
+    cacheOnly: run.dryRun || !asked,
+  });
+  return {
+    ...(route ? { topviewRoute: route } : {}),
+    ...(topviewBody ? { topviewBody } : {}),
+    ...(catalog.fetched_at && catalog.models.length > 0
+      ? {
+          topviewPrices: {
+            url: catalog.url,
+            fetched_at: catalog.fetched_at,
+            models: catalog.models,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
  * Before the action: price the run when asked (or when it is priceable) and
  * apply --max-cost. Throws BudgetError when the guard refuses; returns true
  * when the run is estimate-only and must stop here. `args` are the action's
@@ -298,6 +419,7 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   const policy = parseCostPolicy(o.costPolicy);
   const asked = estimateOnly || hasMax;
   const kling = klingPreviewRun(run.command, typeof args[0] === "string" ? args[0] : undefined);
+  const atlasKind = ATLAS_MEDIA_COMMANDS[run.command];
   if (kling) {
     // Priced on every run (no network unless asked), so the receipt carries the estimate.
     const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
@@ -305,6 +427,10 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
     if (priced) run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (run.command === "topview run") {
+    run.estimate = estimateCommand(run.command, o, await topviewDefaults(o, args, asked));
+  } else if (atlasKind) {
+    run.estimate = estimateCommand(run.command, o, await atlasMediaDefaults(run.command, o, asked));
   } else if (asked || pricedCommands().includes(run.command)) {
     run.estimate = estimateCommand(run.command, o, runtimeDefaults(run.command, o));
   }

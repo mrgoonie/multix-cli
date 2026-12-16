@@ -232,10 +232,24 @@ describe("catalog and routes", () => {
           },
         },
       ],
+      "GET /platform/v1/models?cursor=abc": [
+        {
+          json: {
+            code: 200,
+            data: { items: [{ displayName: "Wan 3.0", offers: [] }], nextCursor: "" },
+          },
+        },
+      ],
     });
     const catalog = await fetchPlatformCatalog({ baseUrl: PLATFORM_BASE, fetch: fake.fetch });
     expect(fake.calls[0]?.headers.authorization).toBeUndefined();
-    expect(catalog.truncated).toBe(true);
+    // Every page is read, following data.nextCursor.
+    expect(fake.calls.map((c) => c.url)).toEqual([
+      `${PLATFORM_BASE}/platform/v1/models`,
+      `${PLATFORM_BASE}/platform/v1/models?cursor=abc`,
+    ]);
+    expect(catalog.truncated).toBe(false);
+    expect(catalog.models.map((m) => m.displayName)).toEqual(["Seedance 2.0", "Wan 3.0"]);
     expect(catalog.models[0]).toMatchObject({
       displayName: "Seedance 2.0",
       offers: [{ spec: { resolution: "720p" }, saleUnitUsd: "0.1", unit: "second" }],
