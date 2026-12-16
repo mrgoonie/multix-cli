@@ -16,6 +16,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { probeDuration } from "../../../agent/output-file-inspect.js";
 import { run, trackInFlight } from "../../../agent/run-state.js";
 import { PollTimeoutError } from "../../../core/async-poll.js";
 import { sniffAudioKind } from "../../../core/audio-kind.js";
@@ -31,18 +32,28 @@ import type { Logger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
 import { NOT_SENT_CODES, UNKNOWN_REMOTE_STATE, errorCodes } from "../../../core/response-read.js";
-import { createInteraction } from "../client.js";
+import { assertInteractionId, createInteraction } from "../client.js";
 import { withGeminiKey } from "../key-pool.js";
-import { INLINE_MAX_BYTES } from "../local-files.js";
+import { INLINE_MAX_BYTES, uploadLocalFile } from "../local-files.js";
 import {
+  LYRIA_AUDIO_MAX_SECONDS,
+  LYRIA_AUDIO_MIN_SECONDS,
   LYRIA_MAX_IMAGES,
+  type LyriaAudio,
+  type LyriaAudioMode,
   type LyriaImage,
   type LyriaResult,
   type MusicOutputFormat,
   buildLyriaInteractionBody,
   parseLyriaInteraction,
+  validateLyriaRequest,
 } from "../lyria.js";
-import { type InteractionKind, interactionMaxBytes, waitForInteraction } from "../omni-flow.js";
+import {
+  type InteractionKind,
+  findInteractionKey,
+  interactionMaxBytes,
+  waitForInteraction,
+} from "../omni-flow.js";
 import { type Interaction, isTerminalInteraction } from "../omni.js";
 import { getMimeType } from "../task-resolver.js";
 
@@ -66,6 +77,11 @@ export interface GeminiMusicOpts {
   prompt: string;
   lyrics?: string;
   imagePaths?: string[];
+  /** lyria-4: one instrumental MP3/WAV reference. */
+  audioPath?: string;
+  audioMode?: LyriaAudioMode;
+  /** lyria-4: edit this stored song (a new billed turn). */
+  previousInteractionId?: string;
   outputFormat: MusicOutputFormat;
   output?: string;
   /** Poll until done and save the song (default true). false: submit and return the id. */
@@ -104,6 +120,8 @@ export interface LyriaSessionRecord {
   created_at: string;
   updated_at: string;
   request: Record<string, unknown>;
+  /** The song this turn edits (lyria-4). */
+  parent_interaction_id?: string;
   output_path?: string;
   lyrics_path?: string;
   error?: string;
@@ -126,6 +144,83 @@ export function readLyriaImages(paths: string[]): LyriaImage[] {
     if (!mimeType.startsWith("image/")) throw new ValidationError(`Not an image file: ${p}`);
     return { mimeType, data: fs.readFileSync(p).toString("base64") };
   });
+}
+
+export interface LocalLyriaAudio {
+  path: string;
+  mimeType: "audio/mpeg" | "audio/wav";
+  /** Base64 bytes when the file fits inline; otherwise it is uploaded at submit. */
+  inline?: string;
+  seconds?: number;
+}
+
+/**
+ * Seconds of audio in a PCM WAV, from its fmt byte rate and the data bytes
+ * the file really holds (`fileSize`), or undefined when the header is not readable.
+ */
+export function wavSeconds(head: Buffer, fileSize: number): number | undefined {
+  if (head.length < 12 || head.toString("ascii", 0, 4) !== "RIFF") return undefined;
+  let off = 12;
+  let byteRate: number | undefined;
+  while (off + 8 <= head.length) {
+    const id = head.toString("ascii", off, off + 4);
+    const size = head.readUInt32LE(off + 4);
+    if (id === "fmt " && off + 16 <= head.length) byteRate = head.readUInt32LE(off + 16);
+    if (id === "data") {
+      if (!byteRate) return undefined;
+      return Math.min(size, fileSize - off - 8) / byteRate;
+    }
+    off += 8 + size + (size % 2);
+  }
+  return undefined;
+}
+
+/**
+ * Check a local audio reference before anything is sent: MP3 or WAV by its
+ * bytes, and 3 s to about 307 s long when the length can be measured (WAV
+ * header, else ffprobe). Google refuses clips with vocals itself
+ * (`prohibited_content`); that cannot be checked locally.
+ */
+export function readLyriaAudio(p: string, logger?: Logger): LocalLyriaAudio {
+  if (/^https?:\/\//i.test(p)) {
+    throw new ValidationError(`--audio must be a local file, not a URL: ${p}`);
+  }
+  const stat = fs.statSync(p, { throwIfNoEntry: false });
+  if (!stat?.isFile()) throw new ValidationError(`Audio not found: ${p}`);
+  const head = Buffer.alloc(Math.min(stat.size, 64 * 1024));
+  const fd = fs.openSync(p, "r");
+  try {
+    fs.readSync(fd, head, 0, head.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  const kind = sniffAudioKind(head);
+  if (kind !== "mp3" && kind !== "wav") {
+    throw new ValidationError(`--audio must be an MP3 or WAV file: ${p}`);
+  }
+  const seconds = (kind === "wav" ? wavSeconds(head, stat.size) : undefined) ?? probeDuration(p);
+  if (seconds !== undefined) {
+    if (seconds < LYRIA_AUDIO_MIN_SECONDS) {
+      throw new ValidationError(
+        `--audio is ${seconds.toFixed(1)} s; Lyria needs at least ${LYRIA_AUDIO_MIN_SECONDS} s`,
+      );
+    }
+    if (seconds > LYRIA_AUDIO_MAX_SECONDS) {
+      throw new ValidationError(
+        `--audio is ${seconds.toFixed(0)} s; Lyria takes up to ${LYRIA_AUDIO_MAX_SECONDS} s`,
+      );
+    }
+  } else {
+    logger?.warn(
+      `Could not measure ${path.basename(p)} (install ffprobe); Google refuses clips under ${LYRIA_AUDIO_MIN_SECONDS} s`,
+    );
+  }
+  return {
+    path: p,
+    mimeType: kind === "mp3" ? "audio/mpeg" : "audio/wav",
+    ...(stat.size <= INLINE_MAX_BYTES ? { inline: fs.readFileSync(p).toString("base64") } : {}),
+    ...(seconds !== undefined ? { seconds } : {}),
+  };
 }
 
 /**
@@ -157,35 +252,87 @@ export async function generateGeminiMusic(opts: GeminiMusicOpts): Promise<Gemini
       `Lyria takes at most ${LYRIA_MAX_IMAGES} images (got ${opts.imagePaths?.length})`,
     );
   }
-  const body = buildLyriaInteractionBody({
+  const base = {
     model,
     prompt: opts.prompt,
     lyrics: opts.lyrics,
-    images: readLyriaImages(opts.imagePaths ?? []),
     outputFormat,
+    ...(opts.audioMode ? { audioMode: opts.audioMode } : {}),
+    ...(opts.previousInteractionId
+      ? { previousInteractionId: assertInteractionId(opts.previousInteractionId) }
+      : {}),
+  };
+  // The model's inputs are checked before any file is read or uploaded.
+  validateLyriaRequest({
+    ...base,
+    ...(opts.imagePaths?.length
+      ? { images: opts.imagePaths.map(() => ({ mimeType: "image/png", data: "" })) }
+      : {}),
+    ...(opts.audioPath ? { audio: { mimeType: "audio/mpeg", data: "-" } } : {}),
   });
+  const images = readLyriaImages(opts.imagePaths ?? []);
+  const audio = opts.audioPath ? readLyriaAudio(opts.audioPath, logger) : undefined;
   logger?.debug(
-    `Lyria model=${model} format=${outputFormat} images=${opts.imagePaths?.length ?? 0} lyrics=${opts.lyrics !== undefined}`,
+    `Lyria model=${model} format=${outputFormat} images=${images.length} audio=${audio !== undefined} lyrics=${opts.lyrics !== undefined} edit=${opts.previousInteractionId !== undefined}`,
   );
   const deadline = Date.now() + (opts.waitTimeoutMs ?? MUSIC_DEFAULT_WAIT_MS);
 
+  const submit = async (apiKey: string, keyName: string) => {
+    // A reference over the inline limit goes through the Files API of the submitting key.
+    let audioPart: LyriaAudio | undefined;
+    if (audio?.inline) audioPart = { mimeType: audio.mimeType, data: audio.inline };
+    else if (audio) {
+      logger?.info(`Uploading ${path.basename(audio.path)} to the Gemini Files API...`);
+      const ref = await uploadLocalFile(audio.path, { apiKey, ...(logger ? { logger } : {}) });
+      audioPart = { mimeType: audio.mimeType, uri: ref.uri };
+    }
+    const body = buildLyriaInteractionBody({
+      ...base,
+      images,
+      ...(audioPart ? { audio: audioPart } : {}),
+    });
+    const resp = (await createInteraction(body, {
+      apiKey,
+      logger,
+      timeoutMs: MUSIC_SUBMIT_TIMEOUT_MS,
+      // A server that finishes before answering may put the song inline.
+      maxBytes: interactionMaxBytes(),
+      fetch: opts.fetch as FetchLike | undefined,
+    })) as Interaction;
+    return { apiKey, keyName, resp };
+  };
+
+  // An edit runs in the project that stored the song it edits; the lookup is GET only.
+  let parent: { apiKey: string; keyName: string } | undefined;
+  if (opts.previousInteractionId) {
+    const found = await findInteractionKey(opts.previousInteractionId, logger ?? SILENT_LOGGER, {
+      kind: LYRIA_INTERACTION,
+    });
+    const parentModel = found.interaction.model?.replace(/^models\//, "");
+    if (parentModel && parentModel !== model) {
+      throw new ValidationError(
+        `Interaction ${opts.previousInteractionId} was made with ${parentModel}; edit it with --model ${parentModel}`,
+      );
+    }
+    if (found.interaction.status !== "completed") {
+      throw new ValidationError(
+        `Interaction ${opts.previousInteractionId} is ${found.interaction.status ?? "not completed"}; only a completed song can be edited`,
+      );
+    }
+    parent = { apiKey: found.apiKey, keyName: found.keyName };
+  }
+
   let accepted: { apiKey: string; keyName: string; resp: Interaction };
   try {
-    accepted = await withGeminiKey(
-      async (apiKey, keyName) => {
-        const resp = (await createInteraction(body, {
-          apiKey,
-          logger,
-          timeoutMs: MUSIC_SUBMIT_TIMEOUT_MS,
-          // A server that finishes before answering may put the song inline.
-          maxBytes: interactionMaxBytes(),
-          fetch: opts.fetch as FetchLike | undefined,
-        })) as Interaction;
-        return { apiKey, keyName, resp };
-      },
-      { logger },
-    );
+    accepted = parent
+      ? await submit(parent.apiKey, parent.keyName)
+      : await withGeminiKey((apiKey, keyName) => submit(apiKey, keyName), { logger });
   } catch (e) {
+    if (e instanceof HttpError && [400, 403].includes(e.status) && PAID_TIER_RE.test(e.snippet)) {
+      logger?.warn(
+        `${model} needs a billing-enabled (paid tier) Gemini API key; nothing was generated.`,
+      );
+    }
     if (isAmbiguousFailure(e)) {
       throw new MultixError(
         `${(e as Error).message}. The music request was not re-sent: Google may still have generated and billed it. Check https://aistudio.google.com before running it again, or you may pay twice.`,
@@ -230,7 +377,10 @@ export async function generateGeminiMusic(opts: GeminiMusicOpts): Promise<Gemini
       ...(opts.lyrics !== undefined ? { lyrics: opts.lyrics } : {}),
       output_format: outputFormat,
       ...(opts.imagePaths?.length ? { images: opts.imagePaths.map((p) => path.basename(p)) } : {}),
+      ...(opts.audioPath ? { audio: path.basename(opts.audioPath) } : {}),
+      ...(opts.audioMode ? { audio_mode: opts.audioMode } : {}),
     },
+    ...(opts.previousInteractionId ? { parent_interaction_id: opts.previousInteractionId } : {}),
   };
   // The song is accepted and billed: the id is shown even if the record cannot be written.
   let recorded: string | undefined;
@@ -260,7 +410,7 @@ export async function generateGeminiMusic(opts: GeminiMusicOpts): Promise<Gemini
         interactionId,
         apiKey,
         Math.max(1, deadline - Date.now()),
-        (logger ?? SILENT) as Logger,
+        logger ?? SILENT_LOGGER,
         opts.sleep,
         { kind: LYRIA_INTERACTION, fetch: opts.fetch as FetchLike | undefined },
       );
@@ -299,6 +449,9 @@ export async function generateGeminiMusic(opts: GeminiMusicOpts): Promise<Gemini
 }
 
 const SILENT = { info() {}, debug() {}, warn() {}, success() {}, error() {} };
+const SILENT_LOGGER = SILENT as unknown as Logger;
+/** Wording Google uses when a model needs a paid (billing-enabled) project. */
+const PAID_TIER_RE = /billing|paid tier|free tier|FAILED_PRECONDITION|not available on the free/i;
 
 /**
  * Save a finished song (and any lyrics the model returned) to the output

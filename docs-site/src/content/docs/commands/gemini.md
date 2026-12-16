@@ -199,9 +199,10 @@ multix gemini generate-speech --text "Welcome to multix." \
 
 `generate-music` makes music with Google Lyria through the Interactions API.
 The default `lyria-3-clip-preview` returns a 30-second MP3 clip; `lyria-3.5`
-returns a full song of about a couple of minutes, as MP3 or, with
-`--output-format wav`, WAV. Override the default with `--model` or
-`GEMINI_MUSIC_MODEL`.
+returns a full song of up to about 3 minutes, as MP3 or, with
+`--output-format wav`, WAV. `lyria-4` (paid tier only) returns a song of about
+45 seconds to 5 minutes (steer the length in the prompt) as 48 kHz stereo MP3
+or WAV. Override the default with `--model` or `GEMINI_MUSIC_MODEL`.
 
 ```bash
 multix gemini generate-music --prompt "upbeat synthwave with a driving bassline"
@@ -214,11 +215,14 @@ multix gemini generate-music --prompt "a soundtrack for this scene" --image scen
   prompt; section tags such as `[Verse]` and `[Chorus]`, and timings such as
   `[0:00 - 0:15] Intro`, steer the structure.
 - `--image` (repeatable, up to 10 PNG, JPEG, WebP or HEIC images) steers the
-  mood.
+  mood on `lyria-3-clip-preview` and `lyria-3.5`. `lyria-4` takes no images and
+  refuses `--image` before anything is sent.
 - The song is saved as `gemini_music_<stamp>.mp3` (or `.wav`). Lyrics or a song
   structure the model returns are saved next to it as `gemini_music_<stamp>.txt`.
 - Lyria is billed per song (US$0.04 for a clip, US$0.08 for a `lyria-3.5`
-  song, no free tier), so `--estimate` and `--max-cost` work.
+  song, US$0.10 for a `lyria-4` song or edit turn, no free tier), so
+  `--estimate` and `--max-cost` work. A key without billing gets an error and
+  nothing is generated.
 - The request runs as a stored background interaction. Its id is printed and
   written to `gemini_lyria_<stamp>.json` before the command polls for the
   song (`--wait-timeout`, default 600000 ms). If the wait times out or the run
@@ -241,6 +245,31 @@ multix gemini music-status <interaction-id> --download --output song.mp3
 then saves the song (and any lyrics) and prints its path. It finds the key
 whose project owns the interaction among the configured `GEMINI_API_KEY_<n>`
 keys. Google keeps stored interactions for a limited time.
+
+### Lyria 4 references and edits
+
+```bash
+multix gemini generate-music --model lyria-4 --prompt "upbeat funk, 2 minutes" \
+  --audio groove.wav --audio-mode style
+multix gemini generate-music --model lyria-4 --previous-interaction-id <id> \
+  --prompt "Replace the drums in the second chorus with brushed snare"
+```
+
+- `--audio` takes one instrumental MP3 or WAV reference, 3 seconds to about
+  5 minutes (307 s), with no singing, speech or humming (Google refuses it with
+  `prohibited_content`). Its length is checked before sending (WAV header, or
+  `ffprobe` for MP3). A file up to 20 MB is sent inline; a larger one goes
+  through the Files API, which keeps it for 48 hours.
+- Google picks how the reference is used from the prompt wording.
+  `--audio-mode style` adds a sentence asking for a new song in the clip's
+  style (Google samples about 30 seconds of it); `--audio-mode arrange` asks to
+  build on the clip and keep its timeline.
+- `--previous-interaction-id <id>` edits an earlier completed `lyria-4` song
+  (describe the change in `--prompt`): it runs on the key whose project stored
+  that song, and every turn is billed as a new song. Google keeps stored
+  interactions for 55 days; an earlier turn that used a Files API upload
+  cannot be followed after that file expires, so keep references under 20 MB
+  for long edit chains. One-shot runs are unchanged.
 
 ### Lyria RealTime
 

@@ -821,6 +821,9 @@ describe("prepareRun: runs the caps cannot bound", () => {
     expect(priced("gemini generate-music", { prompt: "jazz", model: "lyria-3.5" })).toContain(
       "--model",
     );
+    expect(priced("gemini generate-music", { prompt: "jazz", model: "lyria-4" })).toContain(
+      "--model",
+    );
     // --model has no listed default, so even the clip model given explicitly is gated.
     expect(
       priced("gemini generate-music", { prompt: "jazz", model: "lyria-3-clip-preview" }),

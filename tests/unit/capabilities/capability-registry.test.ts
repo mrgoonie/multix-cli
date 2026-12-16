@@ -197,6 +197,7 @@ describe("verified model registry", () => {
     expect(verifiedModels({ task: "music", provider: "gemini" }).map((m) => m.model)).toEqual([
       "lyria-3-clip-preview",
       "lyria-3.5",
+      "lyria-4",
       "lyria-realtime-exp",
     ]);
     expect(verifiedModels({ task: "image" })).toEqual([]);

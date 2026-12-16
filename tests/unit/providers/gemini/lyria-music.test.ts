@@ -13,6 +13,7 @@ import { run } from "../../../../src/agent/run-state.js";
 import { PollTimeoutError } from "../../../../src/core/async-poll.js";
 import { classifyError } from "../../../../src/core/error-classify.js";
 import {
+  HttpError,
   ProviderError,
   ProviderJobFailedError,
   ValidationError,
@@ -562,6 +563,244 @@ describe("gemini music-status", () => {
     await expect(program().parseAsync(["music-status", ID], { from: "user" })).rejects.toThrow(
       /not Lyria music/,
     );
+  });
+});
+
+/** A PCM WAV of `seconds` at 8 kHz mono 16-bit. */
+function wavOf(seconds: number): Buffer {
+  const data = Buffer.alloc(Math.round(seconds * 8000) * 2);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(8000, 24);
+  header.writeUInt32LE(16000, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+describe("Lyria 4", () => {
+  let tmp: string;
+  const savedEnv: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multix-lyria4-"));
+    for (const k of Object.keys(process.env)) {
+      if (k.startsWith("GEMINI_API_KEY") || k === "MULTIX_OUTPUT_DIR") {
+        savedEnv[k] = process.env[k];
+        Reflect.deleteProperty(process.env, k);
+      }
+    }
+    process.env.GEMINI_API_KEY = "l4-key-0001";
+    process.env.MULTIX_OUTPUT_DIR = path.join(tmp, "out");
+    _resetOutputDir();
+    _resetGeminiKeyCooldowns();
+    run.postUsage.length = 0;
+    run.inFlight = undefined;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    _resetOutputDir();
+    fs.rmSync(tmp, { recursive: true, force: true });
+    for (const k of Object.keys(process.env)) {
+      if (k.startsWith("GEMINI_API_KEY") || k === "MULTIX_OUTPUT_DIR") {
+        Reflect.deleteProperty(process.env, k);
+      }
+    }
+    for (const [k, v] of Object.entries(savedEnv)) if (v !== undefined) process.env[k] = v;
+    for (const k of Object.keys(savedEnv)) delete savedEnv[k];
+    run.postUsage.length = 0;
+    run.inFlight = undefined;
+  });
+
+  function recorder(answer: (method: string, url: string) => { body: unknown; status?: number }) {
+    const calls: { method: string; url: string; key: string | null; body?: unknown }[] = [];
+    const fn = async (url: string, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      calls.push({
+        method,
+        url,
+        key: new Headers(init.headers).get("x-goog-api-key"),
+        ...(init.body ? { body: JSON.parse(String(init.body)) } : {}),
+      });
+      const a = answer(method, url);
+      return new Response(JSON.stringify(a.body), {
+        status: a.status ?? 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+    return { fn: fn as unknown as typeof fetch, calls };
+  }
+
+  it("sends an inline WAV reference with the mode sentence and asks for WAV", async () => {
+    const ref = path.join(tmp, "groove.wav");
+    fs.writeFileSync(ref, wavOf(4));
+    const { fn, calls } = recorder(() => ({
+      body: { ...completed(WAV, undefined, "audio/wav"), id: "v1_l4", model: "lyria-4" },
+    }));
+    const result = await generateGeminiMusic({
+      model: "lyria-4",
+      prompt: "upbeat funk",
+      outputFormat: "wav",
+      audioPath: ref,
+      audioMode: "style",
+      fetch: fn,
+    });
+    expect(calls).toHaveLength(1);
+    const body = calls[0]?.body as Record<string, unknown>;
+    expect(body).toMatchObject({
+      model: "lyria-4",
+      store: true,
+      background: true,
+      response_format: { type: "audio", mime_type: "audio/wav" },
+    });
+    const input = body.input as Record<string, unknown>[];
+    expect(input[0]?.text).toMatch(
+      /^Use the attached audio only as a style reference.*upbeat funk$/,
+    );
+    expect(input[1]).toEqual({
+      type: "audio",
+      mime_type: "audio/wav",
+      data: fs.readFileSync(ref).toString("base64"),
+    });
+    expect(result.generatedAudio).toMatch(/\.wav$/);
+  });
+
+  it("refuses images, a short or non-audio reference, and 3.x-only mismatches before any request", async () => {
+    const { fn, calls } = recorder(() => ({ body: {} }));
+    const png = path.join(tmp, "a.png");
+    fs.writeFileSync(png, Buffer.from("89504e470d0a1a0a", "hex"));
+    await expect(
+      generateGeminiMusic({
+        model: "lyria-4",
+        prompt: "x",
+        outputFormat: "mp3",
+        imagePaths: [png],
+        fetch: fn,
+      }),
+    ).rejects.toThrow(/lyria-4 does not take images; use lyria-3-clip-preview or lyria-3.5/);
+    const short = path.join(tmp, "short.wav");
+    fs.writeFileSync(short, wavOf(1));
+    await expect(
+      generateGeminiMusic({
+        model: "lyria-4",
+        prompt: "x",
+        outputFormat: "mp3",
+        audioPath: short,
+        fetch: fn,
+      }),
+    ).rejects.toThrow(/at least 3 s/);
+    const text = path.join(tmp, "notes.wav");
+    fs.writeFileSync(text, "not audio at all");
+    await expect(
+      generateGeminiMusic({
+        model: "lyria-4",
+        prompt: "x",
+        outputFormat: "mp3",
+        audioPath: text,
+        fetch: fn,
+      }),
+    ).rejects.toThrow(/MP3 or WAV/);
+    await expect(
+      generateGeminiMusic({
+        model: "lyria-3.5",
+        prompt: "x",
+        outputFormat: "mp3",
+        audioPath: short,
+        fetch: fn,
+      }),
+    ).rejects.toThrow(/--audio needs lyria-4/);
+    await expect(
+      generateGeminiMusic({
+        model: "lyria-3.5",
+        prompt: "x",
+        outputFormat: "mp3",
+        previousInteractionId: "v1_x",
+        fetch: fn,
+      }),
+    ).rejects.toThrow(/--previous-interaction-id needs lyria-4/);
+    expect(() =>
+      validateLyriaRequest({ model: "lyria-3-clip-preview", prompt: "x", outputFormat: "wav" }),
+    ).toThrow(/needs lyria-3.5 or lyria-4/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("edits a stored lyria-4 song on the key that owns it", async () => {
+    process.env.GEMINI_API_KEY_2 = "l4-key-0002";
+    const parent = { id: "v1_parent", status: "completed", model: "lyria-4" };
+    const { fn, calls } = recorder((method, url) => {
+      if (method === "GET" && url.endsWith("/interactions/v1_parent")) return { body: parent };
+      if (method === "POST") {
+        return { body: { ...completed(MP3), id: "v1_edit", model: "lyria-4" } };
+      }
+      return { body: {}, status: 404 };
+    });
+    vi.stubGlobal("fetch", fn);
+    const result = await generateGeminiMusic({
+      model: "lyria-4",
+      prompt: "Replace the drums in the chorus with brushes",
+      outputFormat: "mp3",
+      previousInteractionId: "v1_parent",
+    });
+    expect(calls.map((c) => c.method)).toEqual(["GET", "POST"]);
+    expect(calls[1]?.key).toBe("l4-key-0001");
+    expect(calls[1]?.body).toMatchObject({ previous_interaction_id: "v1_parent" });
+    expect(result.interactionId).toBe("v1_edit");
+    expect(run.postUsage).toHaveLength(1);
+  });
+
+  it("refuses to edit a song of another model", async () => {
+    const { fn, calls } = recorder(() => ({
+      body: { id: "v1_parent", status: "completed", model: "lyria-3.5" },
+    }));
+    vi.stubGlobal("fetch", fn);
+    await expect(
+      generateGeminiMusic({
+        model: "lyria-4",
+        prompt: "x",
+        outputFormat: "mp3",
+        previousInteractionId: "v1_parent",
+      }),
+    ).rejects.toThrow(/made with lyria-3.5/);
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it("explains a paid-tier denial and neither retries nor records spend", async () => {
+    process.env.GEMINI_API_KEY_2 = "l4-key-0002";
+    const warnings: string[] = [];
+    const logger = {
+      info() {},
+      debug() {},
+      success() {},
+      error() {},
+      warn: (m: string) => warnings.push(m),
+    };
+    const { fn, calls } = recorder(() => ({
+      status: 403,
+      body: {
+        error: { status: "PERMISSION_DENIED", message: "lyria-4 requires a paid tier (billing)" },
+      },
+    }));
+    const err = (await generateGeminiMusic({
+      model: "lyria-4",
+      prompt: "x",
+      outputFormat: "mp3",
+      fetch: fn,
+      logger: logger as never,
+    }).catch((e: Error) => e)) as Error;
+    expect(err).toBeInstanceOf(HttpError);
+    expect(calls).toHaveLength(1);
+    expect(warnings.join("\n")).toMatch(/paid tier/);
+    expect(run.postUsage).toEqual([]);
   });
 });
 

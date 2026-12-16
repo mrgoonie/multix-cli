@@ -35,7 +35,14 @@ https://multix.zuey.me/llms.txt
    tra trước khi gửi; id TTS khác của fal cần `--text-field`), còn MiniMax dùng
    một dòng `fal run` chỉ nêu model đã xác minh đó.
    `multix models --task <task> --live` liệt kê thêm những model mà catalog
-   của fal và OpenRouter đang phục vụ, mỗi model được đánh dấu `verified` hay
+   của fal và OpenRouter đang phục vụ, và khi có `GEMINI_API_KEY`, các model
+   Gemini tạo media (ảnh, video, giọng nói, nhạc và âm thanh khác) mà danh sách
+   Models API của key đó nêu. Gemini không báo modality đầu ra, nên một model
+   chỉ được tính là media khi thuộc một họ model mà Google ghi rõ là tạo media;
+   model chỉ trả về text và họ model chưa biết bị loại ra. Danh sách đó là những
+   gì một key dùng được, được cache riêng theo từng key (không chia sẻ); không có
+   key thì nguồn Gemini là `unavailable` và các model Gemini đã xác minh giữ
+   `listed: null`. Mỗi model được đánh dấu `verified` hay
    không, kèm `listed` (`true`/`false`, hoặc `null` khi không đọc được toàn bộ catalog)
    và trạng thái `missing` cho model đã xác minh mà catalog không còn liệt kê
    (đã bị gỡ hoặc đổi tên). Catalog được cache một ngày trong
@@ -156,7 +163,7 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | Lệnh | Tính phí theo | Mức trần |
 | --- | --- | --- |
 | `gemini generate-speech` | Token văn bản đầu vào, token âm thanh đầu ra (25 token mỗi giây âm thanh) | Ước tính: model quyết định độ dài âm thanh, nên `--max-cost` cần `--cost-policy estimate`. |
-| `gemini generate-music` | Giá cố định theo bài: $0.04 cho một clip `lyria-3-clip-preview`, $0.08 cho một bài `lyria-3.5`; biên nhận đếm số request | Đã chứng minh. `gemini music-live` (Lyria RealTime) chưa có giá công bố nên vẫn là `unknown`. |
+| `gemini generate-music` | Giá cố định theo bài: $0.04 cho một clip `lyria-3-clip-preview`, $0.08 cho một bài `lyria-3.5`, $0.10 cho một bài hoặc một lượt chỉnh sửa `lyria-4`; biên nhận đếm số request | Đã chứng minh. `gemini music-live` (Lyria RealTime) chưa có giá công bố nên vẫn là `unknown`. |
 | `elevenlabs tts` | Ký tự (Unicode code point đúng như khi gửi) | Đã chứng minh. `--previous-text` và `--next-text` chỉ được tính vào mức cao. |
 | `elevenlabs sfx` | $0.12 mỗi phút âm thanh (`eleven_text_to_sound_v2`, model mặc định của API): theo `--duration-seconds` đã đặt (0.5 đến 30), hoặc 30 giây khi model tự chọn độ dài | Ước tính: ElevenLabs cũng ghi sound effects tính phí theo lần tạo và không công bố cách làm tròn, nên `--max-cost` cần `--cost-policy estimate`. Thời lượng ngoài 0.5 đến 30 là `unknown`. |
 | `elevenlabs music` | $0.15 mỗi phút nhạc (`music_v1`, `music_v2`, `music_v2_5`): theo `--music-length-ms` (3000 đến 600000), khi chạy CLI là tổng `duration_ms` của các section hoặc chunk trong `--plan` đọc được, hoặc 10 phút khi model tự chọn độ dài | Ước tính, như `elevenlabs sfx`. Qua MCP, hoặc khi đi kèm `--prompt` hay `--music-length-ms`, `--plan` không được tính giá. |

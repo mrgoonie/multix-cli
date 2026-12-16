@@ -196,9 +196,10 @@ multix gemini generate-speech --text "Welcome to multix." \
 
 `generate-music` tạo nhạc bằng Google Lyria qua Interactions API. Model mặc
 định `lyria-3-clip-preview` trả về một đoạn MP3 dài 30 giây; `lyria-3.5` trả về
-một bài hát hoàn chỉnh dài khoảng vài phút, dạng MP3 hoặc WAV khi dùng
-`--output-format wav`. Ghi đè model mặc định bằng `--model` hoặc
-`GEMINI_MUSIC_MODEL`.
+một bài hát hoàn chỉnh dài tới khoảng 3 phút, dạng MP3 hoặc WAV khi dùng
+`--output-format wav`. `lyria-4` (chỉ tier trả phí) trả về một bài dài khoảng
+45 giây đến 5 phút (điều chỉnh độ dài trong prompt), dạng MP3 hoặc WAV stereo
+48 kHz. Ghi đè model mặc định bằng `--model` hoặc `GEMINI_MUSIC_MODEL`.
 
 ```bash
 multix gemini generate-music --prompt "upbeat synthwave with a driving bassline"
@@ -211,11 +212,14 @@ multix gemini generate-music --prompt "a soundtrack for this scene" --image scen
   prompt; các thẻ đoạn như `[Verse]`, `[Chorus]` và mốc thời gian như
   `[0:00 - 0:15] Intro` định hướng cấu trúc bài.
 - `--image` (lặp lại được, tối đa 10 ảnh PNG, JPEG, WebP hoặc HEIC) định hướng
-  cảm xúc của bài.
+  cảm xúc của bài với `lyria-3-clip-preview` và `lyria-3.5`. `lyria-4` không
+  nhận ảnh và từ chối `--image` trước khi gửi bất cứ thứ gì.
 - Bài hát được lưu thành `gemini_music_<stamp>.mp3` (hoặc `.wav`). Lời hoặc cấu
   trúc bài mà model trả về được lưu cạnh đó thành `gemini_music_<stamp>.txt`.
 - Lyria tính phí theo bài (US$0,04 cho một đoạn clip, US$0,08 cho một bài
-  `lyria-3.5`, không có free tier), nên `--estimate` và `--max-cost` dùng được.
+  `lyria-3.5`, US$0,10 cho một bài hoặc một lượt chỉnh sửa `lyria-4`, không có
+  free tier), nên `--estimate` và `--max-cost` dùng được. Key chưa bật billing
+  sẽ nhận lỗi và không có gì được tạo.
 - Request chạy dưới dạng background interaction có lưu trữ. ID của nó được in
   ra và ghi vào `gemini_lyria_<stamp>.json` trước khi lệnh bắt đầu poll chờ
   bài hát (`--wait-timeout`, mặc định 600000 ms). Nếu hết thời gian chờ hoặc
@@ -238,6 +242,31 @@ mới. `--wait` poll đến khi interaction kết thúc; `--download` chờ nế
 lưu bài hát (cùng lời bài nếu có) và in đường dẫn. Lệnh tự tìm key có project
 sở hữu interaction trong các key `GEMINI_API_KEY_<n>` đã cấu hình. Google chỉ
 lưu interaction trong một thời gian giới hạn.
+
+### Tham chiếu và chỉnh sửa với Lyria 4
+
+```bash
+multix gemini generate-music --model lyria-4 --prompt "upbeat funk, 2 minutes" \
+  --audio groove.wav --audio-mode style
+multix gemini generate-music --model lyria-4 --previous-interaction-id <id> \
+  --prompt "Replace the drums in the second chorus with brushed snare"
+```
+
+- `--audio` nhận một file MP3 hoặc WAV chỉ có nhạc cụ, dài từ 3 giây đến khoảng
+  5 phút (307 giây), không có tiếng hát, lời nói hay tiếng ngân nga (Google từ
+  chối với `prohibited_content`). Độ dài được kiểm tra trước khi gửi (header
+  WAV, hoặc `ffprobe` với MP3). File tối đa 20 MB được gửi inline; file lớn hơn
+  đi qua Files API, nơi file chỉ được giữ 48 giờ.
+- Google chọn cách dùng file tham chiếu dựa trên câu chữ trong prompt.
+  `--audio-mode style` thêm một câu yêu cầu tạo bài mới theo phong cách của
+  đoạn nhạc (Google lấy mẫu khoảng 30 giây); `--audio-mode arrange` yêu cầu
+  xây dựng trực tiếp trên đoạn nhạc và giữ nguyên dòng thời gian của nó.
+- `--previous-interaction-id <id>` chỉnh sửa một bài `lyria-4` đã hoàn tất
+  trước đó (mô tả thay đổi trong `--prompt`): lệnh chạy trên key có project lưu
+  bài đó, và mỗi lượt được tính phí như một bài mới. Google lưu interaction
+  trong 55 ngày; một lượt trước có dùng file tải lên Files API sẽ không tiếp
+  tục được sau khi file hết hạn, nên giữ file tham chiếu dưới 20 MB cho chuỗi
+  chỉnh sửa dài. Lần chạy một lượt không thay đổi.
 
 ### Lyria RealTime
 

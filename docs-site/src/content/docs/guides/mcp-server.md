@@ -185,7 +185,8 @@ the option that makes a run uncapped):
   image`. Omitting the option, or repeating the `default` that
   `multix_catalog` lists for it, keeps the run capped;
 - `--model` of `gemini generate-music`, which picks the price of each song
-  (`lyria-3.5` costs twice the default clip model). It has no listed default,
+  (`lyria-3.5` costs twice the default clip model, `lyria-4` two and a half
+  times). It has no listed default,
   so any `--model` makes the run uncapped; omit it for the clip model.
 
 The operator decides what such a run needs with `MULTIX_MCP_UNCAPPED_SPEND`.

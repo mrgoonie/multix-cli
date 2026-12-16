@@ -1240,7 +1240,7 @@
         },
         {
           "command": "gemini generate-music",
-          "description": "Generate music with Google Lyria (30 s clip or full song)",
+          "description": "Generate music with Google Lyria (30 s clip, full song, or lyria-4 song or edit)",
           "positionals": [],
           "options": [
             {
@@ -1256,7 +1256,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Lyria model (lyria-3-clip-preview|lyria-3.5)",
+              "description": "Lyria model (lyria-3-clip-preview|lyria-3.5|lyria-4)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -1286,7 +1286,7 @@
             {
               "long": "--image",
               "flags": "--image <path>",
-              "description": "Reference image that steers the mood (repeatable, max 10)",
+              "description": "Reference image that steers the mood (lyria-3.x; repeatable, max 10)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -1297,13 +1297,43 @@
             {
               "long": "--output-format",
               "flags": "--output-format <fmt>",
-              "description": "Audio format (mp3|wav; wav needs lyria-3.5)",
+              "description": "Audio format (mp3|wav; wav needs lyria-3.5 or lyria-4)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false,
               "default": "mp3"
+            },
+            {
+              "long": "--audio",
+              "flags": "--audio <path>",
+              "description": "lyria-4: one instrumental MP3/WAV reference, 3 s to about 5 min, no vocals",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--audio-mode",
+              "flags": "--audio-mode <mode>",
+              "description": "How --audio is used (style|arrange): style = a new song in its style, arrange = build on the clip and keep its timeline",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--previous-interaction-id",
+              "flags": "--previous-interaction-id <id>",
+              "description": "lyria-4: edit this earlier lyria-4 song (describe the edit in --prompt; billed as a new song)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
             },
             {
               "long": "--output",
@@ -16277,7 +16307,7 @@
             {
               "long": "--live",
               "flags": "--live",
-              "description": "Also list models the provider catalogs serve for --task now (cached), and for image, video, lipsync and upscale every multix generate provider's models",
+              "description": "Also list models the provider catalogs serve for --task now (cached; Gemini media models per GEMINI_API_KEY), and for image, video, lipsync and upscale every multix generate provider's models",
               "required": false,
               "takesValue": false,
               "valueOptional": false,

@@ -2,9 +2,12 @@
  * multix gemini generate-music — music with Google Lyria over the Interactions API.
  *
  * `lyria-3-clip-preview` (default) returns a 30-second MP3 clip; `lyria-3.5`
- * a full song (MP3, or WAV with --output-format wav). Lyrics, from --lyrics or
- * --lyrics-file, are added to the prompt text; up to 10 --image references
- * steer the mood. One request, billed per song, never re-sent on a timeout.
+ * a full song (MP3, or WAV with --output-format wav); `lyria-4` (paid tier) a
+ * 45 s to 5 min song, MP3 or WAV. Lyrics, from --lyrics or --lyrics-file, are
+ * added to the prompt text; up to 10 --image references steer the mood on
+ * the 3.x models. lyria-4 takes one instrumental --audio reference and edits
+ * an earlier lyria-4 song with --previous-interaction-id (each turn billed).
+ * One request per run, billed per song, never re-sent on a timeout.
  *
  * The request is a stored background interaction: its id is printed and saved
  * before polling, so `multix gemini music-status <id> --download` resumes a
@@ -29,8 +32,10 @@ import {
   saveMusic,
 } from "../generators/music.js";
 import {
+  LYRIA_AUDIO_MODES,
   LYRIA_MAX_IMAGES,
   LYRIA_MODELS,
+  type LyriaAudioMode,
   MUSIC_OUTPUT_FORMATS,
   type MusicOutputFormat,
   isLyriaInteraction,
@@ -51,6 +56,9 @@ interface GenerateMusicFlags {
   lyrics?: string;
   lyricsFile?: string;
   image: string[];
+  audio?: string;
+  audioMode?: string;
+  previousInteractionId?: string;
   outputFormat: string;
   output?: string;
   wait?: boolean;
@@ -82,21 +90,33 @@ export function readLyricsFile(file: string): string {
 export function registerGeminiGenerateMusicCommand(parent: Command): void {
   parent
     .command("generate-music")
-    .description("Generate music with Google Lyria (30 s clip or full song)")
+    .description("Generate music with Google Lyria (30 s clip, full song, or lyria-4 song or edit)")
     .option("--prompt <str>", "Music description: genre, mood, instruments, structure, timing")
     .option("--model <id>", `Lyria model (${Object.keys(LYRIA_MODELS).join("|")})`)
     .option("--lyrics <str>", "Lyrics, with optional [Verse]/[Chorus] section tags")
     .option("--lyrics-file <path>", "Read the lyrics from a text file")
     .option(
       "--image <path>",
-      `Reference image that steers the mood (repeatable, max ${LYRIA_MAX_IMAGES})`,
+      `Reference image that steers the mood (lyria-3.x; repeatable, max ${LYRIA_MAX_IMAGES})`,
       (value: string, prev: string[]) => [...prev, value],
       [] as string[],
     )
     .option(
       "--output-format <fmt>",
-      `Audio format (${MUSIC_OUTPUT_FORMATS.join("|")}; wav needs lyria-3.5)`,
+      `Audio format (${MUSIC_OUTPUT_FORMATS.join("|")}; wav needs lyria-3.5 or lyria-4)`,
       "mp3",
+    )
+    .option(
+      "--audio <path>",
+      "lyria-4: one instrumental MP3/WAV reference, 3 s to about 5 min, no vocals",
+    )
+    .option(
+      "--audio-mode <mode>",
+      `How --audio is used (${LYRIA_AUDIO_MODES.join("|")}): style = a new song in its style, arrange = build on the clip and keep its timeline`,
+    )
+    .option(
+      "--previous-interaction-id <id>",
+      "lyria-4: edit this earlier lyria-4 song (describe the edit in --prompt; billed as a new song)",
     )
     .option("--output <path>", "Copy output audio to this path")
     .option("--no-wait", "Submit, print the interaction id and exit (resume with music-status)")
@@ -128,6 +148,11 @@ export function registerGeminiGenerateMusicCommand(parent: Command): void {
         prompt: opts.prompt,
         lyrics,
         imagePaths: opts.image,
+        ...(opts.audio !== undefined ? { audioPath: opts.audio } : {}),
+        ...(opts.audioMode !== undefined ? { audioMode: opts.audioMode as LyriaAudioMode } : {}),
+        ...(opts.previousInteractionId !== undefined
+          ? { previousInteractionId: opts.previousInteractionId }
+          : {}),
         outputFormat: opts.outputFormat as MusicOutputFormat,
         output: opts.output,
         wait: opts.wait !== false,

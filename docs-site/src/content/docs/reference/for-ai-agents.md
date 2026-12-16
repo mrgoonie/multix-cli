@@ -35,7 +35,14 @@ https://multix.zuey.me/llms.txt
    ids need `--text-field`), and MiniMax uses a `fal run` row naming only that
    verified model.
    `multix models --task <task> --live` also lists what the fal and OpenRouter
-   catalogs serve now, each marked `verified` or not, with `listed`
+   catalogs serve now, and, with `GEMINI_API_KEY`, the Gemini media models
+   (image, video, speech, music and other audio) that key's Models API list
+   names. Gemini reports no output modality, so a model counts as media only
+   when it belongs to a family Google documents as producing media; text-only
+   models and unknown families are left out. That list is what one key can
+   use, cached per key (never shared); without a key the Gemini source is
+   `unavailable` and verified Gemini models stay `listed: null`. Each model is
+   marked `verified` or not, with `listed`
    (`true`/`false`, or `null` when the catalog could not be read in full) and status
    `missing` for a verified model the catalog no longer lists (removed or
    renamed). Catalogs are cached for a day in `~/.multix/cache/models`
@@ -157,7 +164,7 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | Command | Billed on | Ceiling |
 | --- | --- | --- |
 | `gemini generate-speech` | Text tokens in, audio tokens out (25 tokens per second of audio) | Estimated: the model decides the audio length, so `--max-cost` needs `--cost-policy estimate`. |
-| `gemini generate-music` | A flat price per song: $0.04 for a `lyria-3-clip-preview` clip, $0.08 for a `lyria-3.5` song; the receipt counts the request | Proven. `gemini music-live` (Lyria RealTime) has no published price and stays `unknown`. |
+| `gemini generate-music` | A flat price per song: $0.04 for a `lyria-3-clip-preview` clip, $0.08 for a `lyria-3.5` song, $0.10 for a `lyria-4` song or edit turn; the receipt counts the request | Proven. `gemini music-live` (Lyria RealTime) has no published price and stays `unknown`. |
 | `elevenlabs tts` | Characters (Unicode code points as sent) | Proven. `--previous-text` and `--next-text` count only in the high end. |
 | `elevenlabs sfx` | $0.12 per minute of sound (`eleven_text_to_sound_v2`, the API's default): the set `--duration-seconds` (0.5 to 30), or 30 s when the model picks the length | Estimated: ElevenLabs also says sound effects are billed per generation and publishes no rounding, so `--max-cost` needs `--cost-policy estimate`. A duration outside 0.5 to 30 is `unknown`. |
 | `elevenlabs music` | $0.15 per minute of music (`music_v1`, `music_v2`, `music_v2_5`): `--music-length-ms` (3000 to 600000), from the CLI the total `duration_ms` of a readable `--plan`'s sections or chunks, or 10 minutes when the model picks the length | Estimated, as for `elevenlabs sfx`. Over MCP, or combined with `--prompt` or `--music-length-ms`, a `--plan` is not priced. |

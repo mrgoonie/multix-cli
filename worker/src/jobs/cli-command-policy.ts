@@ -212,12 +212,13 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "gemini extract": { fileOptions: { files: "file" } },
   "gemini generate": { caps: IMAGE_COUNT, priceOptions: IMAGE_SIZE },
   "gemini image-to-image": { fileOptions: { ref: "file" } },
-  // One flat price per song; the length is not an option. lyria-3.5 costs twice
-  // the default clip model and no operator cap bounds that. --model has no CLI
-  // default (GEMINI_MUSIC_MODEL), so any --model goes through the uncapped-spend
-  // gate; omitting it runs the clip model.
+  // One flat price per song; the length is not an option. lyria-3.5 and lyria-4
+  // cost two and a half times the default clip model and no operator cap bounds
+  // that. --model has no CLI default (GEMINI_MUSIC_MODEL), so any --model goes
+  // through the uncapped-spend gate; omitting it runs the clip model.
+  // --audio (lyria-4) comes from `inputs` like --image.
   "gemini generate-music": {
-    fileOptions: { image: "file", "lyrics-file": "file" },
+    fileOptions: { image: "file", "lyrics-file": "file", audio: "file" },
     priceOptions: ["model"],
   },
   // Gemini Omni video only (Veo is forced out): when --duration or --resolution
