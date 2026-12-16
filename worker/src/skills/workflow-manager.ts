@@ -28,6 +28,7 @@ import {
   JobRunner,
   type JobToolsContext,
 } from "../jobs/job-runner.js";
+import { positionalModelDefaults } from "../jobs/job-tools.js";
 import { prepareRun } from "../jobs/run-argv-builder.js";
 import { assertSpendGuard } from "../jobs/run-option-caps.js";
 import { sanitizeText } from "../redaction.js";
@@ -600,7 +601,11 @@ export class WorkflowManager {
       }
       if (remaining !== undefined) {
         // The estimate cannot see an uncapped part, so only a proven ceiling counts then.
-        const estimate = estimateCommand(prepared.command, request.options ?? {});
+        const estimate = estimateCommand(
+          prepared.command,
+          request.options ?? {},
+          positionalModelDefaults(prepared.command, request.args),
+        );
         checkBudget(estimate, remaining, prepared.uncappedSpend ? "strict" : current.costPolicy);
         lease.estimateUsd = estimate.high_usd;
       }

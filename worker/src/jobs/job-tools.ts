@@ -45,7 +45,16 @@ const urlListSchema = z.union([
 ]);
 
 /** Commands whose first positional is the model id the estimate needs. */
-const POSITIONAL_MODEL_COMMANDS: ReadonlySet<string> = new Set(["fal run", "atlas run"]);
+export const POSITIONAL_MODEL_COMMANDS: ReadonlySet<string> = new Set(["fal run", "atlas run"]);
+
+/** The estimate defaults a run's positionals give: the model of `fal run` / `atlas run`. */
+export function positionalModelDefaults(
+  command: string,
+  args: readonly string[] | undefined,
+): { model?: string } {
+  const model = POSITIONAL_MODEL_COMMANDS.has(command) ? args?.[0] : undefined;
+  return model ? { model } : {};
+}
 
 /**
  * The CLI's --estimate / --max-cost for multix_run, from the same pricing
@@ -64,8 +73,11 @@ export function costPreflight(
   },
 ): Record<string, unknown> | undefined {
   if (!args.estimate && args.max_cost_usd === undefined) return undefined;
-  const model = POSITIONAL_MODEL_COMMANDS.has(command) ? args.args?.[0] : undefined;
-  const estimate = estimateCommand(command, args.options ?? {}, model ? { model } : {});
+  const estimate = estimateCommand(
+    command,
+    args.options ?? {},
+    positionalModelDefaults(command, args.args),
+  );
   let budget: Record<string, unknown> | undefined;
   if (args.max_cost_usd !== undefined) {
     const policy = parseCostPolicy(args.cost_policy);
