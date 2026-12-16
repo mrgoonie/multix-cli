@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.32.0](https://github.com/mrgoonie/multix-cli/compare/v1.31.1...v1.32.0) (2026-12-16)
+
+
+### Added
+
+* **3d:** WaveSpeedAI, fal 3D presets and generate 3d ([#648](https://github.com/mrgoonie/multix-cli/issues/648)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **budget:** pre-flight prices for generate image and video providers ([#645](https://github.com/mrgoonie/multix-cli/issues/645)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **catalog:** team and public model reviews on the server ([#647](https://github.com/mrgoonie/multix-cli/issues/647)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **fish:** alias dictionaries, S3 Pro models, dictionary commands, priced dictionary runs ([#651](https://github.com/mrgoonie/multix-cli/issues/651)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **gemini:** Lyria 4, resumable Lyria songs, key out of the Lyria RealTime URL ([#630](https://github.com/mrgoonie/multix-cli/issues/630)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **mcp:** scoped API keys, idle workflow run expiry, video model allowlist ([#631](https://github.com/mrgoonie/multix-cli/issues/631)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **server:** TOSE owner claim with a one-time set-password link ([#646](https://github.com/mrgoonie/multix-cli/issues/646)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **video:** Kling 4.5 Preview on fal and Atlas Cloud ([#633](https://github.com/mrgoonie/multix-cli/issues/633)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+
+
+### Fixed
+
+* **agent:** redact URL credentials, pair model/job identity, keep telemetry on exit ([#628](https://github.com/mrgoonie/multix-cli/issues/628)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **atlas:** actual cost, --format spelling, signal resume, status flags ([#642](https://github.com/mrgoonie/multix-cli/issues/642)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **atlas:** close the download stream before removing its temp file on a signal ([#659](https://github.com/mrgoonie/multix-cli/issues/659)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **byteplus:** default Seedance video to its documented model ID ([#655](https://github.com/mrgoonie/multix-cli/issues/655)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* delivered image paths, one WAV walker, docs-site theme and CSP ([#632](https://github.com/mrgoonie/multix-cli/issues/632)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **elevenlabs:** validate path ids and keep Retry-After on errors ([#627](https://github.com/mrgoonie/multix-cli/issues/627)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+* **gemini:** retire music-live after Lyria RealTime shutdown ([#641](https://github.com/mrgoonie/multix-cli/issues/641)) ([7d960e5](https://github.com/mrgoonie/multix-cli/commit/7d960e5daf24fcbc2a973b1b6d088db65e383d4f))
+
 ## [1.31.1](https://github.com/mrgoonie/multix-cli/compare/v1.31.0...v1.31.1) (2026-12-16)
 
 
