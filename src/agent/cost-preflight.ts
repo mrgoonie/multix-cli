@@ -19,8 +19,12 @@ import {
 } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
 import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/cost-receipt.js";
+import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
 import { envDefault } from "../core/env-default.js";
 import { BudgetError } from "../core/errors.js";
+import { parseJsonInput } from "../core/json-input.js";
+import { atlasDefaultModel } from "../providers/atlascloud/commands/env.js";
+import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
 import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
 import { turnsToSpeakerText } from "../providers/fish/tts-request.js";
@@ -32,6 +36,7 @@ import {
 import { SUME_IMAGE_MODEL_ENV, SUME_VIDEO_MODEL_ENV } from "../providers/sume/models.js";
 import { sumeCatalogSnapshot } from "../providers/sume/node-catalog.js";
 import { toapisDefaultModel } from "../providers/toapis/commands/env.js";
+import { untrackedFetch } from "./fetch-telemetry.js";
 import { probeDuration } from "./output-file-inspect.js";
 import { jobIdentity, run } from "./run-state.js";
 
@@ -86,11 +91,48 @@ function fishTurnsText(path: unknown): string | undefined {
   }
 }
 
+/**
+ * Total length of an `elevenlabs music --plan` file: the sum of its sections'
+ * (music_v1) or chunks' (music_v2) `duration_ms`. Unreadable files, plans
+ * without them, or a section without a valid length stay unpriced.
+ */
+export function musicPlanLengthMs(path: unknown): number | undefined {
+  if (typeof path !== "string") return undefined;
+  try {
+    const stat = fs.statSync(path);
+    if (!stat.isFile() || stat.size > MAX_SPEECH_TEXT_FILE_BYTES) return undefined;
+    const plan = JSON.parse(fs.readFileSync(path, "utf8").replace(/^\uFEFF/, "")) as Record<
+      string,
+      unknown
+    >;
+    // music_v1 plans have sections, music_v2 plans chunks; one plan with both is not valid.
+    if (Array.isArray(plan?.sections) === Array.isArray(plan?.chunks)) return undefined;
+    const parts = (Array.isArray(plan.sections) ? plan.sections : plan.chunks) as unknown[];
+    if (parts.length === 0) return undefined;
+    let total = 0;
+    for (const part of parts) {
+      const ms = (part as { duration_ms?: unknown } | null)?.duration_ms;
+      if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return undefined;
+      total += ms;
+    }
+    return total;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Defaults a command resolves at run time (env overrides, file probes), not in commander. */
-function runtimeDefaults(command: string, options: Record<string, unknown>): CommandDefaults {
+export function runtimeDefaults(
+  command: string,
+  options: Record<string, unknown>,
+): CommandDefaults {
   if (command === "gemini generate-speech") return { model: getDefaultModel("generate-speech") };
   if (command === "gemini generate-music") return { model: getDefaultModel("generate-music") };
-  if (command === "openrouter transcribe") {
+  if (command === "elevenlabs music" && options.plan !== undefined) {
+    const planLengthMs = musicPlanLengthMs(options.plan);
+    return planLengthMs !== undefined ? { planLengthMs } : {};
+  }
+  if (command === "openrouter transcribe" || command === "elevenlabs transcribe") {
     const audioSeconds = localAudioSeconds(options.input);
     return audioSeconds !== undefined ? { audioSeconds } : {};
   }
@@ -133,18 +175,70 @@ function runtimeDefaults(command: string, options: Record<string, unknown>): Com
   return {};
 }
 
+/** The body `atlas run --input` sends (inline JSON or @file); unreadable input stays unpriced. */
+function atlasRunInput(input: unknown): Record<string, unknown> | undefined {
+  if (typeof input !== "string") return undefined;
+  try {
+    return parseJsonInput(input);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `atlas 3d` / `atlas run`: the model and the cached Atlas 3D price list
+ * (fetched when the cache is empty or expired). `atlas run` is priced only
+ * for a model the list names as 3D.
+ */
+async function atlasDefaults(
+  command: string,
+  options: Record<string, unknown>,
+  args: readonly unknown[],
+  priceAnyway: boolean,
+): Promise<{ defaults: CommandDefaults; priced: boolean }> {
+  // Not the provider request: kept out of --dry-run and the run's calls; a dry run only reads the cache.
+  const read = () => atlas3dPriceSnapshot({ fetchFn: untrackedFetch(), cacheOnly: run.dryRun });
+  if (command === "atlas 3d") {
+    const flag = typeof options.model === "string" ? options.model.trim() : "";
+    const refs = Array.isArray(options.ref) ? options.ref : [];
+    const model = flag || atlasDefaultModel(refs.length > 0 ? "imageTo3d" : "textTo3d");
+    const atlas3dPrices = await read();
+    return { defaults: { model, ...(atlas3dPrices ? { atlas3dPrices } : {}) }, priced: true };
+  }
+  const model = typeof args[0] === "string" ? args[0].trim() : "";
+  // Unasked, only an id that names a 3D task reads the price list, so other runs never wait on it.
+  if (!priceAnyway && !/-to-3d$/i.test(model)) return { defaults: {}, priced: false };
+  const atlas3dPrices = await read();
+  const is3d = Boolean(model && atlas3dPrices?.models.some((m) => m.model === model));
+  if (!is3d && !priceAnyway) return { defaults: {}, priced: false };
+  const atlasInput = atlasRunInput(options.input);
+  return {
+    defaults: {
+      model,
+      ...(atlas3dPrices ? { atlas3dPrices } : {}),
+      ...(atlasInput ? { atlasInput } : {}),
+    },
+    priced: true,
+  };
+}
+
 /**
  * Before the action: price the run when asked (or when it is priceable) and
  * apply --max-cost. Throws BudgetError when the guard refuses; returns true
- * when the run is estimate-only and must stop here.
+ * when the run is estimate-only and must stop here. `args` are the action's
+ * positional arguments (`atlas run <modelId>`).
  */
-export function preflightCost(): boolean {
+export async function preflightCost(args: readonly unknown[] = []): Promise<boolean> {
   const o = run.options;
   const estimateOnly = Boolean(o.estimate);
   const hasMax = o.maxCost !== undefined;
   const maxCost = hasMax ? parseMaxCost(o.maxCost) : undefined;
   const policy = parseCostPolicy(o.costPolicy);
-  if (estimateOnly || hasMax || pricedCommands().includes(run.command)) {
+  const asked = estimateOnly || hasMax;
+  if (run.command === "atlas 3d" || run.command === "atlas run") {
+    const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
+    if (priced) run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (asked || pricedCommands().includes(run.command)) {
     run.estimate = estimateCommand(run.command, o, runtimeDefaults(run.command, o));
   }
   if (maxCost !== undefined && run.estimate) {
@@ -167,6 +261,20 @@ export function preflightCost(): boolean {
     }
   }
   return estimateOnly;
+}
+
+/**
+ * A flat per-run list price the estimate pins to one amount (Atlas 3D): the
+ * actual cost of a successful run whose provider reports none.
+ */
+function listPrice(
+  e: CostEstimate | undefined,
+): { list_price: { usd: number; label: string } } | Record<string, never> {
+  // An --async submit ends before the job does; Atlas does not bill a job that fails later.
+  if (run.options.async) return {};
+  const usd = exactAtlasListPrice(e);
+  if (usd === undefined) return {};
+  return { list_price: { usd, label: e?.rate?.label ?? "provider list price" } };
 }
 
 /** The run's receipt, or undefined for commands that never call a provider. */
@@ -195,6 +303,7 @@ export function costReceiptFor(opts: {
     usage: opts.usage,
     ...(isFreeCommand(run.command) ? { free: true } : {}),
     estimate: run.estimate,
+    ...listPrice(run.estimate),
     max_cost_usd: run.maxCost,
     policy: run.maxCost !== undefined ? run.costPolicy : undefined,
   });

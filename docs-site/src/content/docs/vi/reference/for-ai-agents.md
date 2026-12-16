@@ -43,6 +43,10 @@ https://multix.zuey.me/llms.txt
    `MULTIX_MODELS_TTL` đổi thư mục và TTL tính bằng giây, tối đa 7 ngày). Khi offline, bản
    cache cũ (tối đa 7 ngày) được dùng; không có bản nào như vậy thì catalog là
    `unavailable` và không model nào được coi là có sẵn.
+   Với `image`, `video`, `lipsync` và `upscale`, `--live` còn thêm
+   `providers`: mọi provider mà [`multix generate`](/vi/commands/generate/)
+   có thể route task tới, kèm model của nó (live khi provider có catalog, nếu
+   không thì static), `ready` và `command` để chạy.
 2. **Kiểm tra miễn phí.** Thêm `--dry-run` vào bất kỳ lệnh nào: các bước kiểm
    tra cục bộ vẫn chạy (flag, file đầu vào, key), rồi request đầu tiên tới
    provider được in ra (method, URL không có query string, body với giá trị dài
@@ -154,11 +158,15 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | `gemini generate-speech` | Token văn bản đầu vào, token âm thanh đầu ra (25 token mỗi giây âm thanh) | Ước tính: model quyết định độ dài âm thanh, nên `--max-cost` cần `--cost-policy estimate`. |
 | `gemini generate-music` | Giá cố định theo bài: $0.04 cho một clip `lyria-3-clip-preview`, $0.08 cho một bài `lyria-3.5`; biên nhận đếm số request | Đã chứng minh. `gemini music-live` (Lyria RealTime) chưa có giá công bố nên vẫn là `unknown`. |
 | `elevenlabs tts` | Ký tự (Unicode code point đúng như khi gửi) | Đã chứng minh. `--previous-text` và `--next-text` chỉ được tính vào mức cao. |
+| `elevenlabs sfx` | $0.12 mỗi phút âm thanh (`eleven_text_to_sound_v2`, model mặc định của API): theo `--duration-seconds` đã đặt (0.5 đến 30), hoặc 30 giây khi model tự chọn độ dài | Ước tính: ElevenLabs cũng ghi sound effects tính phí theo lần tạo và không công bố cách làm tròn, nên `--max-cost` cần `--cost-policy estimate`. Thời lượng ngoài 0.5 đến 30 là `unknown`. |
+| `elevenlabs music` | $0.15 mỗi phút nhạc (`music_v1`, `music_v2`, `music_v2_5`): theo `--music-length-ms` (3000 đến 600000), khi chạy CLI là tổng `duration_ms` của các section hoặc chunk trong `--plan` đọc được, hoặc 10 phút khi model tự chọn độ dài | Ước tính, như `elevenlabs sfx`. Qua MCP, hoặc khi đi kèm `--prompt` hay `--music-length-ms`, `--plan` không được tính giá. |
+| `elevenlabs transcribe` | $0.20 mỗi giờ âm thanh đầu vào (`scribe_v3`, `scribe_v2`, `scribe_v2_medical`), đo từ `--input` cục bộ bằng `ffprobe`; mức cao cộng thêm 5% và làm tròn lên cả phút | Chắc chắn. URL hoặc tệp không đọc được, và `scribe_v1` / `scribe_v1_experimental` đã ngừng hỗ trợ (không có giá công bố), là `unknown`. |
 | `openrouter tts` | Giá OpenRouter của model: ký tự với đa số model, byte UTF-8 với Fish Audio, token với Gemini TTS, giây âm thanh đầu ra với Seed Audio | Đã chứng minh với giá theo ký tự và byte (`--instructions` chỉ được tính vào mức cao); ước tính với giá theo token và theo giây đầu ra. Văn bản phải truyền qua `--text`. |
 | `fish tts` | Byte UTF-8 của văn bản đúng như khi gửi, kể cả tag; văn bản từ `--text`, hoặc khi chạy CLI là `--text-file` hay `--turns-file` đọc được (văn bản đã gắn tag do multix tạo) | Đã chứng minh. Qua MCP, văn bản từ file không được tính giá. |
 | `fish voice-design` | Cố định $0.01 cho mỗi request thành công, bất kể prompt hay `--count`; biên nhận đếm số request | Đã chứng minh. |
 | `openrouter transcribe` | Số giây âm thanh đầu vào, đo bằng `ffprobe` từ file `--input` cục bộ | Đã chứng minh. Mức cao cộng thêm 5% vào độ dài đo được và làm tròn lên tròn phút. Đầu vào là URL, file mà `ffprobe` không đọc được, hoặc model tính giá theo token sẽ là `unknown`. |
 | `speech generate` | Giá của từng route, tính như `gemini generate-speech`, `elevenlabs tts` hoặc `fish tts`; văn bản từ `--text` hoặc `--text-file` | Như provider đó. Với Gemini, `--style` được tính vào mức cao; với ElevenLabs, `--extra elevenlabs.previous_text`/`next_text` được tính vào mức cao. Kế hoạch có `--fallback` được tính theo route đắt nhất và chỉ được chứng minh khi mọi route đều được chứng minh. Một route trên provider khác (OpenAI, MiniMax, Atlas) hoặc model ElevenLabs chưa có giá (`eleven_v3_conversational`) khiến cả lần chạy là `unknown`. Qua MCP, `text-file` không được tính giá. |
+| `atlas 3d`, và `atlas run` với model 3D | Bảng giá trực tiếp của Atlas Cloud (`/api/v1/pricing/models`, được cache như `multix models --live`): mỗi model 3D một mức giá theo từng cấu hình. `atlas 3d` không đặt thiết lập nào ảnh hưởng đến giá, nên áp dụng giá với thiết lập mặc định của model; `atlas run` thu hẹp các cấu hình theo thiết lập mà `--input` đặt. Khi ước tính chỉ ra đúng một mức giá cho thiết lập của request, lần chạy thành công có chờ kết quả báo mức giá đó là `cost.actual_usd` (`computed`, `actual_source: "list_price"`), vì Atlas không trả về chi phí; lần submit `--async` thì không | Chỉ được chứng minh với model có một mức giá duy nhất mà Atlas không báo giá lại (Hi3D); các model khác là ước tính (Atlas báo giá cuối cùng lúc submit), nên `--max-cost` cần `--cost-policy estimate`. Khi không đọc được bảng giá, hoặc bảng giá cũ hơn 7 ngày, ước tính là `unknown`. Qua MCP, Atlas 3D không được tính giá. |
 
 Mọi lệnh hoặc model khác có trạng thái ước tính `unknown`, không bao giờ là $0,
 và `--max-cost` từ chối chạy.
@@ -173,7 +181,7 @@ chưa xác minh, hoặc được kiểm tra lần cuối hơn 120 ngày trước
 `unknown`. Trong vòng 24 giờ quanh một lần đổi giá, mức cao dùng giá cao hơn; giá kết thúc
 trong vòng 24 giờ mà chưa biết giá tiếp theo sẽ là `unknown`.
 
-Giá được kiểm tra ngày 2026-10-26 (`--estimate` hiển thị giá đang áp dụng):
+Giá được kiểm tra ngày 2026-10-26, riêng Sound Effects, Music và Speech to Text của ElevenLabs ngày 2026-11-12 (`--estimate` hiển thị giá đang áp dụng):
 
 | Rate id | Model | Giá (USD) |
 | --- | --- | --- |
@@ -184,6 +192,9 @@ Giá được kiểm tra ngày 2026-10-26 (`--estimate` hiển thị giá đang 
 | `gemini/gemini-2.5-pro-preview-tts@paid-standard` | `gemini-2.5-pro-preview-tts` | $1 / 1 triệu token đầu vào, $20 / 1 triệu token âm thanh |
 | `elevenlabs/multilingual@api` | `eleven_v4`, `eleven_v3`, `eleven_multilingual_v2` | $0,08 / 1.000 ký tự |
 | `elevenlabs/flash-turbo@api` | `eleven_v4_turbo`, `eleven_flash_v2_5`, `eleven_flash_v2`, `eleven_turbo_v2_5`, `eleven_turbo_v2` | $0,04 / 1.000 ký tự |
+| `elevenlabs/sound-effects@api` | `eleven_text_to_sound_v2` (chỉ `elevenlabs sfx`) | $0,12 / phút âm thanh |
+| `elevenlabs/music@api` | `music_v1`, `music_v2`, `music_v2_5` (chỉ `elevenlabs music`) | $0,15 / phút nhạc |
+| `elevenlabs/scribe@api` | `scribe_v3`, `scribe_v2`, `scribe_v2_medical` (chỉ `elevenlabs transcribe`) | $0,20 / giờ âm thanh đầu vào |
 | `fish/s2-pro@api` | `s2.1-pro`, `s2-pro` | $15 / 1 triệu byte UTF-8 |
 | `fish/s2.1-pro-free@api` | `s2.1-pro-free` | $0 (giới hạn của model miễn phí không được mô hình hóa) |
 | `fish/s1@api` | `s1` | $15 / 1 triệu byte UTF-8 |
@@ -224,7 +235,7 @@ nhận `cost` (`multix.cost/v1`):
 | `status` | `settled` (provider báo, hoặc $0 vì không gửi gì hay provider từ chối mọi request tính phí bằng lỗi 4xx), `computed` (usage đo được nhân giá trong catalog), `uncertain` (đã gửi request tính phí rồi lần chạy lỗi hoặc bị cắt), `unknown`. |
 | `estimate` | Khoảng ước tính trước khi chạy ở dạng rút gọn, kèm rate id, nguồn và `last_checked`. |
 | `provider_reported` | `cost_usd` và `credits` đúng như provider báo; `null` khi không báo, và `null` không có nghĩa là $0. |
-| `actual_usd`, `actual_source` | Chi phí thực và nguồn của nó: `provider_reported`, `computed_from_usage`, `no_request` hoặc `refused`. `null` khi không rõ hoặc không chắc chắn. |
+| `actual_usd`, `actual_source` | Chi phí thực và nguồn của nó: `provider_reported`, `computed_from_usage`, `list_price` (giá niêm yết của provider cho đúng request này, khi provider không báo chi phí: Atlas Cloud 3D), `no_request` hoặc `refused`. `null` khi không rõ hoặc không chắc chắn. |
 | `measured` | Số đơn vị dùng để tính chi phí thực. |
 | `variance_usd` | Chi phí thực trừ chi phí dự kiến. |
 | `max_cost_usd`, `policy` | Giới hạn `--max-cost` và policy, khi có đặt. |

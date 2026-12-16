@@ -97,6 +97,11 @@ export default defineConfig({
           items: [
             { label: "Command overview", translations: { vi: "Tổng quan lệnh" }, slug: "commands" },
             {
+              label: "Generate (all providers)",
+              translations: { vi: "Generate (mọi provider)" },
+              slug: "commands/generate",
+            },
+            {
               label: "Speech (all providers)",
               translations: { vi: "Speech (mọi provider)" },
               slug: "commands/speech",
@@ -154,6 +159,11 @@ export default defineConfig({
               label: "Remote MCP server",
               translations: { vi: "MCP server từ xa" },
               slug: "guides/mcp-server",
+            },
+            {
+              label: "Self-hosted server",
+              translations: { vi: "Server tự host" },
+              slug: "guides/self-hosted-server",
             },
             {
               label: "REST API",

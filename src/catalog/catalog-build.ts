@@ -155,8 +155,14 @@ function priceStatus(rates: RateView[]): Offering["price_status"] {
   return (rates[0]?.status as RateProblem | undefined) ?? "no_price";
 }
 
-/** Every offering multix knows a capability or a price for, at `at`. */
-export function buildOfferings(at: Date = new Date()): Offering[] {
+/**
+ * Every offering multix knows a capability or a price for, at `at`. `extraCards`
+ * are rate cards a caller read from a provider's live price list (Atlas 3D).
+ */
+export function buildOfferings(
+  at: Date = new Date(),
+  extraCards: readonly RateCard[] = [],
+): Offering[] {
   const byId = new Map<string, Omit<Offering, "price_status">>();
   const get = (provider: string, model: string) => {
     const id = `${provider}:${model}`;
@@ -187,14 +193,16 @@ export function buildOfferings(at: Date = new Date()): Offering[] {
       o.rates.push(rateView(entry, model, at));
     }
   }
-  for (const card of RATE_CARDS) {
+  for (const card of [...RATE_CARDS, ...extraCards]) {
     for (const model of card.models) {
       const o = get(card.provider, model);
       o.family = card.family;
       o.command ??=
-        card.task === "image-to-video"
-          ? `${card.provider} image-to-video`
-          : `${card.provider} video`;
+        card.task === "3d"
+          ? `${card.provider} 3d`
+          : card.task === "image-to-video"
+            ? `${card.provider} image-to-video`
+            : `${card.provider} video`;
       addTask(o, card.task);
       o.rates.push(rateView(card, model, at));
     }
@@ -300,6 +308,7 @@ export function buildProviders(
   offerings: Offering[],
   groups: readonly string[],
   ready: (provider: string) => boolean,
+  keyRows: (provider: string) => readonly (readonly string[])[] | undefined = () => undefined,
 ): ProviderView[] {
   const ids = new Set([
     ...groups.filter((g) => PROVIDER_INFO[g]),
@@ -308,6 +317,7 @@ export function buildProviders(
   return [...ids].sort().map((id) => {
     const own = offerings.filter((o) => o.provider === id);
     const info = PROVIDER_INFO[id];
+    const keys = keyRows(id);
     return {
       id,
       name: info?.name ?? id,
@@ -315,6 +325,7 @@ export function buildProviders(
       ...(info?.pricing_url ? { pricing_url: info.pricing_url } : {}),
       ...(info?.docs_url ? { docs_url: info.docs_url } : {}),
       ready: ready(id),
+      ...(keys?.length ? { keys: keys.map((row) => [...row]) } : {}),
       offerings: own.length,
       priced_offerings: own.filter((o) => o.price_status === "priced").length,
     };

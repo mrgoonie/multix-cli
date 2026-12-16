@@ -43,6 +43,10 @@ https://multix.zuey.me/llms.txt
    the directory and TTL in seconds, up to 7 days). Offline, a stale copy up to 7 days
    old is used; with no such copy the catalog is `unavailable` and nothing is
    claimed available.
+   For `image`, `video`, `lipsync` and `upscale`, `--live` also adds
+   `providers`: every provider that [`multix generate`](/commands/generate/)
+   can route the task to, with its models (live where the provider has a
+   catalog, else static), `ready` and the `command` to run.
 2. **Validate for free.** Add `--dry-run` to any command: local checks run
    (flags, input files, keys), then the first provider request is shown
    (method, URL without query string, body with long values shortened, header
@@ -155,11 +159,15 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | `gemini generate-speech` | Text tokens in, audio tokens out (25 tokens per second of audio) | Estimated: the model decides the audio length, so `--max-cost` needs `--cost-policy estimate`. |
 | `gemini generate-music` | A flat price per song: $0.04 for a `lyria-3-clip-preview` clip, $0.08 for a `lyria-3.5` song; the receipt counts the request | Proven. `gemini music-live` (Lyria RealTime) has no published price and stays `unknown`. |
 | `elevenlabs tts` | Characters (Unicode code points as sent) | Proven. `--previous-text` and `--next-text` count only in the high end. |
+| `elevenlabs sfx` | $0.12 per minute of sound (`eleven_text_to_sound_v2`, the API's default): the set `--duration-seconds` (0.5 to 30), or 30 s when the model picks the length | Estimated: ElevenLabs also says sound effects are billed per generation and publishes no rounding, so `--max-cost` needs `--cost-policy estimate`. A duration outside 0.5 to 30 is `unknown`. |
+| `elevenlabs music` | $0.15 per minute of music (`music_v1`, `music_v2`, `music_v2_5`): `--music-length-ms` (3000 to 600000), from the CLI the total `duration_ms` of a readable `--plan`'s sections or chunks, or 10 minutes when the model picks the length | Estimated, as for `elevenlabs sfx`. Over MCP, or combined with `--prompt` or `--music-length-ms`, a `--plan` is not priced. |
+| `elevenlabs transcribe` | $0.20 per hour of input audio (`scribe_v3`, `scribe_v2`, `scribe_v2_medical`), measured from a local `--input` with `ffprobe`; the high end adds 5% and rounds up to a whole minute | Proven. A URL or unreadable file, and the deprecated `scribe_v1` / `scribe_v1_experimental` (no published price), are `unknown`. |
 | `openrouter tts` | The model's OpenRouter price: characters for most models, UTF-8 bytes for Fish Audio, tokens for Gemini TTS, seconds of output audio for Seed Audio | Proven for character and byte prices (`--instructions` counts only in the high end); estimated for token and output-second prices. Text must come from `--text`. |
 | `fish tts` | UTF-8 bytes of the text as sent, tags included; text from `--text`, or from the CLI a readable `--text-file` or `--turns-file` (the tagged text multix builds) | Proven. Over MCP, file text is not priced. |
 | `fish voice-design` | A flat $0.01 per successful request, whatever the prompt or `--count`; the receipt counts the request | Proven. |
 | `openrouter transcribe` | Seconds of input audio, measured with `ffprobe` from the local `--input` file | Proven. The high end adds 5% to the measured length and rounds up to a whole minute. A URL input, a file `ffprobe` cannot read, or a token-priced model is `unknown`. |
 | `speech generate` | Each route's price, as `gemini generate-speech`, `elevenlabs tts` or `fish tts` would bill it; text from `--text` or `--text-file` | As for that provider. `--style` counts in the high end on Gemini; `--extra elevenlabs.previous_text`/`next_text` count in the high end on ElevenLabs. A `--fallback` plan is priced at its most expensive route and is proven only if every route is. A route on another provider (OpenAI, MiniMax, Atlas) or an ElevenLabs model without a listed price (`eleven_v3_conversational`) makes the whole run `unknown`. Over MCP, `text-file` is not priced. |
+| `atlas 3d`, and `atlas run` with a 3D model | Atlas Cloud's live price list (`/api/v1/pricing/models`, cached like `multix models --live`): one price per 3D model, by configuration. `atlas 3d` sets none of the settings the price depends on, so the model's default-settings price applies; `atlas run` narrows the configurations to the settings its `--input` sets. When the estimate names one price for exactly the request's settings, a successful run that waited for its result reports that price as `cost.actual_usd` (`computed`, `actual_source: "list_price"`), since Atlas returns no cost; an `--async` submit does not | Proven only for a single price Atlas does not re-quote (Hi3D); the others are estimated (Atlas quotes the final price at submit time), so `--max-cost` needs `--cost-policy estimate`. With no readable list, or one older than 7 days, the estimate is `unknown`. Over MCP, Atlas 3D is not priced. |
 
 Any other command or model has estimate status `unknown`, never $0, and
 `--max-cost` refuses it.
@@ -174,7 +182,7 @@ unverified, or last checked more than 120 days ago resolves to `unknown`.
 Within 24 hours of a price change the high end uses the higher price; a price
 that ends within 24 hours with no known next price is `unknown`.
 
-Prices as checked on 2026-10-26 (`--estimate` shows the rate in force):
+Prices as checked on 2026-10-26, ElevenLabs Sound Effects, Music and Speech to Text on 2026-11-12 (`--estimate` shows the rate in force):
 
 | Rate id | Models | Price (USD) |
 | --- | --- | --- |
@@ -185,6 +193,9 @@ Prices as checked on 2026-10-26 (`--estimate` shows the rate in force):
 | `gemini/gemini-2.5-pro-preview-tts@paid-standard` | `gemini-2.5-pro-preview-tts` | $1 / 1M input tokens, $20 / 1M audio tokens |
 | `elevenlabs/multilingual@api` | `eleven_v4`, `eleven_v3`, `eleven_multilingual_v2` | $0.08 / 1K characters |
 | `elevenlabs/flash-turbo@api` | `eleven_v4_turbo`, `eleven_flash_v2_5`, `eleven_flash_v2`, `eleven_turbo_v2_5`, `eleven_turbo_v2` | $0.04 / 1K characters |
+| `elevenlabs/sound-effects@api` | `eleven_text_to_sound_v2` (`elevenlabs sfx` only) | $0.12 / minute of sound |
+| `elevenlabs/music@api` | `music_v1`, `music_v2`, `music_v2_5` (`elevenlabs music` only) | $0.15 / minute of music |
+| `elevenlabs/scribe@api` | `scribe_v3`, `scribe_v2`, `scribe_v2_medical` (`elevenlabs transcribe` only) | $0.20 / hour of input audio |
 | `fish/s2-pro@api` | `s2.1-pro`, `s2-pro` | $15 / 1M UTF-8 bytes |
 | `fish/s2.1-pro-free@api` | `s2.1-pro-free` | $0 (the free model's limits are not modelled) |
 | `fish/s1@api` | `s1` | $15 / 1M UTF-8 bytes |
@@ -225,7 +236,7 @@ a `cost` receipt (`multix.cost/v1`):
 | `status` | `settled` (provider-reported, or $0 because nothing was sent or the provider refused every billable request with a 4xx), `computed` (measured usage at the catalog price), `uncertain` (a billable request was sent and the run failed or was cut off), `unknown`. |
 | `estimate` | The pre-flight range in short form, with rate id, source and `last_checked`. |
 | `provider_reported` | `cost_usd` and `credits` as the provider reported them; `null` when not reported, which is not $0. |
-| `actual_usd`, `actual_source` | The actual cost and where it came from: `provider_reported`, `computed_from_usage`, `no_request` or `refused`. `null` when unknown or uncertain. |
+| `actual_usd`, `actual_source` | The actual cost and where it came from: `provider_reported`, `computed_from_usage`, `list_price` (the provider's list price for exactly this request, when it reports no cost: Atlas Cloud 3D), `no_request` or `refused`. `null` when unknown or uncertain. |
 | `measured` | Units the actual was computed from. |
 | `variance_usd` | Actual minus expected estimate. |
 | `max_cost_usd`, `policy` | The `--max-cost` limit and policy, when set. |

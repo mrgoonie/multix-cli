@@ -18,7 +18,7 @@ import {
   sortOfferings,
   withReleaseDates,
 } from "./catalog-build.js";
-import { CATALOG_SCHEMA, type QuoteRequest } from "./catalog-types.js";
+import { CATALOG_SCHEMA, type QuoteRequest, type RateCard } from "./catalog-types.js";
 import { compareOfferings } from "./price-compare.js";
 
 export const CATALOG_VIEWS = ["providers", "models", "show", "compare"] as const;
@@ -48,6 +48,8 @@ export interface CatalogQuery {
   images?: number;
   sort?: string;
   at?: Date;
+  /** Rate cards the caller read from a provider's live price list (Atlas 3D in the CLI). */
+  rate_cards?: readonly RateCard[];
 }
 
 function task(value: string | undefined): Task | undefined {
@@ -90,15 +92,16 @@ export function catalogQuery(
   groups: readonly string[],
   /** Where release dates come from (provider catalog listings); none: offerings stay undated. */
   releases?: ReleaseLookup,
+  keyRows?: (provider: string) => readonly (readonly string[])[] | undefined,
 ): Record<string, unknown> {
   if (!(CATALOG_VIEWS as readonly string[]).includes(q.view)) {
     throw new ValidationError(`Invalid view: ${q.view}. Valid: ${CATALOG_VIEWS.join(", ")}`);
   }
-  const built = buildOfferings(q.at);
+  const built = buildOfferings(q.at, q.rate_cards);
   const all = releases ? withReleaseDates(built, releases) : built;
   const withReady = <T extends { provider: string }>(o: T) => ({ ...o, ready: ready(o.provider) });
   if (q.view === "providers") {
-    const rows = buildProviders(all, groups, ready).filter((p) => !q.ready || p.ready);
+    const rows = buildProviders(all, groups, ready, keyRows).filter((p) => !q.ready || p.ready);
     return { schema: CATALOG_SCHEMA, providers: rows };
   }
   if (q.view === "show") {

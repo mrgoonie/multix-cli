@@ -65,6 +65,8 @@ multix skills                                 # agent skills shipped with multix
 multix models --task video --ready            # which command and model serve a task, key set or not
 multix models --model google/gemini-3.8-flash-tts  # a verified model's inputs, voices, formats, how to run it
 multix models --task speech --live            # plus what fal and OpenRouter catalogs list now (cached)
+multix models --task video --live --json      # every generate provider for the task, with its models
+multix generate video "waves" --provider atlas --image frame.png --dry-run --json  # one request shape, any provider
 multix models --task image --live --sort released   # newest first by provider-listed date; undated last
 multix fal image "a red fox" --dry-run --json # validate; show the request instead of sending it
 multix fal image "a red fox" --json           # one-line multix.result/v1 envelope on stdout
@@ -81,10 +83,12 @@ metrics, and `sources` naming the header or body field each money number came
 from), `error` (`code`, `retryable`, `retry_after_s`, `hint`) and `next`
 commands, plus a `cost` receipt (`multix.cost/v1`: estimate, provider-reported
 and actual cost, variance; unknown stays `null`, never $0). Only
-`gemini generate-speech`, `gemini generate-music`, `elevenlabs tts`, `fish tts`, `openrouter tts`,
-`openrouter transcribe` (local files, measured with `ffprobe`) and
+`gemini generate-speech`, `gemini generate-music`, `elevenlabs tts`, `elevenlabs sfx`,
+`elevenlabs music` (per minute of the requested length), `fish tts`, `fish voice-design`, `openrouter tts`,
+`openrouter transcribe` and `elevenlabs transcribe` (Scribe v2/v3, $0.20 per hour; local files, measured with `ffprobe`) and
 `speech generate` on its Gemini, ElevenLabs and Fish routes (a `--fallback` plan at
-its most expensive route) are priced so far; `--max-cost`
+its most expensive route), and `atlas 3d` / `atlas run` with a 3D model (from Atlas
+Cloud's live price list) are priced so far; `--max-cost`
 refuses anything it cannot price. With `--json`, exit codes are `2` usage or
 input (including a refused `--max-cost`), `3` key or setup, `4` temporary
 (retry), `5` rejected (quota, safety, model), `6` timed out (job may still run),
@@ -196,6 +200,7 @@ Set at least one provider key. Add to `.env` in your project root or `~/.multix/
 | `MULTIX_CATALOG_FILE` | No | Private `multix catalog` ratings, reviews and notes (default `~/.multix/catalog-notes.json`; shell or `~/.multix/.env` only) |
 | `MULTIX_CACHE_DIR` | No | Cache root for `multix models --live` catalogs (default `~/.multix/cache`; shell or `~/.multix/.env` only) |
 | `MULTIX_MODELS_TTL` | No | Seconds a cached catalog stays fresh (default `86400`, at most `604800`) |
+| `MULTIX_WAIT_TIMEOUT` | No | Default `multix generate --wait-timeout` in milliseconds |
 | `OPENROUTER_IMAGE_MODEL` | No | Default OpenRouter model |
 | `OPENROUTER_FALLBACK_MODELS` | No | Comma-separated fallback model ids |
 | `OPENROUTER_TTS_MODEL` | No | Default `multix openrouter tts` model (default `google/gemini-3.8-flash-tts`) |
@@ -573,7 +578,7 @@ multix elevenlabs voice-changer --input source.mp3 --voice <voiceId> [--model el
   [--format mp3_44100_128] [--remove-background-noise] [--output changed.mp3] [-v]
 
 # Speech-to-text (Scribe)
-multix elevenlabs transcribe --input audio.mp3 [--model scribe_v1] [--language en] [--diarize] \
+multix elevenlabs transcribe --input audio.mp3 [--model scribe_v2] [--language en] [--diarize] \
   [--num-speakers 2] [--tag-audio-events] [--timestamps-granularity word] [--format text|json|srt|vtt] [--output out.txt]
 
 # Sound effects
@@ -607,7 +612,7 @@ multix elevenlabs models   # live: capabilities, languages, text limit, credit m
 
 **ElevenLabs models:**
 - TTS: `eleven_multilingual_v2` (default), `eleven_v4`, `eleven_v4_turbo`, `eleven_v3`, `eleven_v3_conversational`, `eleven_flash_v2_5`, `eleven_flash_v2`, `eleven_turbo_v2_5`, `eleven_turbo_v2`
-- STT: `scribe_v1`, `scribe_v1_experimental`
+- STT: `scribe_v2` (default), `scribe_v3` (most accurate), `scribe_v2_medical`; older: `scribe_v1` (deprecated), `scribe_v1_experimental` (no longer listed by ElevenLabs)
 - Voice changer: `eleven_multilingual_sts_v2` (default)
 - Music: `music_v1`
 
@@ -1079,9 +1084,9 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   `MULTIX_MAX_JOBS_TOTAL` (default 10, keep it at or below the container
   `max_instances`; `server at capacity: …` otherwise), and one 30-minute limit covers downloads,
   the CLI and uploads. File inputs are public `https://` URLs. Output files
-  (at most 50, up to 500 MB each) are streamed to the account's own R2 bucket
-  and returned as URLs; without R2 the job still runs and the result says to
-  configure R2 in `/dashboard`. Keys are redacted from stdout and stderr.
+  (at most 50, up to 500 MB each) are streamed to the account's own R2 or
+  S3-compatible bucket and returned as URLs; without a bucket the job still
+  runs and the result says to configure output storage in `/dashboard`. Keys are redacted from stdout and stderr.
   The three job tools need the Workers Paid plan (Containers) and Docker at
   deploy time; they are listed only when the `MULTIX_JOBS` and
   `MULTIX_JOB_QUOTA` bindings exist.
@@ -1119,10 +1124,15 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
 - Per-account keys: each account saves its own provider keys at `/dashboard`
   (AES-GCM encrypted in KV) and spends its own credits. The dashboard has an
   input for every key env name the CLI reads (grouped by provider) plus the
-  Cloudflare Workers AI names, and an R2 storage card for the account's own
-  bucket (account ID, access key pair, bucket, optional `https://` public
-  URL, optional directory path, default `multix`; checked with a list, upload and delete of an empty `.multix-probe-*`
-  object before it is saved). It also lists and disconnects MCP clients. Limit exposure further with
+  Cloudflare Workers AI names, and an output storage card for the account's own
+  bucket (a Cloudflare R2 account ID or a public `https://` S3-compatible
+  endpoint with region and path-style or virtual-hosted addressing, access key
+  pair, bucket, optional `https://` public URL, optional directory path,
+  default `multix`, optional presigned link lifetime, capped by
+  `MULTIX_OUTPUT_LINK_MAX_SECONDS`; an endpoint must resolve only to public
+  addresses, and every setting is checked with a list, upload and delete of an
+  empty `.multix-probe-*` object before it is saved). multix never deletes
+  outputs; a bucket lifecycle rule expires them. It also lists and disconnects MCP clients. Limit exposure further with
   `MULTIX_MCP_MAX_OUTPUTS`, `MULTIX_MCP_MAX_VIDEO_SECONDS` (also sent as
   `min(5, cap)` when a command's default duration is unknown or longer; it
   bounds each `gemini extend-video` continuation, not a stored clip that
@@ -1183,10 +1193,26 @@ so Docker must be running. To deploy without the CLI runner, remove
 
 Full guide: [Remote MCP server](https://multix.zuey.me/guides/mcp-server/).
 
+### Self-hosted server
+
+The same MCP server, dashboard and REST API also run without Cloudflare as one
+Node.js container (`ghcr.io/mrgoonie/multix-server:<version>`, built from
+`worker/server/Dockerfile`), with state in one SQLite file on a persistent
+volume, a single replica, and optional username and password sign-in with a
+one-time bootstrap admin. With `MULTIX_LOCAL_JOBS=true` it also runs
+`multix_run` and the job endpoints in the same container, one job at a time by
+default (`MULTIX_LOCAL_MAX_CONCURRENT_JOBS`); output files go to the account's
+R2 or S3-compatible bucket. On Kubernetes, `MULTIX_JOB_EXECUTOR=kubernetes`
+runs each job as its own Kubernetes Job of the job image (published as
+`ghcr.io/mrgoonie/multix-job:<version>` by releases that include its publish
+workflow; build it from `worker/container/Dockerfile` for earlier ones) behind
+a required NetworkPolicy (`worker/server/k8s/job-executor.yaml`). Guide, including Docker, Compose and Kubernetes:
+[Self-hosted server](https://multix.zuey.me/guides/self-hosted-server/).
+
 ### REST API
 
 The same server exposes a JSON REST API at `/api/v1` for scripts and CI
-(manage provider keys and R2 storage, read the catalog and the model catalogue
+(manage provider keys and output storage, read the catalog and the model catalogue
 at `GET /api/v1/model-catalog`, run and poll jobs).
 Create an account API key (`mxk_…`, shown once) in the **API keys** card at
 `/dashboard` and send it as `Authorization: Bearer <key>`:

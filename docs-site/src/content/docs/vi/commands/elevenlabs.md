@@ -79,6 +79,37 @@ multix elevenlabs isolate --input noisy.wav --output clean.wav
 multix elevenlabs align --input narration.mp3 --text-file transcript.txt
 ```
 
+`transcribe` mặc định dùng `scribe_v2`. Dùng `--model scribe_v3` cho model batch
+chính xác nhất của ElevenLabs hoặc `--model scribe_v2_medical` cho âm thanh y khoa.
+`scribe_v1` (đã lỗi thời) và `scribe_v1_experimental` (ElevenLabs không còn liệt
+kê) vẫn được chấp nhận.
+
+`sfx` và `music` có thể được ước tính giá trước khi chạy. `--estimate` tính giá
+theo độ dài bạn yêu cầu với mức giá API của ElevenLabs ($0.12 mỗi phút âm thanh,
+$0.15 mỗi phút nhạc): `--duration-seconds`, `--music-length-ms` hoặc, khi chạy CLI,
+tổng `duration_ms` của các section hay chunk trong `--plan` (qua MCP, plan không
+được tính giá). Khi không đặt độ dài, model tự chọn, nên ước tính lấy độ
+dài dài nhất model có thể chọn (30 giây âm thanh, 10 phút nhạc). Mức cao chỉ là
+ước tính, nên `--max-cost` cần `--cost-policy estimate`.
+
+```bash
+multix elevenlabs sfx --text "bronze drum hit" --duration-seconds 3 --estimate
+multix elevenlabs music --prompt "Dreamy synthwave loop" --music-length-ms 14000 \
+  --max-cost 0.05 --cost-policy estimate
+```
+
+`transcribe` được tính giá theo độ dài của tệp `--input` cục bộ (đọc bằng
+`ffprobe`) với mức giá Speech to Text của ElevenLabs, $0.20 mỗi giờ âm thanh cho
+`scribe_v3`, `scribe_v2` và `scribe_v2_medical`. Mức cao cộng thêm 5% vào độ dài
+đo được và làm tròn lên cả phút, nên đây là mức trần chắc chắn và `--max-cost`
+hoạt động với policy mặc định. URL, cùng `scribe_v1` và `scribe_v1_experimental`
+đã ngừng hỗ trợ (ElevenLabs không công bố giá), vẫn là `unknown`.
+
+```bash
+multix elevenlabs transcribe --input clip.mp3 --model scribe_v2 --estimate
+multix elevenlabs transcribe --input clip.mp3 --model scribe_v2 --max-cost 0.01
+```
+
 ## Job dubbing
 
 `dub` là bất đồng bộ. Dùng `--async` để nhận dubbing ID ngay, rồi tải track

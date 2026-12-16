@@ -132,6 +132,33 @@ npm run check:mcp    # when worker/ or a client it imports changed
   `metadata.tasks` with task ids from `src/capabilities/capability-types.ts`;
   add a new task skill to `extra-files` in both `release-please-config.json`
   and `release-please-beta-config.json` (a worker test checks this).
+- `worker/server/` is the self-hosted Node runtime (`multix-server`): it runs
+  the Worker's own handler with Node adapters for its bindings (SQLite KV and
+  Durable Object storage, in-memory rate limits, a public-only `fetch`) and
+  must keep working when a binding or `WorkerEnv` changes. With `MULTIX_LOCAL_JOBS=true`,
+  `MULTIX_JOBS` is bound to the local child-process executor
+  (`worker/container/local-executor.mjs`, see `worker/server/local-jobs.ts`) and
+  `MULTIX_JOB_QUOTA` to `AccountJobQuota` on SQLite; otherwise both are unbound
+  and job tools are absent. Its tests
+  (`worker/server/test/`) run in the worker's `npm test`, `npm run typecheck`
+  covers `tsconfig.server.json`, and `npm run build:server` bundles it
+  (`worker/server/Dockerfile` builds the image). Pull requests that touch
+  `worker/**`, `src/**` or `skill/**` build both self-hosted images
+  (`self-hosted-images.yml`) and smoke-check them with
+  `.github/scripts/check-self-hosted-image.sh <image> <server|job> <version>`,
+  which also runs against a local build; releases publish both images
+  (`publish-server-image.yml`). User guide:
+  `docs-site/src/content/docs/guides/self-hosted-server.md`.
+  Job CLIs started by `worker/container/local-executor.mjs` share the
+  server's network, so their HTTP(S) must go through the public-only proxy in
+  `worker/container/egress-proxy.mjs`: a `runJob` wrapper passed to the
+  executor has to forward the `egressEnv` it receives to `job-runner.mjs`.
+  With `MULTIX_JOB_EXECUTOR=kubernetes` the executor's `runJob` is
+  `worker/container/k8s-job-runner.mjs` instead: each job runs as a
+  Kubernetes Job of the job image, talking to `job-server.mjs` in its pod,
+  so a change to the job server's HTTP contract or result shape must keep
+  that runner working too. Its pods are confined by the NetworkPolicy in
+  `worker/server/k8s/job-executor.yaml`, which the server checks at start.
 - The job container (`worker/container/`) is rolled out before the Worker
   (`worker/scripts/roll-out-job-container.mjs`, run by `deploy-mcp.yml`), so a
   new container must work with the Worker that is still live, in both

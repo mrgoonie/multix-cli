@@ -7,6 +7,8 @@
  */
 
 import { BudgetError } from "../core/errors.js";
+import { ATLAS_DEFAULT_MODELS } from "../providers/atlascloud/models.js";
+import { type Atlas3dPriceSnapshot, estimateAtlas3dCost } from "../providers/atlascloud/pricing.js";
 import { TASK_DEFAULTS as ELEVENLABS_DEFAULTS } from "../providers/elevenlabs/models.js";
 import { DEFAULT_FISH_TTS_MODEL } from "../providers/fish/models.js";
 import { MUSIC_MODEL_DEFAULT as GEMINI_MUSIC_DEFAULT } from "../providers/gemini/lyria.js";
@@ -23,7 +25,12 @@ import {
 } from "../providers/toapis/models.js";
 import { SPEECH_PROVIDERS, type SpeechProvider } from "../speech/speech-catalog.js";
 import { parseRouteSpec, resolveTarget } from "../speech/speech-request.js";
-import { type CostEstimate, type EstimateRequest, estimateCost } from "./cost-estimate.js";
+import {
+  type CostEstimate,
+  type EstimateRequest,
+  type UnitRange,
+  estimateCost,
+} from "./cost-estimate.js";
 
 export type CostPolicy = "strict" | "estimate";
 export const COST_POLICIES: readonly CostPolicy[] = ["strict", "estimate"];
@@ -52,15 +59,110 @@ export interface CommandDefaults {
    * model's row), read by a caller that has the cache. Without it the price is unknown.
    */
   sumeCatalog?: SumeCatalogSnapshot;
+  /**
+   * `elevenlabs music --plan`: the plan's total length (sum of its sections'
+   * or chunks' `duration_ms`), read by a caller that can read the file.
+   */
+  planLengthMs?: number;
+  /**
+   * `atlas 3d` / `atlas run`: the cached Atlas Cloud 3D price list, read by a
+   * caller that has the cache. Without it the price is unknown.
+   */
+  atlas3dPrices?: Atlas3dPriceSnapshot;
+  /** `atlas run`: the parsed --input body, read by a caller that can read an @file. */
+  atlasInput?: Record<string, unknown>;
   at?: Date;
 }
 
 /** Speaker labels ("Joe:") of multi-speaker text are part of the text; nothing extra to add. */
-type RequestBuilder = (options: Options, defaults: CommandDefaults) => EstimateRequest | undefined;
+type RequestBuilder = (
+  options: Options,
+  defaults: CommandDefaults,
+) => EstimateRequest | Unpriced | undefined;
 
 /** OpenRouter matches model ids ignoring case; the price list spells them in lower case. */
 const openrouterModel = (o: Options, d: CommandDefaults, fallback: string) =>
   (opt(o, "model") ?? d.model ?? fallback).trim().toLowerCase();
+
+/**
+ * A numeric option, read the way the command reads it: commander's string
+ * through parseFloat (`sfx`) or parseInt (`music`), a number from MCP as is.
+ * NaN when present but not a number.
+ */
+function num(options: Options, name: string, parse: (s: string) => number): number | undefined {
+  const value = options[name] ?? options[camel(name)];
+  if (typeof value === "number") return value;
+  if (typeof value !== "string" || value.trim() === "") return undefined;
+  return parse(value);
+}
+
+const roundMs = (n: number) => Math.round(n * 1000) / 1000;
+
+type LengthResult = { ok: true; seconds: UnitRange; note: string } | { ok: false; detail: string };
+
+/**
+ * Output length the request asks for, in seconds: the set length, or the
+ * provider's whole allowed range when the model picks one. Out-of-range or
+ * malformed lengths are not priced (the API rejects them).
+ */
+function requestedSeconds(
+  value: number | undefined,
+  bounds: { min: number; max: number },
+  unit: { name: string; perSecond: number },
+): LengthResult {
+  if (value === undefined) {
+    return {
+      ok: true,
+      seconds: { low: bounds.min, expected: bounds.max, high: bounds.max },
+      note: `No ${unit.name} set: the model picks the length, so the estimate assumes the longest it may pick (${bounds.max} s).`,
+    };
+  }
+  const s = value / unit.perSecond;
+  if (!(Number.isFinite(s) && s >= bounds.min && s <= bounds.max)) {
+    return {
+      ok: false,
+      detail: `${unit.name} must be ${bounds.min * unit.perSecond} to ${bounds.max * unit.perSecond}, got ${Number.isNaN(value) ? "a non-number" : value}`,
+    };
+  }
+  return {
+    ok: true,
+    seconds: { low: roundMs(s), expected: roundMs(s), high: roundMs(s) },
+    note: `Priced on the requested ${roundMs(s)} s of audio.`,
+  };
+}
+
+/** ElevenLabs' sound-generation default model; the CLI sends no model_id. */
+export const ELEVENLABS_SFX_MODEL = "eleven_text_to_sound_v2";
+const SFX_SECONDS = { min: 0.5, max: 30 };
+/** music_length_ms and a plan's total are bounded by the API to 3 s..10 min. */
+const MUSIC_SECONDS = { min: 3, max: 600 };
+
+/** Scribe models ElevenLabs still serves but no longer prices on its API price list. */
+const DEPRECATED_SCRIBE_MODELS = ["scribe_v1", "scribe_v1_experimental"] as const;
+
+/** Why a builder could not price a request it knows, for the "missing_input" detail. */
+class Unpriced {
+  constructor(
+    readonly detail: string,
+    readonly reason: "missing_input" | "no_price" = "missing_input",
+  ) {}
+}
+
+function lengthRequest(
+  model: string,
+  task: "sfx" | "music",
+  length: LengthResult,
+): EstimateRequest | Unpriced {
+  if (!length.ok) return new Unpriced(length.detail);
+  return {
+    provider: "elevenlabs",
+    model,
+    text: "",
+    task,
+    output_seconds: length.seconds,
+    output_note: length.note,
+  };
+}
 
 const BUILDERS: Record<string, RequestBuilder> = {
   "gemini generate-speech": (o, d) => {
@@ -79,6 +181,7 @@ const BUILDERS: Record<string, RequestBuilder> = {
     provider: "gemini",
     model: (opt(o, "model") ?? d.model ?? GEMINI_MUSIC_DEFAULT).trim(),
     text: "",
+    task: "music",
   }),
   "elevenlabs tts": (o, d) => {
     const text = opt(o, "text") ?? opt(o, "prompt");
@@ -91,6 +194,41 @@ const BUILDERS: Record<string, RequestBuilder> = {
         (t): t is string => t !== undefined,
       ),
     };
+  },
+  // Billed per minute of sound: the set --duration-seconds, or up to 30 s when the model picks.
+  "elevenlabs sfx": (o) => {
+    if ((opt(o, "text") ?? opt(o, "prompt")) === undefined) return undefined;
+    const seconds = num(o, "duration-seconds", Number.parseFloat);
+    return lengthRequest(
+      ELEVENLABS_SFX_MODEL,
+      "sfx",
+      requestedSeconds(seconds, SFX_SECONDS, { name: "--duration-seconds", perSecond: 1 }),
+    );
+  },
+  // Billed per minute of music: --music-length-ms, a --plan's total, or up to 10 min when the model picks.
+  "elevenlabs music": (o, d) => {
+    const model = (opt(o, "model") ?? d.model ?? "music_v1").trim();
+    const ms = num(o, "music-length-ms", (v) => Number.parseInt(v, 10));
+    if (opt(o, "plan") !== undefined) {
+      if (opt(o, "prompt") !== undefined || ms !== undefined) {
+        return new Unpriced("--plan cannot be combined with --prompt or --music-length-ms");
+      }
+      if (d.planLengthMs === undefined) return undefined;
+      const length = requestedSeconds(d.planLengthMs, MUSIC_SECONDS, {
+        name: "the plan's total duration_ms",
+        perSecond: 1000,
+      });
+      if (length.ok) length.note = `Priced on the plan's total ${length.seconds.high} s of music.`;
+      return lengthRequest(model, "music", length);
+    }
+    if (opt(o, "prompt") === undefined) return undefined;
+    // The command sends parseInt's whole milliseconds.
+    const whole = ms === undefined || !Number.isFinite(ms) ? ms : Math.trunc(ms);
+    return lengthRequest(
+      model,
+      "music",
+      requestedSeconds(whole, MUSIC_SECONDS, { name: "--music-length-ms", perSecond: 1000 }),
+    );
   },
   "openrouter tts": (o, d) => {
     const text = opt(o, "text") ?? opt(o, "prompt");
@@ -121,6 +259,25 @@ const BUILDERS: Record<string, RequestBuilder> = {
       provider: "openrouter",
       model: openrouterModel(o, d, DEFAULT_OPENROUTER_STT_MODEL),
       text: "",
+      task: "transcription",
+      ...(d.audioSeconds !== undefined ? { audio_seconds: d.audioSeconds } : {}),
+    };
+  },
+  // Billed per minute of input audio; the length is read from the local --input file.
+  "elevenlabs transcribe": (o, d) => {
+    if (opt(o, "input") === undefined) return undefined;
+    const model = (opt(o, "model") ?? d.model ?? ELEVENLABS_DEFAULTS.sttModel).trim();
+    if ((DEPRECATED_SCRIBE_MODELS as readonly string[]).includes(model)) {
+      return new Unpriced(
+        `${model} is deprecated and ElevenLabs publishes no price for it; omit --model for the default scribe_v2, or pass scribe_v3`,
+        "no_price",
+      );
+    }
+    return {
+      provider: "elevenlabs",
+      model,
+      text: "",
+      task: "transcription",
       ...(d.audioSeconds !== undefined ? { audio_seconds: d.audioSeconds } : {}),
     };
   },
@@ -130,7 +287,11 @@ const BUILDERS: Record<string, RequestBuilder> = {
 const NEEDS: Record<string, string> = {
   "openrouter tts": "--text or --prompt (text from --text-file or --turns-file is not priced)",
   "openrouter transcribe": "the audio to transcribe (--input)",
+  "elevenlabs transcribe": "the audio to transcribe (--input)",
   "fish tts": "--text, --prompt or (from the CLI) a readable --text-file or --turns-file",
+  "elevenlabs sfx": "--text or --prompt",
+  "elevenlabs music":
+    "--prompt, or (from the CLI) a readable --plan whose sections or chunks all set duration_ms",
 };
 
 /** Priced from the model's row in Sume's catalog (per image or per second). */
@@ -150,9 +311,28 @@ export function isFreeCommand(command: string): boolean {
   return FREE_COMMANDS.has(command);
 }
 
+/**
+ * Priced from Atlas Cloud's live 3D price list. `atlas run` is priced only for
+ * 3D models; the caller decides when an `atlas run` model is one.
+ */
+const ATLAS_3D_COMMANDS = ["atlas 3d", "atlas run"] as const;
+
+/** `atlas 3d`'s built-in model: image-to-3D with --ref, text-to-3D without. */
+function atlas3dDefault(options: Options): string {
+  return list(options.ref).length > 0
+    ? ATLAS_DEFAULT_MODELS.imageTo3d
+    : ATLAS_DEFAULT_MODELS.textTo3d;
+}
+
 /** Commands with a pre-flight estimator. */
 export function pricedCommands(): string[] {
-  return [...Object.keys(BUILDERS), "speech generate", ...SUME_COMMANDS, ...TOAPIS_COMMANDS];
+  return [
+    ...Object.keys(BUILDERS),
+    "speech generate",
+    ...SUME_COMMANDS,
+    "atlas 3d",
+    ...TOAPIS_COMMANDS,
+  ];
 }
 
 function unknownEstimate(
@@ -341,6 +521,28 @@ export function estimateCommand(
       at: defaults.at,
     });
   }
+  if ((ATLAS_3D_COMMANDS as readonly string[]).includes(command)) {
+    // `atlas run <modelId>` takes the model as an argument; the caller passes it as the default.
+    const inline = command === "atlas run" ? opt(named, "input") : undefined;
+    let input = defaults.atlasInput;
+    if (!input && inline?.trim().startsWith("{")) {
+      try {
+        input = JSON.parse(inline) as Record<string, unknown>;
+      } catch {
+        input = undefined;
+      }
+    }
+    return estimateAtlas3dCost({
+      command,
+      model: (command === "atlas 3d"
+        ? (opt(named, "model") ?? defaults.model ?? atlas3dDefault(named))
+        : (defaults.model ?? "")
+      ).trim(),
+      ...(input ? { input } : {}),
+      ...(defaults.atlas3dPrices ? { prices: defaults.atlas3dPrices } : {}),
+      at: defaults.at,
+    });
+  }
   if (command === "toapis image" || command === "toapis video") {
     const kind = command === "toapis image" ? "image" : "video";
     return estimateToapisCost({
@@ -356,6 +558,15 @@ export function estimateCommand(
   }
   const builder = BUILDERS[command];
   const req = builder?.(named, defaults);
+  if (req instanceof Unpriced) {
+    return unknownEstimate(
+      command,
+      req.reason,
+      `Cannot estimate ${command}: ${req.detail}`,
+      opt(named, "model") ?? defaults.model ?? "",
+      defaults.at,
+    );
+  }
   if (req) return estimateCost({ ...req, at: defaults.at });
   return unknownEstimate(
     command,
@@ -408,7 +619,7 @@ export function checkBudget(estimate: CostEstimate, maxCost: number, policy: Cos
   }
   if (estimate.upper_bound !== "proven" && policy !== "estimate") {
     throw new BudgetError(
-      `Refusing to run: the provider bills output it has not produced yet, so the high estimate ${usd(estimate.high_usd)} is not a proven cap. Re-run with --cost-policy estimate to accept the estimated high end against --max-cost ${usd(maxCost)}.`,
+      `Refusing to run: ${estimate.provider === "atlas" ? "Atlas Cloud quotes the final price at submit time" : "the provider bills output it has not produced yet"}, so the high estimate ${usd(estimate.high_usd)} is not a proven cap. Re-run with --cost-policy estimate to accept the estimated high end against --max-cost ${usd(maxCost)}.`,
       "BUDGET_UNPROVEN",
     );
   }

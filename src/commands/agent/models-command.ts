@@ -21,6 +21,9 @@ import { DISCOVERY_PROVIDERS } from "../../capabilities/model-discovery.js";
 import { findModelCapability, verifiedModels } from "../../capabilities/model-registry.js";
 import { type ModelView, mergeModelViews, sortByReleased } from "../../capabilities/model-views.js";
 import { ValidationError } from "../../core/errors.js";
+import { isGenerateTask } from "../generate/generate-adapters.js";
+import { type ProviderModels, generateProviderModels } from "../generate/generate-models.js";
+import { atlas3dCatalog } from "./atlas-3d-prices.js";
 import { discoverCatalog } from "./model-discovery-cache.js";
 import { groupKeyNames, groupReady } from "./provider-group-keys.js";
 
@@ -202,9 +205,14 @@ async function liveModels(
   sources: DiscoverySource[];
 }> {
   const providers = DISCOVERY_PROVIDERS.filter((p) => !opts.provider || p === opts.provider);
-  const catalogs = await Promise.all(
-    providers.map((p) => discoverCatalog(p, task, { refresh: opts.refresh ?? false })),
-  );
+  const refresh = opts.refresh ?? false;
+  const catalogs = await Promise.all([
+    ...providers.map((p) => discoverCatalog(p, task, { refresh })),
+    // Atlas Cloud publishes its 3D models with per-configuration prices.
+    ...(task === "3d" && (!opts.provider || opts.provider === "atlas")
+      ? [atlas3dCatalog({ refresh })]
+      : []),
+  ]);
   const merged = mergeModelViews(task, catalogs, opts.provider).map((m) =>
     m.command ? { ...m, ready: groupReady(m.provider), ...keyFields(m.provider) } : m,
   );
@@ -335,13 +343,39 @@ function printLive(
       : m.runner
         ? `unverified, multix ${m.runner} passes any id`
         : "no multix command";
+    const price = listedPriceText(m.pricing);
     const released = m.released_at
       ? `  released ${m.released_at.slice(0, 10)} (${m.released_source})`
       : "";
     console.log(
-      `  ${m.verified ? "✓" : "?"} ${m.provider} ${m.model}  ${run}${state ? `  (${state})` : ""}${released}`,
+      `  ${m.verified ? "✓" : "?"} ${m.provider} ${m.model}  ${run}${state ? `  (${state})` : ""}${price ? `  ${price}` : ""}${released}`,
     );
   }
+}
+
+/** "$0.66/pic (by settings $0.44-$0.77)" for a model with a per-run price list. */
+function listedPriceText(p: Record<string, string> | undefined): string | undefined {
+  if (!p?.min_usd || !p.max_usd) return undefined;
+  const unit = p.unit ?? "";
+  const range = p.min_usd === p.max_usd ? "" : ` (by settings $${p.min_usd}-$${p.max_usd})`;
+  return `$${p.default_usd ?? p.min_usd}${unit}${range}`;
+}
+
+function printProviders(providers: ProviderModels[]): void {
+  console.log("\nmultix generate providers:");
+  for (const p of providers) {
+    const src =
+      p.source.kind === "live"
+        ? `live, ${p.source.state}${p.source.fetched_at ? ` ${p.source.fetched_at}` : ""}`
+        : `static${p.source.error ? ` (live list: ${p.source.error})` : ""}`;
+    const shown = p.models.slice(0, 6).map((m) => m.id);
+    const more = p.models.length > shown.length ? ` +${p.models.length - shown.length} more` : "";
+    console.log(
+      `  ${p.provider}  [${p.ready ? "ready" : `needs ${p.keys?.join(", ")}`}]  ${p.models.length} model(s), ${src}${p.any_model ? ", any id passes" : ""}`,
+    );
+    if (shown.length) console.log(`    ${shown.join(", ")}${more}`);
+  }
+  console.log("Run: multix generate <task> --provider <p> --model <id>  (--json for every model)");
 }
 
 export function registerModelsCommand(program: Command): void {
@@ -356,7 +390,7 @@ export function registerModelsCommand(program: Command): void {
     .option("--model <id>", "Inspect one model: inputs, voices, formats, how to run it")
     .option(
       "--live",
-      "Also list models the provider catalogs serve for --task now (fal, openrouter; cached)",
+      "Also list models the provider catalogs serve for --task now (cached), and for image, video, lipsync and upscale every multix generate provider's models",
     )
     .option("--refresh", "With --live: refetch the catalogs instead of using the cache")
     .option(
@@ -413,6 +447,11 @@ export function registerModelsCommand(program: Command): void {
           (!opts.ready || r.ready),
       );
       const live = (opts.live || opts.refresh) && task ? await liveModels(task, opts) : undefined;
+      // Every `multix generate` provider for the task, with the models it can run now.
+      const providers =
+        live && task && isGenerateTask(task)
+          ? (await generateProviderModels(task, opts)).filter((p) => !opts.ready || p.ready)
+          : undefined;
       if (run.json) {
         console.log(
           JSON.stringify(
@@ -423,6 +462,7 @@ export function registerModelsCommand(program: Command): void {
                   commands: rows,
                   models: live.models,
                   sources: live.sources,
+                  ...(providers ? { providers } : {}),
                 }
               : rows,
           ),
@@ -431,5 +471,6 @@ export function registerModelsCommand(program: Command): void {
       }
       printRows(rows);
       if (live) printLive(live.models, live.sources);
+      if (providers) printProviders(providers);
     });
 }

@@ -2,7 +2,10 @@
  * Account dashboard.
  *
  *   GET  /dashboard                       sign-in landing, or the account view
- *   GET  /dashboard/login                 start GitHub sign-in
+ *   GET  /dashboard/login                 start GitHub sign-in, or the local sign-in form
+ *   GET  /dashboard/login/github          start GitHub sign-in (when configured)
+ *   POST /dashboard/login                 local sign-in (MULTIX_LOCAL_AUTH=true)
+ *   GET/POST /dashboard/setup             create the bootstrap admin once (local sign-in)
  *   POST /dashboard/secrets               save or remove one provider key
  *   POST /dashboard/storage               check and save, or remove, the account's R2 settings
  *   POST /dashboard/api-keys              create (shown once) or revoke a REST API key
@@ -10,13 +13,14 @@
  *   POST /dashboard/logout                end every dashboard session of the account
  *
  * Every POST needs a same-origin Origin header, a valid session and the
- * account's CSRF token. Values are validated but never echoed back.
+ * account's CSRF token (local sign-in and setup: same-origin only, see
+ * local-sign-in-routes.ts). Values are validated but never echoed back.
  */
 
 import { isProviderSecretName, isValidSecretValue } from "../accounts/account-store.js";
 import type { Account } from "../accounts/account-store.js";
 import { API_KEY_NAME_RE, ApiKeyStore, TooManyApiKeysError } from "../accounts/api-key-store.js";
-import { r2Prefix } from "../accounts/r2-settings.js";
+import { linkExpirySeconds, r2Prefix } from "../accounts/r2-settings.js";
 import {
   type AppContext,
   type AppDeps,
@@ -25,6 +29,7 @@ import {
   signedInSession,
 } from "../app-context.js";
 import { SESSION_COOKIE, clearCookie, csrfToken, csrfValid } from "../auth/signed-cookies.js";
+import { outputLinkMaxSecondsFrom } from "../config.js";
 import { html, redirect, text } from "../http-responses.js";
 import type { NewApiKey } from "../pages/api-keys-card.js";
 import { type ConnectedClient, dashboardPage, signInPage } from "../pages/dashboard-page.js";
@@ -32,6 +37,14 @@ import { isNoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences, withPreferenceCookies } from "../pages/preferences.js";
 import { logEvent } from "../redaction.js";
 import { startGithubSignIn } from "./github-sign-in-routes.js";
+import {
+  LOCAL_LOGIN_PATH,
+  SETUP_PATH,
+  finishLocalLogin,
+  finishSetup,
+  showLocalLogin,
+  showSetup,
+} from "./local-sign-in-routes.js";
 import { handleR2SettingsPost } from "./r2-settings-routes.js";
 
 /** The parts of an OAuth grant summary the revoke needs. */
@@ -86,6 +99,7 @@ async function showDashboard(
     if (request.headers.get("cookie")?.includes(SESSION_COOKIE)) {
       headers.append("set-cookie", clearCookie(SESSION_COOKIE));
     }
+    if (ctx.localAuth) return showLocalLogin(ctx, request, "/dashboard", headers);
     return html(200, signInPage(preferences.prefs), headers);
   }
   const { account, session } = signedIn;
@@ -96,7 +110,16 @@ async function showDashboard(
     dashboardPage({
       account,
       secrets: await ctx.accounts.secrets(account.id),
-      r2: r2 ? { bucket: r2.bucket, publicBaseUrl: r2.publicBaseUrl, prefix: r2Prefix(r2) } : null,
+      r2: r2
+        ? {
+            bucket: r2.bucket,
+            publicBaseUrl: r2.publicBaseUrl,
+            prefix: r2Prefix(r2),
+            endpointHost: r2.endpoint ? new URL(r2.endpoint).host : undefined,
+            linkExpirySeconds: linkExpirySeconds(r2, outputLinkMaxSecondsFrom(ctx.env)),
+            savedLinkExpirySeconds: r2.linkExpirySeconds,
+          }
+        : null,
       csrf: await csrfToken(ctx.sessionSecret, session),
       origin: ctx.origin,
       mcpUrl: `${ctx.origin}/mcp`,
@@ -198,11 +221,21 @@ export async function handleDashboard(
   const { pathname } = url;
   if (request.method === "GET" || request.method === "HEAD") {
     if (pathname === "/dashboard" || pathname === "/dashboard/") return showDashboard(ctx, request);
-    if (pathname === "/dashboard/login") {
-      return startGithubSignIn(ctx, url.searchParams.get("return_to") ?? "/dashboard");
+    const returnTo = url.searchParams.get("return_to");
+    if (pathname === LOCAL_LOGIN_PATH) {
+      if (ctx.localAuth) return showLocalLogin(ctx, request, returnTo);
+      return startGithubSignIn(ctx, returnTo ?? "/dashboard");
     }
+    if (pathname === `${LOCAL_LOGIN_PATH}/github` && ctx.githubEnabled) {
+      return startGithubSignIn(ctx, returnTo ?? "/dashboard");
+    }
+    if (pathname === SETUP_PATH && ctx.localAuth) return showSetup(ctx, request);
     return text(404, "Not Found");
   }
-  if (request.method === "POST") return handlePost(ctx, deps, request, pathname);
+  if (request.method === "POST") {
+    if (ctx.localAuth && pathname === LOCAL_LOGIN_PATH) return finishLocalLogin(ctx, request);
+    if (ctx.localAuth && pathname === SETUP_PATH) return finishSetup(ctx, request);
+    return handlePost(ctx, deps, request, pathname);
+  }
   return text(405, "Method Not Allowed", { allow: "GET, POST" });
 }
