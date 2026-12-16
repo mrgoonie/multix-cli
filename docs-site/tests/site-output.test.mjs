@@ -160,14 +160,31 @@ test("media and document guides explain the local executable prerequisites", asy
 });
 
 test("every docs page is covered by a CSP that allows only first-party scripts", async () => {
-  const { inlineScriptHashes } = await import("../scripts/write-security-headers.mjs");
+  const { caseStudySources, inlineScriptHashes } = await import(
+    "../scripts/write-security-headers.mjs"
+  );
   const headers = await readDist("_headers");
   const csp = /Content-Security-Policy: (.+)/.exec(headers)?.[1] ?? "";
   assert.match(headers, /^\/\*$/m);
   assert.match(csp, /script-src 'self' 'wasm-unsafe-eval' /);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
-  assert.doesNotMatch(csp, /https?:/);
+  // Off-site origins appear only for the case-study players the landing pages render.
+  const directive = (name) => new RegExp(`(?:^|; )${name} ([^;]*)`).exec(csp)?.[1] ?? "";
+  const landing = [await readDist("index.html"), await readDist("vi/index.html")].join("");
+  const sources = caseStudySources(landing);
+  for (const [name, kind] of [
+    ["frame-src", "frame"],
+    ["media-src", "media"],
+    ["img-src", "img"],
+  ]) {
+    for (const origin of sources[kind]) assert.ok(directive(name).includes(origin), origin);
+  }
+  const allowed = new Set([...sources.frame, ...sources.media, ...sources.img]);
+  for (const [origin] of csp.matchAll(/https?:\/\/[^\s;]+/g)) {
+    assert.ok(allowed.has(origin), `unexpected origin in the CSP: ${origin}`);
+  }
+  if (allowed.size === 0) assert.doesNotMatch(csp, /frame-src|media-src/);
   // The MCP dashboard shares this origin: every inline script must be allowed by hash.
   const pages = ["404.html"];
   for (const route of documentationRoutes) {
