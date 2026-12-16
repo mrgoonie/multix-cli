@@ -135,8 +135,10 @@ model công bố.
 
 Không lệnh nào trong số này có giá đã chứng minh: 3D của fal, WaveSpeedAI và
 BytePlus chưa có giá, còn giá niêm yết của Atlas Cloud chỉ là ước tính. Vì vậy
-`--max-cost` từ chối với `BUDGET_UNPROVEN` (exit 2) trước khi gửi bất cứ gì,
-trừ Atlas Cloud khi có `--cost-policy estimate`.
+`--max-cost` từ chối với `BUDGET_UNPROVEN` (exit 2) trước khi gửi bất cứ gì.
+Atlas Cloud chấp nhận nó khi có `--cost-policy estimate`, và chỉ với model có
+giá trong bảng giá 3D của Atlas (`multix models --task 3d --live` cho biết model
+nào); model không có trong bảng giá vẫn bị từ chối.
 
 Với những gì ngoài bảng này (ví dụ `fal run` với input tùy ý), hãy chạy trực
 tiếp lệnh provider.

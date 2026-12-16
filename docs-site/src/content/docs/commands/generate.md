@@ -136,8 +136,10 @@ published schema.
 
 None of these commands has a proven price: fal, WaveSpeedAI and BytePlus 3D are
 unpriced, and Atlas Cloud's list price is an estimate. `--max-cost` therefore
-refuses with `BUDGET_UNPROVEN` (exit 2) before anything is sent, except on
-Atlas Cloud with `--cost-policy estimate`.
+refuses with `BUDGET_UNPROVEN` (exit 2) before anything is sent. Atlas Cloud
+passes it with `--cost-policy estimate`, and only for a model its 3D price list
+prices (`multix models --task 3d --live` shows which); an unlisted model is still
+refused.
 
 Run the provider command directly for anything outside this table (for
 example `fal run` with arbitrary inputs).
