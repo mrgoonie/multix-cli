@@ -171,8 +171,16 @@ test("every docs page is covered by a CSP that allows only first-party scripts",
   assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
   // Off-site origins appear only for the case-study players the landing pages render.
   const directive = (name) => new RegExp(`(?:^|; )${name} ([^;]*)`).exec(csp)?.[1] ?? "";
-  const landing = [await readDist("index.html"), await readDist("vi/index.html")].join("");
-  const sources = caseStudySources(landing);
+  const landingPages = [await readDist("index.html"), await readDist("vi/index.html")];
+  for (const page of landingPages) {
+    // Each case study renders one player and one VideoObject; caseStudySources throws when
+    // it parses fewer players than the page renders, so a markup change cannot hide one.
+    const players = page.match(/<a\b[^>]*\sclass="(?:[^"]*\s)?mx-case-media[\s"]/g)?.length ?? 0;
+    const videos = page.match(/"@type":\s*"VideoObject"/g)?.length ?? 0;
+    assert.equal(players, videos, "case-study players differ from the page's VideoObjects");
+    caseStudySources(page);
+  }
+  const sources = caseStudySources(landingPages.join(""));
   for (const [name, kind] of [
     ["frame-src", "frame"],
     ["media-src", "media"],

@@ -51,3 +51,14 @@ test("a case-study video over plain http fails the build", () => {
     /https/,
   );
 });
+
+test("a case-study player the parser cannot read fails the build", () => {
+  const renamed = player("https://cdn.example.com/a.mp4", "file", "/p.webp").replace(
+    "data-video=",
+    "data-src=",
+  );
+  assert.throws(() => caseStudySources(renamed), /found 1 case-study player\(s\) but parsed 0/);
+  assert.doesNotThrow(() =>
+    caseStudySources(player("https://cdn.example.com/a.mp4", "file", "/p.webp").repeat(2)),
+  );
+});

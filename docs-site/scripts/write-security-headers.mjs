@@ -67,9 +67,18 @@ function offSiteOrigin(value) {
  */
 export function caseStudySources(html) {
   const sources = { frame: new Set(), media: new Set(), img: new Set() };
-  for (const [, tag, inner] of html.matchAll(
-    /(<a\b[^>]*\sdata-video="[^"]*"[^>]*>)([\s\S]*?)<\/a>/g,
-  )) {
+  const players = [...html.matchAll(/(<a\b[^>]*\sdata-video="[^"]*"[^>]*>)([\s\S]*?)<\/a>/g)];
+  // The player markup comes from case-studies.astro. Count its anchors by class too, so a
+  // markup change that this parser no longer matches fails the build instead of leaving
+  // the videos' hosts out of the CSP.
+  const anchors =
+    html.match(/<a\b[^>]*\sclass="(?:[^"]*\s)?mx-case-media(?:\s[^"]*)?"/g)?.length ?? 0;
+  if (anchors !== players.length) {
+    throw new Error(
+      `found ${anchors} case-study player(s) but parsed ${players.length}; update caseStudySources to match case-studies.astro`,
+    );
+  }
+  for (const [, tag, inner] of players) {
     const video = offSiteOrigin(attr(tag, "data-video"));
     if (video) sources[attr(tag, "data-video-kind") === "embed" ? "frame" : "media"].add(video);
     const poster = offSiteOrigin(attr(/<img\b[^>]*>/.exec(inner)?.[0] ?? "", "src"));
