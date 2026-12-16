@@ -19,6 +19,7 @@
 
 import { isProviderSecretName, isValidSecretValue } from "../accounts/account-store.js";
 import type { Account } from "../accounts/account-store.js";
+import { parseApiKeyScopes } from "../accounts/api-key-scopes.js";
 import { API_KEY_NAME_RE, ApiKeyStore, TooManyApiKeysError } from "../accounts/api-key-store.js";
 import { linkExpirySeconds, r2Prefix } from "../accounts/r2-settings.js";
 import {
@@ -183,9 +184,11 @@ async function handlePost(
     }
     const name = String(form.get("name") ?? "").trim();
     if (!API_KEY_NAME_RE.test(name)) return redirect("/dashboard?notice=api-key-invalid-name");
+    const scopes = parseApiKeyScopes(form.getAll("scope"));
+    if (!scopes) return redirect("/dashboard?notice=api-key-invalid-scopes");
     try {
-      const { key } = await store.create(account.id, name);
-      logEvent("info", "api_key_created", { user: account.id });
+      const { key } = await store.create(account.id, name, scopes);
+      logEvent("info", "api_key_created", { user: account.id, scopes: scopes.join(",") });
       // Rendered in this response only: never stored, never put in a URL.
       return showDashboard(ctx, request, { name, key });
     } catch (error) {

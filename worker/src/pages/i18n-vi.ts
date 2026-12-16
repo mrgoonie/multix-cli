@@ -147,7 +147,7 @@ export const VI: Messages = {
   apiKeys: {
     heading: "Khóa API",
     intro: (origin) =>
-      `Dành cho REST API (<a href="/api/docs">tài liệu</a>, URL gốc <span class="mono">${escapeHtml(origin)}/api/v1</span>). Một khóa hoạt động thay tài khoản của bạn: nó có thể đổi khóa nhà cung cấp, lưu trữ và chạy job. Chỉ lưu bản băm. Khóa đã thu hồi có thể còn hoạt động tối đa một phút.`,
+      `Dành cho REST API (<a href="/api/docs">tài liệu</a>, URL gốc <span class="mono">${escapeHtml(origin)}/api/v1</span>). Một khóa hoạt động thay tài khoản của bạn trong phạm vi các quyền bạn chọn. Chỉ lưu bản băm. Khóa đã thu hồi có thể còn hoạt động tối đa một phút.`,
     none: "Chưa có khóa API nào.",
     created: (date) => `Tạo lúc ${escapeHtml(date)}`,
     revoke: "Thu hồi",
@@ -159,6 +159,17 @@ export const VI: Messages = {
     newBody:
       "Hãy sao chép ngay. Khóa chỉ hiển thị một lần; nếu làm mất, hãy thu hồi và tạo khóa khác. Đừng tải lại trang này: việc đó gửi lại biểu mẫu và tạo thêm một khóa.",
     newLabel: "khóa API mới",
+    scopes: "Quyền",
+    noScopes: "không có",
+    scopesLegend: "Quyền của khóa mới (không đổi được sau khi tạo)",
+    scopeHelp: {
+      account: "khóa nhà cung cấp, lưu trữ và khóa API",
+      jobs: "danh mục, job và sự kiện job: tiêu tín dụng nhà cung cấp",
+      skills: "soạn, phát hành và chia sẻ skill",
+      workflows: "xem workflow, bắt đầu, đọc và hủy lượt chạy, rút lại cấp quyền",
+      "workflows:authorize":
+        "cấp quyền cho workflow của skill chi tiêu qua khóa của bạn; chỉ dùng cho khóa do chính bạn giữ",
+    },
   },
   clients: {
     heading: "MCP client đã kết nối",
@@ -355,6 +366,7 @@ export const VI: Messages = {
     "api-key-not-found": "Không thu hồi khóa API nào: không tìm thấy khóa, có thể đã bị xóa.",
     "api-key-invalid-name": "Chưa tạo khóa API: tên phải dài 1–64 ký tự in được.",
     "api-key-limit": "Chưa tạo khóa API: hãy thu hồi một khóa trước, mỗi tài khoản có tối đa 10.",
+    "api-key-invalid-scopes": "Chưa tạo khóa API: hãy chọn ít nhất một quyền.",
     "r2-saved":
       "Đã lưu cấu hình lưu trữ đầu ra. Quyền truy cập đã được kiểm tra bằng liệt kê, tải lên và xóa.",
     "r2-removed": "Đã xóa cấu hình lưu trữ đầu ra.",

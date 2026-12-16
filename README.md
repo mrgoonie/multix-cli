@@ -1115,7 +1115,8 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   to 10 multix CLI steps with typed inputs and `{{inputs.x}}` /
   `{{steps.<id>.outputs[n]}}` templates (each value stays one argument).
   `multix_workflow` and `/api/v1/workflow-runs` run it only after the account
-  authorized that exact revision and manifest digest over REST
+  authorized that exact revision and manifest digest over REST with an API
+  key that has the `workflows:authorize` scope
   (`/api/v1/workflow-authorizations`, optional `max_cost_usd` for the whole
   run); MCP cannot authorize. Each step is a normal job under the same caps and
   checks, and a run advances when it is read. See

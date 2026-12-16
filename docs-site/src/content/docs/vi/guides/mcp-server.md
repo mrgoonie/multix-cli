@@ -785,7 +785,8 @@ Việc xuất bản từ chối manifest không hợp lệ (tối đa 64 KiB), v
 kiểm tra lại trước mỗi lần chạy.
 
 Đọc hay mô tả một skill không bao giờ chạy nó. Muốn chạy cần quyền do bạn cấp,
-và chỉ cấp được qua REST bằng API key từ `/dashboard`
+và chỉ cấp được qua REST bằng API key từ `/dashboard` có
+[scope `workflows:authorize`](/vi/guides/rest-api/#scope)
 (`POST /api/v1/workflow-authorizations`); MCP không cấp quyền được, nên model
 không bao giờ tự cho phép mình chạy. Quyền gắn với id của skill, revision đang
 phục vụ và digest của manifest mà `describe` trả về: revision mới, digest khác

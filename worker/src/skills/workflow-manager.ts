@@ -269,7 +269,7 @@ export class WorkflowManager {
         ? {}
         : {
             authorize: {
-              note: "Running needs your authorization for this revision and digest. Review the steps, then authorize over REST with an API key from /dashboard; MCP cannot authorize.",
+              note: "Running needs your authorization for this revision and digest. Review the steps, then authorize over REST with an API key from /dashboard that has the workflows:authorize scope; MCP cannot authorize.",
               method: "POST",
               path: "/api/v1/workflow-authorizations",
               body: { uri: loaded.uri, revision: loaded.revision, digest: loaded.digest },
@@ -336,7 +336,7 @@ export class WorkflowManager {
     const auth = await this.own.workflowAuthorization(this.me, loaded.ownerId, loaded.name);
     if (!auth || !matches(auth, loaded)) {
       throw new WorkflowError(
-        `${loaded.uri} revision ${loaded.revision} (workflow digest ${loaded.digest}) is not authorized for your account. Review it with describe, then authorize it over REST: POST /api/v1/workflow-authorizations with an API key from /dashboard.`,
+        `${loaded.uri} revision ${loaded.revision} (workflow digest ${loaded.digest}) is not authorized for your account. Review it with describe, then authorize it over REST: POST /api/v1/workflow-authorizations with an API key from /dashboard that has the workflows:authorize scope.`,
         "not_authorized",
       );
     }

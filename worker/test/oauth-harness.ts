@@ -89,7 +89,11 @@ export class Browser {
   }
 
   /** Submit an HTML form from one of our pages (same Origin). */
-  post(path: string, fields: Record<string, string>, origin = ORIGIN): Promise<Response> {
+  post(
+    path: string,
+    fields: Record<string, string> | [string, string][],
+    origin = ORIGIN,
+  ): Promise<Response> {
     return this.request(path, {
       method: "POST",
       headers: { origin, "content-type": "application/x-www-form-urlencoded" },

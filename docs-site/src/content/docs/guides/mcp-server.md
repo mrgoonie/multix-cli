@@ -778,7 +778,8 @@ Publishing refuses an invalid manifest (at most 64 KiB), and it is checked
 again before a run.
 
 Reading or describing a skill never runs it. A run needs your authorization,
-which you give only over REST with an API key from `/dashboard`
+which you give only over REST with an API key from `/dashboard` that has the
+[`workflows:authorize` scope](/guides/rest-api/#scopes)
 (`POST /api/v1/workflow-authorizations`); MCP cannot authorize, so a model
 never grants itself a run. The authorization is bound to the skill id, the
 served revision and the manifest digest that `describe` returns: a new

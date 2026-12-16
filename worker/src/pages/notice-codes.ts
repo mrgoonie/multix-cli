@@ -39,6 +39,7 @@ const WARNINGS = [
   "invalid",
   "api-key-not-found",
   "api-key-invalid-name",
+  "api-key-invalid-scopes",
   "api-key-limit",
   ...R2_PROBLEMS.map((p) => `r2-invalid-${p}` as const),
   ...R2_CHECKS.map((c) => `r2-${c}` as const),
