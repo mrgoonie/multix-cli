@@ -4,7 +4,7 @@ AI multimodal CLI — generate images/video/speech/music, analyze and transcribe
 
 ![Isometric technical illustration of multix media workflows](docs-site/public/images/multix-isometric-banner.png)
 
-Supports **OpenAI** (image, image edits, TTS, STT, optional Codex image driver), **Gemini** (analyze, transcribe, generate, Omni Flash video generation and editing, Flash TTS, Lyria music), **MiniMax** (image, video, speech, music), **OpenRouter** (image generation, image-to-video, TTS, STT), **Leonardo.Ai** (image, video, upscale), **BytePlus** (Seedream image, Seedance video, Hyper3D / Hitem3d 3D), **Cloudflare** (Workers AI image and speech; AI Gateway-routed Replicate video), **ElevenLabs** (TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment), **Fish Audio** (native Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design, voice cloning, voice models), **fal.ai** (generic model runner, image, video, text-to-speech via the fal queue API), and **Atlas Cloud** (any model: image, image edit, video, audio, 3D, with resumable async predictions), **Replicate** (generic model runner, image, video, async prediction status/cancel via the direct Replicate API), **Runway** (Gen-4.5 and Gen-4 Turbo video, Gen-4 images, resumable task status/cancel), **HeyGen** (v3 Video Agent prompt-to-video, scripted avatar videos, video translation, lipsync, TTS), **Sume** (any image or video model in Sume's catalog, including lip-sync and captions, on one key, with resumable or cancellable jobs), **TopView** (Legacy API product marketing videos, talking and product avatars, product shots; API Platform models such as Seedance, Wan and GPT Image 2).
+Supports **OpenAI** (image, image edits, TTS, STT, optional Codex image driver), **Gemini** (analyze, transcribe, generate, Omni Flash video generation and editing, Flash TTS, Lyria music), **MiniMax** (image, video, speech, music), **OpenRouter** (image generation, image-to-video, TTS, STT), **Leonardo.Ai** (image, video, upscale), **BytePlus** (Seedream image, Seedance video, Hyper3D / Hitem3d 3D), **Cloudflare** (Workers AI image and speech; AI Gateway-routed Replicate video), **ElevenLabs** (TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment), **Fish Audio** (native Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design, voice cloning, voice models), **fal.ai** (generic model runner, image, video, text-to-speech via the fal queue API), and **Atlas Cloud** (any model: image, image edit, video, audio, 3D, with resumable async predictions), **Replicate** (generic model runner, image, video, async prediction status/cancel via the direct Replicate API), **Runway** (Gen-4.5 and Gen-4 Turbo video, Gen-4 images, resumable task status/cancel), **HeyGen** (v3 Video Agent prompt-to-video, scripted avatar videos, video translation, lipsync, TTS), **Sume** (any image or video model in Sume's catalog, including lip-sync and captions, on one key, with resumable or cancellable jobs), **TopView** (Legacy API product marketing videos, talking and product avatars, product shots; API Platform models such as Seedance, Wan and GPT Image 2), **ToAPIs** (reseller: Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux and more on one key).
 
 ## Documentation
 
@@ -59,12 +59,15 @@ so an agent can find a model, validate a call for free, check its own result and
 recover without trial and error:
 
 ```bash
+multix -V                                     # version, then where an agent should start
 multix guide                                  # the agent protocol in one screen
+multix skills                                 # agent skills shipped with multix; `multix skills multix` prints one
 multix models --task video --ready            # which command and model serve a task, key set or not
 multix models --model google/gemini-3.8-flash-tts  # a verified model's inputs, voices, formats, how to run it
 multix models --task speech --live            # plus what fal and OpenRouter catalogs list now (cached)
 multix models --task video --live --json      # every generate provider for the task, with its models
 multix generate video "waves" --provider atlas --image frame.png --dry-run --json  # one request shape, any provider
+multix models --task image --live --sort released   # newest first by provider-listed date; undated last
 multix fal image "a red fox" --dry-run --json # validate; show the request instead of sending it
 multix fal image "a red fox" --json           # one-line multix.result/v1 envelope on stdout
 multix elevenlabs tts --text "Hi" --estimate  # price range, units, rate and source; nothing is sent
@@ -118,6 +121,9 @@ ranks only rows whose price confirms every setting you pinned (others are
 `review` and `note` keep your own verdicts in a private or project store (text
 is scrubbed and returned as untrusted data), and `recommend` scores offerings
 from that evidence. Details: [Catalogue](https://multix.zuey.me/commands/catalog/).
+The same list, with prices providers publish in their live listings and a link
+to the provider's pricing page when no price is known, is on the web at
+[multix.zuey.me/models](https://multix.zuey.me/models) (JSON: `/models.json`).
 
 ## Environment variables
 
@@ -178,6 +184,9 @@ Set at least one provider key. Add to `.env` in your project root or `~/.multix/
 | `SUME_IMAGE_MODEL` / `SUME_VIDEO_MODEL` | No | Default `multix sume image` / `video` model. No built-in default: pass `-m` or set these (`multix sume models` lists IDs) |
 | `TOPVIEW_API_KEY` / `TOPVIEW_UID` | For TopView Legacy API | Both from [TopView API Settings](https://www.topview.ai/api-settings); billed in plan credits |
 | `TOPVIEW_PLATFORM_API_KEY` | For TopView API Platform | [TopView API Platform](https://platform.topview.ai); separate USD balance, not interchangeable with the Legacy key |
+| `TOAPIS_API_KEY` | For ToAPIs | [ToAPIs dashboard](https://toapis.com/dashboard/tokens) (reseller, USD balance) |
+| `TOAPIS_BASE_URL` | No | Override ToAPIs API root (default `https://toapis.com`) |
+| `TOAPIS_IMAGE_MODEL` / `TOAPIS_VIDEO_MODEL` | No | Default `multix toapis image` / `video` model (default `doubao-seedream-4-5` / `seedance-2-fast`) |
 | `TOPVIEW_BASE_URL` / `TOPVIEW_PLATFORM_BASE_URL` | No | Override the Legacy API root (default `https://api.topview.ai`) / API Platform root (default `https://platform-backend.topview.ai`) |
 | `CLOUDFLARE_AI_IMAGE_MODEL` | No | Image model setting; only `@cf/black-forest-labs/flux-1-schnell` is accepted |
 | `CLOUDFLARE_AI_TTS_MODEL` | No | Speech model setting; only `@cf/myshell-ai/melotts` is accepted |
@@ -887,6 +896,24 @@ multix topview prediction <id> [--wait] [--download]
 - `product-avatar` runs three paid tasks and always waits; each stage prints how to resume from its output.
 - `topview run` accepts only the verified routes `topview models` lists, and rejects a body whose shape does not match the route.
 - Full reference: [TopView commands](https://multix.zuey.me/commands/topview/).
+
+### `multix toapis`
+
+[ToAPIs](https://toapis.com) (`TOAPIS_API_KEY`) is a reseller, not the model vendor: one key and one USD balance for image and video models from many vendors. Its cheapest image and Veo variants likely come through unofficial channels.
+
+```bash
+multix toapis models [--type image|video|audio|all]          # live list for this key
+multix toapis quote -m seedance-2-fast --resolution 720p --duration 5   # public price list, no key, not billed
+multix toapis image "a red fox in snow" [-m doubao-seedream-4-5] [--image <path|url>]... [--resolution 2K] [-n 2]
+multix toapis video "waves at dusk" [-m seedance-2-fast] [--first-frame <path|url>] [--duration 5] [--resolution 720p] [--async]
+multix toapis status <taskId> [--kind image|video] [--wait]
+multix toapis upload <file>                                   # prints a public URL
+```
+
+- Generation waits and downloads by default (outputs expire after 30 days on ToAPIs); `--async` prints the task ID.
+- Local reference files are uploaded first (ToAPIs takes no base64). `--param key=value` sends any other model field.
+- `--estimate` / `--max-cost` use recorded ToAPIs list prices; the receipt records the settled `billing.cost_usd`. There is no balance command.
+- Full reference: [ToAPIs commands](https://multix.zuey.me/commands/toapis/).
 
 ### `multix speech`
 

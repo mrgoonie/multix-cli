@@ -268,6 +268,12 @@ resume later with `sume status <id> --wait --download`,
 `topview prediction <id> --wait --download`. See
 [Sume](/commands/sume/) and [TopView](/commands/topview/).
 
+**ToAPIs.** `toapis image`, `toapis video`, `toapis upload`, `toapis status`,
+`toapis models` and `toapis quote` run remotely. Give `--image`,
+`--first-frame` and `--last-frame` as public URLs. The job caps `--count`,
+`--duration` and `--resolution`; a `--param` field is treated as uncapped
+spend. See [ToAPIs](/commands/toapis/).
+
 **Speech.** `speech generate` must name `--provider`. The job gets only the
 keys of the providers named by `--provider` and `--fallback`, not every speech
 key you saved. Give `--text-file` as an `https://` URL in `inputs`.
@@ -312,7 +318,7 @@ Worker, and keys set there are ignored.
   `ARK_API_KEY` as fallback, ElevenLabs, fal.ai, Atlas Cloud, Replicate with
   `REPLICATE_API_KEY` as fallback, Runway's `RUNWAYML_API_SECRET` as
   "API secret", HeyGen, Sume, TopView with `TOPVIEW_API_KEY` and
-  `TOPVIEW_UID`, and TopView Platform), plus the Cloudflare Workers AI
+  `TOPVIEW_UID`, TopView Platform, and ToAPIs), plus the Cloudflare Workers AI
   account ID, API token and optional AI Gateway ID.
   `TOPVIEW_UID` is an account ID, not a secret, so it has a plain text input
   instead of a password field. A `topview` job gets all three TopView values;
@@ -468,7 +474,7 @@ curl https://mcp.example.com/health
 ### Sharing a host with another site
 
 The Worker only needs these paths: `/mcp`, `/dashboard`, `/oauth/*`,
-`/.well-known/oauth-*`, `/health` and `/api/*`. Path routes take priority over a Custom
+`/.well-known/oauth-*`, `/health`, `/api/*` and `/models*` (the public [model and price list](/commands/catalog/#prices-on-the-web)). Path routes take priority over a Custom
 Domain on the same host, so another Worker (for example a docs site) can keep
 serving every other path. `multix.zuey.me` is set up this way.
 
@@ -810,6 +816,7 @@ Secrets (set with `npx wrangler secret put <NAME>`):
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App used for sign-in. |
 | `SESSION_SECRET` | At least 32 characters. Signs dashboard cookies and form tokens. |
 | `SECRETS_ENCRYPTION_KEY` | Base64 of exactly 32 random bytes. Encrypts saved provider keys. |
+| `MULTIX_PRICING_FAL_KEY` | Optional fal key used only to read fal's model prices (`GET /v1/models/pricing`, no generation) for `/models`. Without it, fal rows there link to fal's pricing page. |
 | `MULTIX_ALLOWED_USERS` | Comma-separated GitHub logins (case-insensitive) or verified emails (entries containing `@`) that may sign in. Unset or empty allows nobody. It is a secret so the list (which may hold emails) stays out of the repository, and it changes without a deploy. |
 
 If any of the first four is missing or invalid, or `MULTIX_PUBLIC_URL` is not an

@@ -269,6 +269,12 @@ không chờ: đặt `"wait": true` trong `options`, hoặc tiếp tục sau b�
 `topview prediction <id> --wait --download`. Xem
 [Sume](/vi/commands/sume/) và [TopView](/vi/commands/topview/).
 
+**ToAPIs.** `toapis image`, `toapis video`, `toapis upload`, `toapis status`,
+`toapis models` và `toapis quote` chạy được từ xa. Truyền `--image`,
+`--first-frame` và `--last-frame` dưới dạng URL công khai. Job giới hạn
+`--count`, `--duration` và `--resolution`; một trường `--param` được tính là
+chi phí không giới hạn. Xem [ToAPIs](/vi/commands/toapis/).
+
 **Speech.** `speech generate` phải nêu `--provider`. Job chỉ nhận key của các
 provider được nêu trong `--provider` và `--fallback`, không phải mọi key speech
 bạn đã lưu. Truyền `--text-file` dưới dạng URL `https://` trong `inputs`.
@@ -311,8 +317,8 @@ bị bỏ qua.
   OpenRouter, OpenAI, MiniMax, Leonardo.Ai, BytePlus với `ARK_API_KEY` làm tên
   dự phòng, ElevenLabs, fal.ai, Atlas Cloud, Replicate với `REPLICATE_API_KEY`
   làm tên dự phòng, Runway với `RUNWAYML_API_SECRET` mang nhãn "API secret",
-  HeyGen, Sume, TopView với `TOPVIEW_API_KEY` và `TOPVIEW_UID`, và TopView
-  Platform), cùng account ID, API token và AI Gateway ID (tùy chọn) của
+  HeyGen, Sume, TopView với `TOPVIEW_API_KEY` và `TOPVIEW_UID`, TopView
+  Platform, và ToAPIs), cùng account ID, API token và AI Gateway ID (tùy chọn) của
   Cloudflare Workers AI. `TOPVIEW_UID` là account ID chứ không phải secret,
   nên được nhập bằng ô văn bản thường thay vì ô mật khẩu. Một job `topview`
   nhận cả ba giá trị TopView; các lệnh Legacy cần `TOPVIEW_API_KEY` và
@@ -469,7 +475,7 @@ curl https://mcp.example.com/health
 ### Dùng chung host với site khác
 
 Worker chỉ cần các path: `/mcp`, `/dashboard`, `/oauth/*`,
-`/.well-known/oauth-*`, `/health` và `/api/*`. Route theo path được ưu tiên hơn Custom
+`/.well-known/oauth-*`, `/health`, `/api/*` và `/models*` ([danh sách model và giá](/vi/commands/catalog/#giá-trên-web) công khai). Route theo path được ưu tiên hơn Custom
 Domain trên cùng host, nên một Worker khác (ví dụ site tài liệu) vẫn phục vụ
 mọi path còn lại. `multix.zuey.me` được thiết lập theo cách này.
 
@@ -818,6 +824,7 @@ Secret (đặt bằng `npx wrangler secret put <NAME>`):
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App dùng để đăng nhập. |
 | `SESSION_SECRET` | Ít nhất 32 ký tự. Ký cookie dashboard và token của form. |
 | `SECRETS_ENCRYPTION_KEY` | Base64 của đúng 32 byte ngẫu nhiên. Mã hóa provider key đã lưu. |
+| `MULTIX_PRICING_FAL_KEY` | Key fal tuỳ chọn, chỉ dùng để đọc giá model của fal (`GET /v1/models/pricing`, không sinh nội dung) cho `/models`. Không có key thì các dòng fal ở đó dẫn link tới trang giá của fal. |
 | `MULTIX_ALLOWED_USERS` | Login GitHub (không phân biệt hoa thường) hoặc email đã xác minh (mục có `@`) được phép đăng nhập, phân tách bằng dấu phẩy. Chưa đặt hoặc để trống thì không ai đăng nhập được. Đặt dưới dạng secret để danh sách (có thể chứa email) không nằm trong repository, và đổi được mà không cần deploy. |
 
 Nếu thiếu hoặc sai một trong bốn secret đầu, hoặc `MULTIX_PUBLIC_URL` không phải

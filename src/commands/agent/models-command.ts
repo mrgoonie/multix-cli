@@ -19,7 +19,7 @@ import {
 import { commandCapability } from "../../capabilities/command-capabilities.js";
 import { DISCOVERY_PROVIDERS } from "../../capabilities/model-discovery.js";
 import { findModelCapability, verifiedModels } from "../../capabilities/model-registry.js";
-import { type ModelView, mergeModelViews } from "../../capabilities/model-views.js";
+import { type ModelView, mergeModelViews, sortByReleased } from "../../capabilities/model-views.js";
 import { ValidationError } from "../../core/errors.js";
 import { isGenerateTask } from "../generate/generate-adapters.js";
 import { type ProviderModels, generateProviderModels } from "../generate/generate-models.js";
@@ -193,6 +193,7 @@ interface ModelsFlags {
   model?: string;
   live?: boolean;
   refresh?: boolean;
+  sort?: string;
 }
 
 /** Catalog models for a task from the providers that publish one. */
@@ -212,9 +213,10 @@ async function liveModels(
       ? [atlas3dCatalog({ refresh })]
       : []),
   ]);
-  const models = mergeModelViews(task, catalogs, opts.provider).map((m) =>
+  const merged = mergeModelViews(task, catalogs, opts.provider).map((m) =>
     m.command ? { ...m, ready: groupReady(m.provider), ...keyFields(m.provider) } : m,
   );
+  const models = opts.sort === "released" ? sortByReleased(merged) : merged;
   return {
     models: opts.ready ? models.filter((m) => "ready" in m && m.ready) : models,
     sources: catalogs.map((c) => c.source),
@@ -342,8 +344,11 @@ function printLive(
         ? `unverified, multix ${m.runner} passes any id`
         : "no multix command";
     const price = listedPriceText(m.pricing);
+    const released = m.released_at
+      ? `  released ${m.released_at.slice(0, 10)} (${m.released_source})`
+      : "";
     console.log(
-      `  ${m.verified ? "✓" : "?"} ${m.provider} ${m.model}  ${run}${state ? `  (${state})` : ""}${price ? `  ${price}` : ""}`,
+      `  ${m.verified ? "✓" : "?"} ${m.provider} ${m.model}  ${run}${state ? `  (${state})` : ""}${price ? `  ${price}` : ""}${released}`,
     );
   }
 }
@@ -388,11 +393,23 @@ export function registerModelsCommand(program: Command): void {
       "Also list models the provider catalogs serve for --task now (cached), and for image, video, lipsync and upscale every multix generate provider's models",
     )
     .option("--refresh", "With --live: refetch the catalogs instead of using the cache")
+    .option(
+      "--sort <field>",
+      "With --live: released = newest first by the date the provider catalog lists (fal, openrouter); models without a date come last",
+    )
     .action(async (opts: ModelsFlags) => {
       if (opts.task && !isTask(opts.task)) {
         throw new ValidationError(`Invalid --task: ${opts.task}. Valid: ${TASKS.join(", ")}`);
       }
       const task = opts.task as Task | undefined;
+      if (opts.sort !== undefined && opts.sort !== "released") {
+        throw new ValidationError(`Invalid --sort: ${opts.sort}. Valid: released`);
+      }
+      if (opts.sort && !opts.live && !opts.refresh) {
+        throw new ValidationError(
+          "--sort released needs --live (dates come from provider catalogs)",
+        );
+      }
       if ((opts.live || opts.refresh) && !task && !opts.model) {
         throw new ValidationError("--live needs --task (e.g. multix models --task speech --live)");
       }
