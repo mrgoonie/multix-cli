@@ -7,7 +7,8 @@ description: Choose the multix command group that matches your media workflow.
 
 | Command | Use it for |
 | --- | --- |
-| `multix check` | Verify tools, credentials, Gemini connectivity, and Codex image availability. |
+| `multix check` | Verify tools, credentials, Gemini connectivity, and Codex image availability; the first line shows the installed multix version (also `multix --version`). The dashboard sidebar and the MCP server info show the deployed version. |
+| `multix skills` | List the agent skills shipped with multix, or print one (`multix skills <name>`): command usage, best practices, common issues and troubleshooting. `multix -V` prints the version and where an agent should start (`multix guide`, `multix models --ready`, `multix skills`). |
 | [Gemini](/commands/gemini/) | Analyze, transcribe, extract, generate images, generate/edit/extend video, image-to-video, and Gemini TTS. |
 | [OpenAI](/commands/openai/) | Image generation/editing, Codex image driver, TTS, and transcription. |
 | [MiniMax](/commands/minimax/) | Image/video, subject-preserving image-to-image, speech, and music. |
@@ -25,6 +26,7 @@ description: Choose the multix command group that matches your media workflow.
 | [Sume](/commands/sume/) | Images and video (including lip-sync and captions) from Sume's model catalog with one key, cost pre-flight, and job status/cancel. |
 | [TopView](/commands/topview/) | Product marketing videos, talking and product avatars, and product shots (Legacy API), plus API Platform models such as Seedance, Wan, and GPT Image 2. |
 | [Generate](/commands/generate/) | Image, video, lip-sync and upscale on 14 providers with one set of flags, explicit routing, and inputs checked before any request. |
+| [ToAPIs](/commands/toapis/) | Image and video models from many vendors (Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux) on one key through the ToAPIs reseller, with price quotes and task status. |
 | [Speech](/commands/speech/) | Text-to-speech on Gemini, OpenAI, ElevenLabs, MiniMax, Atlas Cloud, or Fish Audio with one set of flags, capability checks, and opt-in fallback. |
 | [Scenes](/commands/scene/) | Multi-character dialogue audio: voice profiles, per-line cached takes, approval, and stem export. |
 | [Catalogue](/commands/catalog/) | Compare providers and models before a run: prices per configuration with source and check date, your usage through multix, ratings, reviews and use-case notes. |

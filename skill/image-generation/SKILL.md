@@ -1,7 +1,7 @@
 ---
 name: image-generation
 description: Generate images from a text prompt and edit existing images (image-to-image, i2i) with multix across OpenAI (API or Codex driver), Gemini Nano Banana, MiniMax, OpenRouter, Leonardo, BytePlus Seedream, Cloudflare Workers AI FLUX.1 Schnell, fal.ai, Atlas Cloud, Replicate and Runway Gen-4 Image, including provider decision trees, reference image limits and WebP output rules. Use for text-to-image, image edit, style transfer (watercolor, cyberpunk), reference images or character consistency.
-version: 1.27.0-beta.3 # x-release-please-version
+version: 1.30.2 # x-release-please-version
 license: MIT
 metadata:
   tasks: image, image-edit
@@ -101,6 +101,8 @@ Atlas Cloud image edits (`multix atlas image-to-image`) are in [../SKILL.md](../
 | Sourceful | `sourceful/...` | `["image"]` | Per docs |
 
 **`--strength <0..1>`** — Recraft init-image strength control. Pass when using Recraft models; ignore for others.
+
+**Image-only models** (e.g. `openai/gpt-image-2.6-flare`, `bytedance-seed/seedream-5-0-*`) are rejected by chat completions; multix retries them through OpenRouter's `/api/v1/images` automatically. That route ignores `--strength` and `OPENROUTER_FALLBACK_MODELS`.
 
 **`OPENROUTER_FALLBACK_MODELS`** (CSV) — applies to BOTH `generate` and `i2i`. When set, the request uses `models: [primary, ...fallbacks]` so OpenRouter routes on availability:
 ```bash

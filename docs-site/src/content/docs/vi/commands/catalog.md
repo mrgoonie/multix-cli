@@ -25,6 +25,18 @@ multix catalog usage --by provider --since 7d    # những gì đã chạy qua m
 multix catalog recommend -t video -u product-ugc --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 ```
 
+## Model mới nhất trước
+
+`--sort released` (cũng có `multix models --task <task> --live --sort released`,
+và `sort=released` trong `multix_model_catalog` và REST API) xếp model mới ra
+mắt lên đầu. Ngày chỉ lấy từ danh sách catalog của chính provider, và chỉ fal
+(`date`) và OpenRouter (`created`) có; mỗi dòng ghi rõ
+`released_source: "provider_listing"`. Đó là ngày model được thêm vào nền tảng
+đó, có thể muộn hơn ngày model gốc ra mắt. Model không có ngày xếp cuối và không
+hiện ngày, không đoán. CLI đọc các catalog đã cache bởi
+`multix models --task <task> --live` (chạy lệnh này trước để có cache); MCP
+server và REST API đọc trực tiếp danh sách công khai.
+
 Id của offering có dạng `<provider>:<model>`. `show` cũng nhận id model không
 kèm provider khi chỉ một provider cung cấp model đó.
 
@@ -47,6 +59,26 @@ có sẵn: `catalog models --task 3d` (và `catalog show` một model 3D) đọc
 `compare`, `recommend` và các lệnh ghi chú chưa bao gồm model 3D của Atlas. Mỗi giá 3D tính theo lần chạy, một dòng cho mỗi
 cấu hình; model mà Atlas không báo giá lại lúc submit (Hi3D) là giá niêm yết,
 các model khác là ước tính.
+
+## Giá trên web
+
+[multix.zuey.me/models](https://multix.zuey.me/models) liệt kê mọi model multix
+biết, chia theo tác vụ, có tìm kiếm, bộ lọc (tác vụ, provider, nguồn giá, giá,
+đơn vị, khoảng USD, ngày ra mắt) và sắp xếp (tên, provider, giá theo đơn vị,
+ngày ra mắt, ngày kiểm giá). Dữ liệu cũng có dạng JSON tại
+[`/models.json`](https://multix.zuey.me/models.json). Mỗi dòng lấy giá từ nguồn
+đầu tiên có giá:
+
+1. bảng giá của multix (các giá ở trang này: đã xác minh, có ngày, có nguồn);
+2. giá provider công bố trong listing model trực tiếp, do server đọc và dùng lại
+   trong sáu giờ: OpenRouter (theo token hoặc theo ảnh), Atlas Cloud (`base_price`
+   được niêm yết, kèm đơn vị khi Atlas có ghi) và fal khi operator đặt
+   `MULTIX_PRICING_FAL_KEY`. Các số này được đánh dấu "listing của provider":
+   multix không xác minh và không bao giờ dùng chúng cho ngân sách hay hoá đơn.
+   Server giữ snapshot gần nhất cho mọi vị trí Cloudflare và giữ giá fal trong
+   một tuần, mỗi lần làm mới chỉ hỏi fal vài lô giá còn thiếu hoặc đã cũ, nên
+   model fal mới có thể hiện giá sau một hai lần làm mới;
+3. nếu không có, hiển thị "không rõ giá" kèm link tới trang giá của provider.
 
 ## So sánh
 

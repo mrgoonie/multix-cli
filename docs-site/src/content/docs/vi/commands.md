@@ -7,7 +7,8 @@ description: Chọn nhóm lệnh multix phù hợp với workflow media của b�
 
 | Lệnh | Dùng cho |
 | --- | --- |
-| `multix check` | Kiểm tra tool, credential, Gemini connectivity và Codex image. |
+| `multix check` | Kiểm tra tool, credential, Gemini connectivity và Codex image; dòng đầu hiện version multix đang cài (cũng có `multix --version`). Sidebar dashboard và server info của MCP hiện version đang deploy. |
+| `multix skills` | Liệt kê các agent skill đi kèm multix, hoặc in một skill (`multix skills <tên>`): cách dùng lệnh, best practice, lỗi thường gặp và troubleshooting. `multix -V` in version và nơi agent nên bắt đầu (`multix guide`, `multix models --ready`, `multix skills`). |
 | [Gemini](/vi/commands/gemini/) | Phân tích, transcript, extract, tạo ảnh, tạo/chỉnh sửa/nối dài video và Gemini TTS. |
 | [OpenAI](/vi/commands/openai/) | Tạo/chỉnh ảnh, Codex image driver, TTS và transcription. |
 | [MiniMax](/vi/commands/minimax/) | Ảnh/video, i2i giữ chủ thể, speech và music. |
@@ -25,6 +26,7 @@ description: Chọn nhóm lệnh multix phù hợp với workflow media của b�
 | [Sume](/vi/commands/sume/) | Ảnh và video (gồm lip-sync và phụ đề) từ catalog model của Sume với một key, ước tính chi phí trước khi chạy, cùng status/cancel job. |
 | [TopView](/vi/commands/topview/) | Video marketing sản phẩm, avatar nói, avatar cầm sản phẩm và ảnh sản phẩm (Legacy API), cùng các model của API Platform như Seedance, Wan và GPT Image 2. |
 | [Generate](/vi/commands/generate/) | Ảnh, video, lip-sync và upscale trên 14 provider với một bộ flag, routing tường minh và kiểm tra input trước mọi request. |
+| [ToAPIs](/vi/commands/toapis/) | Model ảnh và video của nhiều nhà cung cấp (Seedance, Veo, Kling, Wan, gpt-image, ảnh Gemini, Seedream, Flux) bằng một key qua bên bán lại ToAPIs, kèm báo giá và status tác vụ. |
 | [Speech](/vi/commands/speech/) | Text-to-speech trên Gemini, OpenAI, ElevenLabs, MiniMax, Atlas Cloud hoặc Fish Audio với một bộ flag, kiểm tra khả năng của model và fallback phải tự bật. |
 | [Scene](/vi/commands/scene/) | Audio hội thoại nhiều nhân vật: voice profile, take được cache theo từng câu, duyệt take và xuất stem. |
 | [Danh mục](/vi/commands/catalog/) | So sánh provider và model trước khi chạy: giá theo từng cấu hình kèm nguồn và ngày kiểm tra, usage của bạn qua multix, rating, review và ghi chú use case. |

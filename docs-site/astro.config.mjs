@@ -122,6 +122,7 @@ export default defineConfig({
             { label: "HeyGen", slug: "commands/heygen" },
             { label: "Sume", slug: "commands/sume" },
             { label: "TopView", slug: "commands/topview" },
+            { label: "ToAPIs", slug: "commands/toapis" },
             {
               label: "Scenes (dialogue audio)",
               translations: { vi: "Scene (audio hội thoại)" },
@@ -131,6 +132,12 @@ export default defineConfig({
               label: "Model and provider catalogue",
               translations: { vi: "Danh mục model và provider" },
               slug: "commands/catalog",
+            },
+            {
+              // Served by the MCP Worker on the same host, not by this site.
+              label: "Models and prices (web)",
+              translations: { vi: "Model và giá (web)" },
+              link: "https://multix.zuey.me/models",
             },
             {
               label: "Provider directory",

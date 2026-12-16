@@ -24,6 +24,19 @@ multix catalog usage --by provider --since 7d    # what went through multix on t
 multix catalog recommend -t video -u product-ugc --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 ```
 
+## Newest models first
+
+`--sort released` (also `multix models --task <task> --live --sort released`, and
+`sort=released` in `multix_model_catalog` and the REST API) lists the newest
+release first. The date comes only from the provider's own catalog listing, and
+only fal (`date`) and OpenRouter (`created`) publish one; each row says so with
+`released_source: "provider_listing"`. That is the date the model was added to
+that platform, which can be later than the original model launch. Models with
+no known date come last and carry no date, never a guess. The CLI reads the
+catalogs already cached by `multix models --task <task> --live` (run it first
+to fill the cache); the MCP server and REST API read the public listings
+directly.
+
 An offering id is `<provider>:<model>`. `show` also accepts a bare model id when
 only one provider offers it.
 
@@ -46,6 +59,27 @@ and never fetch it. `compare`, `recommend` and the notes commands do not include
 Atlas 3D offerings yet. Each 3D price is per run, one
 row per configuration; a model Atlas does not re-quote at submit time (Hi3D) is
 a list price, the others are estimates.
+
+## Prices on the web
+
+[multix.zuey.me/models](https://multix.zuey.me/models) lists every model multix
+knows, grouped by task, with search, filters (task, provider, price source,
+price, unit, USD range, release date) and sorting (name, provider, price per
+unit, release date, price check date). Its data is also served as JSON at
+[`/models.json`](https://multix.zuey.me/models.json). Each row takes its price
+from the first source that has one:
+
+1. a multix rate card (the prices on this page: verified, dated, with source);
+2. the price the provider publishes in its live model listing, read by the
+   server and reused for six hours: OpenRouter (per token or per image),
+   Atlas Cloud (its listed `base_price`, with the unit when Atlas states one),
+   and fal when the operator sets `MULTIX_PRICING_FAL_KEY`. These figures are
+   marked "provider listing": multix does not verify them and never uses them
+   for budgets or receipts. The server keeps the last snapshot for every
+   Cloudflare location and keeps fal prices for a week, asking fal for at most
+   a few batches of missing or old prices per refresh, so a new fal model may
+   show its price a refresh or two later;
+3. otherwise "price unknown" with a link to the provider's own pricing page.
 
 ## Compare
 

@@ -20,11 +20,13 @@ import { registerOpenRouterCommands } from "../providers/openrouter/commands/ind
 import { registerReplicateCommands } from "../providers/replicate/commands/index.js";
 import { registerRunwayCommands } from "../providers/runway/commands/index.js";
 import { registerSumeCommands } from "../providers/sume/commands/index.js";
+import { registerToapisCommands } from "../providers/toapis/commands/index.js";
 import { registerTopviewCommands } from "../providers/topview/commands/index.js";
 import { registerCatalogCommands } from "./agent/catalog-command.js";
 import { registerGuideCommand } from "./agent/guide-command.js";
 import { registerHistoryCommands } from "./agent/history-command.js";
 import { registerModelsCommand } from "./agent/models-command.js";
+import { registerSkillsCommand } from "./agent/skills-command.js";
 import { registerCheckCommand } from "./check.js";
 import { registerDocCommands } from "./doc/index.js";
 import { registerGenerateCommand } from "./generate/index.js";
@@ -53,6 +55,7 @@ export function registerCommands(program: Command): void {
   registerHeygenCommands(program);
   registerSumeCommands(program);
   registerTopviewCommands(program);
+  registerToapisCommands(program);
   registerSpeechCommands(program);
   registerGenerateCommand(program);
   registerMediaCommands(program);
@@ -60,6 +63,7 @@ export function registerCommands(program: Command): void {
   registerDocCommands(program);
   registerModelsCommand(program);
   registerGuideCommand(program);
+  registerSkillsCommand(program);
   registerHistoryCommands(program);
   registerCatalogCommands(program);
 }
