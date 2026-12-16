@@ -126,7 +126,9 @@ dictionary was applied.
   SHA-256. A 200 response whose body is not the requested audio fails; the
   bytes are saved for inspection first, unless Fish labelled them JSON or HTML,
   in which case the error carries Fish's message. Smaller check problems are
-  reported as warnings.
+  reported as warnings, including a WAV that holds fewer sample bytes than its
+  `data` and RIFF sizes declare (a streamed WAV's placeholder size is not a
+  problem).
 - With `--json`, the result includes `model_requested`, `model_header_sent`,
   `model_confirmed_by_response`, `voices`, `speakers`, `input_chars`,
   `input_utf8_bytes`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,

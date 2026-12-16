@@ -6,6 +6,7 @@
  */
 
 import { looksLikeText, sniffAudioKind } from "../../core/audio-kind.js";
+import { readWavLayout, wavBytesSource } from "../../core/wav-chunks.js";
 import type { FishTtsFormat } from "./models.js";
 
 export interface AudioCheck {
@@ -33,32 +34,28 @@ function view(buf: Uint8Array): DataView {
   return new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 }
 
-/** WAV: walk the RIFF chunks for `fmt ` and `data`. Streamed WAVs may carry a placeholder data size. */
-function wavInfo(buf: Uint8Array): Pick<AudioCheck, "sample_rate_hz" | "channels" | "duration_s"> {
-  const dv = view(buf);
-  let offset = 12;
-  let rate: number | null = null;
-  let channels: number | null = null;
-  let byteRate = 0;
-  while (offset + 8 <= buf.length) {
-    const size = dv.getUint32(offset + 4, true);
-    if (ascii(buf, offset, "fmt ") && offset + 24 <= buf.length) {
-      channels = dv.getUint16(offset + 10, true);
-      rate = dv.getUint32(offset + 12, true);
-      byteRate = dv.getUint32(offset + 16, true);
-    }
-    if (ascii(buf, offset, "data")) {
-      const available = buf.length - offset - 8;
-      const dataBytes = size > 0 && size <= available ? size : available;
-      return {
-        sample_rate_hz: rate,
-        channels,
-        duration_s: byteRate > 0 ? round(dataBytes / byteRate) : null,
-      };
-    }
-    offset += 8 + size + (size % 2);
-  }
-  return { sample_rate_hz: rate, channels, duration_s: null };
+/**
+ * WAV: the shared chunk walker reads `fmt ` and `data`. A streamed body may carry
+ * a placeholder data size, so its duration comes from the bytes present; a real
+ * size larger than the body is reported as truncated.
+ */
+function wavInfo(
+  buf: Uint8Array,
+): Pick<AudioCheck, "sample_rate_hz" | "channels" | "duration_s"> & { truncated?: string } {
+  const layout = readWavLayout(wavBytesSource(buf));
+  const fmt = layout?.format;
+  const data = layout?.data;
+  const info = {
+    sample_rate_hz: fmt ? fmt.sample_rate : null,
+    channels: fmt ? fmt.channels : null,
+    duration_s: data && fmt && fmt.byte_rate > 0 ? round(data.present_bytes / fmt.byte_rate) : null,
+  };
+  return data?.truncated
+    ? {
+        ...info,
+        truncated: `the WAV is truncated: its header declares ${data.declared_bytes} sample bytes but only ${data.present_bytes} are present`,
+      }
+    : info;
 }
 
 const MP3_BITRATES: Record<string, number[]> = {
@@ -225,8 +222,10 @@ export function checkFishAudio(
   let source: AudioCheck["duration_source"] = null;
   if (signatureOk) {
     if (format === "wav") {
-      info = wavInfo(bytes);
+      const { truncated, ...wav } = wavInfo(bytes);
+      info = wav;
       source = "header";
+      if (truncated) problems.push(truncated);
     } else if (format === "mp3") {
       info = mp3Info(bytes);
       source = "frames";

@@ -6,6 +6,7 @@
  */
 
 import fs from "node:fs";
+import { type WavByteSource, readWavLayout, wavContainer } from "../../core/wav-chunks.js";
 
 export interface WavDataLength {
   /** Sample bytes the `data` chunk header declares. */
@@ -20,122 +21,49 @@ export interface WavDataLength {
   declared_duration_s: number | null;
 }
 
-/** Chunk headers walked before giving up on finding `data`. */
-const MAX_CHUNKS = 64;
-/**
- * 32-bit sizes a writer puts in the header when it does not know the length (a piped or
- * streamed WAV): 0, 0xFFFFFFFF (ffmpeg), 0x7FFFF000 (SoX, some streaming servers),
- * 0x7FFF0000 (GStreamer wavenc), 0x80000000 and 0x7FFFFF00 (arecord). Only these exact
- * values: a RIFF WAV of 2-4 GiB is real.
- */
-const PLACEHOLDER_SIZES = new Set([0, 0xffffffff, 0x7ffff000, 0x7fff0000, 0x80000000, 0x7fffff00]);
 /** WAVE_FORMAT_PCM and WAVE_FORMAT_IEEE_FLOAT: a constant byte rate. */
 const CONSTANT_RATE_FORMATS = new Set([1, 3]);
-/**
- * WAVE_FORMAT_EXTENSIBLE keeps the real format code in the first two bytes of its SubFormat
- * GUID; the other 14 are the KSDATAFORMAT base. The GUID is little-endian even in RIFX.
- */
-const WAVE_FORMAT_EXTENSIBLE = 0xfffe;
-const KSDATAFORMAT_BASE = Buffer.from("000000001000800000aa00389b71", "hex");
-const RIFF_MAGIC = new Set(["RIFF", "RIFX", "RF64"]);
 
 /** Whether a file's first bytes name a RIFF, RIFX or RF64 WAVE. */
 export function looksLikeWave(head: Buffer): boolean {
-  return (
-    head.length >= 12 &&
-    RIFF_MAGIC.has(head.toString("latin1", 0, 4)) &&
-    head.toString("latin1", 8, 12) === "WAVE"
-  );
+  return wavContainer(head) !== null;
 }
 
 /**
  * Reads the declared `data` length of a RIFF, RIFX or RF64 WAVE file. Null when
- * the file is not a WAVE, the header declares no length, or `data` is not found.
- * A file is truncated only when both the `data` chunk and the RIFF size declare
- * more bytes than it holds, so a writer that miscounts one of them does not fail
- * a complete file.
+ * the file is not a WAVE, the header declares no length (a placeholder size), or
+ * `data` is not found. The placeholder and truncation rules live in
+ * `core/wav-chunks.ts`, shared with the provider output checks.
  */
 export async function readWavDataLength(file: string): Promise<WavDataLength | null> {
   const fh = await fs.promises.open(file, "r");
   try {
     const { size } = await fh.stat();
-    const read = async (offset: number, length: number): Promise<Buffer | null> => {
-      if (offset + length > size) return null;
-      const buf = Buffer.alloc(length);
-      const { bytesRead } = await fh.read(buf, 0, length, offset);
-      return bytesRead === length ? buf : null;
+    const source: WavByteSource = {
+      size,
+      read: (offset, length) => {
+        if (offset + length > size) return null;
+        const buf = Buffer.alloc(length);
+        return fs.readSync(fh.fd, buf, 0, length, offset) === length ? buf : null;
+      },
     };
-    const head = await read(0, 12);
-    if (!head || !looksLikeWave(head)) return null;
-    const magic = head.toString("latin1", 0, 4);
-    const u32 = (b: Buffer, at: number) =>
-      magic === "RIFX" ? b.readUInt32BE(at) : b.readUInt32LE(at);
-    const u16 = (b: Buffer, at: number) =>
-      magic === "RIFX" ? b.readUInt16BE(at) : b.readUInt16LE(at);
-    const known = (n: number | null) => (n === null || PLACEHOLDER_SIZES.has(n) ? null : n);
-    let formatTag: number | null = null;
-    let sampleRate = 0;
-    let byteRate = 0;
-    let factSamples: number | null = null;
-
-    let riffSize = magic === "RF64" ? null : known(u32(head, 4));
-    let ds64DataSize: number | null = null;
-    let offset = 12;
-    for (let i = 0; i < MAX_CHUNKS; i++) {
-      const header = await read(offset, 8);
-      if (!header) return null;
-      const id = header.toString("latin1", 0, 4);
-      const chunkSize = u32(header, 4);
-      if (id === "ds64" && magic === "RF64" && chunkSize >= 16) {
-        // RF64 keeps its 64-bit sizes in ds64: riffSize, then dataSize.
-        const body = await read(offset + 8, 16);
-        if (!body) return null;
-        // The 32-bit placeholders are real lengths here; only 0 and out-of-range sizes are not.
-        const size64 = (n: bigint) =>
-          n > 0n && n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : null;
-        riffSize = size64(body.readBigUInt64LE(0));
-        ds64DataSize = size64(body.readBigUInt64LE(8));
-      }
-      if (id === "fmt " && chunkSize >= 16) {
-        const body = await read(offset + 8, Math.min(chunkSize, 40));
-        if (body) {
-          formatTag = u16(body, 0);
-          sampleRate = u32(body, 4);
-          byteRate = u32(body, 8);
-          if (formatTag === WAVE_FORMAT_EXTENSIBLE)
-            formatTag =
-              body.length >= 40 && body.subarray(26, 40).equals(KSDATAFORMAT_BASE)
-                ? body.readUInt16LE(24)
-                : null;
-        }
-      }
-      if (id === "fact" && chunkSize >= 4) {
-        const body = await read(offset + 8, 4);
-        if (body) factSamples = known(u32(body, 0));
-      }
-      if (id === "data") {
-        const declared =
-          magic === "RF64" && chunkSize === 0xffffffff ? ds64DataSize : known(chunkSize);
-        if (declared === null) return null;
-        const present = size - (offset + 8);
-        const seconds =
-          factSamples !== null && sampleRate > 0
-            ? factSamples / sampleRate
-            : formatTag !== null && CONSTANT_RATE_FORMATS.has(formatTag) && byteRate > 0
-              ? declared / byteRate
-              : null;
-        return {
-          declared_bytes: declared,
-          // Chunks after `data` (LIST, id3) are not sample bytes.
-          present_bytes: Math.min(present, declared),
-          truncated: present < declared && (riffSize === null || riffSize + 8 > size),
-          declared_duration_s: seconds === null ? null : Math.round(seconds * 1e6) / 1e6,
-        };
-      }
-      // Chunks are padded to an even length.
-      offset += 8 + chunkSize + (chunkSize % 2);
-    }
-    return null;
+    const layout = readWavLayout(source);
+    const data = layout?.data;
+    if (!layout || !data || data.declared_bytes === null) return null;
+    const declared = data.declared_bytes;
+    const fmt = layout.format;
+    const seconds =
+      layout.fact_samples !== null && fmt && fmt.sample_rate > 0
+        ? layout.fact_samples / fmt.sample_rate
+        : fmt?.format_tag != null && CONSTANT_RATE_FORMATS.has(fmt.format_tag) && fmt.byte_rate > 0
+          ? declared / fmt.byte_rate
+          : null;
+    return {
+      declared_bytes: declared,
+      present_bytes: data.present_bytes,
+      truncated: data.truncated,
+      declared_duration_s: seconds === null ? null : Math.round(seconds * 1e6) / 1e6,
+    };
   } finally {
     await fh.close();
   }

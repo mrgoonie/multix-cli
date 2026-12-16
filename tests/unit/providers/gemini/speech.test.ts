@@ -147,4 +147,20 @@ describe("Gemini 3.8 TTS (Interactions API)", () => {
     const pcm = Buffer.from([1, 2, 3, 4]);
     expect(extractWavData(wrapPcmInWav(pcm, 24_000, 1, 16))).toEqual(pcm);
   });
+
+  it("extractWavData reads to the end when the data size is a streaming placeholder", () => {
+    const pcm = Buffer.from([1, 2, 3, 4, 5, 6]);
+    for (const placeholder of [0, 0xffffffff]) {
+      const streamed = wrapPcmInWav(pcm, 24_000, 1, 16);
+      streamed.writeUInt32LE(placeholder, 40);
+      expect(extractWavData(streamed)).toEqual(pcm);
+    }
+  });
+
+  it("extractWavData keeps the samples present when the declared size runs past the end", () => {
+    const pcm = Buffer.from([1, 2, 3, 4]);
+    const cut = wrapPcmInWav(pcm, 24_000, 1, 16);
+    cut.writeUInt32LE(4000, 40);
+    expect(extractWavData(cut)).toEqual(pcm);
+  });
 });

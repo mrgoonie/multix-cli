@@ -15,6 +15,7 @@ import { downloadToFile, maxDownloadBytes } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
 import { redactUrl } from "../../core/redact.js";
 import { checkUrlSafety } from "../../core/url-safety.js";
+import { readWavLayout, wavBytesSource } from "../../core/wav-chunks.js";
 import { extractMediaUrls } from "./run-helpers.js";
 
 /** Formats without a header: they cannot be sniffed, only trusted from the request. */
@@ -86,22 +87,6 @@ function readHead(file: string): Buffer {
 }
 
 /**
- * Byte offset where a WAV's sample data starts, or undefined when the `data`
- * chunk header lies beyond `head`.
- */
-function wavDataOffset(head: Uint8Array): number | undefined {
-  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
-  let at = 12;
-  while (at + 8 <= head.length) {
-    const id = String.fromCharCode(...head.subarray(at, at + 4));
-    const size = view.getUint32(at + 4, true);
-    if (id === "data") return at + 8;
-    at += 8 + size + (size % 2);
-  }
-  return undefined;
-}
-
-/**
  * Pick the extension for downloaded bytes; throws when they cannot be the
  * audio they claim. `size` is the whole file's length, when known.
  */
@@ -123,11 +108,20 @@ export function resolveAudioExt(
   }
   const sniffed = sniffAudioKind(head, { frameSync: !raw });
   if (sniffed === "wav") {
-    // Streaming writers may leave the data size at 0, so count the bytes after
-    // the header; 44 is the smallest canonical header when the chunk is not found.
+    // Streaming writers may leave the data size as a placeholder, so the walker
+    // counts the bytes after the header; 44 is the smallest canonical header
+    // when the `data` chunk lies beyond `head`.
     const size = hints.size ?? head.length;
-    if (size <= (wavDataOffset(head) ?? 44)) {
+    const data = readWavLayout(wavBytesSource(head, size))?.data;
+    if (data ? data.present_bytes === 0 : size <= 44) {
       throw new ProviderError("fal returned a WAV with a header but no audio samples", "fal");
+    }
+    // Without the full size, `head` is all there is and cannot show a truncation.
+    if (data?.truncated && hints.size !== undefined) {
+      throw new ProviderError(
+        `fal returned a truncated WAV: its header declares ${data.declared_bytes} sample bytes but only ${data.present_bytes} are present`,
+        "fal",
+      );
     }
   }
   if (sniffed) return { ext: sniffed, verified: true, ...(declared ? { declared } : {}) };
