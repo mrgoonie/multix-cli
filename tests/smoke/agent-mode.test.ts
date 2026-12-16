@@ -597,7 +597,8 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
           const out = envelope(result.stdout);
           expect(out).toMatchObject({ ok: false, command: "atlas status", exit_code: code });
           expect(out.provider_ids).toContain("pred_sig02");
-          expect(out.next[0]).toBe("multix atlas status pred_sig02 --wait --download");
+          // A plain --wait never downloaded: its resume command does not either.
+          expect(out.next[0]).toBe("multix atlas status pred_sig02 --wait");
           expect(out.error).toMatchObject({ code: "CANCELLED", retryable: false });
           expect(out.error.hint).toContain("resume it with the next command");
         });

@@ -192,8 +192,11 @@ multix atlas status <predictionId> --download [--output <path>]
 `--async` chỉ in prediction id ra stdout để script có thể lấy giá trị này bằng
 `id=$(multix atlas video "waves" --async)`. Các dòng tiến trình và lệnh tiếp tục
 được in ra stderr. Khi việc chờ bị hết thời gian, dù trong lệnh tạo nội dung hay
-`status --wait`, thông báo lỗi kèm cùng lệnh tiếp tục đó, có cả `--output` nếu bạn
-đã truyền, để file được lưu vào đúng chỗ cũ. Nhấn Ctrl-C, gửi SIGTERM hoặc đóng
+`status --wait`, thông báo lỗi kèm cùng lệnh tiếp tục đó. Lệnh này giữ các cờ đầu ra
+bạn đã truyền (`--output`, `--image-format`, `--no-webp`, `--no-thumb`) để file được
+lưu vào đúng chỗ cũ với cùng định dạng, và chỉ thêm `--download` khi lần chạy đó vốn
+sẽ tải về: sau `--no-download`, hoặc với `status --wait` thuần, lệnh là
+`multix atlas status <id> --wait`. Nhấn Ctrl-C, gửi SIGTERM hoặc đóng
 terminal (SIGHUP) trong lúc lệnh đang chờ, dù trong lệnh tạo nội dung hay
 `status --wait`, sẽ dừng việc thăm dò và thoát với mã 130, 143 hoặc 129 sau khi in
 lệnh tiếp tục đó; prediction vẫn chạy và vẫn bị tính phí, nên hãy tiếp tục nó thay

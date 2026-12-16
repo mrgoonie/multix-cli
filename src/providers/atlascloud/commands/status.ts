@@ -44,7 +44,8 @@ export function registerAtlasStatusCommand(parent: Command): void {
       const logger = createLogger({ verbose: opts.verbose ?? false });
       const client = createAtlasClientFromEnv();
       const wait = Boolean(opts.wait || opts.download);
-      const resume = resumeCommand(predictionId, opts.output);
+      // Without --download this command only reads the prediction: its resume does too.
+      const resume = resumeCommand(predictionId, { ...opts, download: Boolean(opts.download) });
       let prediction: AtlasPrediction;
       if (wait) {
         // A stopped wait leaves the prediction running: report how to resume it.

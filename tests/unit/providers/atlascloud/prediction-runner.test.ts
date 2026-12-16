@@ -386,11 +386,59 @@ describe("executePrediction (mocked submit -> poll -> saved output)", () => {
 
   it("resumeCommand adds --output only when given, quoting it when needed", () => {
     expect(resumeCommand("p1")).toBe("multix atlas status p1 --wait --download");
-    expect(resumeCommand("p1", "out/clip.mp4")).toBe(
+    expect(resumeCommand("p1", { output: "out/clip.mp4" })).toBe(
       "multix atlas status p1 --wait --download --output out/clip.mp4",
     );
-    expect(resumeCommand("p1", 'a "b" $c')).toBe(
+    expect(resumeCommand("p1", { output: 'a "b" $c' })).toBe(
       'multix atlas status p1 --wait --download --output "a \\"b\\" \\$c"',
+    );
+  });
+
+  it("resumeCommand keeps the flags that change what is saved, and downloads only when the run would", () => {
+    expect(
+      resumeCommand("p1", {
+        output: "shots/",
+        imageFormat: "original",
+        webp: false,
+        thumb: false,
+        download: true,
+      }),
+    ).toBe(
+      "multix atlas status p1 --wait --download --output shots/ --image-format original --no-webp --no-thumb",
+    );
+    // commander's defaults for --no-webp / --no-thumb add nothing.
+    expect(resumeCommand("p1", { webp: true, thumb: true })).toBe(
+      "multix atlas status p1 --wait --download",
+    );
+    // --no-download (or `status` without --download) resumes without saving, so the
+    // save flags would do nothing and are left out.
+    expect(resumeCommand("p1", { download: false, output: "x.png", webp: false })).toBe(
+      "multix atlas status p1 --wait",
+    );
+  });
+
+  it("--async with --no-download and image flags prints the matching resume command", async () => {
+    const { client } = createFakeAtlas({
+      "POST /model/generateImage": { body: prediction("async02", "processing") },
+    });
+    const base = {
+      client,
+      logger,
+      kind: "image" as const,
+      model: "m/x",
+      body: { prompt: "x" },
+      defaultWaitTimeoutMs: 60_000,
+    };
+    await executePrediction({ ...base, opts: { async: true, download: false } });
+    expect(console.error).toHaveBeenLastCalledWith(
+      "Prediction submitted. Resume with: multix atlas status async02 --wait",
+    );
+    await executePrediction({
+      ...base,
+      opts: { async: true, imageFormat: "original", webp: false },
+    });
+    expect(console.error).toHaveBeenLastCalledWith(
+      "Prediction submitted. Resume with: multix atlas status async02 --wait --download --image-format original --no-webp",
     );
   });
 

@@ -191,8 +191,11 @@ multix atlas status <predictionId> --download [--output <path>]
 `--async` prints only the prediction id on stdout, so scripts can capture it
 with `id=$(multix atlas video "waves" --async)`. Progress lines and a resume
 command go to stderr. When a wait times out, in a generation command or in
-`status --wait`, the error includes the same resume command, with your
-`--output` if you gave one, so the files land in the same place. Ctrl-C,
+`status --wait`, the error includes the same resume command. It keeps the
+output flags you gave (`--output`, `--image-format`, `--no-webp`, `--no-thumb`),
+so the files land in the same place and format, and it adds `--download` only
+when the run would have downloaded: after `--no-download`, or a plain
+`status --wait`, it is `multix atlas status <id> --wait`. Ctrl-C,
 SIGTERM or a closed terminal (SIGHUP) while the command waits, in a generation
 command or in `status --wait`, stops polling and exits with 130, 143 or 129 after
 printing that resume command; the prediction keeps running and is billed, so

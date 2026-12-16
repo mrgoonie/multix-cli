@@ -237,11 +237,28 @@ describe("downloads", () => {
 });
 
 describe("status --wait", () => {
-  it("times out with the resume command", async () => {
+  it("times out with the resume command, which downloads only if the run would have", async () => {
     stubAtlas({ "GET /model/prediction/slow01": { body: prediction("slow01", "processing") } });
     const err = await run("status", "slow01", "--wait", "--wait-timeout", "1").catch((e) => e);
     expect(err).toBeInstanceOf(PollTimeoutError);
-    expect(err.message).toContain("multix atlas status slow01 --wait --download");
+    expect(err.message).toContain("multix atlas status slow01 --wait");
+    expect(err.message).not.toContain("--download");
+
+    const dl = await run(
+      "status",
+      "slow01",
+      "--download",
+      "--output",
+      "shots",
+      "--no-webp",
+      "--no-thumb",
+      "--wait-timeout",
+      "1",
+    ).catch((e) => e);
+    expect(dl).toBeInstanceOf(PollTimeoutError);
+    expect(dl.message).toContain(
+      "multix atlas status slow01 --wait --download --output shots --no-webp --no-thumb",
+    );
   });
 
   it("rejects a malformed id before any request", async () => {

@@ -191,10 +191,32 @@ export interface ExecuteResult {
   texts: string[];
 }
 
-/** The command that resumes a prediction, keeping the user's `--output` so files land in the same place. */
-export function resumeCommand(id: string, output?: string): string {
-  const base = `multix atlas status ${id} --wait --download`;
-  return output ? `${base} --output ${shellQuote(output)}` : base;
+/** What a resumed prediction should save, and where: the run's own output flags. */
+export interface ResumeOptions {
+  output?: string;
+  /** false (`--no-download`, or `status` without `--download`) resumes without saving. */
+  download?: boolean;
+  imageFormat?: string;
+  webp?: boolean;
+  thumb?: boolean;
+}
+
+/**
+ * The command that resumes a prediction. It downloads only when the run would
+ * have (`download` unset counts as yes, as in generation commands), and then
+ * keeps the flags that change what is saved and where, so the files land in the
+ * same place and format.
+ */
+export function resumeCommand(id: string, opts: ResumeOptions = {}): string {
+  const parts = ["multix", "atlas", "status", id, "--wait"];
+  if (opts.download !== false) {
+    parts.push("--download");
+    if (opts.output) parts.push("--output", shellQuote(opts.output));
+    if (opts.imageFormat) parts.push("--image-format", shellQuote(opts.imageFormat));
+    if (opts.webp === false) parts.push("--no-webp");
+    if (opts.thumb === false) parts.push("--no-thumb");
+  }
+  return parts.join(" ");
 }
 
 function shellQuote(value: string): string {
@@ -265,11 +287,11 @@ export async function executePrediction(o: ExecuteOptions): Promise<ExecuteResul
 
   if (opts.async) {
     console.log(id);
-    console.error(`Prediction submitted. Resume with: ${resumeCommand(id, opts.output)}`);
+    console.error(`Prediction submitted. Resume with: ${resumeCommand(id, opts)}`);
     return { predictionId: id, files: [], texts: [] };
   }
 
-  const resume = resumeCommand(id, opts.output);
+  const resume = resumeCommand(id, opts);
   // From here a stopped run leaves a billed prediction behind: report how to resume it.
   trackInFlight(id, resume);
   logger.info(`Prediction ${id} — waiting up to ${Math.round(timeoutMs / 1000)}s...`);
@@ -365,7 +387,7 @@ export async function deliverPrediction(
 ): Promise<{ files: string[]; texts: string[] }> {
   const { logger, opts } = cfg;
   const id = cfg.predictionId ?? prediction.id;
-  const retry = resumeCommand(id, opts.output);
+  const retry = resumeCommand(id, opts);
   if (prediction.price !== undefined && prediction.price !== "") {
     logger.info(`Cost: $${prediction.price}`);
   }
