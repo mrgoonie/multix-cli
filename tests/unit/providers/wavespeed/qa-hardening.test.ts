@@ -133,4 +133,59 @@ describe("wavespeed commands", () => {
     expect(await fs.readdir(out)).toEqual(["wavespeed-pred_ok-1.glb"]);
     await expect(fs.stat(path.join(dir, "x"))).rejects.toThrow();
   });
+
+  async function statusWith(
+    outputs: string[],
+    types: Record<string, string>,
+    extra: (dir: string) => string[],
+  ) {
+    vi.stubEnv("WAVESPEED_API_KEY", "test-key");
+    vi.stubEnv("WAVESPEED_BASE_URL", "");
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "multix-wave-"));
+    dirs.push(dir);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes("/predictions/pred_ok/result")) {
+        return json({ code: 200, data: { status: "completed", model: MODEL, outputs } });
+      }
+      const type = types[url];
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: type ? { "content-type": type } : {},
+      });
+    });
+    const logs: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((line: unknown) => logs.push(String(line)));
+    const out = path.join(dir, "out");
+    await run(["status", "pred_ok", "--wait", "--output-dir", out, ...extra(dir)]);
+    return { dir, out, printed: JSON.parse(logs.at(-1) ?? "{}") };
+  }
+
+  it("saves the mesh to --output and the other files to the output dir", async () => {
+    const { dir, out, printed } = await statusWith(
+      ["https://cdn.example.com/preview.png", "https://cdn.example.com/model.glb"],
+      {},
+      (d) => ["--output", path.join(d, "chest.glb")],
+    );
+    expect(printed.files).toEqual([
+      path.join(out, "wavespeed-pred_ok-1.png"),
+      path.join(dir, "chest.glb"),
+    ]);
+    expect((await fs.readdir(out)).sort()).toEqual(["wavespeed-pred_ok-1.png"]);
+  });
+
+  it("names extensionless outputs by Content-Type, else .bin, never .glb blindly", async () => {
+    const { out, printed } = await statusWith(
+      ["https://cdn.example.com/mesh", "https://cdn.example.com/blob"],
+      {
+        "https://cdn.example.com/mesh": "model/gltf-binary",
+        "https://cdn.example.com/blob": "application/octet-stream",
+      },
+      () => [],
+    );
+    expect(printed.files).toEqual([
+      path.join(out, "wavespeed-pred_ok-1.glb"),
+      path.join(out, "wavespeed-pred_ok-2.bin"),
+    ]);
+  });
 });

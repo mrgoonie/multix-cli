@@ -58,7 +58,7 @@ Outputs are GLB. Tripo H3.1 returns FBX when you pass `--input '{"quad":true}'`.
 | `--file <field=path>` | `run` | Upload a local file into a field; `field[]=path` appends to an array |
 | `--detach` | `3d`, `run` | Print the accepted prediction ID and return |
 | `--no-download` | `3d`, `run`, `status` | Print the raw prediction JSON instead of saving files |
-| `--output <file>` / `--output-dir <dir>` | `3d`, `run`, `status` | Where to save; `--output` needs exactly one output file |
+| `--output <file>` / `--output-dir <dir>` | `3d`, `run`, `status` | Where to save. With several output files, `--output` takes the mesh (else the first file) and the rest go to the output directory. A file whose URL has no extension is named from its Content-Type, else `.bin` |
 | `--wait-timeout <ms>` | `3d`, `run`, `status` | Polling limit (default 900000); must be a positive whole number |
 
 Shapes are checked before any upload or paid request: an image model takes one

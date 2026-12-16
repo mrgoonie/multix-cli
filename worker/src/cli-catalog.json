@@ -7419,7 +7419,7 @@
             {
               "long": "--output",
               "flags": "--output <file>",
-              "description": "Exact file path for a single output",
+              "description": "File path for the output; with several, the mesh (rest go to the output dir)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -7527,7 +7527,7 @@
             {
               "long": "--output",
               "flags": "--output <file>",
-              "description": "Exact file path for a single output",
+              "description": "File path for the output; with several, the mesh (rest go to the output dir)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -7603,7 +7603,7 @@
             {
               "long": "--output",
               "flags": "--output <file>",
-              "description": "Exact file path for one output",
+              "description": "File path for the output; with several, the mesh (rest go to the output dir)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

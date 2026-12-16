@@ -58,7 +58,7 @@ Kết quả là tệp GLB. Tripo H3.1 trả về FBX khi bạn truyền `--input
 | `--file <field=path>` | `run` | Tải tệp cục bộ vào một trường; `field[]=path` nối vào mảng |
 | `--detach` | `3d`, `run` | In ID prediction đã được nhận rồi thoát |
 | `--no-download` | `3d`, `run`, `status` | In JSON prediction gốc thay vì lưu tệp |
-| `--output <file>` / `--output-dir <dir>` | `3d`, `run`, `status` | Nơi lưu; `--output` chỉ dùng khi có đúng một tệp kết quả |
+| `--output <file>` / `--output-dir <dir>` | `3d`, `run`, `status` | Nơi lưu. Khi có nhiều tệp kết quả, `--output` nhận tệp mesh (nếu không có thì tệp đầu tiên), các tệp còn lại lưu vào thư mục output. Tệp có URL không có đuôi được đặt tên theo Content-Type, nếu không có thì `.bin` |
 | `--wait-timeout <ms>` | `3d`, `run`, `status` | Giới hạn thời gian polling (mặc định 900000); phải là số nguyên dương |
 
 Hình dạng input được kiểm tra trước mọi lần tải lên hay request tính phí: model ảnh nhận một

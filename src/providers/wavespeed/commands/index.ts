@@ -123,6 +123,29 @@ async function applyFileFlags(
   }
 }
 
+const MESH_EXT = /\.(glb|gltf|obj|fbx|stl|usdz|3mf|ply|zip)$/i;
+const isMeshUrl = (url: string) => MESH_EXT.test(new URL(url).pathname);
+
+const EXT_BY_MIME: Record<string, string> = {
+  "model/gltf-binary": ".glb",
+  "model/gltf+json": ".gltf",
+  "model/obj": ".obj",
+  "model/stl": ".stl",
+  "model/vnd.usdz+zip": ".usdz",
+  "model/3mf": ".3mf",
+  "application/zip": ".zip",
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/webp": ".webp",
+  "video/mp4": ".mp4",
+};
+
+/** Extension for an output URL that has none: from the served Content-Type, else `.bin`. */
+export function extFromContentType(contentType: string | null | undefined): string {
+  const mime = contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+  return EXT_BY_MIME[mime] ?? ".bin";
+}
+
 /** WaveSpeedAI's result API documents no cost field, so no charge is reported here. */
 const WAVE_COST_NOTE =
   "WaveSpeedAI reports no charge for a prediction; check billing in your WaveSpeedAI account.";
@@ -144,28 +167,28 @@ async function printOrDownload(
   }
   const urls = [...new Set(waveOutputUrls(prediction))];
   if (!urls.length) throw new ProviderError("Prediction has no downloadable output", "wavespeed");
-  if (flags.output && urls.length !== 1)
-    throw new ValidationError("--output only applies to one output file");
+  for (const url of urls) checkUrlSafety(url, { provider: "wavespeed" });
   const dir = flags.outputDir ? path.resolve(flags.outputDir) : getOutputDir();
+  // The job is already paid for: with several files, --output takes the mesh
+  // (else the first file) and the rest go to the output directory.
+  const primary = flags.output ? Math.max(0, urls.findIndex(isMeshUrl)) : -1;
   const files: string[] = [];
   for (const [index, url] of urls.entries()) {
-    checkUrlSafety(url, { provider: "wavespeed" });
-    const originalExt = path.extname(new URL(url).pathname).toLowerCase();
-    const ext = /^\.[a-z0-9]{1,8}$/.test(originalExt)
-      ? originalExt
-      : prediction.model && wave3dModel(prediction.model)
-        ? ".glb"
-        : ".bin";
-    const dest = flags.output
-      ? path.resolve(flags.output)
-      : path.join(dir, `wavespeed-${id}-${index + 1}${ext}`);
-    await downloadToFile(url, {
+    const urlExt = path.extname(new URL(url).pathname).toLowerCase();
+    const named = (ext: string) => path.join(dir, `wavespeed-${id}-${index + 1}${ext}`);
+    const dest =
+      flags.output && index === primary
+        ? path.resolve(flags.output)
+        : /^\.[a-z0-9]{1,8}$/.test(urlExt)
+          ? named(urlExt)
+          : (response: Response) => named(extFromContentType(response.headers.get("content-type")));
+    const saved = await downloadToFile(url, {
       dest,
       validateUrl: (value) => {
         checkUrlSafety(value, { provider: "wavespeed" });
       },
     });
-    files.push(dest);
+    files.push(saved.dest);
   }
   console.log(
     JSON.stringify(
@@ -224,7 +247,10 @@ function addOutputFlags(cmd: Command): Command {
     .option("--detach", "Print accepted prediction ID and return")
     .option("--no-download", "Print raw result instead of downloading")
     .option("--output-dir <dir>", "Output directory")
-    .option("--output <file>", "Exact file path for a single output")
+    .option(
+      "--output <file>",
+      "File path for the output; with several, the mesh (rest go to the output dir)",
+    )
     .option("--wait-timeout <ms>", "Maximum polling duration (ms)", "900000")
     .option("-v, --verbose", "Verbose logging");
 }
@@ -281,7 +307,10 @@ export function registerWaveSpeedCommands(root: Command): void {
     .option("--wait", "Poll to terminal status")
     .option("--no-download", "Print raw result")
     .option("--output-dir <dir>", "Output directory")
-    .option("--output <file>", "Exact file path for one output")
+    .option(
+      "--output <file>",
+      "File path for the output; with several, the mesh (rest go to the output dir)",
+    )
     .option("--wait-timeout <ms>", "Maximum polling duration (ms)", "900000")
     .action(async (id: string, flags: Flags) => {
       const timeoutMs = parseWaitTimeoutMs(flags.waitTimeout);
