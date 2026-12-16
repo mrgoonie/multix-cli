@@ -1153,6 +1153,10 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   their group, given as `--model` or as the catalog default; a command without
   a catalog default needs an explicit listed `--model`, and a group with no
   entry is refused),
+  `MULTIX_MCP_ALLOWED_VIDEO_MODELS` (default any: the same rule for commands
+  that output video, whose model sets the price of each second, for example
+  `byteplus:seedance-2.0`; the `gemini` video commands force
+  `gemini-omni-1.1-flash`, so they need `gemini:gemini-omni-1.1-flash`),
   `MULTIX_MCP_UNCAPPED_SPEND` (default `budget`: runs those caps cannot bound,
   such as `fal run`, `heygen translate` or an image size/quality tier other
   than the default, start only with a `max_cost_usd`

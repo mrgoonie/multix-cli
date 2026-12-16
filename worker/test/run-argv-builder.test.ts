@@ -1098,4 +1098,70 @@ describe("prepareRun: runs the caps cannot bound", () => {
       }),
     ).not.toThrow();
   });
+
+  it("limits video commands to the MULTIX_MCP_ALLOWED_VIDEO_MODELS of their group", () => {
+    const allowed = limitsFrom({
+      MULTIX_MCP_ALLOWED_VIDEO_MODELS:
+        " byteplus:seedance-2.0, fal:fal-ai/example/text-to-video ,gemini:gemini-omni-1.1-flash,",
+    });
+    expect(limitsFrom({}).allowedVideoModels).toEqual([]);
+    expect(allowed.allowedVideoModels).toEqual([
+      "byteplus:seedance-2.0",
+      "fal:fal-ai/example/text-to-video",
+      "gemini:gemini-omni-1.1-flash",
+    ]);
+    expect(allowed.allowedImageModels).toEqual([]);
+    const runWith = (request: RunRequest) => prepareRun(request, allowed);
+    const refused = (request: RunRequest, message: RegExp) =>
+      expect(() => runWith(request)).toThrow(message);
+
+    // The catalog default, a listed --model and a forced model run.
+    expect(() =>
+      runWith({ command: "byteplus video", options: { prompt: "a fox" } }),
+    ).not.toThrow();
+    expect(
+      runWith({
+        command: "fal video",
+        args: ["a fox"],
+        options: { model: "fal-ai/example/text-to-video" },
+      }).argv,
+    ).toContain("--model=fal-ai/example/text-to-video");
+    expect(() =>
+      runWith({ command: "gemini generate-video", options: { prompt: "a fox" } }),
+    ).not.toThrow();
+    // Any other model is refused, with the price reason.
+    refused(
+      { command: "byteplus video", options: { prompt: "a fox", model: "seedance-1.0-pro" } },
+      /--model must be one of seedance-2.0 for "byteplus video" on this server \(the model sets the price of each second of video\)/,
+    );
+    refused({ command: "fal video", args: ["a fox"] }, /pass --model one of fal-ai\/example/);
+    // An id listed for one provider does not unlock it on another.
+    refused(
+      { command: "atlas video", args: ["a fox"], options: { model: "seedance-2.0" } },
+      /"atlas video" is not available on this server: no atlas video model is allowed/,
+    );
+    refused({ command: "replicate video", args: ["a fox"] }, /no replicate video model/);
+    // A forced model must be listed too.
+    expect(() =>
+      prepareRun(
+        { command: "gemini generate-video", options: { prompt: "a fox" } },
+        limitsFrom({ MULTIX_MCP_ALLOWED_VIDEO_MODELS: "byteplus:seedance-2.0" }),
+      ),
+    ).toThrow(/no gemini video model is allowed/);
+    // Image commands and video commands without --model are not affected.
+    expect(() =>
+      runWith({
+        command: "fal image",
+        args: ["cat"],
+        options: { model: "fal-ai/flux-pro/v1.1-ultra" },
+      }),
+    ).not.toThrow();
+    expect(() =>
+      runWith({ command: "cloudflare generate-video", options: { prompt: "a fox" } }),
+    ).not.toThrow();
+    // Unset, any video model runs.
+    expect(() =>
+      run({ command: "byteplus video", options: { prompt: "a fox", model: "seedance-1.0-pro" } }),
+    ).not.toThrow();
+  });
 });

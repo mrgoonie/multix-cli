@@ -217,6 +217,20 @@ model qua positional và vẫn do `MULTIX_MCP_UNCAPPED_SPEND` quản lý, không
 danh sách này. `cloudflare generate --steps` cũng đổi giá, với biên độ nhỏ hơn,
 và không bị giới hạn.
 
+**Model video.** Model cũng quyết định giá mỗi giây video, điều mà giới hạn thời
+lượng và độ phân giải không chặn được. `MULTIX_MCP_ALLOWED_VIDEO_MODELS` hoạt
+động như danh sách model ảnh, với các mục `<group>:<model>` riêng như
+`byteplus:seedance-2.0`, cho các lệnh tạo video có `--model` (`fal video`,
+`atlas video` và `image-to-video`, `replicate video`, `runway video`,
+`byteplus video`, `image-to-video` và `reference-to-video`,
+`minimax generate-video`, `leonardo video` và `image-to-video`,
+`openrouter image-to-video`, `sume video`, `toapis video` và các lệnh video của
+`gemini`). Model do server ép buộc cũng được tính: các lệnh video của `gemini`
+luôn chạy `gemini-omni-1.1-flash`, nên cần có `gemini:gemini-omni-1.1-flash`
+trong danh sách. Không đặt thì mọi model đều chạy. Các lệnh video không có
+`--model` (`cloudflare generate-video`, `heygen`, `topview`, `elevenlabs dub`)
+không bị ảnh hưởng.
+
 **Gemini edit và extend.** `gemini extend-video --duration` là độ dài của đoạn
 nối tiếp mới và bị giới hạn như mọi thời lượng khác, nhưng video trả về còn chứa
 cả clip nguồn. Vì vậy giới hạn áp dụng cho từng lần gọi, không phải cho cả clip:
@@ -846,6 +860,7 @@ closed). `http://localhost` được chấp nhận khi phát triển cục bộ.
 | `MULTIX_MCP_MAX_VIDEO_SECONDS` | `10` (tối đa 15) | Thời lượng video tối đa cho mỗi lần gọi (với `gemini extend-video` là đoạn nối tiếp mới). Khi caller bỏ qua thời lượng và mặc định của lệnh không rõ hoặc dài hơn, server gửi `min(5, giới hạn)` giây. |
 | `MULTIX_MCP_MAX_AUDIO_SECONDS` | `30` (tối đa 300) | Độ dài audio sinh ra tối đa cho mỗi lần gọi: `elevenlabs sfx --duration-seconds` và `elevenlabs music --music-length-ms`. Độ dài nhạc bị bỏ qua được gửi bằng giới hạn (nếu không model tự chọn tới 10 phút), trừ khi có `--plan`; độ dài hiệu ứng âm thanh bị bỏ qua chỉ được gửi bằng giới hạn khi giới hạn thấp hơn mức tối đa 30 giây của nhà cung cấp. |
 | `MULTIX_MCP_ALLOWED_RESOLUTIONS` | `480p,720p,768p,1080p` | Độ phân giải video caller được yêu cầu (`768p` là kích thước của HeyGen Video). Giá trị khác (ví dụ `4k`), do caller truyền hay là mặc định của lệnh, bị từ chối trước khi job bắt đầu. |
+| `MULTIX_MCP_ALLOWED_VIDEO_MODELS` | mọi model | Danh sách mục `<group>:<model>` (ví dụ `byteplus:seedance-2.0`, khớp chính xác, phân tách bằng dấu phẩy) mà các lệnh tạo video của `multix_run` được dùng, qua `--model`, model do server ép buộc hoặc mặc định của lệnh trong catalog. Khi CLI tự chọn model lúc chạy, caller phải truyền một `--model` có trong danh sách; group không có mục nào bị từ chối. Xem [Chạy lệnh CLI](#chạy-lệnh-cli). |
 | `MULTIX_MCP_ALLOWED_IMAGE_MODELS` | mọi model | Danh sách mục `<group>:<model>` (ví dụ `fal:fal-ai/flux/schnell`, khớp chính xác, phân tách bằng dấu phẩy) mà các lệnh tạo ảnh của `multix_run` được dùng, qua `--model` hoặc mặc định của lệnh trong catalog. Khi CLI tự chọn model lúc chạy, caller phải truyền một `--model` có trong danh sách; group không có mục nào bị từ chối. Các lệnh `run` chuyển thẳng do `MULTIX_MCP_UNCAPPED_SPEND` quản lý. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | Lần chạy mà các giới hạn trên không chặn được (đánh dấu `uncapped_spend` trong `multix_catalog`): `budget` chỉ chạy khi có `max_cost_usd` mà ước tính giá chứng minh được (giá không rõ thì bị từ chối), `deny` từ chối, `allow` cho chạy. Giá trị khác được hiểu là `budget`. |
 | `MULTIX_MCP_ALLOWED_ORIGINS` | không có | Origin trình duyệt chính xác (ví dụ `https://app.example.com`) được phép gọi `/mcp`. Không hỗ trợ `*` hay wildcard khác: `*` chỉ khớp origin `*` theo nghĩa đen, thứ trình duyệt không bao giờ gửi. Sau khi access token được kiểm tra, request có header `Origin` khác nhận `403`; request không có `Origin` (client phía server) được chấp nhận. Origin trong danh sách nhận header CORS. Preflight `OPTIONS` được lớp OAuth trả lời cho mọi origin. |

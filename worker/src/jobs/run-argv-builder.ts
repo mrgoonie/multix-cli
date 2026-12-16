@@ -25,7 +25,7 @@ import { type FileTarget, resolveInputs } from "./run-input-files.js";
 import {
   type OptionValues,
   applyCaps,
-  assertAllowedImageModel,
+  assertAllowedModels,
   uncappedReason,
 } from "./run-option-caps.js";
 
@@ -220,7 +220,7 @@ export function prepareRun(
   for (const [name, forced] of Object.entries(policy.forced ?? {})) values.set(name, [forced]);
   if (options.has(OUTPUT_DIR_OPTION)) values.set(OUTPUT_DIR_OPTION, [OUTPUT_DIR]);
   applyCaps(policy.caps, options, values, limits);
-  assertAllowedImageModel(path, group, options, values, limits);
+  assertAllowedModels(path, group, options, values, limits);
 
   for (const [name, option] of options) {
     if (option.required && !values.has(name)) {

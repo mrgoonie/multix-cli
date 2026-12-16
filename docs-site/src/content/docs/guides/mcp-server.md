@@ -216,6 +216,20 @@ run`, ...) take the model as a positional and stay under
 `MULTIX_MCP_UNCAPPED_SPEND`, not this list. `cloudflare generate --steps` also
 changes the price, by a smaller margin, and is not bounded.
 
+**Video models.** The model also sets the price of each second of video, which
+the duration and resolution caps do not bound. `MULTIX_MCP_ALLOWED_VIDEO_MODELS`
+works like the image list, with its own `<group>:<model>` entries such as
+`byteplus:seedance-2.0`, for commands that output video and take `--model`
+(`fal video`, `atlas video` and `image-to-video`, `replicate video`,
+`runway video`, `byteplus video`, `image-to-video` and `reference-to-video`,
+`minimax generate-video`, `leonardo video` and `image-to-video`,
+`openrouter image-to-video`, `sume video`, `toapis video` and the `gemini`
+video commands). A model the server forces counts too: the `gemini` video
+commands always run `gemini-omni-1.1-flash`, so they need
+`gemini:gemini-omni-1.1-flash` in the list. Unset, any model runs. Video
+commands without `--model` (`cloudflare generate-video`, `heygen`, `topview`,
+`elevenlabs dub`) are not affected.
+
 **Gemini edit and extend.** `gemini extend-video --duration` is the length of
 the new continuation and is capped like any other duration, but the returned
 video also contains the source. The cap therefore bounds each call, not the
@@ -837,6 +851,7 @@ Set these as `vars` in `worker/wrangler.jsonc`:
 | `MULTIX_MCP_MAX_VIDEO_SECONDS` | `10` (ceiling 15) | Maximum video duration per call (for `gemini extend-video`, the new continuation). When a caller omits it and the command's default is unknown or longer, the server sends `min(5, cap)` seconds. |
 | `MULTIX_MCP_MAX_AUDIO_SECONDS` | `30` (ceiling 300) | Maximum generated audio length per call: `elevenlabs sfx --duration-seconds` and `elevenlabs music --music-length-ms`. An omitted music length is sent as the cap (the model would pick up to 10 minutes), except with a `--plan`; an omitted sound effect length is sent as the cap only when the cap is below the 30 s provider maximum. |
 | `MULTIX_MCP_ALLOWED_RESOLUTIONS` | `480p,720p,768p,1080p` | Video resolutions a caller may request (`768p` is a HeyGen Video size). Anything else (for example `4k`), given or the command's default, is rejected before the job starts. |
+| `MULTIX_MCP_ALLOWED_VIDEO_MODELS` | any | Comma-separated `<group>:<model>` entries (for example `byteplus:seedance-2.0`, exact match) that video commands of `multix_run` may use, given as `--model`, forced by the server or as the command's catalog default. When the CLI picks the model at run time, the caller must pass a listed `--model`; a group with no entry is refused. See [Running CLI commands](#running-cli-commands). |
 | `MULTIX_MCP_ALLOWED_IMAGE_MODELS` | any | Comma-separated `<group>:<model>` entries (for example `fal:fal-ai/flux/schnell`, exact match) that image commands of `multix_run` may use, given as `--model` or as the command's catalog default. When the CLI picks the model at run time, the caller must pass a listed `--model`; a group with no entry is refused. `run` pass-through commands are governed by `MULTIX_MCP_UNCAPPED_SPEND` instead. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | Runs the caps above cannot bound (marked `uncapped_spend` in `multix_catalog`): `budget` runs one only with a `max_cost_usd` its price estimate proves (an unknown price is refused), `deny` refuses it, `allow` runs it. Any other value means `budget`. |
 | `MULTIX_MCP_ALLOWED_ORIGINS` | none | Exact browser origins (for example `https://app.example.com`) allowed to call `/mcp`. `*` and other wildcards are not supported: `*` only matches a literal `*` origin, which browsers never send. After the access token is checked, requests with any other `Origin` header get `403`; requests without an `Origin` (server-side clients) are allowed. Listed origins get CORS headers. `OPTIONS` preflights are answered for any origin by the OAuth layer. |
