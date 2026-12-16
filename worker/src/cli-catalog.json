@@ -8045,6 +8045,17 @@
               "negatable": false
             },
             {
+              "long": "--design-signature",
+              "flags": "--design-signature <sig>",
+              "description": "Signature Fish issued for a Voice Design candidate (voice_design_signatures); repeat once per sample, in order",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
               "long": "--description",
               "flags": "--description <text>",
               "description": "Voice description",

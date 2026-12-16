@@ -208,6 +208,13 @@ multix fish clone --title "Narrator" --sample a.wav --sample b.wav --transcript-
   dạng lời trong mẫu.
 - `--tag` (lặp lại được), `--description`, và `--no-enhance` để bỏ bước khử
   nhiễu của Fish.
+- `--design-signature <sig>`: mỗi mẫu một chữ ký, theo thứ tự, gửi dưới dạng
+  `voice_design_signatures`. Khi chữ ký của mọi mẫu đều hợp lệ, Fish đánh dấu
+  giọng là tạo bằng Voice Design (`source=voice_design`); một chữ ký sai sẽ
+  khiến request bị từ chối. Schema response của `/v1/voice-design` không có
+  trường chữ ký, nên `multix fish voice-design` không cung cấp được; CLI riêng
+  của Fish lưu nó trong biên nhận thiết kế. Không có chữ ký, ứng viên đã thiết
+  kế được clone như mọi bản ghi âm khác.
 - Upload chỉ gửi một lần. Nếu kết nối đứt sau khi Fish có thể đã nhận, lệnh
   kết thúc với `UNKNOWN_REMOTE_STATE`: kiểm tra `multix fish voices list`
   trước khi gửi lại, nếu không có thể tạo ra giọng thứ hai.

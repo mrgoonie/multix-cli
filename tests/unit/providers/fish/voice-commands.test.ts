@@ -230,6 +230,48 @@ describe("fish clone", () => {
   });
 });
 
+describe("fish clone --design-signature", () => {
+  it("forwards one signature per sample, in order, and refuses a count mismatch", async () => {
+    stubFetch(() => json({ _id: VOICE, title: "D", state: "trained" }, 201));
+    const a = path.join(tmp, "c0.wav");
+    const b = path.join(tmp, "c1.wav");
+    fs.writeFileSync(a, wav(16_000, 32));
+    fs.writeFileSync(b, wav(16_000, 32));
+    await expect(
+      run(
+        "clone",
+        "--title",
+        "D",
+        "--sample",
+        a,
+        "--sample",
+        b,
+        "--design-signature",
+        "s0",
+        "--consent",
+      ),
+    ).rejects.toThrow(/one --design-signature per sample/);
+    expect(calls).toHaveLength(0);
+    runState.json = true;
+    await run(
+      "clone",
+      "--title",
+      "D",
+      "--sample",
+      a,
+      "--sample",
+      b,
+      "--design-signature",
+      "s0",
+      "--design-signature",
+      "s1",
+      "--consent",
+    );
+    const form = calls[0]?.body as FormData;
+    expect(form.getAll("voice_design_signatures")).toEqual(["s0", "s1"]);
+  });
+});
+
 describe("fish voices delete", () => {
   it("deletes only with --yes", async () => {
     stubFetch(() => new Response(null, { status: 200 }));

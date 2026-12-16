@@ -149,6 +149,12 @@ export interface CloneSample {
   data: Blob;
   /** Words spoken in this sample; Fish transcribes the sample when absent. */
   text?: string;
+  /**
+   * The signature Fish issued with this sample as a /v1/voice-design candidate
+   * (`voice_design_signatures`). Fish stamps the voice `source=voice_design`
+   * when every sample verifies and rejects the request when one does not.
+   */
+  designSignature?: string;
 }
 
 export interface CreateFishCloneOptions {
@@ -164,6 +170,9 @@ export interface CreateFishCloneOptions {
   fetch?: FetchLike;
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this rejects
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
 /** The multipart form for POST /model (type=tts, train_mode=fast). */
 export function cloneForm(opts: CreateFishCloneOptions): FormData {
   const title = opts.title.trim();
@@ -175,6 +184,19 @@ export function cloneForm(opts: CreateFishCloneOptions): FormData {
   if (texts.some((t) => t !== undefined) && texts.some((t) => t === undefined)) {
     throw new ValidationError("Give a transcript for every sample, or for none");
   }
+  const signatures = opts.samples.map((s) => s.designSignature);
+  if (signatures.some((g) => g !== undefined) && signatures.some((g) => g === undefined)) {
+    throw new ValidationError(
+      "Give a voice design signature for every sample, or for none (Fish matches them by position)",
+    );
+  }
+  for (const g of signatures) {
+    if (g !== undefined && (g.trim() === "" || g.length > 8192 || CONTROL_CHARS.test(g))) {
+      throw new ValidationError(
+        "A voice design signature must be one line of text, at most 8192 characters",
+      );
+    }
+  }
   const form = new FormData();
   form.append("type", "tts");
   form.append("train_mode", "fast");
@@ -185,6 +207,7 @@ export function cloneForm(opts: CreateFishCloneOptions): FormData {
   if (opts.enhanceAudioQuality === false) form.append("enhance_audio_quality", "false");
   for (const s of opts.samples) form.append("voices", s.data, s.name);
   for (const t of texts) if (t !== undefined) form.append("texts", t);
+  for (const g of signatures) if (g !== undefined) form.append("voice_design_signatures", g);
   return form;
 }
 

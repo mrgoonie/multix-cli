@@ -205,6 +205,13 @@ multix fish clone --title "Narrator" --sample a.wav --sample b.wav --transcript-
   with one line per sample. Without them Fish transcribes the samples itself.
 - `--tag` (repeatable), `--description`, and `--no-enhance` to skip Fish's
   noise removal.
+- `--design-signature <sig>`: one per sample, in order, sent as
+  `voice_design_signatures`. When every sample's signature verifies, Fish marks
+  the voice as made by Voice Design (`source=voice_design`); an invalid one
+  rejects the request. Fish's `/v1/voice-design` response schema does not list
+  a signature, so `multix fish voice-design` cannot give you one; Fish's own
+  CLI keeps it in its design receipt. Without it, a designed candidate is
+  cloned like any other recording.
 - The upload is sent once. If the connection breaks after Fish may have
   accepted it, the run ends with `UNKNOWN_REMOTE_STATE`: check
   `multix fish voices list` before sending it again, or you may get a second

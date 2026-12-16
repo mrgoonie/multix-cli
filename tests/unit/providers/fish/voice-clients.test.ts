@@ -196,6 +196,28 @@ describe("fish voice design client", () => {
 describe("fish voice clone and delete clients", () => {
   const sample = { name: "a.wav", data: new Blob([wav(16_000, 320)]) };
 
+  it("sends voice_design_signatures in sample order, all or none", () => {
+    const form = cloneForm({
+      apiKey: KEY,
+      title: "Designed",
+      samples: [
+        { ...sample, designSignature: "sig-0" },
+        { ...sample, designSignature: "sig-1" },
+      ],
+    });
+    expect(form.getAll("voice_design_signatures")).toEqual(["sig-0", "sig-1"]);
+    expect(() =>
+      cloneForm({
+        apiKey: KEY,
+        title: "Me",
+        samples: [{ ...sample, designSignature: "sig-0" }, sample],
+      }),
+    ).toThrow(/every sample, or for none/);
+    expect(() =>
+      cloneForm({ apiKey: KEY, title: "Me", samples: [{ ...sample, designSignature: "a\nb" }] }),
+    ).toThrow(/one line/);
+  });
+
   it("builds a private fast tts form and refuses partial transcripts", () => {
     const form = cloneForm({ apiKey: KEY, title: " Me ", samples: [sample, sample] });
     expect(form.get("type")).toBe("tts");
@@ -221,6 +243,7 @@ describe("fish voice clone and delete clients", () => {
       cloneForm({ apiKey: KEY, title: "Me", samples: [{ ...sample, text: "hi" }, sample] }),
     ).toThrow(/every sample, or for none/);
     expect(() => cloneForm({ apiKey: KEY, title: "Me", samples: [] })).toThrow(/1-20/);
+    expect(form.getAll("voice_design_signatures")).toHaveLength(0);
     expect(() => cloneForm({ apiKey: KEY, title: " ", samples: [sample] })).toThrow(/--title/);
   });
 

@@ -3,6 +3,11 @@
  * multipart, type=tts, train_mode=fast). Private unless --visibility unlist.
  * Requires --consent: cloning a voice needs its owner's permission. Sent
  * once, never retried (a retry could create a second voice).
+ * --design-signature passes `voice_design_signatures` for samples that are
+ * Voice Design candidates. Fish's /v1/voice-design response schema does not
+ * list a signature, so multix cannot produce one; it forwards a signature
+ * obtained elsewhere (Fish's own CLI keeps one in its design receipt).
+ * Docs: https://docs.fish.audio/api-reference/endpoint/model/create-model
  */
 
 import fs from "node:fs";
@@ -45,7 +50,11 @@ function readTranscripts(file: string): string[] {
 
 const collect = (value: string, previous: string[]) => [...previous, value];
 
-async function sampleFile(file: string, text: string | undefined): Promise<CloneSample> {
+async function sampleFile(
+  file: string,
+  text: string | undefined,
+  designSignature: string | undefined,
+): Promise<CloneSample> {
   const resolved = path.resolve(file);
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
     throw new ValidationError(`--sample file not found: ${file}`);
@@ -65,6 +74,7 @@ async function sampleFile(file: string, text: string | undefined): Promise<Clone
     // Read from disk while uploading instead of holding every sample in memory.
     data: await fs.openAsBlob(resolved),
     ...(text !== undefined ? { text } : {}),
+    ...(designSignature !== undefined ? { designSignature } : {}),
   };
 }
 
@@ -88,6 +98,12 @@ export function registerFishCloneCommand(parent: Command): void {
     .option(
       "--transcript-file <path>",
       "UTF-8 file with one transcript per line, one line per sample",
+    )
+    .option(
+      "--design-signature <sig>",
+      "Signature Fish issued for a Voice Design candidate (voice_design_signatures); repeat once per sample, in order",
+      collect,
+      [],
     )
     .option("--description <text>", "Voice description")
     .option("--tag <tag>", "Tag (repeatable)", collect, [])
@@ -122,7 +138,15 @@ export function registerFishCloneCommand(parent: Command): void {
           `Give one transcript per sample (${files.length} samples, ${transcripts.length} transcripts)`,
         );
       }
-      const samples = await Promise.all(files.map((f, i) => sampleFile(f, transcripts[i])));
+      const signatures: string[] = opts.designSignature;
+      if (signatures.length > 0 && signatures.length !== files.length) {
+        throw new ValidationError(
+          `Give one --design-signature per sample, in order (${files.length} samples, ${signatures.length} signatures)`,
+        );
+      }
+      const samples = await Promise.all(
+        files.map((f, i) => sampleFile(f, transcripts[i], signatures[i])),
+      );
       const total = samples.reduce((n, s) => n + s.data.size, 0);
       if (total > MAX_UPLOAD_BYTES) {
         throw new ValidationError(
@@ -134,6 +158,7 @@ export function registerFishCloneCommand(parent: Command): void {
         title: opts.title,
         samples: samples.map((s) => ({ name: s.name, bytes: s.data.size })),
         transcripts: transcripts.length,
+        design_signatures: signatures.length,
         visibility: opts.visibility,
         dry_run: run.dryRun,
       };

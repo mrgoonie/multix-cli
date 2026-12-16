@@ -96,6 +96,7 @@ multix fish voice-design "A calm Vietnamese narrator" --count 3 --language vi --
 # Clone: POST /model multipart type=tts train_mode=fast, private by default; --consent required; sent once
 # (UNKNOWN_REMOTE_STATE = check `fish voices list` before resending, or you may create a second voice)
 multix fish clone --title "My narrator" --sample a.wav [--sample b.wav] [--transcript-file lines.txt] --consent
+# [--design-signature <sig> per sample] = voice_design_signatures (from Fish's own CLI receipt; /v1/voice-design returns none)
 # Native Fish and OpenRouter fish-audio/* are separate routes and prices; multix never falls back between them.
 ```
 
