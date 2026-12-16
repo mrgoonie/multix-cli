@@ -20,7 +20,7 @@ import type { DiscoveredModel, Task } from "../../capabilities/capability-types.
 import { type FetchLike, fetchJson } from "../../core/fetch-json.js";
 import { LYRIA_REALTIME_MODEL } from "./lyria-realtime.js";
 import { LYRIA_MODELS } from "./lyria.js";
-import { GEMINI_IMAGE_MODELS, isOmniVideoModel, isVeoVideoModel } from "./models.js";
+import { isOmniVideoModel, isVeoVideoModel } from "./models.js";
 import { GEMINI_TTS_MODELS } from "./voices.js";
 
 export const GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -183,16 +183,22 @@ export function geminiModelsForTask(listing: GeminiListing, task: Task): Discove
 
 /**
  * The gemini command whose own model list takes `id` for `task`, or undefined.
- * Mirrors each command's check (image list, Omni/Veo prefix, TTS list, Lyria
- * ids), so an id named here is one the command accepts, not one known to work
- * for every option.
+ * Mirrors each command's check (image commands refuse only Imagen ids, so any
+ * discovered Gemini image id that is not `imagen-*` runs; Omni/Veo prefix, TTS
+ * list, Lyria ids), so an id named here is one the command accepts, not one
+ * known to work for every option.
  */
+/** Imagen ids, which `gemini generate` refuses (it runs only Gemini image models). */
+function isImagenModel(id: string): boolean {
+  return /^(models\/)?imagen-/.test(id);
+}
+
 export function geminiCommandFor(id: string, task: Task): string | undefined {
   switch (task) {
     case "image":
-      return GEMINI_IMAGE_MODELS.has(id) ? "gemini generate" : undefined;
+      return isImagenModel(id) ? undefined : "gemini generate";
     case "image-edit":
-      return GEMINI_IMAGE_MODELS.has(id) ? "gemini image-to-image" : undefined;
+      return isImagenModel(id) ? undefined : "gemini image-to-image";
     case "video":
       return isOmniVideoModel(id) || isVeoVideoModel(id) ? "gemini generate-video" : undefined;
     case "image-to-video":

@@ -16,6 +16,7 @@ import {
 } from "../../../../src/commands/agent/gemini-model-discovery.js";
 import {
   canonicalGeminiId,
+  geminiCommandFor,
   geminiMediaFamily,
   listGeminiMediaModels,
 } from "../../../../src/providers/gemini/media-models.js";
@@ -195,6 +196,13 @@ describe("discoverGeminiCatalog", () => {
       (v) => v.model === "veo-3.1-generate-preview",
     );
     expect(veo).toMatchObject({ verified: false, listed: true });
+  });
+
+  it("names gemini generate for a new Gemini image id that is not in the static list", () => {
+    expect(geminiCommandFor("gemini-4-flash-image", "image")).toBe("gemini generate");
+    expect(geminiCommandFor("gemini-4-flash-image", "image-edit")).toBe("gemini image-to-image");
+    expect(geminiCommandFor("imagen-4.0-generate-001", "image")).toBeUndefined();
+    expect(geminiCommandFor("models/imagen-4.0-generate-001", "image-edit")).toBeUndefined();
   });
 
   it("names the gemini command that runs a discovered id, and says so when none does", async () => {
