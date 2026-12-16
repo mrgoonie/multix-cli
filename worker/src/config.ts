@@ -48,7 +48,7 @@ export interface ServerSettings {
   MULTIX_MCP_ALLOWED_IMAGE_MODELS?: string;
   /**
    * Comma-separated `<group>:<model>` entries the video commands of
-   * multix_run may use (default: any model), e.g. `byteplus:seedance-2.0`.
+   * multix_run may use (default: any model), e.g. `byteplus:dreamina-seedance-2-0-260128`.
    * The model sets the price of each second of video.
    */
   MULTIX_MCP_ALLOWED_VIDEO_MODELS?: string;

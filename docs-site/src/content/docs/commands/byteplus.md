@@ -37,6 +37,14 @@ multix byteplus r2v \
 multix byteplus status <taskId> --wait --download --output reveal.mp4
 ```
 
+The default model is `dreamina-seedance-2-0-260128`; pass `--model dreamina-seedance-2-0-fast-260128` (or set
+`BYTEPLUS_VIDEO_MODEL`) for the cheaper fast variant. These are the model IDs
+in BytePlus's [model list](https://docs.byteplus.com/en/docs/ModelArk/1330310).
+The names older multix versions used (`seedance-2.0`, `seedance-2.0-fast`,
+`seedance-2.0-pro`) are not BytePlus model IDs: multix still accepts them,
+prints a warning and sends the documented ID instead (`-pro` becomes
+`dreamina-seedance-2-0-260128`, as BytePlus has no Seedance 2.0 Pro).
+
 Reference video accepts up to nine image references, three video references,
 and three audio references, with at most twelve references total. Use
 `path:role` syntax and escape a literal colon as `\:`.

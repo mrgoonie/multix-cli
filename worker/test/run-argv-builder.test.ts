@@ -1102,11 +1102,11 @@ describe("prepareRun: runs the caps cannot bound", () => {
   it("limits video commands to the MULTIX_MCP_ALLOWED_VIDEO_MODELS of their group", () => {
     const allowed = limitsFrom({
       MULTIX_MCP_ALLOWED_VIDEO_MODELS:
-        " byteplus:seedance-2.0, fal:fal-ai/example/text-to-video ,gemini:gemini-omni-1.1-flash,",
+        " byteplus:dreamina-seedance-2-0-260128, fal:fal-ai/example/text-to-video ,gemini:gemini-omni-1.1-flash,",
     });
     expect(limitsFrom({}).allowedVideoModels).toEqual([]);
     expect(allowed.allowedVideoModels).toEqual([
-      "byteplus:seedance-2.0",
+      "byteplus:dreamina-seedance-2-0-260128",
       "fal:fal-ai/example/text-to-video",
       "gemini:gemini-omni-1.1-flash",
     ]);
@@ -1132,12 +1132,16 @@ describe("prepareRun: runs the caps cannot bound", () => {
     // Any other model is refused, with the price reason.
     refused(
       { command: "byteplus video", options: { prompt: "a fox", model: "seedance-1.0-pro" } },
-      /--model must be one of seedance-2.0 for "byteplus video" on this server \(the model sets the price of each second of video\)/,
+      /--model must be one of dreamina-seedance-2-0-260128 for "byteplus video" on this server \(the model sets the price of each second of video\)/,
     );
     refused({ command: "fal video", args: ["a fox"] }, /pass --model one of fal-ai\/example/);
     // An id listed for one provider does not unlock it on another.
     refused(
-      { command: "atlas video", args: ["a fox"], options: { model: "seedance-2.0" } },
+      {
+        command: "atlas video",
+        args: ["a fox"],
+        options: { model: "dreamina-seedance-2-0-260128" },
+      },
       /"atlas video" is not available on this server: no atlas video model is allowed/,
     );
     refused({ command: "replicate video", args: ["a fox"] }, /no replicate video model/);
@@ -1145,7 +1149,7 @@ describe("prepareRun: runs the caps cannot bound", () => {
     expect(() =>
       prepareRun(
         { command: "gemini generate-video", options: { prompt: "a fox" } },
-        limitsFrom({ MULTIX_MCP_ALLOWED_VIDEO_MODELS: "byteplus:seedance-2.0" }),
+        limitsFrom({ MULTIX_MCP_ALLOWED_VIDEO_MODELS: "byteplus:dreamina-seedance-2-0-260128" }),
       ),
     ).toThrow(/no gemini video model is allowed/);
     // Image commands and video commands without --model are not affected.

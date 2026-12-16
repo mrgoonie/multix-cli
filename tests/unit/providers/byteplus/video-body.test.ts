@@ -10,7 +10,7 @@ import type { ResolvedRef } from "../../../../src/providers/byteplus/types.js";
 describe("buildVideoTaskBody — flags mode (default)", () => {
   it("encodes params inline as flags in content[0].text", () => {
     const body = buildVideoTaskBody({
-      model: "seedance-2.0",
+      model: "dreamina-seedance-2-0-260128",
       prompt: "ocean waves",
       resolution: "1080p",
       duration: 8,
@@ -19,7 +19,7 @@ describe("buildVideoTaskBody — flags mode (default)", () => {
       cameraFixed: true,
       paramsMode: "flags",
     });
-    expect(body.model).toBe("seedance-2.0");
+    expect(body.model).toBe("dreamina-seedance-2-0-260128");
     expect(body.content).toHaveLength(1);
     const text = (body.content[0] as { text: string }).text;
     expect(text).toContain("ocean waves");
@@ -33,7 +33,7 @@ describe("buildVideoTaskBody — flags mode (default)", () => {
 
   it("appends image_url entries for imageInputs", () => {
     const body = buildVideoTaskBody({
-      model: "seedance-2.0",
+      model: "dreamina-seedance-2-0-260128",
       prompt: "p",
       paramsMode: "flags",
       imageInputs: [{ kind: "url", url: "https://x/y.jpg" }],
@@ -52,7 +52,7 @@ describe("buildVideoTaskBody — flags mode (default)", () => {
       { kind: "audio", url: "https://x/c.mp3", role: "audio" },
     ];
     const body = buildVideoTaskBody({
-      model: "seedance-2.0",
+      model: "dreamina-seedance-2-0-260128",
       prompt: "p",
       paramsMode: "flags",
       references: refs,
@@ -101,7 +101,7 @@ describe("buildVideoTaskBody — audio", () => {
 describe("buildVideoTaskBody — structured mode", () => {
   it("emits top-level parameters object", () => {
     const body = buildVideoTaskBody({
-      model: "seedance-2.0",
+      model: "dreamina-seedance-2-0-260128",
       prompt: "ocean waves",
       resolution: "1080p",
       duration: 8,

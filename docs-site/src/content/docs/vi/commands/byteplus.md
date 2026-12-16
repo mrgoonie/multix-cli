@@ -37,6 +37,14 @@ multix byteplus r2v \
 multix byteplus status <taskId> --wait --download --output reveal.mp4
 ```
 
+Model mặc định là `dreamina-seedance-2-0-260128`; truyền `--model dreamina-seedance-2-0-fast-260128` (hoặc đặt
+`BYTEPLUS_VIDEO_MODEL`) để dùng bản fast rẻ hơn. Đây là các model ID trong
+[danh sách model](https://docs.byteplus.com/en/docs/ModelArk/1330310) của BytePlus.
+Các tên mà multix bản cũ dùng (`seedance-2.0`, `seedance-2.0-fast`,
+`seedance-2.0-pro`) không phải model ID của BytePlus: multix vẫn nhận, in cảnh
+báo và gửi ID đã được tài liệu hoá thay thế (`-pro` thành `dreamina-seedance-2-0-260128`, vì
+BytePlus không có Seedance 2.0 Pro).
+
 Reference video nhận tối đa chín ảnh, ba video, ba audio và tối đa mười hai
 tham chiếu tổng cộng. Dùng cú pháp `path:role`; escape dấu hai chấm literal
 bằng `\:`.

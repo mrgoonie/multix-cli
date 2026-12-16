@@ -216,10 +216,16 @@ describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
     expect(est("openrouter image-to-video", {}, "google/veo-3.1-fast").reason).toBe("no_price");
   });
 
-  it("byteplus seedance is priced by its dated model id only", () => {
-    const def = est("byteplus video", {}, "seedance-2.0");
-    expect(def).toMatchObject({ status: "unknown", reason: "no_price" });
-    expect(def.detail).toContain("dreamina-seedance-2-0-260128");
+  it("byteplus seedance is priced by its documented model id, legacy names included", () => {
+    // The default is the documented id; legacy names price as the id the command sends.
+    for (const model of [undefined, "seedance-2.0", "seedance-2.0-pro"]) {
+      expect(est("byteplus video", {}, model).high_usd).toBe(2.992);
+    }
+    expect(
+      est("byteplus video", { resolution: "720p", duration: "5" }, "seedance-2.0-fast")
+        .expected_usd,
+    ).toBe(0.6);
+    expect(est("byteplus video", {}, "some-other-model").reason).toBe("no_price");
     const e = est(
       "byteplus image-to-video",
       { duration: "5", resolution: "720p" },

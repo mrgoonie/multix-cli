@@ -21,14 +21,49 @@ export const BYTEPLUS_ROUTING = {
 } as const;
 
 export const DEFAULT_BYTEPLUS_IMAGE_MODEL = "seedream-4-0-250828";
-export const DEFAULT_BYTEPLUS_VIDEO_MODEL = "seedance-2.0";
+/**
+ * Seedance 2.0 model IDs as BytePlus documents them for the `model` field
+ * (ModelArk model list https://docs.byteplus.com/en/docs/ModelArk/1330310,
+ * Seedance 2.0 tutorial https://docs.byteplus.com/en/docs/ModelArk/seedance-2-0,
+ * pricing https://docs.byteplus.com/en/docs/ModelArk/model-pricing; read 2026-12-16).
+ */
+export const DEFAULT_BYTEPLUS_VIDEO_MODEL = "dreamina-seedance-2-0-260128";
 export const DEFAULT_BYTEPLUS_3D_MODEL = "hyper3d-gen2-260112";
 
 export const BYTEPLUS_VIDEO_MODELS = [
-  { id: "seedance-2.0-fast", name: "Seedance 2.0 Fast" },
-  { id: "seedance-2.0", name: "Seedance 2.0" },
-  { id: "seedance-2.0-pro", name: "Seedance 2.0 Pro" },
+  { id: "dreamina-seedance-2-0-fast-260128", name: "Seedance 2.0 Fast" },
+  { id: "dreamina-seedance-2-0-260128", name: "Seedance 2.0" },
 ] as const;
+
+/**
+ * Names older multix versions sent, which BytePlus does not document as model
+ * IDs or aliases. They map to the documented ID so existing scripts and
+ * `BYTEPLUS_VIDEO_MODEL` values keep working. BytePlus has no Seedance 2.0 Pro,
+ * so `seedance-2.0-pro` maps to Seedance 2.0.
+ */
+const LEGACY_BYTEPLUS_VIDEO_MODELS: Readonly<Record<string, string>> = {
+  "seedance-2.0": "dreamina-seedance-2-0-260128",
+  "seedance-2.0-fast": "dreamina-seedance-2-0-fast-260128",
+  "seedance-2.0-pro": "dreamina-seedance-2-0-260128",
+};
+
+export interface ResolvedBytePlusVideoModel {
+  /** The model ID to send. */
+  model: string;
+  /** Set when `model` replaced an undocumented legacy name: the warning to show. */
+  deprecation?: string;
+}
+
+/** Map a legacy multix Seedance name to its documented BytePlus model ID. */
+export function resolveBytePlusVideoModel(id: string): ResolvedBytePlusVideoModel {
+  const trimmed = id.trim();
+  const mapped = LEGACY_BYTEPLUS_VIDEO_MODELS[trimmed];
+  if (!mapped) return { model: trimmed };
+  return {
+    model: mapped,
+    deprecation: `BytePlus model "${trimmed}" is not a documented BytePlus model ID; sending "${mapped}" instead. Pass --model ${mapped} (or set BYTEPLUS_VIDEO_MODEL) to silence this warning.`,
+  };
+}
 
 /**
  * 3D generation models on the ARK tasks endpoint.

@@ -7,6 +7,10 @@
  * price are listed in UNPRICED_MEDIA with the reason, and stay "unknown".
  */
 
+import {
+  DEFAULT_BYTEPLUS_VIDEO_MODEL,
+  resolveBytePlusVideoModel,
+} from "../providers/byteplus/models.js";
 import type { CostEstimate, UnitRange } from "./cost-estimate.js";
 import { type MediaRate, mediaRate } from "./media-rates.js";
 import { MAX_PRICE_AGE_DAYS, type PriceMeter } from "./pricing-catalog.js";
@@ -365,8 +369,6 @@ const OMNI_MAX_AUTO_SECONDS = 15;
 
 const GEMINI_VIDEO =
   "Google's Gemini API pricing page (https://aistudio.google.com/docs/pricing) prices gemini-omni-1.2-flash by video output tokens but lists no price for the default gemini-omni-1.1-flash; pass --model gemini-omni-1.2-flash for a price";
-const BYTEPLUS_SEEDANCE =
-  "BytePlus's price list (https://docs.byteplus.com/en/docs/ModelArk/model-pricing) names Seedance 2.0 only by its model IDs dreamina-seedance-2-0-260128 and dreamina-seedance-2-0-fast-260128, not the id multix sends; pass --model with one of them for a price";
 const LEONARDO =
   "Leonardo bills API credits: the credits a generation uses come only from its signed-in pricing calculator (https://docs.leonardo.ai/docs/plan-with-the-pricing-calculator), and it publishes no USD price per credit or per run";
 const HEYGEN =
@@ -516,15 +518,13 @@ const SEEDANCE_FRAME_PIXELS: Readonly<Record<string, Readonly<Record<string, num
 
 /** `byteplus video|image-to-video`: seconds of output at BytePlus's per-second price examples. */
 const byteplusVideo: Builder = (o, d) => {
-  const model = (str(o, "model") ?? d.model ?? "seedance-2.0").trim();
+  // The command sends the documented ID for a legacy name, so price that ID.
+  const { model } = resolveBytePlusVideoModel(
+    str(o, "model") ?? d.model ?? DEFAULT_BYTEPLUS_VIDEO_MODEL,
+  );
   const rate = mediaRate("byteplus", model);
   if (!rate) {
-    return new Unpriced(
-      "no_price",
-      /^seedance-2\.0/.test(model)
-        ? BYTEPLUS_SEEDANCE
-        : `multix has no verified BytePlus list price for ${model}`,
-    );
+    return new Unpriced("no_price", `multix has no verified BytePlus list price for ${model}`);
   }
   const tiers = tiersOf(rate, (str(o, "resolution") ?? "1080p").toLowerCase(), "--resolution");
   if (tiers instanceof Unpriced) return tiers;

@@ -94,7 +94,7 @@ Cloud's live price list), `fal run` / `atlas run` of a Kling 4.5 Preview endpoin
 `ATLASCLOUD_API_KEY` is set), the default image and video models that `multix generate`
 routes to on gemini (images; video with `gemini-omni-1.2-flash`), openai (`gpt-image-2`
 on the Image API), minimax, openrouter (images; `google/veo-3.1` video), fal, replicate,
-byteplus (images; Seedance 2.0 by its `dreamina-seedance-2-0-*` id), runway, cloudflare
+byteplus (images; Seedance 2.0 video), runway, cloudflare
 (video) and atlas (`atlas image` / `atlas video`, live price list), and `topview run` on
 per-second and per-image routes (TopView's public catalog) are priced so far; `--max-cost`
 refuses anything it cannot price. With `--json`, exit codes are `2` usage or
@@ -173,7 +173,7 @@ Set at least one provider key. Add to `.env` in your project root or `~/.multix/
 | `ARK_API_KEY` | No | Fallback for `BYTEPLUS_API_KEY` (Volcengine ARK shared name) |
 | `BYTEPLUS_BASE_URL` | No | Override BytePlus base (default `https://ark.ap-southeast.bytepluses.com/api/v3`) |
 | `BYTEPLUS_IMAGE_MODEL` | No | Default Seedream model (default `seedream-4-0-250828`) |
-| `BYTEPLUS_VIDEO_MODEL` | No | Default Seedance model (default `seedance-2.0`) |
+| `BYTEPLUS_VIDEO_MODEL` | No | Default Seedance model (default `dreamina-seedance-2-0-260128`) |
 | `BYTEPLUS_VIDEO_PARAMS_MODE` | No | `flags` (default) or `structured` — how video params are encoded |
 | `BYTEPLUS_3D_MODEL` | No | Default 3D model (default `hyper3d-gen2-260112`) |
 | `CLOUDFLARE_ACCOUNT_ID` | For Cloudflare media | Cloudflare account ID for Workers AI and AI Gateway |
@@ -487,7 +487,7 @@ multix byteplus generate --prompt "a cyberpunk cat" [--model seedream-4-0-250828
 multix byteplus image-to-image --prompt "make it cyberpunk" --ref ./photo.jpg [--ref https://...] [--model seedream-4-0-250828] [--size 2K] [--aspect-ratio 16:9] [-n 1] [--seed <n>] [--no-watermark] [--output <path>] [-v]
 
 # Text-to-video (Seedance 2.0, async with auto-poll)
-multix byteplus video --prompt "ocean waves" [--model seedance-2.0|seedance-2.0-fast|seedance-2.0-pro] [--resolution 1080p] [--duration 8] [--aspect-ratio 16:9] [--audio|--no-audio] [--seed <n>] [--negative <text>] [--camera-fixed] [--async] [--wait-timeout 600000] [--output <path>] [-v]
+multix byteplus video --prompt "ocean waves" [--model dreamina-seedance-2-0-260128|dreamina-seedance-2-0-fast-260128] [--resolution 1080p] [--duration 8] [--aspect-ratio 16:9] [--audio|--no-audio] [--seed <n>] [--negative <text>] [--camera-fixed] [--async] [--wait-timeout 600000] [--output <path>] [-v]
 
 # Image-to-video (alias: i2v)
 multix byteplus image-to-video <imagePath|url> --prompt "camera pans left" [--last-frame <path|url>] [--model ...] [video flags] [-v]
@@ -521,7 +521,7 @@ multix byteplus status <taskId> [--wait] [--wait-timeout 600000] [--download] [-
 
 **BytePlus models:**
 - Image: `seedream-4-0-250828`
-- Video: `seedance-2.0-fast`, `seedance-2.0` (default), `seedance-2.0-pro`
+- Video: `dreamina-seedance-2-0-fast-260128`, `dreamina-seedance-2-0-260128` (default), the model IDs BytePlus documents ([model list](https://docs.byteplus.com/en/docs/ModelArk/1330310)). The older multix names `seedance-2.0`, `seedance-2.0-fast` and `seedance-2.0-pro` are not BytePlus model IDs; multix still accepts them, warns, and sends `dreamina-seedance-2-0-260128` (or `dreamina-seedance-2-0-fast-260128` for `-fast`; BytePlus has no Seedance 2.0 Pro).
 - 3D: `hyper3d-gen2-260112` (Hyper3D Gen2, default — text-to-3D + image-to-3D), `hitem3d-2-0-251223` (Hitem3d 2.0 — image-to-3D)
 
 **Notes:**
@@ -1204,7 +1204,7 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   entry is refused),
   `MULTIX_MCP_ALLOWED_VIDEO_MODELS` (default any: the same rule for commands
   that output video, whose model sets the price of each second, for example
-  `byteplus:seedance-2.0`; the `gemini` video commands force
+  `byteplus:dreamina-seedance-2-0-260128`; the `gemini` video commands force
   `gemini-omni-1.1-flash`, so they need `gemini:gemini-omni-1.1-flash`),
   `MULTIX_MCP_UNCAPPED_SPEND` (default `budget`: runs those caps cannot bound,
   such as `fal run`, `heygen translate` or an image size/quality tier other
