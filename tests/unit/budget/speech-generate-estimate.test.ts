@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { runtimeDefaults } from "../../../src/agent/cost-preflight.js";
 import { checkBudget, estimateCommand, pricedCommands } from "../../../src/budget/command-cost.js";
 import { SPEECH_ADAPTERS } from "../../../src/commands/speech/speech-adapters.js";
 import { BudgetError } from "../../../src/core/errors.js";
@@ -164,6 +168,39 @@ describe("fish tts estimates", () => {
     expect(s2.expected_usd).toBeCloseTo((bytes * 15) / 1_000_000, 12);
     const free = estimateCommand("fish tts", {}, { at: PROMO, text: TEXT, model: "s2.1-pro-free" });
     expect(free).toMatchObject({ status: "estimated", expected_usd: 0 });
+  });
+
+  it("prices the text after inline alias rules from a dictionary file read by the caller", () => {
+    const fishDictionaries = [
+      { items: [{ key: "km/h", value: "kilometers per hour", type: "alias" as const }] },
+    ];
+    const plain = estimateCommand("fish tts", { text: "50 km/h" }, { at: LIST });
+    const aliased = estimateCommand(
+      "fish tts",
+      { text: "50 km/h", dictionaryFile: "dict.json" },
+      { at: LIST, fishDictionaries },
+    );
+    expect(plain.expected_usd).toBeCloseTo((7 * 50) / 1_000_000, 12);
+    expect(aliased.expected_usd).toBeCloseTo((22 * 50) / 1_000_000, 12);
+  });
+
+  it("reads a --dictionary-file in the CLI preflight; an invalid file is left out", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "multix-fish-dict-"));
+    try {
+      const good = path.join(dir, "good.json");
+      const items = [{ key: "km/h", value: "kilometers per hour", type: "alias" }];
+      fs.writeFileSync(good, JSON.stringify(items));
+      expect(runtimeDefaults("fish tts", { text: "x", dictionaryFile: good })).toMatchObject({
+        fishDictionaries: [{ items }],
+      });
+      const bad = path.join(dir, "bad.json");
+      fs.writeFileSync(bad, "{");
+      expect(
+        runtimeDefaults("fish tts", { text: "x", dictionaryFile: bad }).fishDictionaries,
+      ).toBeUndefined();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("is unknown for a model with no price, so --max-cost fails closed instead of pricing it at $0", () => {

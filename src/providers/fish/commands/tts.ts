@@ -39,6 +39,7 @@ import { createFishSpeech } from "../tts-client.js";
 import {
   type FishTtsInput,
   type PronunciationDictionaries,
+  dictionariesFromJson,
   parseDictionaryRef,
   planFishTts,
   turnsToSpeakerText,
@@ -165,13 +166,7 @@ function dictionaries(opts: FishTtsOptions): PronunciationDictionaries | undefin
     if (error instanceof ValidationError) throw error;
     throw new ValidationError("--dictionary-file must be JSON");
   }
-  // One inline dictionary may be given as {items} or a bare items array.
-  const list = Array.isArray(parsed)
-    ? parsed.every((d) => d && typeof d === "object" && ("items" in d || "id" in d))
-      ? parsed
-      : [{ items: parsed }]
-    : [parsed];
-  return validateDictionaries(list);
+  return dictionariesFromJson(parsed);
 }
 
 /** Text and voices from --text / --text-file / --turns-file and --voice. */
@@ -278,6 +273,8 @@ export interface FishTtsResult {
   turns: number | null;
   input_chars: number;
   input_utf8_bytes: number;
+  /** UTF-8 bytes Fish bills: the text after inline alias rules (published dictionaries unseen). */
+  billed_utf8_bytes_estimate: number;
   text_sha256: string;
   pronunciation_dictionaries: number;
   format: FishTtsFormat;
@@ -336,7 +333,8 @@ export async function runFishTts(
     duration = probeDuration(dest) ?? null;
     durationSource = duration !== null ? "ffprobe" : null;
   }
-  const estimate = estimateCost({ provider: "fish", model: input.model, text: plan.body.text });
+  // Fish bills the synthesized text, so price the text with inline alias rules applied.
+  const estimate = estimateCost({ provider: "fish", model: input.model, text: plan.billedText });
   return {
     provider: "fish",
     model_requested: input.model,
@@ -351,6 +349,7 @@ export async function runFishTts(
     turns: ctx.turns ?? null,
     input_chars: [...plan.body.text].length,
     input_utf8_bytes: plan.utf8Bytes,
+    billed_utf8_bytes_estimate: plan.billedUtf8Bytes,
     text_sha256: createHash("sha256").update(plan.body.text).digest("hex"),
     pronunciation_dictionaries: plan.body.pronunciation_dictionary?.length ?? 0,
     format: input.format,
@@ -418,7 +417,7 @@ export function registerFishTtsCommand(parent: Command): void {
     )
     .option(
       "--dictionary-file <path>",
-      'Pronunciation dictionaries as JSON: inline [{"items":[{"key","value","case_sensitive"?}]}] or published [{"id","version"}]',
+      'Pronunciation dictionaries as JSON: inline [{"items":[{"key","value","type"?,"case_sensitive"?}]}] (type phoneme|alias) or published [{"id","version"}]',
     )
     .option("--output <path>", "Copy the generated audio to this path")
     .option("-v, --verbose", "Verbose logging")

@@ -110,13 +110,29 @@ lẫn, vì Fish từ chối request kết hợp cả hai:
   version id cố định sao chép từ web app Fish Audio; `latest` và số hiển thị
   như `V1` bị từ chối.
 - Từ điển inline: một `--dictionary-file` chứa JSON
-  `[{"items": [{"key", "value", "case_sensitive"?}]}]` (một mảng items đơn
-  được đọc như một từ điển).
+  `[{"items": [{"key", "value", "type"?, "case_sensitive"?}]}]` (một mảng
+  items đơn được đọc như một từ điển).
+
+Mỗi quy tắc có `type`: `phoneme` (mặc định) đọc `value` như phoneme, còn
+`alias` đọc `value` như văn bản thường, ví dụ `{"key": "km/h", "value":
+"ki-lô-mét mỗi giờ", "type": "alias"}`. Key được so khớp như chuỗi con thuần,
+bỏ qua hoa thường ASCII trừ khi `case_sensitive` là `true`.
 
 Key và value không được chứa `<|phoneme_start|>` hay `<|phoneme_end|>`; Fish
-tự bọc value. Fish bỏ qua tham chiếu đã xuất bản mà nó không tìm thấy và vẫn
-trả audio, nên multix cảnh báo rằng response 200 không chứng minh từ điển đã
-được áp dụng.
+tự bọc value. Key của alias không được bắt đầu hay kết thúc bằng khoảng trắng,
+không chứa ký tự điều khiển, `<`, `>`, `(`, `)`, `[` hay `]`, và value của
+alias không được chứa `<|` hay `|>`. multix từ chối các trường hợp này trước
+khi gửi.
+
+Fish tính phí trên văn bản sau khi áp dụng alias: alias làm key dài ra thì tốn
+hơn, làm ngắn đi thì rẻ hơn, còn quy tắc phoneme không bao giờ đổi giá. Ước
+tính, `--max-cost` và trường `billed_utf8_bytes_estimate` của kết quả áp dụng
+alias inline đúng như Fish mô tả. multix không thấy được quy tắc bên trong từ
+điển đã xuất bản, nên với `--dictionary` ước tính chỉ tính văn bản như khi gửi
+và có cảnh báo về điều đó.
+
+Fish bỏ qua tham chiếu đã xuất bản mà nó không tìm thấy và vẫn trả audio, nên
+multix cảnh báo rằng response 200 không chứng minh từ điển đã được áp dụng.
 
 ## Kết quả và lỗi
 
@@ -131,7 +147,7 @@ trả audio, nên multix cảnh báo rằng response 200 không chứng minh t�
   (kích thước giữ chỗ của WAV phát trực tuyến không bị coi là vấn đề).
 - Với `--json`, kết quả gồm `model_requested`, `model_header_sent`,
   `model_confirmed_by_response`, `voices`, `speakers`, `input_chars`,
-  `input_utf8_bytes`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
+  `input_utf8_bytes`, `billed_utf8_bytes_estimate`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
   `duration_s`, `estimated_cost_usd`, `rate_id` và `warnings`. Văn bản chỉ
   được ghi dưới dạng độ dài và hash.
 

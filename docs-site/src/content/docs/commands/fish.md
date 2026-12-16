@@ -109,13 +109,28 @@ mixed, because Fish rejects a request that combines them:
   must be the pinned version id copied from the Fish Audio web app; `latest`
   and display numbers such as `V1` are rejected.
 - Inline dictionaries: one `--dictionary-file` with JSON
-  `[{"items": [{"key", "value", "case_sensitive"?}]}]` (a bare items array is
-  read as one dictionary).
+  `[{"items": [{"key", "value", "type"?, "case_sensitive"?}]}]` (a bare items
+  array is read as one dictionary).
+
+Each rule has a `type`: `phoneme` (the default) speaks `value` as phonemes,
+and `alias` speaks `value` as plain text, for example `{"key": "km/h",
+"value": "kilometers per hour", "type": "alias"}`. Keys match as plain
+substrings, ignoring ASCII case unless `case_sensitive` is `true`.
 
 Keys and values must not contain `<|phoneme_start|>` or `<|phoneme_end|>`;
-Fish wraps values itself. Fish skips a published reference it cannot resolve
-and still returns audio, so multix warns that a 200 does not prove the
-dictionary was applied.
+Fish wraps values itself. An alias key cannot start or end with whitespace or
+contain control characters, `<`, `>`, `(`, `)`, `[`, or `]`, and an alias value
+cannot contain `<|` or `|>`. multix refuses these before sending.
+
+Fish bills the text after alias rules are applied: an alias that expands a key
+costs more, one that shortens it costs less, and phoneme rules never change the
+price. The estimate, `--max-cost`, and the result's `billed_utf8_bytes_estimate`
+apply the inline alias rules the same way Fish documents them. Rules inside a
+published dictionary are not visible to multix, so with `--dictionary` the
+estimate covers the text as sent and a warning says so.
+
+Fish skips a published reference it cannot resolve and still returns audio, so
+multix warns that a 200 does not prove the dictionary was applied.
 
 ## Results and failures
 
@@ -131,7 +146,7 @@ dictionary was applied.
   problem).
 - With `--json`, the result includes `model_requested`, `model_header_sent`,
   `model_confirmed_by_response`, `voices`, `speakers`, `input_chars`,
-  `input_utf8_bytes`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
+  `input_utf8_bytes`, `billed_utf8_bytes_estimate`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
   `duration_s`, `estimated_cost_usd`, `rate_id`, and `warnings`. The text is
   recorded only as its length and hash.
 

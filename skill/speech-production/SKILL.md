@@ -83,6 +83,8 @@ multix fish tts --text "Welcome to multix." --voice adrian --output welcome.mp3 
 multix fish tts --voice adrian --voice sheila --text "<|speaker:0|>Hi.<|speaker:1|>Hello."   # one --voice per speaker, index order; not s1
 multix fish tts --turns-file scene.json   # [{"text": "...", "voice": "<voice-id>|adrian|delia|sheila"}], no --voice
 # Pronunciation dictionaries: up to 3, all --dictionary <id>@<pinned-version> (not latest/V1) OR one --dictionary-file, never mixed;
+# file rules {"key","value","type"?: phoneme|alias,"case_sensitive"?}: alias = spoken as plain text (km/h -> kilometers per hour).
+# Fish bills the text after aliases: estimate applies inline aliases (billed_utf8_bytes_estimate), not those in published versions.
 # Fish silently skips an unresolved reference (warned).
 multix fish voices list [--public] [--language vi] [--title <text>]   # free; your voices by default
 multix fish voices get <voice-id>

@@ -35,7 +35,7 @@ import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
 import { BYTEPLUS_DEFAULTS } from "../providers/byteplus/models.js";
 import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
-import { turnsToSpeakerText } from "../providers/fish/tts-request.js";
+import { dictionariesFromJson, turnsToSpeakerText } from "../providers/fish/tts-request.js";
 import { refuseMusicLive } from "../providers/gemini/commands/music-live.js";
 import { IMAGE_MODEL_FALLBACK, getDefaultModel } from "../providers/gemini/models.js";
 import { MUSIC_LIVE_COMMAND } from "../providers/gemini/music-live-retired.js";
@@ -103,6 +103,22 @@ function fishTurnsText(path: unknown): string | undefined {
     // The command sends the turns read here, not a second read of a file that may have changed.
     run.textFile = { path, text: raw };
     return text;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The dictionaries in `fish tts --dictionary-file`, so the estimate can apply
+ * inline alias rules (Fish bills the text after them). An unreadable or invalid
+ * file is left out: the command itself refuses it before sending.
+ */
+function fishDictionaryFile(path: unknown): CommandDefaults["fishDictionaries"] {
+  if (typeof path !== "string") return undefined;
+  try {
+    const stat = fs.statSync(path);
+    if (!stat.isFile() || stat.size > MAX_SPEECH_TEXT_FILE_BYTES) return undefined;
+    return dictionariesFromJson(JSON.parse(fs.readFileSync(path, "utf8").replace(/^\uFEFF/, "")));
   } catch {
     return undefined;
   }
@@ -206,9 +222,11 @@ export function runtimeDefaults(
         : options.textFile !== undefined
           ? textFileContent(options.textFile)
           : fishTurnsText(options.turnsFile);
+    const fishDictionaries = fishDictionaryFile(options.dictionaryFile);
     return {
       model: envDefault(FISH_TTS_MODEL_ENV, DEFAULT_FISH_TTS_MODEL),
       ...(text !== undefined ? { text } : {}),
+      ...(fishDictionaries ? { fishDictionaries } : {}),
     };
   }
   if (command === "speech generate") {

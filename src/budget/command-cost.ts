@@ -15,6 +15,7 @@ import { ATLAS_DEFAULT_MODELS } from "../providers/atlascloud/models.js";
 import { type Atlas3dPriceSnapshot, estimateAtlas3dCost } from "../providers/atlascloud/pricing.js";
 import { TASK_DEFAULTS as ELEVENLABS_DEFAULTS } from "../providers/elevenlabs/models.js";
 import { DEFAULT_FISH_TTS_MODEL } from "../providers/fish/models.js";
+import { type PronunciationDictionaries, applyAliasRules } from "../providers/fish/tts-request.js";
 import { MUSIC_MODEL_DEFAULT as GEMINI_MUSIC_DEFAULT } from "../providers/gemini/lyria.js";
 import {
   MUSIC_LIVE_COMMAND,
@@ -113,6 +114,11 @@ export interface CommandDefaults {
   topviewBody?: Record<string, unknown>;
   /** `topview run`: the cached API Platform price catalog, read by a caller that has the cache. */
   topviewPrices?: TopviewPriceSnapshot;
+  /**
+   * `fish tts --dictionary-file`: the dictionaries, read by a caller that can
+   * read the file. Fish bills the text after inline alias rules.
+   */
+  fishDictionaries?: PronunciationDictionaries;
   at?: Date;
 }
 
@@ -288,11 +294,12 @@ const BUILDERS: Record<string, RequestBuilder> = {
   "fish tts": (o, d) => {
     const text = opt(o, "text") ?? opt(o, "prompt") ?? d.text;
     if (text === undefined) return undefined;
-    // Fish bills the UTF-8 bytes of the text exactly as sent (tags included); the model is the header.
+    // Fish bills the UTF-8 bytes of the text as synthesized (tags included, inline
+    // alias rules applied); the model is the header.
     return {
       provider: "fish",
       model: (opt(o, "model") ?? d.model ?? DEFAULT_FISH_TTS_MODEL).trim(),
-      text,
+      text: applyAliasRules(text, d.fishDictionaries),
     };
   },
   "openrouter transcribe": (o, d) => {

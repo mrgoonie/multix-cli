@@ -237,6 +237,24 @@ describe("fish tts", () => {
     });
   });
 
+  it("sends alias rules as written and prices the text Fish bills after them", async () => {
+    stubFetch(() => audio());
+    const dict = path.join(tmp, "alias.json");
+    const items = [{ key: "km/h", value: "kilometers per hour", type: "alias" }];
+    fs.writeFileSync(dict, JSON.stringify({ items }));
+    runState.json = true;
+    await run("tts", "--text", "50 km/h", "--dictionary-file", dict);
+    expect(calls[0]?.body).toMatchObject({
+      text: "50 km/h",
+      pronunciation_dictionary: [{ items }],
+    });
+    expect(jsonResult()).toMatchObject({
+      input_utf8_bytes: 7,
+      billed_utf8_bytes_estimate: 22,
+      pronunciation_dictionaries: 1,
+    });
+  });
+
   it("sends the text the cost check read, without its BOM, not a second read", async () => {
     stubFetch(() => audio());
     const file = path.join(tmp, "priced.txt");

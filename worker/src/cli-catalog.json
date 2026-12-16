@@ -7851,7 +7851,7 @@
             {
               "long": "--dictionary-file",
               "flags": "--dictionary-file <path>",
-              "description": "Pronunciation dictionaries as JSON: inline [{\"items\":[{\"key\",\"value\",\"case_sensitive\"?}]}] or published [{\"id\",\"version\"}]",
+              "description": "Pronunciation dictionaries as JSON: inline [{\"items\":[{\"key\",\"value\",\"type\"?,\"case_sensitive\"?}]}] (type phoneme|alias) or published [{\"id\",\"version\"}]",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
