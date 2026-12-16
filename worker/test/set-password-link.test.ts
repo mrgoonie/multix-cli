@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hashPassword, writeLocalCredential } from "../src/accounts/local-auth.js";
 import { PASSWORD_LINK_TTL_SECONDS } from "../src/accounts/password-link.js";
+import { SESSION_COOKIE } from "../src/auth/signed-cookies.js";
 import type { WorkerEnv } from "../src/config.js";
 import { mockFetch } from "./helpers.js";
 import { type Browser, ORIGIN, newBrowser, oauthEnv } from "./oauth-harness.js";
@@ -173,6 +175,57 @@ describe("set-password link from the owner claim", () => {
       expect(html).not.toContain(PASSWORD);
     }
     expect((await setPassword(browser, token)).status).toBe(303);
+  });
+
+  it("refuses a username another account holds and keeps the link", async () => {
+    const env = localEnv();
+    const browser = newBrowser(env, mockFetch().fetch);
+    const result = await claim(browser);
+    const token = tokenOf(result.set_password_url);
+    const otherPassword = "another account's password";
+    await writeLocalCredential(
+      env.ACCOUNTS_KV,
+      "bob",
+      await hashPassword(otherPassword, "local-someone-else"),
+    );
+
+    const taken = await setPassword(browser, token, { username: "bob" });
+    expect(taken.status).toBe(409);
+    expect(taken.headers.get("set-cookie") ?? "").not.toContain(SESSION_COOKIE);
+    expect(await env.ACCOUNTS_KV.get("local-user:bob", { type: "json" })).toMatchObject({
+      accountId: "local-someone-else",
+    });
+    expect(await env.ACCOUNTS_KV.get("local-password-link")).not.toBeNull();
+
+    // The link still works, under a free username.
+    expect((await browser.request(`/dashboard/set-password?token=${token}`)).status).toBe(200);
+    expect((await setPassword(browser, token)).status).toBe(303);
+    expect(await env.ACCOUNTS_KV.get("local-user:alice", { type: "json" })).toMatchObject({
+      accountId: result.account_id,
+    });
+    expect((await login(newBrowser(env, mockFetch().fetch), "bob", otherPassword)).status).toBe(
+      401,
+    );
+  });
+
+  it("accepts only one of two concurrent submissions of the same link", async () => {
+    const env = localEnv();
+    const browser = newBrowser(env, mockFetch().fetch);
+    const result = await claim(browser);
+    const token = tokenOf(result.set_password_url);
+    const responses = await Promise.all([
+      setPassword(browser, token),
+      setPassword(browser, token, { username: "mallory" }),
+    ]);
+    const statuses = responses.map((response) => response.status).sort();
+    expect(statuses).toEqual([303, 404]);
+    const winner = responses[0].status === 303 ? "alice" : "mallory";
+    const loser = winner === "alice" ? "mallory" : "alice";
+    expect(await env.ACCOUNTS_KV.get(`local-user:${winner}`, { type: "json" })).toMatchObject({
+      accountId: result.account_id,
+    });
+    expect(await env.ACCOUNTS_KV.get(`local-user:${loser}`)).toBeNull();
+    expect(await env.ACCOUNTS_KV.get("local-password-link")).toBeNull();
   });
 
   it("refuses a cross-origin post without using the link", async () => {
