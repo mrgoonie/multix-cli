@@ -105,7 +105,7 @@ use it.
 ```bash
 multix atlas 3d --ref chair.png -m tripo-h3.1/image-to-3d --estimate        # $0.22, the model's default settings
 multix atlas 3d --ref chair.png -m hi3d/v3.0-master/image-to-3d --max-cost 6  # $5.185, a proven cap
-multix atlas run tripo-h3.1/image-to-3d --input '{"image_url":"https://...","texture":false}' --estimate  # $0.11-$0.385
+multix atlas run tripo-h3.1/image-to-3d --input '{"image_url":"https://...","texture":false}' --estimate  # $0.11 expected, up to $0.385 with quad or detailed geometry
 multix models --task 3d --live      # every Atlas 3D model with its price range
 multix catalog models --task 3d     # one price per configuration, with source and date
 ```

@@ -105,7 +105,7 @@ không dùng nó.
 ```bash
 multix atlas 3d --ref chair.png -m tripo-h3.1/image-to-3d --estimate        # $0.22, thiết lập mặc định của model
 multix atlas 3d --ref chair.png -m hi3d/v3.0-master/image-to-3d --max-cost 6  # $5.185, mức trần được chứng minh
-multix atlas run tripo-h3.1/image-to-3d --input '{"image_url":"https://...","texture":false}' --estimate  # $0.11-$0.385
+multix atlas run tripo-h3.1/image-to-3d --input '{"image_url":"https://...","texture":false}' --estimate  # dự kiến $0.11, tối đa $0.385 khi bật quad hoặc geometry chi tiết
 multix models --task 3d --live      # mọi model 3D của Atlas kèm khoảng giá
 multix catalog models --task 3d     # một mức giá cho mỗi cấu hình, kèm nguồn và ngày kiểm tra
 ```
