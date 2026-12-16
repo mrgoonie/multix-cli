@@ -7,6 +7,7 @@
 
 import { ValidationError } from "../../core/errors.js";
 import { ELEVENLABS_TTS_MODEL_CAPS, type TtsModelCaps, ttsModelCaps } from "./models.js";
+import { pathId } from "./path-id.js";
 
 export interface TtsInput {
   text: string;
@@ -34,7 +35,6 @@ export const TTS_VOICE_DEFAULTS = { stability: 0.5, similarityBoost: 0.75, style
 const AUDIO_TAG = /\[[a-z][a-z ,'-]{0,40}\]/i;
 const SSML_BREAK = /<\s*break\b/i;
 const SSML_PHONEME = /<\s*phoneme\b/i;
-const VOICE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_SEED = 4_294_967_295;
 
 function modelsWith(pick: (caps: TtsModelCaps) => boolean): string {
@@ -55,11 +55,7 @@ function unitInterval(flag: string, raw: string | undefined, fallback: number): 
 
 /** Voice IDs go into the URL path, so anything outside their charset fails here, before a request. */
 export function checkVoiceId(voice: string): void {
-  if (!VOICE_ID.test(voice)) {
-    throw new ValidationError(
-      `--voice must be an ElevenLabs voice ID (letters, digits, "_" or "-"; got "${voice}"). List voices with: multix elevenlabs voices list`,
-    );
-  }
+  pathId("--voice", "voice ID", voice, "List voices with: multix elevenlabs voices list");
 }
 
 export function buildTtsRequest(input: TtsInput): TtsRequestPlan {
