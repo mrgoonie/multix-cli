@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { discardDownloadTemp } from "../../../core/download-temp.js";
 import { ProviderError } from "../../../core/errors.js";
 import { downloadToFile } from "../../../core/http-client.js";
 import type { UrlValidator } from "../../../core/url-safety.js";
@@ -200,7 +201,8 @@ function removeOwnTemps(dest: string): void {
   for (const n of listDir(dir)) {
     if (!n.startsWith(base)) continue;
     const m = TEMP_TAIL.exec(n.slice(base.length));
-    if (m?.[1] && Number(m[1]) === process.pid) removeQuietly(path.join(dir, n));
+    // Closes the handle first: Windows keeps an open file in its directory.
+    if (m?.[1] && Number(m[1]) === process.pid) discardDownloadTemp(path.join(dir, n));
   }
 }
 
