@@ -19,10 +19,11 @@ trên Kubernetes.
   [Chạy job](#chạy-job)). Nếu không bật, `multix_run`, `multix_job_status` và
   `multix_job_cancel` không được liệt kê, các route job của REST API trả về
   `503`, và workflow không thể khởi chạy run. `multix_catalog`,
-  `multix_model_catalog`, skill, event, tài khoản, API key và dashboard hoạt
-  động trong cả hai trường hợp.
-- **Lưu trữ:** trạng thái OAuth, tài khoản, provider key đã mã hóa, skill và
-  đăng ký event nằm trong `$MULTIX_DATA_DIR/multix.sqlite` (mặc định
+  `multix_model_catalog`, review danh mục team và public, skill, event, tài
+  khoản, API key và dashboard hoạt động trong cả hai trường hợp (không có job
+  thì review không thể được đánh dấu verified bằng `job_id`).
+- **Lưu trữ:** trạng thái OAuth, tài khoản, provider key đã mã hóa, skill,
+  đăng ký event và review danh mục team và public nằm trong `$MULTIX_DATA_DIR/multix.sqlite` (mặc định
   `/data/multix.sqlite`, chế độ WAL) thay vì KV và Durable Object.
 - **Một replica duy nhất.** Rate limit được đếm trong bộ nhớ và chỉ một tiến
   trình sở hữu file SQLite. Chạy đúng một instance.
@@ -274,6 +275,7 @@ Bắt buộc:
 | `MULTIX_BOOTSTRAP_TOKEN` | Bootstrap token tùy chọn (32+ ký tự). Nếu không đặt, một token được tạo và in ra ở mỗi lần khởi động cho tới khi admin tồn tại. Khi đặt, nó cũng bật [nhận chủ sở hữu](#nhận-chủ-sở-hữu-từ-phía-server) một lần tại `POST /api/v1/bootstrap/claim`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Đăng nhập GitHub tùy chọn. |
 | `MULTIX_ALLOWED_USERS` | Login GitHub hoặc email đã xác minh được phép đăng nhập bằng GitHub. Để trống thì không tài khoản GitHub nào được phép. |
+| `MULTIX_REVIEW_MODERATORS` | Tùy chọn: login GitHub, email đã xác minh hoặc username cục bộ được xóa mọi [review danh mục team hoặc public](/vi/commands/catalog/#review-team-và-public) hay ghi chú. |
 
 Server:
 

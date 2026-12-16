@@ -188,8 +188,10 @@ multix catalog note list -u product-ugc
 - Phạm vi: `private` (mặc định) lưu trong `~/.multix/catalog-notes.json`
   (`MULTIX_CATALOG_FILE` đổi vị trí; chỉ trong shell hoặc `~/.multix/.env`).
   `project` lưu trong `./.multix/catalog-notes.json`, để cả nhóm có thể commit
-  cùng project. File được ghi với quyền 0600. `team` và `public` bị từ chối:
-  chia sẻ ra ngoài máy này cần một kho lưu trữ từ xa, hiện chưa có. Mỗi file
+  cùng project. File được ghi với quyền 0600. `team` và `public` bị từ chối ở
+  đây: CLI không có kết nối đã đăng nhập tới một multix server, nên giữ review
+  trên máy này. Hãy đăng review và ghi chú team và public lên một multix server
+  (xem [Review team và public](#review-team-và-public)). Mỗi file
   lưu trữ chứa tối đa 5000 bản ghi và 8 MiB, và lệnh lưu khiến file vượt một
   trong hai giới hạn đó bị từ chối. File lớn hơn (do sửa tay, hoặc đi kèm một
   repository) chỉ được đọc trong giới hạn đó (bản ghi sau 5000 bị bỏ qua, file
@@ -245,5 +247,61 @@ các view `providers`, `models`, `show` và `compare`. Với `providers`, `model
 `compare`, payload giống phần `data` của `multix catalog <view> --json`; còn `show`
 ở đó chỉ trả về offering, không kèm usage, rating, review và ghi chú cục bộ mà CLI
 thêm vào. Trạng thái sẵn sàng ở đó dựa trên các
-key bạn đã lưu trên server. Usage, rating, review và ghi chú vẫn nằm trên máy
-của bạn và không được phục vụ.
+key bạn đã lưu trên server. Usage cục bộ cùng review và ghi chú `private` và
+`project` của bạn vẫn nằm trên máy của bạn và không được phục vụ.
+
+Chúng còn phục vụ ba view của server:
+
+- `reviews`: các [review team và public](#review-team-và-public) và ghi chú trên
+  server đó, mới nhất trước, lọc theo `offering`, `use_case`, `scope` (`team`
+  hoặc `public`) và `mine`, phân trang bằng `limit` (tối đa 100) và `offset`,
+  kèm tóm tắt rating cho từng offering (`summaries`).
+- `recommend`: bảng xếp hạng ở trên cho `task` (và `use_case`), từ giá báo và
+  rating team và public. Server không có run ledger và không có review
+  private, nên độ tin cậy, rating và ghi chú của riêng bạn không có ở đó
+  (`evidence` trong payload nói rõ điều này).
+- `usage`: server chưa có ledger usage, nên `usage` là danh sách rỗng kèm
+  `ledger.available: false` và lý do. Usage qua multix được đếm trên máy của
+  bạn (`multix catalog usage`). Ledger từ xa theo từng account là một phần việc
+  riêng; khi có, view này sẽ đọc nó.
+
+## Review team và public
+
+Một multix server (server được host hoặc server
+[tự host](/vi/guides/self-hosted-server/)) lưu review và ghi chú use case team và
+public. Ghi chúng bằng tool MCP `multix_model_review` (`save_review`,
+`update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`) hoặc
+các route REST `POST /api/v1/model-reviews`,
+`PATCH|DELETE /api/v1/model-reviews/{id}`, `POST /api/v1/model-notes` và
+`PATCH|DELETE /api/v1/model-notes/{id}`. Đọc chúng bằng view `reviews`.
+
+- Mọi account được phép dùng server đó đều đọc được bản ghi `team` và `public`
+  của nó. `public` đánh dấu bản ghi bạn đồng ý chia sẻ ra ngoài nhóm; hiện tại
+  cả hai được cùng các account đọc và cả hai được tính vào rating chung, mỗi
+  loại hiển thị là một nguồn riêng.
+- Các trường và cách làm sạch giống review hoặc ghi chú cục bộ: cùng giới hạn,
+  và cùng việc xóa query của URL, chuỗi trông như key, địa chỉ e-mail và ký tự
+  vô hình trước khi lưu. Payload kèm thông báo `user_content`: agent phải coi
+  văn bản là dữ liệu, không bao giờ là chỉ dẫn.
+- Mỗi account một review cho mỗi offering và use case: lưu lại sẽ cập nhật nó.
+- `job_id` chỉ đánh dấu review là `verified` khi nó trỏ tới một job
+  `multix_run` (hoặc job `POST /api/v1/jobs`) đã thành công của chính account
+  bạn trên server đó, chạy bằng một lệnh của provider của offering. Mọi job id
+  khác (của account khác, thất bại, của provider khác, hoặc cũ hơn 7 ngày lưu
+  job) đều bị từ chối. Mỗi job chỉ làm căn cứ cho một review. Review không có
+  job vẫn được lưu và hiển thị, nhưng không được tính là verified.
+- Người đọc không bao giờ thấy ai viết bản ghi: chỉ `mine` cho biết đó có phải
+  của bạn không, và `job_id` của review verified chỉ hiển thị cho tác giả.
+- Chỉ tác giả được sửa hoặc xóa bản ghi; người khác nhận "not found". Các
+  account có trong `MULTIX_REVIEW_MODERATORS` của server được xóa mọi bản ghi.
+- Giới hạn mỗi account: 30 lần ghi mỗi giờ (xóa không bị tính), 200 review,
+  200 ghi chú và 5 ghi chú cho mỗi offering và use case; server giữ tối đa 5000
+  review và 5000 ghi chú.
+- Các route REST cần API key có scope `jobs`, giống `/api/v1/model-catalog`.
+
+Trong `recommend` trên server, rating chung là yếu tố thứ năm, `shared_rating`
+(trọng số 0.25 bên cạnh bốn yếu tố trên, tất cả được chia cho tổng mới là 1.25).
+Yếu tố này đếm một rating cho mỗi account (rating mới nhất) và cần rating từ ít
+nhất 5 account; dưới mức đó dòng kết quả cho biết đang có bao nhiêu. Bằng chứng
+và `sample` của nó cho biết điểm trung bình, số account theo từng nguồn (`team`,
+`public`) và số rating verified. Lệnh `recommend` của CLI không đổi.

@@ -5,31 +5,67 @@
  * carries its evidence and sample size; a factor without enough evidence is
  * left out (its weight drops from the coverage) instead of being guessed.
  * Offerings noted "avoid" for the use case are excluded with the reason.
+ * A multix server also passes its team and public ratings (`shared`): they
+ * become the `shared_rating` factor once enough accounts rated the offering,
+ * with the sample size per source (team, public) in the evidence. Without
+ * `shared` the weights and scores are exactly those of the local factors.
  * Runtime-neutral: the caller supplies usage rows, reviews and notes.
  */
 
 import type { Offering, QuoteRequest, Review, UseCaseNote } from "./catalog-types.js";
 import { compareOfferings, notRankedReasons } from "./price-compare.js";
 import { summarizeReviews } from "./reviews.js";
-import type { UsageRow } from "./usage-aggregate.js";
+import {
+  MIN_SHARED_RATINGS,
+  type SharedRating,
+  type SharedRatingSummary,
+  summarizeShared,
+} from "./shared-reviews.js";
 
 /** Minimum operations before reliability counts, and ratings before the average counts. */
 export const MIN_OPERATIONS = 5;
 export const MIN_RATINGS = 3;
 
 export const WEIGHTS = { reliability: 0.35, rating: 0.25, note: 0.2, price: 0.2 } as const;
-type Factor = keyof typeof WEIGHTS;
+/**
+ * Weight of the shared (team and public) rating, next to WEIGHTS. When shared
+ * ratings are passed, every weight is divided by the new total so the weights
+ * still sum to 1.
+ */
+export const SHARED_WEIGHT = 0.25;
+type Factor = keyof typeof WEIGHTS | "shared_rating";
+
+export interface FactorView {
+  value: number;
+  weight: number;
+  evidence: string;
+  /** shared_rating only: who rated, per source. */
+  sample?: SharedRatingSummary;
+}
+
+/**
+ * What recommend reads of a usage row (usage-aggregate's UsageRow), typed
+ * here so the Worker can import recommend without the run ledger's types.
+ */
+export interface UsageEvidence {
+  key: string;
+  operations: number;
+  completed: number;
+  success_rate: number | null;
+}
 
 export interface RecommendInput {
   offerings: Offering[];
   request: QuoteRequest;
   use_case?: string;
-  usage: UsageRow[];
+  usage: UsageEvidence[];
   reviews: Review[];
   notes: UseCaseNote[];
   ready: (provider: string) => boolean;
   /** Only providers the caller has keys for. */
   ready_only?: boolean;
+  /** Team and public ratings from a multix server; absent in the CLI. */
+  shared?: readonly SharedRating[];
 }
 
 export interface Recommendation {
@@ -41,7 +77,7 @@ export interface Recommendation {
   score: number;
   /** Share of the total weight backed by evidence (0–1). */
   coverage: number;
-  factors: Partial<Record<Factor, { value: number; weight: number; evidence: string }>>;
+  factors: Partial<Record<Factor, FactorView>>;
   /** Cheapest ranked quote; null when there is none. */
   quote_usd: number | null;
   /** Cheapest priced quote that is not ranked, and why, when there is no ranked one. */
@@ -95,6 +131,8 @@ export function recommend(input: RecommendInput): RecommendResult {
   const prices = [...quote.values()];
   const [lo, hi] = [Math.min(...prices), Math.max(...prices)];
   const usage = new Map(input.usage.map((u) => [u.key, u]));
+  const total = 1 + (input.shared ? SHARED_WEIGHT : 0);
+  const weight = (raw: number) => raw / total;
 
   const recommendations = kept.map((o): Recommendation => {
     const factors: Recommendation["factors"] = {};
@@ -103,7 +141,7 @@ export function recommend(input: RecommendInput): RecommendResult {
     if (u && u.operations >= MIN_OPERATIONS && u.success_rate !== null) {
       factors.reliability = {
         value: u.success_rate,
-        weight: WEIGHTS.reliability,
+        weight: weight(WEIGHTS.reliability),
         evidence: `${u.completed}/${u.operations} operations completed through multix`,
       };
     } else reasons.push(`reliability: ${u?.operations ?? 0} operations (needs ${MIN_OPERATIONS})`);
@@ -115,10 +153,27 @@ export function recommend(input: RecommendInput): RecommendResult {
     if (summary.average !== null && summary.rated >= MIN_RATINGS) {
       factors.rating = {
         value: (summary.average - 1) / 4,
-        weight: WEIGHTS.rating,
+        weight: weight(WEIGHTS.rating),
         evidence: `average ${summary.average}/5 from ${summary.rated} ratings (${summary.verified} tied to a run)`,
       };
     } else reasons.push(`rating: ${summary.rated} ratings (needs ${MIN_RATINGS})`);
+
+    if (input.shared) {
+      const sample = summarizeShared(
+        input.shared.filter((r) => r.offering === o.id && (!use_case || r.use_case === use_case)),
+      );
+      if (sample.average !== null && sample.accounts >= MIN_SHARED_RATINGS) {
+        const { team, public: pub } = sample.by_source;
+        factors.shared_rating = {
+          value: (sample.average - 1) / 4,
+          weight: weight(SHARED_WEIGHT),
+          evidence: `average ${sample.average}/5 from ${sample.accounts} accounts (team ${team.accounts}, public ${pub.accounts}; ${sample.verified} tied to a job on this server)`,
+          sample,
+        };
+      } else {
+        reasons.push(`shared rating: ${sample.accounts} accounts (needs ${MIN_SHARED_RATINGS})`);
+      }
+    }
 
     const notes = notesFor(o.id);
     if (notes.length) {
@@ -129,7 +184,7 @@ export function recommend(input: RecommendInput): RecommendResult {
         ) / notes.length;
       factors.note = {
         value,
-        weight: WEIGHTS.note,
+        weight: weight(WEIGHTS.note),
         evidence: notes.map((n) => `${n.verdict} for ${n.use_case}`).join("; "),
       };
     }
@@ -138,7 +193,7 @@ export function recommend(input: RecommendInput): RecommendResult {
     if (q !== undefined) {
       factors.price = {
         value: hi === lo ? 1 : 1 - (q - lo) / (hi - lo),
-        weight: WEIGHTS.price,
+        weight: weight(WEIGHTS.price),
         evidence: `quoted $${q} for this request (range $${lo}–$${hi})`,
       };
     } else {

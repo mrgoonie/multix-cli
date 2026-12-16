@@ -1079,8 +1079,13 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   and `has_keys` per group from the caller's saved keys; always listed),
   `multix_model_catalog` (offerings, prices per configuration and
   comparisons, the same payload as the `data` of `multix catalog providers|models|compare --json`;
-  `show` there leaves out the local usage, ratings and notes the CLI adds; always
-  listed),
+  `show` there leaves out the local usage, ratings and notes the CLI adds; also
+  the server views `reviews` (team and public reviews and notes), `recommend`
+  (with the team/public rating as a factor) and `usage` (empty until the server
+  has a usage ledger); always listed),
+  `multix_model_review` (write your team or public review or use-case note;
+  verified only with a successful job of your own account on that server;
+  listed with the `MULTIX_REVIEWS` binding),
   `multix_run` (run one CLI command, for example
   `gemini analyze` or `media optimize`, in its own Cloudflare Container with
   ffmpeg and ImageMagick; waits up to `wait_seconds`, default 25, max 40,

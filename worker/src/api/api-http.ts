@@ -11,6 +11,7 @@ import { BodyTooLargeError, readBodyLimited } from "../http-guards.js";
 import { json } from "../http-responses.js";
 import { JobCapacityError, JobNotFoundError } from "../jobs/job-runner.js";
 import { logEvent, sanitizeText } from "../redaction.js";
+import { SharedReviewError } from "../reviews/shared-review-service.js";
 import { registryRefusal } from "../skills/skill-registry.js";
 import { WorkflowError, type WorkflowErrorReason } from "../skills/workflow-manager.js";
 
@@ -31,6 +32,15 @@ export type ApiErrorCode =
   | "unavailable"
   | "storage_check_failed"
   | "internal";
+
+const SHARED_REVIEW_STATUS: Record<SharedReviewError["reason"], [number, ApiErrorCode]> = {
+  invalid: [400, "bad_request"],
+  not_found: [404, "not_found"],
+  conflict: [409, "conflict"],
+  rate_limited: [429, "rate_limited"],
+  limit: [409, "limit_reached"],
+  unavailable: [503, "unavailable"],
+};
 
 /** A failure with a fixed code and a caller-safe message. */
 export class ApiError extends Error {
@@ -108,6 +118,12 @@ export function errorResponse(
   if (error instanceof WorkflowError) {
     const [status, code] = WORKFLOW_STATUS[error.reason];
     return apiError(status, code, sanitizeText(error.message, secrets));
+  }
+  if (error instanceof SharedReviewError) {
+    const [status, code] = SHARED_REVIEW_STATUS[error.reason];
+    return apiError(status, code, sanitizeText(error.message, secrets), {
+      ...(error.reason === "rate_limited" ? { "retry-after": "3600" } : {}),
+    });
   }
   const refusal = registryRefusal(error);
   if (refusal && refusal !== "corrupt") {

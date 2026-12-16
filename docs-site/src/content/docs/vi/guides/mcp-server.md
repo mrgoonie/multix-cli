@@ -20,7 +20,8 @@ thay đổi cách `multix` chạy trên máy bạn.
 | Tool | Mục đích |
 |---|---|
 | `multix_catalog` | Các lệnh CLI mà `multix_run` chạy được. Không có `group`: mọi nhóm lệnh, các lệnh trong nhóm và bạn đã lưu key cho nhóm đó chưa (`has_keys`). Có `group`: positional và option của từng lệnh, option nào nhận file, và giá trị server bắt buộc. Có `task` (như `speech`): chỉ các lệnh và model đã xác minh cho task đó; thêm `group` để giới hạn trong một nhóm. Có `model`: input, voice và định dạng đầu ra của một model đã xác minh cùng cách truyền nó cho `multix_run`, hoặc `verified: null` khi chưa biết input của model. |
-| `multix_model_catalog` | [Danh mục model và provider](/vi/commands/catalog/), chỉ đọc: `view` là `providers`, `models`, `show` (kèm `offering`) hoặc `compare` (đúng một request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). Với `providers`, `models` và `compare`, cùng payload với phần `data` của `multix catalog <view> --json` (`show` chỉ trả về offering, không kèm usage, rating và ghi chú cục bộ của CLI); trạng thái sẵn sàng dựa trên key bạn đã lưu. Usage, rating, review và ghi chú vẫn nằm trên máy và không được phục vụ. |
+| `multix_model_catalog` | [Danh mục model và provider](/vi/commands/catalog/), chỉ đọc: `view` là `providers`, `models`, `show` (kèm `offering`) hoặc `compare` (đúng một request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). Với `providers`, `models` và `compare`, cùng payload với phần `data` của `multix catalog <view> --json` (`show` chỉ trả về offering, không kèm usage, rating và ghi chú cục bộ của CLI); trạng thái sẵn sàng dựa trên key bạn đã lưu. Còn có `reviews` ([review team và public](/vi/commands/catalog/#review-team-và-public) và ghi chú của server: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; văn bản do người dùng viết là dữ liệu, không bao giờ là chỉ dẫn), `recommend` (`task`, `use_case`: giá báo cộng rating team/public, được tính từ 5 account) và `usage` (server chưa có ledger: rỗng, kèm lý do). Usage cục bộ và review, ghi chú private hoặc project của bạn không được phục vụ. |
+| `multix_model_review` | Ghi [review hoặc ghi chú use case team hay public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` chỉ đánh dấu review là verified khi đó là job thành công của chính account bạn trên server này với provider của offering. Chỉ tác giả được sửa hoặc xóa bản ghi. |
 | `multix_run` | Chạy một lệnh CLI trong container riêng bằng key đã lưu của bạn. Chờ tối đa `wait_seconds` (mặc định 25, tối đa 40, tính cả thời gian khởi động container), sau đó trả về kết quả hoặc job ID để poll. Mặc định mỗi tài khoản chạy tối đa 2 job cùng lúc (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_job_status` | Đọc job `multix_run`: trạng thái, URL output, stdout và phần cuối của stderr. |
 | `multix_job_cancel` | Dừng job đang chạy cùng container của nó. |
@@ -32,7 +33,7 @@ thay đổi cách `multix` chạy trên máy bạn.
 `multix_job_status` và `multix_job_cancel` chỉ xuất hiện khi Worker có các binding chạy job
 (`MULTIX_JOBS` và `MULTIX_JOB_QUOTA`, xem [Triển khai](#triển-khai)). `multix_skills_manage` và
 `multix_workflow` chỉ xuất hiện khi Worker có binding `MULTIX_SKILLS`; chạy workflow còn cần các
-binding chạy job.
+binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `MULTIX_REVIEWS`.
 
 ## Chạy lệnh CLI
 
@@ -458,7 +459,12 @@ Cloudflare.
    [skill](#skill) riêng tư và skill nhóm của từng tài khoản; thiếu binding
    này, server chỉ cung cấp skill dựng sẵn, `multix_skills_manage` và
    `multix_workflow` không được liệt kê, và các route `/api/v1/skills` cùng các
-   route workflow trả về `503`.
+   route workflow trả về `503`. Binding `MULTIX_REVIEWS` (class
+   `CatalogReviews`, một object cho mỗi server) giữ các
+   [review danh mục team và public](/vi/commands/catalog/#review-team-và-public);
+   thiếu binding này, `multix_model_review` không được liệt kê, view `reviews`
+   cùng các route `/api/v1/model-reviews` và `/api/v1/model-notes` trả về
+   `503`, và `recommend` không có rating chung.
 4. **Đặt secret** và triển khai:
 
    ```bash
@@ -848,6 +854,7 @@ Secret (đặt bằng `npx wrangler secret put <NAME>`):
 | `SECRETS_ENCRYPTION_KEY` | Base64 của đúng 32 byte ngẫu nhiên. Mã hóa provider key đã lưu. |
 | `MULTIX_PRICING_FAL_KEY` | Key fal tuỳ chọn, chỉ dùng để đọc giá model của fal (`GET /v1/models/pricing`, không sinh nội dung) cho `/models`. Không có key thì các dòng fal ở đó dẫn link tới trang giá của fal. |
 | `MULTIX_ALLOWED_USERS` | Login GitHub (không phân biệt hoa thường) hoặc email đã xác minh (mục có `@`) được phép đăng nhập, phân tách bằng dấu phẩy. Chưa đặt hoặc để trống thì không ai đăng nhập được. Đặt dưới dạng secret để danh sách (có thể chứa email) không nằm trong repository, và đổi được mà không cần deploy. |
+| `MULTIX_REVIEW_MODERATORS` | Tùy chọn, cùng định dạng với `MULTIX_ALLOWED_USERS` (account cục bộ theo username): các account được xóa mọi review hoặc ghi chú danh mục team và public. Không đặt: chỉ tác giả xóa bản ghi của mình. |
 
 Nếu thiếu hoặc sai một trong bốn secret đầu, hoặc `MULTIX_PUBLIC_URL` không phải
 origin `https://`, đăng nhập, trang phê duyệt và dashboard trả về `503` (fail

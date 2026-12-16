@@ -164,7 +164,7 @@ export const VI: Messages = {
     scopesLegend: "Quyền của khóa mới (không đổi được sau khi tạo)",
     scopeHelp: {
       account: "khóa nhà cung cấp, lưu trữ và khóa API",
-      jobs: "danh mục, job và sự kiện job: tiêu tín dụng nhà cung cấp",
+      jobs: "danh mục, review model, job và sự kiện job: tiêu tín dụng nhà cung cấp",
       skills: "soạn, phát hành và chia sẻ skill",
       workflows: "xem workflow, bắt đầu, đọc và hủy lượt chạy, rút lại cấp quyền",
       "workflows:authorize":

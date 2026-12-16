@@ -14,7 +14,12 @@
  *   PUT    /api/v1/storage                     check access, then save R2 settings
  *   DELETE /api/v1/storage                     remove R2 settings
  *   GET    /api/v1/catalog[?group=&task=&model=] CLI commands, task routes, verified models
- *   GET    /api/v1/model-catalog[?view=&task=…]  offerings, prices per configuration, comparisons
+ *   GET    /api/v1/model-catalog[?view=&task=…]  offerings, prices per configuration, comparisons,
+ *                                       team/public reviews, recommendations, usage
+ *   POST   /api/v1/model-reviews                save a team or public review (yours per offering + use case)
+ *   PATCH|DELETE /api/v1/model-reviews/{id}     change or remove your own review
+ *   POST   /api/v1/model-notes                  add a team or public use-case note
+ *   PATCH|DELETE /api/v1/model-notes/{id}       change or remove your own note
  *   POST   /api/v1/jobs                        run a CLI command (same input as multix_run)
  *   GET    /api/v1/jobs/{id}                   job status and outputs
  *   POST   /api/v1/jobs/{id}/cancel            stop a job
@@ -61,6 +66,7 @@ import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
+import { type ReviewsContext, reviewsContextFor } from "../reviews/shared-review-service.js";
 import {
   type ApiCaller,
   deleteProviderKey,
@@ -88,6 +94,7 @@ import {
 } from "./event-api-handlers.js";
 import { cancelJob, getCatalog, getJob, getModelCatalog, postJob } from "./job-api-handlers.js";
 import { openApiDocument } from "./openapi-document.js";
+import { routeModelNotes, routeModelReviews } from "./review-api-handlers.js";
 import { routeSkillShares, routeSkills, skillManager } from "./skill-api-handlers.js";
 import {
   routeWorkflowAuthorizations,
@@ -138,6 +145,17 @@ async function authenticate(app: AppContext, request: Request): Promise<ApiCalle
     return apiError(403, "forbidden", "This account may not use the API");
   }
   return { account, keyId: owner.keyId, scopes: owner.scopes };
+}
+
+/** The caller's shared reviews context; job verification uses the job records and status. */
+function reviewsFor(
+  app: AppContext,
+  deps: AppDeps,
+  caller: ApiCaller,
+  keys: ProviderKeys,
+): ReviewsContext | undefined {
+  const jobs = jobsContextFor(app.env, app, caller.account.id, keys, deps);
+  return reviewsContextFor(app.env, caller.account, jobs, deps.reviews);
 }
 
 /** Split `/api/v1/a/b/c` into validated segments after the prefix. */
@@ -200,7 +218,15 @@ async function route(
 
   if (resource === "model-catalog" && !id) {
     if (method !== "GET") methodNotAllowed("GET");
-    return getModelCatalog(keys, url);
+    return getModelCatalog(keys, url, reviewsFor(app, deps, caller, keys));
+  }
+
+  if (resource === "model-reviews") {
+    return routeModelReviews(reviewsFor(app, deps, caller, keys), request, parts.slice(1));
+  }
+
+  if (resource === "model-notes") {
+    return routeModelNotes(reviewsFor(app, deps, caller, keys), request, parts.slice(1));
   }
 
   if (resource === "jobs") {

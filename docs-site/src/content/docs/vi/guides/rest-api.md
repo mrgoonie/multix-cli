@@ -49,7 +49,7 @@ trong `security`.
 | Scope | Cho phép |
 |---|---|
 | `account` | `/provider-keys`, `/storage` và `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/jobs` và `/events` (tiêu credit provider). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-reviews`, `/model-notes`, `/jobs` và `/events` (tiêu credit provider). |
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
@@ -96,7 +96,11 @@ Mọi path đều tương đối với `/api/v1`.
 | `PUT` | `/storage` | Kiểm tra quyền truy cập bucket, rồi lưu cấu hình lưu trữ. |
 | `DELETE` | `/storage` | Xóa cấu hình lưu trữ. |
 | `GET` | `/catalog[?group=&task=&model=]` | Các lệnh CLI server chạy được; cùng payload và bộ lọc với `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`. Xem [Danh mục](/vi/commands/catalog/). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`. Xem [Danh mục](/vi/commands/catalog/). Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=`), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
+| `POST` | `/model-reviews` | Lưu [review team hoặc public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering (một review cho mỗi offering và use case); cùng các trường với `multix_model_review`. |
+| `PATCH`, `DELETE` | `/model-reviews/{id}` | Sửa (`null` xóa một trường) hoặc xóa review của chính bạn; review của người khác trả về `404`. |
+| `POST` | `/model-notes` | Thêm ghi chú use case team hoặc public (`201`). |
+| `PATCH`, `DELETE` | `/model-notes/{id}` | Sửa hoặc xóa ghi chú của chính bạn. |
 | `POST` | `/jobs` | Chạy một lệnh CLI; cùng input với `multix_run`. |
 | `GET` | `/jobs/{id}` | Trạng thái job, output, stdout và phần cuối stderr. |
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |

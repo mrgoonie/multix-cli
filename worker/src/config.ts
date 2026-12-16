@@ -23,6 +23,7 @@ import {
   PROVIDER_SECRET_NAMES,
   type ProviderKeys,
 } from "./provider-secret-names.js";
+import type { ReviewBookNamespace } from "./reviews/review-book.js";
 import type { AccountSkillsNamespace } from "./skills/account-skills.js";
 
 export interface RateLimiter {
@@ -122,6 +123,13 @@ export interface WorkerEnv extends ServerSettings {
   MULTIX_EVENTS?: AccountEventsNamespace;
   /** Durable Object namespace of AccountSkills (each account's versioned skills registry). */
   MULTIX_SKILLS?: AccountSkillsNamespace;
+  /** Durable Object namespace of CatalogReviews (the server's team and public catalogue reviews). */
+  MULTIX_REVIEWS?: ReviewBookNamespace;
+  /**
+   * Comma-separated GitHub logins and/or verified emails (like MULTIX_ALLOWED_USERS)
+   * that may delete any team or public review or note. Empty: only authors remove theirs.
+   */
+  MULTIX_REVIEW_MODERATORS?: string;
   /** Jobs one account may run at the same time (default 2, at most 50). */
   MULTIX_MAX_JOBS_PER_ACCOUNT?: string;
   /** Jobs the server may run at the same time (default 10, at most 1000; keep <= containers max_instances). */

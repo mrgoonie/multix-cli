@@ -172,7 +172,7 @@ export const EN = {
     scopesLegend: "Scopes of the new key (fixed once it is created)",
     scopeHelp: {
       account: "provider keys, storage and API keys",
-      jobs: "catalogs, jobs and job events: spends provider credits",
+      jobs: "catalogs, model reviews, jobs and job events: spends provider credits",
       skills: "author, publish and share skills",
       workflows: "describe workflows, start, read and cancel runs, withdraw authorizations",
       "workflows:authorize":

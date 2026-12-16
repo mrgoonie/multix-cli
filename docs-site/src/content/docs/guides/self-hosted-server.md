@@ -18,10 +18,11 @@ SQLite file. Use it on your own host, in Docker Compose or on Kubernetes.
   [Job execution](#job-execution)). Without it, `multix_run`,
   `multix_job_status` and `multix_job_cancel` are not listed, the REST job
   routes answer `503`, and a workflow cannot start a run. `multix_catalog`,
-  `multix_model_catalog`, skills, events, accounts, API keys and the dashboard
-  work either way.
-- **Storage:** OAuth state, accounts, encrypted provider keys, skills and event
-  subscriptions are kept in `$MULTIX_DATA_DIR/multix.sqlite` (default
+  `multix_model_catalog`, team and public catalogue reviews, skills, events,
+  accounts, API keys and the dashboard work either way (without jobs, a review
+  cannot be marked verified with a `job_id`).
+- **Storage:** OAuth state, accounts, encrypted provider keys, skills, event
+  subscriptions and team and public catalogue reviews are kept in `$MULTIX_DATA_DIR/multix.sqlite` (default
   `/data/multix.sqlite`, WAL mode) instead of KV and Durable Objects.
 - **Single replica.** Rate limits are counted in memory and one process owns
   the SQLite file. Run exactly one instance.
@@ -277,6 +278,7 @@ Sign-in:
 | `MULTIX_BOOTSTRAP_TOKEN` | Optional bootstrap token (32+ characters). Without it a token is generated and printed at each start until the admin exists. When set, it also enables the one-time [owner claim](#claim-the-owner-from-a-server) at `POST /api/v1/bootstrap/claim`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Optional GitHub sign-in. |
 | `MULTIX_ALLOWED_USERS` | GitHub logins or verified emails allowed to sign in with GitHub. Empty allows no GitHub account. |
+| `MULTIX_REVIEW_MODERATORS` | Optional: GitHub logins, verified emails or local usernames that may remove any [team or public catalogue review](/commands/catalog/#team-and-public-reviews) or note. |
 
 Server:
 

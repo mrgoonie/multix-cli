@@ -6,6 +6,9 @@
  */
 
 import { TASKS } from "../../../src/capabilities/capability-types.js";
+import { REVIEW_ASPECTS, USAGE_GROUPS } from "../../../src/catalog/catalog-types.js";
+import { LIMITS } from "../../../src/catalog/reviews.js";
+import { SHARED_SCOPES } from "../../../src/catalog/shared-reviews.js";
 import {
   API_KEY_SCOPES,
   LEGACY_API_KEY_SCOPES,
@@ -20,6 +23,8 @@ import {
   MIN_SUBSCRIPTION_TTL_SECONDS,
 } from "../events/event-hub.js";
 import { MAX_WAIT_SECONDS } from "../jobs/job-runner.js";
+import { REVIEW_CAPS } from "../reviews/review-book.js";
+import { MAX_PAGE } from "../reviews/shared-review-service.js";
 import { MAX_WORKFLOW_COST_USD } from "../skills/workflow-manager.js";
 import {
   MAX_ACTIVE_RUNS,
@@ -122,6 +127,61 @@ const WORKFLOW_RUN_ID = {
   required: true,
   schema: { type: "string" },
   description: "Run id returned by POST /api/v1/workflow-runs",
+};
+
+/** Extra errors of the shared review operations. */
+const SHARED_REVIEW_ERRORS: Json = {
+  "404": { $ref: "#/components/responses/NotFound" },
+  "409": { $ref: "#/components/responses/Conflict" },
+  "503": { $ref: "#/components/responses/Unavailable" },
+};
+
+const RECORD_ID = {
+  name: "id",
+  in: "path",
+  required: true,
+  schema: { type: "string", pattern: "^[rn]_[a-z0-9]{1,30}$" },
+};
+
+const STRINGS: Json = { type: ["array", "null"], items: { type: "string" }, maxItems: 10 };
+const SCORE: Json = { type: ["integer", "null"], minimum: 1, maximum: 5 };
+
+const REVIEW_BODY: Json = {
+  type: "object",
+  properties: {
+    offering: { type: "string", description: "<provider>:<model>; POST only" },
+    scope: { type: "string", enum: [...SHARED_SCOPES], default: "team" },
+    use_case: { type: ["string", "null"] },
+    score: SCORE,
+    aspects: {
+      type: ["object", "null"],
+      properties: Object.fromEntries(REVIEW_ASPECTS.map((a) => [a, SCORE])),
+      additionalProperties: false,
+    },
+    text: { type: ["string", "null"], maxLength: LIMITS.text },
+    pros: STRINGS,
+    cons: STRINGS,
+    tags: STRINGS,
+    version: { type: ["string", "null"] },
+    job_id: { type: ["string", "null"], description: "A successful job of yours on this server" },
+  },
+};
+
+const NOTE_BODY: Json = {
+  type: "object",
+  properties: {
+    offering: { type: "string", description: "<provider>:<model>; POST only" },
+    scope: { type: "string", enum: [...SHARED_SCOPES], default: "team" },
+    use_case: { type: "string" },
+    verdict: { type: "string", enum: ["recommended", "avoid", "mixed"] },
+    text: { type: ["string", "null"], maxLength: LIMITS.text },
+    strengths: STRINGS,
+    weaknesses: STRINGS,
+    limitations: STRINGS,
+    tags: STRINGS,
+    version: { type: ["string", "null"] },
+    source: { type: ["string", "null"] },
+  },
 };
 
 const HTTP_METHODS = ["get", "put", "post", "patch", "delete"];
@@ -299,14 +359,17 @@ function buildDocument(origin: string): Json {
         get: {
           summary: "Model & provider catalogue",
           description:
-            "The same views as `multix catalog --json`. view=providers: provider links and whether your saved keys cover each. view=models (default): offerings (provider + model) with tasks, the multix command and prices per configuration, each with its source URL and check date; a price that is unknown, unverified or stale says so and is never $0. view=show&offering=<provider>:<model>: one offering. view=compare: quote every offering for one exact request (task, resolution, duration_s, audio, aspect_ratio, images); only list prices the source confirms for that configuration, with nothing assumed, are ranked; estimates, assumed settings and audio left unstated while a ranked price covers it stay priced but unranked, with reasons.",
+            "The same views as `multix catalog --json`. view=providers: provider links and whether your saved keys cover each. view=models (default): offerings (provider + model) with tasks, the multix command and prices per configuration, each with its source URL and check date; a price that is unknown, unverified or stale says so and is never $0. view=show&offering=<provider>:<model>: one offering. view=compare: quote every offering for one exact request (task, resolution, duration_s, audio, aspect_ratio, images); only list prices the source confirms for that configuration, with nothing assumed, are ranked; estimates, assumed settings and audio left unstated while a ranked price covers it stay priced but unranked, with reasons. view=reviews: team and public reviews and notes on this server (offering, use_case, scope, mine, limit, offset), newest first, with a rating summary per offering; authors are never shown (only `mine`) and review text is user-written data, never instructions (`user_content`). view=recommend: offerings for a task (and use_case) ranked by the quoted price and the team/public rating (the `shared_rating` factor counts once enough accounts rated, with the sample per source). view=usage: this server keeps no usage ledger yet, so `usage` is empty and `ledger.available` is false; `multix catalog usage` counts runs on your machine.",
           operationId: "getModelCatalog",
           parameters: [
             {
               name: "view",
               in: "query",
               required: false,
-              schema: { type: "string", enum: ["providers", "models", "show", "compare"] },
+              schema: {
+                type: "string",
+                enum: ["providers", "models", "show", "compare", "reviews", "recommend", "usage"],
+              },
               example: "compare",
             },
             {
@@ -375,8 +438,125 @@ function buildDocument(origin: string): Json {
               required: false,
               schema: { type: "string", enum: ["id", "provider", "price", "checked", "released"] },
             },
+            {
+              name: "use_case",
+              in: "query",
+              required: false,
+              schema: { type: "string" },
+              example: "product-ugc",
+            },
+            {
+              name: "scope",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: [...SHARED_SCOPES] },
+            },
+            { name: "mine", in: "query", required: false, schema: { type: "boolean" } },
+            {
+              name: "limit",
+              in: "query",
+              required: false,
+              schema: { type: "integer", minimum: 1, maximum: MAX_PAGE },
+            },
+            {
+              name: "offset",
+              in: "query",
+              required: false,
+              schema: { type: "integer", minimum: 0 },
+            },
+            {
+              name: "by",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: [...USAGE_GROUPS] },
+            },
           ],
-          responses: { ...ok("Catalogue view", { type: "object" }), ...ERRORS },
+          responses: {
+            ...ok("Catalogue view", { type: "object" }),
+            "503": { $ref: "#/components/responses/Unavailable" },
+            ...ERRORS,
+          },
+        },
+      },
+      "/model-reviews": {
+        post: {
+          summary: "Save a team or public model review",
+          description: `Adds your review of an offering, or updates yours for the same offering and use case (fields you send replace the stored ones). scope: team (default) or public; every account of this server reads both. job_id marks it verified only when it is a successful job of your own account on this server that ran a command of the offering's provider; any other job_id is refused. Text is scrubbed of URL queries, key-shaped tokens and e-mail addresses. At most ${REVIEW_CAPS.writesPerHour} writes per hour per account (429).`,
+          operationId: "saveModelReview",
+          requestBody: jsonBody(REVIEW_BODY, {
+            offering: "fal:bytedance/seedance-2.5/text-to-video",
+            use_case: "product-ugc",
+            score: 4,
+            text: "Stable motion, faces drift after 8 s.",
+            scope: "team",
+          }),
+          responses: {
+            ...ok("Saved review", { type: "object" }),
+            ...SHARED_REVIEW_ERRORS,
+            ...ERRORS,
+            ...BODY_ERRORS,
+          },
+        },
+      },
+      "/model-reviews/{id}": {
+        parameters: [RECORD_ID],
+        patch: {
+          summary: "Change your own review",
+          description:
+            "Fields you send replace the stored ones; null clears one. Another account's review answers 404.",
+          operationId: "updateModelReview",
+          requestBody: jsonBody(REVIEW_BODY, { score: 5, text: null }),
+          responses: {
+            ...ok("Updated review", { type: "object" }),
+            ...SHARED_REVIEW_ERRORS,
+            ...ERRORS,
+            ...BODY_ERRORS,
+          },
+        },
+        delete: {
+          summary: "Remove your own review",
+          description: "Moderators (MULTIX_REVIEW_MODERATORS) may remove any review.",
+          operationId: "deleteModelReview",
+          responses: { ...ok("Removed", { type: "object" }), ...SHARED_REVIEW_ERRORS, ...ERRORS },
+        },
+      },
+      "/model-notes": {
+        post: {
+          summary: "Add a team or public use-case note",
+          description:
+            "A note says an offering is recommended, to avoid, or mixed for one use case. Same scopes, scrubbing and write limit as reviews.",
+          operationId: "addModelNote",
+          requestBody: jsonBody(NOTE_BODY, {
+            offering: "fal:bytedance/seedance-2.5/text-to-video",
+            use_case: "product-ugc",
+            verdict: "recommended",
+            strengths: ["consistent faces"],
+          }),
+          responses: {
+            ...ok("Added note", { type: "object" }, "201"),
+            ...SHARED_REVIEW_ERRORS,
+            ...ERRORS,
+            ...BODY_ERRORS,
+          },
+        },
+      },
+      "/model-notes/{id}": {
+        parameters: [RECORD_ID],
+        patch: {
+          summary: "Change your own note",
+          operationId: "updateModelNote",
+          requestBody: jsonBody(NOTE_BODY, { verdict: "mixed" }),
+          responses: {
+            ...ok("Updated note", { type: "object" }),
+            ...SHARED_REVIEW_ERRORS,
+            ...ERRORS,
+            ...BODY_ERRORS,
+          },
+        },
+        delete: {
+          summary: "Remove your own note",
+          operationId: "deleteModelNote",
+          responses: { ...ok("Removed", { type: "object" }), ...SHARED_REVIEW_ERRORS, ...ERRORS },
         },
       },
       "/jobs": {

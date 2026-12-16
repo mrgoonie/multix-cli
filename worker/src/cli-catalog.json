@@ -16809,7 +16809,7 @@
             {
               "long": "--scope",
               "flags": "--scope <scope>",
-              "description": "private (default, ~/.multix) or project (./.multix)",
+              "description": "private (default, ~/.multix) or project (./.multix); team and public reviews live on a multix server (MCP multix_model_review, REST /api/v1/model-reviews)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16930,7 +16930,7 @@
             {
               "long": "--scope",
               "flags": "--scope <scope>",
-              "description": "private (default, ~/.multix) or project (./.multix)",
+              "description": "private (default, ~/.multix) or project (./.multix); team and public reviews live on a multix server (MCP multix_model_review, REST /api/v1/model-reviews)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -17018,7 +17018,7 @@
             {
               "long": "--scope",
               "flags": "--scope <scope>",
-              "description": "private (default) or project",
+              "description": "private (default) or project; team and public notes live on a multix server (MCP multix_model_review, REST /api/v1/model-notes)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

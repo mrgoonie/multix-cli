@@ -25,6 +25,7 @@ import { BodyTooLargeError, originAllowed, readBodyLimited } from "./http-guards
 import { SECURITY_HEADERS, jsonRpcError, text } from "./http-responses.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { createMcpServer } from "./mcp-server.js";
+import type { ReviewsContext } from "./reviews/shared-review-service.js";
 import type { SkillsContext } from "./skills/skill-catalog.js";
 import type { AuthoringContext } from "./skills/skill-manager.js";
 
@@ -37,6 +38,8 @@ export interface McpDeps {
   skills?: SkillsContext;
   /** The caller's own registry for multix_skills_manage (absent = no authoring tool). */
   authoring?: AuthoringContext;
+  /** The server's team and public catalogue reviews (absent = no review store). */
+  reviews?: ReviewsContext;
 }
 
 /**
@@ -116,6 +119,7 @@ export async function handleMcpRequest(
     jobs: deps.jobs,
     skills: deps.skills,
     authoring: deps.authoring,
+    reviews: deps.reviews,
     era: "legacy",
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -162,6 +166,7 @@ async function handleModern(
         events: deps.events,
         skills: deps.skills,
         authoring: deps.authoring,
+        reviews: deps.reviews,
         era: "modern",
       }),
     { legacy: "reject", responseMode: "json", maxRequestBodySize: MAX_BODY_BYTES },
