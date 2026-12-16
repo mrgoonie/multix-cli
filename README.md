@@ -6,6 +6,14 @@ AI multimodal CLI — generate images/video/speech/music, analyze and transcribe
 
 Supports **OpenAI** (image, image edits, TTS, STT, optional Codex image driver), **Gemini** (analyze, transcribe, generate, Omni Flash video generation and editing, Flash TTS, Lyria music), **MiniMax** (image, video, speech, music), **OpenRouter** (image generation, image-to-video, TTS, STT), **Leonardo.Ai** (image, video, upscale), **BytePlus** (Seedream image, Seedance video, Hyper3D / Hitem3d 3D), **Cloudflare** (Workers AI image and speech; AI Gateway-routed Replicate video), **ElevenLabs** (TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment), **Fish Audio** (native Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design, voice cloning, voice models), **fal.ai** (generic model runner, image, video, text-to-speech via the fal queue API), and **Atlas Cloud** (any model: image, image edit, video, audio, 3D, with resumable async predictions), **Replicate** (generic model runner, image, video, async prediction status/cancel via the direct Replicate API), **Runway** (Gen-4.5 and Gen-4 Turbo video, Gen-4 images, resumable task status/cancel), **HeyGen** (v3 Video Agent prompt-to-video, scripted avatar videos, video translation, lipsync, TTS), **Sume** (any image or video model in Sume's catalog, including lip-sync and captions, on one key, with resumable or cancellable jobs), **TopView** (Legacy API product marketing videos, talking and product avatars, product shots; API Platform models such as Seedance, Wan and GPT Image 2), **ToAPIs** (reseller: Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux and more on one key).
 
+## Demo
+
+| Website | Quick start |
+|---|---|
+| ![multix website hero: give every AI agent eyes, ears, a voice and imagination](docs-site/public/images/demo-website-hero.webp) | ![multix website quick start: install in one line, CLI, MCP and REST surfaces](docs-site/public/images/demo-website-quick-start.webp) |
+| **MCP dashboard** | **Models and prices** |
+| ![multix MCP dashboard: setup steps, MCP URL and provider status](docs-site/public/images/demo-mcp-dashboard.webp) | ![multix models and prices catalog with task, provider and price filters](docs-site/public/images/demo-models-and-prices.webp) |
+
 ## Documentation
 
 Read the full command reference at [multix.zuey.me](https://multix.zuey.me).
