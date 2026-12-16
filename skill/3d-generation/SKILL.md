@@ -1,7 +1,7 @@
 ---
 name: 3d-generation
 description: Generate 3D models with multix through WaveSpeedAI Seed3D/Tripo/Hunyuan/Meshy, fal.ai Hi3D/Tripo/Hunyuan/Meshy, BytePlus and Atlas Cloud. Use when the user asks for a 3D model, mesh or asset from views or a description.
-version: 1.30.2 # x-release-please-version
+version: 1.31.1 # x-release-please-version
 license: MIT
 metadata:
   tasks: 3d
