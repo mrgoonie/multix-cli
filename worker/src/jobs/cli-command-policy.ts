@@ -17,6 +17,8 @@
  */
 
 import { BYTEPLUS_3D_MODELS } from "../../../src/providers/byteplus/models.js";
+import { FAL_3D_PRESETS } from "../../../src/providers/fal/three-d-models.js";
+import { WAVESPEED_3D_MODELS } from "../../../src/providers/wavespeed/models.js";
 import type { ProviderSecretName } from "../provider-secret-names.js";
 
 /** `file`: one or more downloaded files (repeatable when the CLI option is). `dir`: a directory of them. */
@@ -162,8 +164,7 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "scene reject",
   "scene status",
   "scene export",
-  // A long-lived WebSocket stream (Lyria RealTime) with no published price;
-  // a request/response job cannot steer it or bound its spend.
+  // Retired: Google shut down Lyria RealTime on 2026-12-15, so the command only refuses.
   "gemini music-live",
 ]);
 
@@ -212,12 +213,13 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "gemini extract": { fileOptions: { files: "file" } },
   "gemini generate": { caps: IMAGE_COUNT, priceOptions: IMAGE_SIZE },
   "gemini image-to-image": { fileOptions: { ref: "file" } },
-  // One flat price per song; the length is not an option. lyria-3.5 costs twice
-  // the default clip model and no operator cap bounds that. --model has no CLI
-  // default (GEMINI_MUSIC_MODEL), so any --model goes through the uncapped-spend
-  // gate; omitting it runs the clip model.
+  // One flat price per song; the length is not an option. The default clip
+  // model is $0.04, lyria-3.5 $0.08 (twice that) and lyria-4 $0.10 (two and a
+  // half times), and no operator cap bounds the model choice. --model has no CLI default (GEMINI_MUSIC_MODEL), so any --model goes
+  // through the uncapped-spend gate; omitting it runs the clip model.
+  // --audio (lyria-4) comes from `inputs` like --image.
   "gemini generate-music": {
-    fileOptions: { image: "file", "lyrics-file": "file" },
+    fileOptions: { image: "file", "lyrics-file": "file", audio: "file" },
     priceOptions: ["model"],
   },
   // Gemini Omni video only (Veo is forced out): when --duration or --resolution
@@ -288,6 +290,7 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   },
   "fish voice-design": { caps: { count: ["count"] } },
   "fish clone": { fileOptions: { sample: "file", "transcript-file": "file" } },
+  "fish dictionaries publish": { fileOptions: { "rules-file": "file" } },
   "leonardo generate": {
     caps: { count: ["num"] },
     // --quality defaults to HIGH, the dearest tier, so it is not listed.
@@ -366,6 +369,20 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   // `--file key=path` maps a model field to a local file and `--receipt` takes
   // a local path; neither is expressible remotely (pass URLs in --input).
   "fal run": { unsupported: ["file", "receipt"], uncappedSpend: PASS_THROUGH },
+  "fal 3d": {
+    fileOptions: { ref: "file" },
+    allowedValues: { model: FAL_3D_PRESETS.map((m) => m.id) },
+    uncappedSpend: "3D texture and geometry settings change per-run price",
+    uncappedOptions: ["input"],
+  },
+  "wavespeed run": { unsupported: ["file"], uncappedSpend: PASS_THROUGH },
+  "wavespeed 3d": {
+    fileOptions: { ref: "file" },
+    allowedValues: { model: WAVESPEED_3D_MODELS.map((m) => m.id) },
+    uncappedSpend: "3D model and settings determine cost",
+    uncappedOptions: ["input"],
+  },
+  "wavespeed upload": { filePositionals: ["file"] },
   "fal upload": { filePositionals: ["file"] },
   "fal image": { caps: IMAGE_COUNT, priceOptions: ["image-size"] },
   "fal video": {
@@ -569,6 +586,7 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
   cloudflare: ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_AI_GATEWAY_ID"],
   elevenlabs: ["ELEVENLABS_API_KEY"],
   fal: ["FAL_KEY"],
+  wavespeed: ["WAVESPEED_API_KEY"],
   atlas: ["ATLASCLOUD_API_KEY"],
   fish: ["FISH_API_KEY"],
   replicate: ["REPLICATE_API_TOKEN", "REPLICATE_API_KEY"],

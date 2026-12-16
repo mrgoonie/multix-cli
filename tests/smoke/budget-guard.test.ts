@@ -17,6 +17,7 @@ import { isolatedEnv } from "./child-env.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(__dirname, "../../dist/cli.js");
 const FAKE_ELEVENLABS = pathToFileURL(path.join(__dirname, "fixtures/fake-elevenlabs-fetch.mjs"));
+const FAKE_ATLAS = pathToFileURL(path.join(__dirname, "fixtures/fake-atlas-fetch.mjs"));
 const SPAWN_TIMEOUT = 15_000;
 const VI = "Xin chào thế giới";
 const HAS_FFPROBE = spawnSync("ffprobe", ["-version"], { stdio: "ignore" }).status === 0;
@@ -67,6 +68,7 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       ELEVENLABS_API_KEY: "test-key-not-real",
       GEMINI_API_KEY: "test-key-not-real",
       OPENROUTER_API_KEY: "test-key-not-real",
+      ATLASCLOUD_API_KEY: "test-key-not-real",
       MULTIX_HISTORY: "1",
       MULTIX_HISTORY_FILE: path.join(tmp, "h.jsonl"),
       // Any real request would fail fast instead of hanging.
@@ -103,9 +105,10 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
 
   it("--max-cost refuses an unknown price before any request", async () => {
     const result = await run(
-      ["openai", "generate", "--prompt", "a cat", "--max-cost", "1", "--json"],
+      ["cloudflare", "generate", "--prompt", "a cat", "--max-cost", "1", "--json"],
       {
-        OPENAI_API_KEY: "test-key-not-real",
+        CLOUDFLARE_API_TOKEN: "test-key-not-real",
+        CLOUDFLARE_ACCOUNT_ID: "test-account",
       },
     );
     expect(result.exitCode).toBe(2);
@@ -114,6 +117,25 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     expect(out.estimate).toMatchObject({ status: "unknown", high_usd: null });
     expect(out.next[0]).toContain("--estimate");
     expect(out.next[0]).not.toContain("--max-cost");
+  });
+
+  it("the retired gemini music-live refuses --estimate and --max-cost as a plain run does", async () => {
+    const replacement = "multix gemini generate-music --model lyria-4 --prompt <text>";
+    for (const flags of [
+      [],
+      ["--estimate"],
+      ["--max-cost", "1"],
+      ["--estimate", "--max-cost", "1"],
+    ]) {
+      const result = await run(["gemini", "music-live", "--prompt", "techno", ...flags, "--json"]);
+      expect(result.exitCode, flags.join(" ")).toBe(3);
+      const out = envelope(result.stdout);
+      expect(out).toMatchObject({ ok: false, error: { code: "CONFIG_ERROR", retryable: false } });
+      expect(out.error.message).toContain("gemini music-live is retired");
+      expect(out.estimate_only ?? false).toBe(false);
+      expect(out.budget?.code).not.toBe("BUDGET_UNPROVEN");
+      expect(out.next).toContain(replacement);
+    }
   });
 
   it("--max-cost refuses an estimated ceiling unless --cost-policy estimate", async () => {
@@ -162,6 +184,50 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     });
     expect(out.cost.actual_usd).toBeCloseTo(0.00136, 9);
     expect(ledger()[0].cost.operation_id).toBe("job-42");
+  });
+
+  it("generate --estimate prices a provider's default image and video model", async () => {
+    const image = await run([
+      "generate",
+      "image",
+      "--provider",
+      "replicate",
+      "a fox",
+      "--estimate",
+      "--json",
+    ]);
+    expect(image.exitCode).toBe(0);
+    expect(envelope(image.stdout).estimate).toMatchObject({
+      status: "estimated",
+      model: "black-forest-labs/flux-schnell",
+      high_usd: 0.003,
+      upper_bound: "proven",
+      rate: { source: "https://replicate.com/black-forest-labs/flux-schnell" },
+    });
+    const video = await run([
+      "generate",
+      "video",
+      "--provider",
+      "minimax",
+      "a fox",
+      "--max-cost",
+      "0.1",
+      "--json",
+    ]);
+    expect(video.exitCode).toBe(2);
+    expect(envelope(video.stdout).error.code).toBe("BUDGET_EXCEEDED");
+    const unpriced = await run([
+      "generate",
+      "image",
+      "--provider",
+      "leonardo",
+      "a fox",
+      "--max-cost",
+      "1",
+      "--json",
+    ]);
+    expect(unpriced.exitCode).toBe(2);
+    expect(envelope(unpriced.stdout).error.code).toBe("BUDGET_UNPROVEN");
   });
 
   it("--estimate prices openrouter tts from the OpenRouter catalog and sends nothing", async () => {
@@ -358,5 +424,55 @@ describe("budget guards (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     expect(result.exitCode).not.toBe(0);
     const out = envelope(result.stdout);
     expect(out.cost).toMatchObject({ role: "charge", status: "uncertain", actual_usd: null });
+  });
+
+  it("an Atlas run reports the prediction's data.price as its actual cost", async () => {
+    const result = await run(
+      [
+        "atlas",
+        "run",
+        "meshy-v7/multi-image-to-3d",
+        "--type",
+        "image",
+        "--input",
+        '{"image_urls":["https://cdn.test/a.png"]}',
+        "--no-validate",
+        "--no-download",
+        "--json",
+      ],
+      {},
+      FAKE_ATLAS,
+    );
+    expect(result.stderr).not.toContain("test-key-not-real");
+    expect(result.exitCode).toBe(0);
+    const out = envelope(result.stdout);
+    expect(out.usage).toMatchObject({ cost_usd: 0.66, credits: 30 });
+    expect(out.usage.sources.cost_usd).toEqual(["api.atlascloud.ai body.data.price"]);
+    expect(out.cost).toMatchObject({
+      role: "charge",
+      status: "settled",
+      actual_usd: 0.66,
+      actual_source: "provider_reported",
+      provider_reported: { cost_usd: 0.66, credits: 30 },
+    });
+    expect(ledger()[0].cost).toMatchObject({
+      actual_usd: 0.66,
+      actual_source: "provider_reported",
+    });
+
+    // `atlas status` reads the same charge from the prediction.
+    const status = await run(["atlas", "status", "pred-3d-1", "--json"], {}, FAKE_ATLAS);
+    expect(status.exitCode).toBe(0);
+    expect(envelope(status.stdout).cost).toMatchObject({
+      role: "observation",
+      actual_usd: 0.66,
+      actual_source: "provider_reported",
+    });
+    // One operation: the run and the status read count the charge once.
+    const stats = await run(["history", "stats", "--json"]);
+    expect(stats.exitCode).toBe(0);
+    expect(envelope(stats.stdout).data).toEqual([
+      expect.objectContaining({ provider: "atlas", runs: 2, cost_usd: 0.66, credits: 30 }),
+    ]);
   });
 });

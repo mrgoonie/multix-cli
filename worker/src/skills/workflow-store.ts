@@ -20,6 +20,13 @@ export const MAX_ACTIVE_RUNS = 5;
 /** Runs kept per account; the oldest finished ones are dropped first. */
 export const MAX_STORED_RUNS = 50;
 export const MAX_AUTHORIZATIONS = 200;
+/**
+ * A running run that no request has updated for this long expires: it fails
+ * and frees its active-run slot (WorkflowManager.expireIdleRuns). A run moves
+ * only when it is read, and one job is capped at 30 minutes, so a run this
+ * idle has been abandoned.
+ */
+export const RUN_IDLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
 export interface WorkflowAuthorization {
   /** Random id: a run keeps it, so a revoked and re-granted authorization does not revive old runs. */
@@ -105,6 +112,8 @@ export interface WorkflowRunSummary {
   uri: string;
   currentStep: string | null;
   createdAt: number;
+  /** Last save of the run; absent in index entries written before it was kept. */
+  updatedAt?: number;
 }
 
 export function summarize(run: WorkflowRun): WorkflowRunSummary {
@@ -114,6 +123,7 @@ export function summarize(run: WorkflowRun): WorkflowRunSummary {
     uri: run.uri,
     currentStep: run.status === "running" ? (run.steps[run.step]?.id ?? null) : null,
     createdAt: run.createdAt,
+    updatedAt: run.updatedAt,
   };
 }
 

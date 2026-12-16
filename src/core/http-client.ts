@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { type DownloadTemp, openDownloadTemp } from "./download-temp.js";
 import { resolveKey } from "./env-loader.js";
 import { ConfigError, HttpError, MultixError } from "./errors.js";
 import { toFetchError } from "./fetch-error.js";
@@ -179,9 +180,12 @@ export async function downloadToFile(url: string, opts: DownloadOptions): Promis
 
   // Unique per process and call, so concurrent downloads to one dest never share it.
   const part = `${dest}.${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.part`;
+  let temp: DownloadTemp | undefined;
   let fileStream: fs.WriteStream | undefined;
   try {
-    fileStream = fs.createWriteStream(part);
+    // Opened synchronously so a signal handler can close and delete it (discardDownloadTemp).
+    temp = openDownloadTemp(part);
+    fileStream = temp.stream;
     await pipeline(
       Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]),
       countBytes,
@@ -197,6 +201,8 @@ export async function downloadToFile(url: string, opts: DownloadOptions): Promis
     }
     removeQuietly(part);
     throw err;
+  } finally {
+    temp?.release();
   }
   return { dest, contentType: response.headers.get("content-type") ?? undefined, bytes };
 }

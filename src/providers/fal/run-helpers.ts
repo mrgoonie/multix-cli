@@ -371,12 +371,15 @@ function extFromContentType(contentType: string | undefined): string | undefined
 /**
  * Download every extracted media URL into outDir with a `fal-<request_id>-<n>.<ext>`
  * name. Any partially-written file from a failed download is removed.
+ * `logSaved: false` leaves the "Saved" line to a caller that renames the files
+ * afterwards (WebP finalize), so it names the delivered path.
  */
 export async function downloadResultMedia(
   urls: string[],
   outDir: string,
   requestId: string,
   logger: Logger,
+  { logSaved = true }: { logSaved?: boolean } = {},
 ): Promise<string[]> {
   const saved: string[] = [];
   for (let i = 0; i < urls.length; i++) {
@@ -401,7 +404,8 @@ export async function downloadResultMedia(
         }
       }
       saved.push(filepath);
-      logger.success(`Saved ${filepath}`);
+      if (logSaved) logger.success(`Saved ${filepath}`);
+      else logger.debug(`Downloaded ${filepath}`);
     } catch (e) {
       fs.rmSync(filepath, { force: true });
       logger.warn(`Download failed for ${redactUrl(url)}: ${e instanceof Error ? e.message : e}`);

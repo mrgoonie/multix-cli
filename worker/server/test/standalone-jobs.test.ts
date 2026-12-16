@@ -276,7 +276,12 @@ describe("standalone multix-server job execution", () => {
     const created = await fetch(`${base}/dashboard/api-keys`, {
       method: "POST",
       headers: { origin: base, cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ csrf, name: "ci" }),
+      body: new URLSearchParams([
+        ["csrf", csrf],
+        ["name", "ci"],
+        ["scope", "account"],
+        ["scope", "jobs"],
+      ]),
     });
     apiKey = /mxk_[A-Za-z0-9_-]+/.exec(await created.text())?.[0] ?? "";
     expect(apiKey).not.toBe("");

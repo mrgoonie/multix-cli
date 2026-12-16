@@ -33,7 +33,7 @@ afterEach(() => {
   run.ids = [];
   run.idCalls = new Map();
   run.requestModel = undefined;
-  run.resolvedModel = undefined;
+  run.generation = undefined;
   run.dryRun = false;
   run.postAmountsReserved = undefined;
 });

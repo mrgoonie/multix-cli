@@ -8,6 +8,7 @@
 
 import fs from "node:fs";
 import {
+  ATLAS_MEDIA_COMMANDS,
   type CommandDefaults,
   type CostPolicy,
   checkBudget,
@@ -19,23 +20,39 @@ import {
 } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
 import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/cost-receipt.js";
+import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
+import { klingPreviewRun } from "../budget/kling-preview-cost.js";
 import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
+import { atlasMediaPriceSnapshot } from "../commands/agent/atlas-media-prices.js";
 import { envDefault } from "../core/env-default.js";
 import { BudgetError } from "../core/errors.js";
 import { parseJsonInput } from "../core/json-input.js";
-import { atlasDefaultModel } from "../providers/atlascloud/commands/env.js";
+import {
+  atlasDefaultModel,
+  createAtlasClientFromEnv,
+} from "../providers/atlascloud/commands/env.js";
 import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
+import { BYTEPLUS_DEFAULTS } from "../providers/byteplus/models.js";
 import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
-import { turnsToSpeakerText } from "../providers/fish/tts-request.js";
-import { getDefaultModel } from "../providers/gemini/models.js";
+import { dictionariesFromJson, turnsToSpeakerText } from "../providers/fish/tts-request.js";
+import { refuseMusicLive } from "../providers/gemini/commands/music-live.js";
+import { IMAGE_MODEL_FALLBACK, getDefaultModel } from "../providers/gemini/models.js";
+import { MUSIC_LIVE_COMMAND } from "../providers/gemini/music-live-retired.js";
+import { TASK_DEFAULTS as MINIMAX_DEFAULTS } from "../providers/minimax/models.js";
+import { DEFAULT_OPENAI_IMAGE_MODEL } from "../providers/openai/models.js";
+import { DEFAULT_OPENROUTER_MODEL } from "../providers/openrouter/client.js";
 import {
   DEFAULT_OPENROUTER_TTS_MODEL,
   OPENROUTER_TTS_MODEL_ENV,
 } from "../providers/openrouter/speech-defaults.js";
+import { replicateImageModel, replicateVideoModel } from "../providers/replicate/node-client.js";
+import { runwayImageModel, runwayVideoModel } from "../providers/runway/node-client.js";
 import { SUME_IMAGE_MODEL_ENV, SUME_VIDEO_MODEL_ENV } from "../providers/sume/models.js";
 import { sumeCatalogSnapshot } from "../providers/sume/node-catalog.js";
 import { toapisDefaultModel } from "../providers/toapis/commands/env.js";
+import { readPlatformCatalog } from "../providers/topview/node-catalog-cache.js";
+import { topviewPlatformBaseUrl } from "../providers/topview/node-client.js";
 import { untrackedFetch } from "./fetch-telemetry.js";
 import { probeDuration } from "./output-file-inspect.js";
 import { jobIdentity, run } from "./run-state.js";
@@ -92,6 +109,22 @@ function fishTurnsText(path: unknown): string | undefined {
 }
 
 /**
+ * The dictionaries in `fish tts --dictionary-file`, so the estimate can apply
+ * inline alias rules (Fish bills the text after them). An unreadable or invalid
+ * file is left out: the command itself refuses it before sending.
+ */
+function fishDictionaryFile(path: unknown): CommandDefaults["fishDictionaries"] {
+  if (typeof path !== "string") return undefined;
+  try {
+    const stat = fs.statSync(path);
+    if (!stat.isFile() || stat.size > MAX_SPEECH_TEXT_FILE_BYTES) return undefined;
+    return dictionariesFromJson(JSON.parse(fs.readFileSync(path, "utf8").replace(/^\uFEFF/, "")));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Total length of an `elevenlabs music --plan` file: the sum of its sections'
  * (music_v1) or chunks' (music_v2) `duration_ms`. Unreadable files, plans
  * without them, or a section without a valid length stay unpriced.
@@ -121,11 +154,56 @@ export function musicPlanLengthMs(path: unknown): number | undefined {
   }
 }
 
+/** The default model of each image or video command, env overrides applied (as the command reads it). */
+const MEDIA_MODEL_DEFAULTS: Readonly<Record<string, (o: Record<string, unknown>) => string>> = {
+  "gemini generate": () => getDefaultModel("generate"),
+  "gemini image-to-image": () => IMAGE_MODEL_FALLBACK,
+  "minimax generate": () => MINIMAX_DEFAULTS.image,
+  "minimax image-to-image": () => MINIMAX_DEFAULTS.image,
+  "minimax generate-video": () => MINIMAX_DEFAULTS.video,
+  "openrouter generate": () => envDefault("OPENROUTER_IMAGE_MODEL", DEFAULT_OPENROUTER_MODEL),
+  "openrouter image-to-image": () =>
+    envDefault("OPENROUTER_IMAGE_MODEL", "google/gemini-2.5-flash-image"),
+  "fal image": () => FAL_DEFAULTS.imageModel,
+  "fal video": (o) => (o.imageUrl ? FAL_DEFAULTS.videoImageModel : FAL_DEFAULTS.videoModel),
+  "replicate image": () => replicateImageModel(),
+  "replicate video": () => replicateVideoModel(),
+  "byteplus generate": () => BYTEPLUS_DEFAULTS.imageModel,
+  "byteplus image-to-image": () => BYTEPLUS_DEFAULTS.imageModel,
+  "runway image": () => runwayImageModel(),
+  "runway video": () => runwayVideoModel(),
+  "gemini generate-video": () => getDefaultModel("generate-video"),
+  "gemini image-to-video": () => getDefaultModel("generate-video"),
+  "openai generate": () => envDefault("OPENAI_IMAGE_MODEL", DEFAULT_OPENAI_IMAGE_MODEL),
+  "openai image-to-image": () => envDefault("OPENAI_IMAGE_MODEL", DEFAULT_OPENAI_IMAGE_MODEL),
+  "openrouter image-to-video": () => envDefault("OPENROUTER_VIDEO_MODEL", "google/veo-3.1"),
+  "byteplus video": () => BYTEPLUS_DEFAULTS.videoModel,
+  "byteplus image-to-video": () => BYTEPLUS_DEFAULTS.videoModel,
+};
+
+/** The extra input `replicate image|video --input` sends (inline JSON or @file); unreadable input stays unpriced. */
+function replicateExtraInput(input: unknown): Record<string, unknown> | undefined {
+  if (typeof input !== "string") return undefined;
+  try {
+    return parseJsonInput(input);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Defaults a command resolves at run time (env overrides, file probes), not in commander. */
 export function runtimeDefaults(
   command: string,
   options: Record<string, unknown>,
 ): CommandDefaults {
+  const mediaModel = MEDIA_MODEL_DEFAULTS[command];
+  if (mediaModel) {
+    const mediaInput = command.startsWith("replicate ")
+      ? replicateExtraInput(options.input)
+      : undefined;
+    // An explicit --model wins in the estimator; this is only the command's own default.
+    return { model: mediaModel(options), ...(mediaInput ? { mediaInput } : {}) };
+  }
   if (command === "gemini generate-speech") return { model: getDefaultModel("generate-speech") };
   if (command === "gemini generate-music") return { model: getDefaultModel("generate-music") };
   if (command === "elevenlabs music" && options.plan !== undefined) {
@@ -144,9 +222,11 @@ export function runtimeDefaults(
         : options.textFile !== undefined
           ? textFileContent(options.textFile)
           : fishTurnsText(options.turnsFile);
+    const fishDictionaries = fishDictionaryFile(options.dictionaryFile);
     return {
       model: envDefault(FISH_TTS_MODEL_ENV, DEFAULT_FISH_TTS_MODEL),
       ...(text !== undefined ? { text } : {}),
+      ...(fishDictionaries ? { fishDictionaries } : {}),
     };
   }
   if (command === "speech generate") {
@@ -222,6 +302,125 @@ async function atlasDefaults(
   };
 }
 
+/** `fal run --file field=path`: the input fields the uploads will set. */
+function fileFields(files: unknown): string[] {
+  return (Array.isArray(files) ? files : [])
+    .filter((f): f is string => typeof f === "string" && f.includes("="))
+    .map((f) => f.slice(0, f.indexOf("=")).replace(/\[\]$/, "").trim())
+    .filter(Boolean);
+}
+
+/**
+ * Atlas's own price for one request (free; starts no task). Only when a price
+ * is asked for, never on a dry run; the quote is the account's, so it stays in
+ * this run's estimate and receipt and is never cached.
+ */
+async function atlasQuote(
+  body: Record<string, unknown>,
+  model: string,
+): Promise<AtlasQuote | AtlasQuoteFailure> {
+  if (run.dryRun) return { error: "not read on a dry run" };
+  let client: ReturnType<typeof createAtlasClientFromEnv>;
+  try {
+    client = createAtlasClientFromEnv(untrackedFetch());
+  } catch {
+    return { error: "ATLASCLOUD_API_KEY is not set" };
+  }
+  try {
+    const q = await client.calculate({ ...body, model });
+    return { ...q, quoted_at: new Date().toISOString() };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/**
+ * `fal run` / `atlas run` of a Kling 4.5 Preview endpoint: the parsed body,
+ * and for Atlas, its quote when a price is asked for.
+ */
+async function klingPreviewDefaults(
+  command: string,
+  options: Record<string, unknown>,
+  model: string,
+  asked: boolean,
+): Promise<CommandDefaults> {
+  const body = atlasRunInput(options.input) ?? (options.input === undefined ? {} : undefined);
+  if (command === "fal run") {
+    if (!body) return { model };
+    const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
+    return { model, falInput: { ...body, ...files } };
+  }
+  if (!body) return { model };
+  const quote = asked ? await atlasQuote(body, model) : undefined;
+  return { model, atlasInput: body, ...(quote ? { atlasQuote: quote } : {}) };
+}
+
+/**
+ * `atlas image|image-to-image|video|image-to-video`: the model and the cached
+ * Atlas image or video price list. The list is fetched only when the run asks
+ * for a price (--estimate, --max-cost); otherwise only a cached copy is used,
+ * so ordinary runs never wait on it.
+ */
+async function atlasMediaDefaults(
+  command: string,
+  options: Record<string, unknown>,
+  asked: boolean,
+): Promise<CommandDefaults> {
+  const kind = ATLAS_MEDIA_COMMANDS[command] ?? "image";
+  const key =
+    command === "atlas image"
+      ? "image"
+      : command === "atlas image-to-image"
+        ? "imageEdit"
+        : command === "atlas video"
+          ? "video"
+          : "imageToVideo";
+  const flag = typeof options.model === "string" ? options.model.trim() : "";
+  const model = flag || atlasDefaultModel(key);
+  const atlasMediaPrices = await atlasMediaPriceSnapshot(kind, {
+    fetchFn: untrackedFetch(),
+    cacheOnly: run.dryRun || !asked,
+  });
+  return { model, ...(atlasMediaPrices ? { atlasMediaPrices } : {}) };
+}
+
+/**
+ * `topview run <route>`: the route, the --input body and the cached API
+ * Platform price catalog. The catalog is fetched only when the run asks for
+ * a price (--estimate, --max-cost); otherwise only a cached copy is used.
+ */
+async function topviewDefaults(
+  options: Record<string, unknown>,
+  args: readonly unknown[],
+  asked: boolean,
+): Promise<CommandDefaults> {
+  const route = typeof args[0] === "string" ? args[0].trim() : "";
+  let topviewBody: Record<string, unknown> | undefined;
+  try {
+    if (typeof options.input === "string") topviewBody = parseJsonInput(options.input);
+  } catch {
+    topviewBody = undefined;
+  }
+  const catalog = await readPlatformCatalog({
+    baseUrl: topviewPlatformBaseUrl(),
+    fetch: untrackedFetch(),
+    cacheOnly: run.dryRun || !asked,
+  });
+  return {
+    ...(route ? { topviewRoute: route } : {}),
+    ...(topviewBody ? { topviewBody } : {}),
+    ...(catalog.fetched_at && catalog.models.length > 0
+      ? {
+          topviewPrices: {
+            url: catalog.url,
+            fetched_at: catalog.fetched_at,
+            models: catalog.models,
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * Before the action: price the run when asked (or when it is priceable) and
  * apply --max-cost. Throws BudgetError when the guard refuses; returns true
@@ -232,12 +431,24 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   const o = run.options;
   const estimateOnly = Boolean(o.estimate);
   const hasMax = o.maxCost !== undefined;
+  // A retired command refuses before it is priced, as a plain run does.
+  if ((estimateOnly || hasMax) && run.command === MUSIC_LIVE_COMMAND) refuseMusicLive();
   const maxCost = hasMax ? parseMaxCost(o.maxCost) : undefined;
   const policy = parseCostPolicy(o.costPolicy);
   const asked = estimateOnly || hasMax;
-  if (run.command === "atlas 3d" || run.command === "atlas run") {
+  const kling = klingPreviewRun(run.command, typeof args[0] === "string" ? args[0] : undefined);
+  const atlasKind = ATLAS_MEDIA_COMMANDS[run.command];
+  if (kling) {
+    // Priced on every run (no network unless asked), so the receipt carries the estimate.
+    const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
+    run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
     if (priced) run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (run.command === "topview run") {
+    run.estimate = estimateCommand(run.command, o, await topviewDefaults(o, args, asked));
+  } else if (atlasKind) {
+    run.estimate = estimateCommand(run.command, o, await atlasMediaDefaults(run.command, o, asked));
   } else if (asked || pricedCommands().includes(run.command)) {
     run.estimate = estimateCommand(run.command, o, runtimeDefaults(run.command, o));
   }

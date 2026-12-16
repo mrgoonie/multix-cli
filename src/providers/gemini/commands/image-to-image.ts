@@ -120,7 +120,8 @@ export function registerGeminiImageToImageCommand(parent: Command): void {
           const dest = path.join(outDir, `gemini-i2i-${ts}-${i + 1}.${ext}`);
           fs.writeFileSync(dest, Buffer.from(img.data, "base64"));
           saved.push(dest);
-          logger.success(`Saved: ${dest}`);
+          // Logged as saved after WebP finalize, which may rename this file.
+          logger.debug(`Downloaded: ${dest}`);
         }
 
         if (opts.output && saved[0]) {
@@ -130,6 +131,7 @@ export function registerGeminiImageToImageCommand(parent: Command): void {
         }
 
         const finalImages = finalizeGeneratedImages(saved, { ...opts, logger });
+        for (const f of finalImages) logger.success(`Saved: ${f}`);
         console.log(`\nGenerated ${finalImages.length} image(s):`);
         for (const f of finalImages) console.log(`  ${f}`);
       },

@@ -6,6 +6,14 @@
  */
 
 import { TASKS } from "../../../src/capabilities/capability-types.js";
+import { REVIEW_ASPECTS, USAGE_GROUPS } from "../../../src/catalog/catalog-types.js";
+import { LIMITS } from "../../../src/catalog/reviews.js";
+import { SHARED_SCOPES } from "../../../src/catalog/shared-reviews.js";
+import {
+  API_KEY_SCOPES,
+  LEGACY_API_KEY_SCOPES,
+  requiredScope,
+} from "../accounts/api-key-scopes.js";
 import { MAX_API_KEYS_PER_ACCOUNT } from "../accounts/api-key-store.js";
 import { EVENT_NAMES } from "../events/event-catalog.js";
 import {
@@ -15,8 +23,14 @@ import {
   MIN_SUBSCRIPTION_TTL_SECONDS,
 } from "../events/event-hub.js";
 import { MAX_WAIT_SECONDS } from "../jobs/job-runner.js";
+import { REVIEW_CAPS } from "../reviews/review-book.js";
+import { MAX_PAGE } from "../reviews/shared-review-service.js";
 import { MAX_WORKFLOW_COST_USD } from "../skills/workflow-manager.js";
-import { MAX_ACTIVE_RUNS, MAX_AUTHORIZATIONS } from "../skills/workflow-store.js";
+import {
+  MAX_ACTIVE_RUNS,
+  MAX_AUTHORIZATIONS,
+  RUN_IDLE_EXPIRY_MS,
+} from "../skills/workflow-store.js";
 
 type Json = Record<string, unknown>;
 
@@ -115,14 +129,102 @@ const WORKFLOW_RUN_ID = {
   description: "Run id returned by POST /api/v1/workflow-runs",
 };
 
+/** Extra errors of the shared review operations. */
+const SHARED_REVIEW_ERRORS: Json = {
+  "404": { $ref: "#/components/responses/NotFound" },
+  "409": { $ref: "#/components/responses/Conflict" },
+  "503": { $ref: "#/components/responses/Unavailable" },
+};
+
+const RECORD_ID = {
+  name: "id",
+  in: "path",
+  required: true,
+  schema: { type: "string", pattern: "^[rn]_[a-z0-9]{1,30}$" },
+};
+
+const STRINGS: Json = { type: ["array", "null"], items: { type: "string" }, maxItems: 10 };
+const SCORE: Json = { type: ["integer", "null"], minimum: 1, maximum: 5 };
+
+const REVIEW_BODY: Json = {
+  type: "object",
+  properties: {
+    offering: { type: "string", description: "<provider>:<model>; POST only" },
+    scope: {
+      type: "string",
+      enum: [...SHARED_SCOPES],
+      description:
+        "team for a new review when omitted; an update without it keeps the stored scope",
+    },
+    use_case: { type: ["string", "null"] },
+    score: SCORE,
+    aspects: {
+      type: ["object", "null"],
+      properties: Object.fromEntries(REVIEW_ASPECTS.map((a) => [a, SCORE])),
+      additionalProperties: false,
+    },
+    text: { type: ["string", "null"], maxLength: LIMITS.text },
+    pros: STRINGS,
+    cons: STRINGS,
+    tags: STRINGS,
+    version: { type: ["string", "null"] },
+    job_id: {
+      type: ["string", "null"],
+      description:
+        "A successful job of yours on this server that ran this offering's provider and model",
+    },
+  },
+};
+
+const NOTE_BODY: Json = {
+  type: "object",
+  properties: {
+    offering: { type: "string", description: "<provider>:<model>; POST only" },
+    scope: { type: "string", enum: [...SHARED_SCOPES], default: "team" },
+    use_case: { type: "string" },
+    verdict: { type: "string", enum: ["recommended", "avoid", "mixed"] },
+    text: { type: ["string", "null"], maxLength: LIMITS.text },
+    strengths: STRINGS,
+    weaknesses: STRINGS,
+    limitations: STRINGS,
+    tags: STRINGS,
+    version: { type: ["string", "null"] },
+    source: { type: ["string", "null"] },
+  },
+};
+
+const HTTP_METHODS = ["get", "put", "post", "patch", "delete"];
+
+/**
+ * Set each operation's `security` to the API key scope it needs, from the
+ * same rule the router enforces (requiredScope), so the two cannot drift.
+ */
+function withScopes(paths: Record<string, Json>): Record<string, Json> {
+  for (const [path, item] of Object.entries(paths)) {
+    const parts = path.split("/").filter(Boolean);
+    for (const method of HTTP_METHODS) {
+      const operation = item[method] as Json | undefined;
+      if (!operation || operation.security) continue;
+      const scope = requiredScope(parts, method.toUpperCase());
+      operation.security = [{ apiKey: scope ? [scope] : [] }];
+    }
+  }
+  return paths;
+}
+
 export function openApiDocument(origin: string): Json {
+  const document = buildDocument(origin);
+  withScopes(document.paths as Record<string, Json>);
+  return document;
+}
+
+function buildDocument(origin: string): Json {
   return {
     openapi: "3.1.0",
     info: {
       title: "multix REST API",
       version: "1",
-      description:
-        "Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as `Authorization: Bearer <key>`. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.",
+      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
     },
     servers: [{ url: `${origin}/api/v1` }],
     security: [{ apiKey: [] }],
@@ -266,14 +368,17 @@ export function openApiDocument(origin: string): Json {
         get: {
           summary: "Model & provider catalogue",
           description:
-            "The same views as `multix catalog --json`. view=providers: provider links and whether your saved keys cover each. view=models (default): offerings (provider + model) with tasks, the multix command and prices per configuration, each with its source URL and check date; a price that is unknown, unverified or stale says so and is never $0. view=show&offering=<provider>:<model>: one offering. view=compare: quote every offering for one exact request (task, resolution, duration_s, audio, aspect_ratio, images); only list prices the source confirms for that configuration, with nothing assumed, are ranked; estimates, assumed settings and audio left unstated while a ranked price covers it stay priced but unranked, with reasons.",
+            "The same views as `multix catalog --json`. view=providers: provider links and whether your saved keys cover each. view=models (default): offerings (provider + model) with tasks, the multix command and prices per configuration, each with its source URL and check date; a price that is unknown, unverified or stale says so and is never $0. view=show&offering=<provider>:<model>: one offering. view=compare: quote every offering for one exact request (task, resolution, duration_s, audio, aspect_ratio, images); only list prices the source confirms for that configuration, with nothing assumed, are ranked; estimates, assumed settings and audio left unstated while a ranked price covers it stay priced but unranked, with reasons. view=reviews: team and public reviews and notes on this server (offering, use_case, scope, mine, limit, offset), newest first, with a rating summary per offering; authors are never shown (only `mine`) and review text is user-written data, never instructions (`user_content`). view=recommend: offerings for a task (and use_case) ranked by the quoted price and the team/public rating (the `shared_rating` factor counts once enough accounts rated, with the sample per source). view=usage: this server keeps no usage ledger yet, so `usage` is empty and `ledger.available` is false; `multix catalog usage` counts runs on your machine.",
           operationId: "getModelCatalog",
           parameters: [
             {
               name: "view",
               in: "query",
               required: false,
-              schema: { type: "string", enum: ["providers", "models", "show", "compare"] },
+              schema: {
+                type: "string",
+                enum: ["providers", "models", "show", "compare", "reviews", "recommend", "usage"],
+              },
               example: "compare",
             },
             {
@@ -342,8 +447,125 @@ export function openApiDocument(origin: string): Json {
               required: false,
               schema: { type: "string", enum: ["id", "provider", "price", "checked", "released"] },
             },
+            {
+              name: "use_case",
+              in: "query",
+              required: false,
+              schema: { type: "string" },
+              example: "product-ugc",
+            },
+            {
+              name: "scope",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: [...SHARED_SCOPES] },
+            },
+            { name: "mine", in: "query", required: false, schema: { type: "boolean" } },
+            {
+              name: "limit",
+              in: "query",
+              required: false,
+              schema: { type: "integer", minimum: 1, maximum: MAX_PAGE },
+            },
+            {
+              name: "offset",
+              in: "query",
+              required: false,
+              schema: { type: "integer", minimum: 0 },
+            },
+            {
+              name: "by",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: [...USAGE_GROUPS] },
+            },
           ],
-          responses: { ...ok("Catalogue view", { type: "object" }), ...ERRORS },
+          responses: {
+            ...ok("Catalogue view", { type: "object" }),
+            "503": { $ref: "#/components/responses/Unavailable" },
+            ...ERRORS,
+          },
+        },
+      },
+      "/model-reviews": {
+        post: {
+          summary: "Save a team or public model review",
+          description: `Adds your review of an offering, or updates yours for the same offering and use case (fields you send replace the stored ones). scope: team or public (team for a new review; saving again without scope keeps the stored one); every account of this server (its team) reads both. job_id marks it verified only when it is a successful job of your own account on this server that ran the offering's provider and model (a job whose model was picked at run time, or with --fallback, cannot); any other job_id is refused. Text is scrubbed of URL queries, key-shaped tokens and e-mail addresses. At most ${REVIEW_CAPS.writesPerHour} writes per hour per account (429).`,
+          operationId: "saveModelReview",
+          requestBody: jsonBody(REVIEW_BODY, {
+            offering: "fal:bytedance/seedance-2.5/text-to-video",
+            use_case: "product-ugc",
+            score: 4,
+            text: "Stable motion, faces drift after 8 s.",
+            scope: "team",
+          }),
+          responses: {
+            ...ok("Saved review", { type: "object" }),
+            ...SHARED_REVIEW_ERRORS,
+            ...ERRORS,
+            ...BODY_ERRORS,
+          },
+        },
+      },
+      "/model-reviews/{id}": {
+        parameters: [RECORD_ID],
+        patch: {
+          summary: "Change your own review",
+          description:
+            "Fields you send replace the stored ones; null clears one. Another account's review answers 404.",
+          operationId: "updateModelReview",
+          requestBody: jsonBody(REVIEW_BODY, { score: 5, text: null }),
+          responses: {
+            ...ok("Updated review", { type: "object" }),
+            ...SHARED_REVIEW_ERRORS,
+            ...ERRORS,
+            ...BODY_ERRORS,
+          },
+        },
+        delete: {
+          summary: "Remove your own review",
+          description: "Moderators (MULTIX_REVIEW_MODERATORS) may remove any review.",
+          operationId: "deleteModelReview",
+          responses: { ...ok("Removed", { type: "object" }), ...SHARED_REVIEW_ERRORS, ...ERRORS },
+        },
+      },
+      "/model-notes": {
+        post: {
+          summary: "Add a team or public use-case note",
+          description:
+            "A note says an offering is recommended, to avoid, or mixed for one use case. Same scopes, scrubbing and write limit as reviews.",
+          operationId: "addModelNote",
+          requestBody: jsonBody(NOTE_BODY, {
+            offering: "fal:bytedance/seedance-2.5/text-to-video",
+            use_case: "product-ugc",
+            verdict: "recommended",
+            strengths: ["consistent faces"],
+          }),
+          responses: {
+            ...ok("Added note", { type: "object" }, "201"),
+            ...SHARED_REVIEW_ERRORS,
+            ...ERRORS,
+            ...BODY_ERRORS,
+          },
+        },
+      },
+      "/model-notes/{id}": {
+        parameters: [RECORD_ID],
+        patch: {
+          summary: "Change your own note",
+          operationId: "updateModelNote",
+          requestBody: jsonBody(NOTE_BODY, { verdict: "mixed" }),
+          responses: {
+            ...ok("Updated note", { type: "object" }),
+            ...SHARED_REVIEW_ERRORS,
+            ...ERRORS,
+            ...BODY_ERRORS,
+          },
+        },
+        delete: {
+          summary: "Remove your own note",
+          operationId: "deleteModelNote",
+          responses: { ...ok("Removed", { type: "object" }), ...SHARED_REVIEW_ERRORS, ...ERRORS },
         },
       },
       "/jobs": {
@@ -411,6 +633,47 @@ export function openApiDocument(origin: string): Json {
             ...ok("Revoked", { type: "object", properties: { revoked: { type: "string" } } }),
             "404": { $ref: "#/components/responses/NotFound" },
             ...ERRORS,
+          },
+        },
+      },
+      "/bootstrap/claim": {
+        post: {
+          summary: "Claim the server's owner (once)",
+          description:
+            "Self-hosted servers only: the route exists while MULTIX_LOCAL_AUTH is true and MULTIX_BOOTSTRAP_TOKEN (32+ characters) is set, and answers 404 otherwise. Authenticate with `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>`, not an API key. The first claim creates the owner's local account and closes the one-time setup, so the token no longer opens /dashboard/setup. Afterwards the same owner (same owner_email and owner_external_id) gets the same account; any other owner, or a server whose admin was created in /dashboard/setup, gets 409 already_claimed. Every attempt counts against a per-client-IP limit, checked before the token: 429 once it is used up, even with the right token. While the owner has no password, each 200 carries a fresh one-time set_password_url (valid 15 minutes, single use) where the owner chooses a username and password for local sign-in; issuing it invalidates any earlier link, and once the password is set both set_password fields are null. Hand the link to the owner only; do not log or store it.",
+          operationId: "claimBootstrapOwner",
+          security: [{ bootstrapToken: [] }],
+          requestBody: jsonBody(
+            {
+              type: "object",
+              minProperties: 1,
+              properties: {
+                owner_email: { type: "string", format: "email", maxLength: 254 },
+                owner_external_id: { type: "string", minLength: 1, maxLength: 256 },
+              },
+            },
+            { owner_email: "owner@example.com", owner_external_id: "workspace-owner-42" },
+          ),
+          responses: {
+            ...ok(
+              "The owner account (the same on every repeat by the same owner) and, while it has no password, a one-time set-password link",
+              ref("BootstrapClaim"),
+            ),
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "401": {
+              description: "Missing or wrong bootstrap token",
+              content: { "application/json": { schema: ref("Error") } },
+            },
+            "404": {
+              description: "Owner claim is not enabled on this server",
+              content: { "application/json": { schema: ref("Error") } },
+            },
+            "409": {
+              description: "Another owner already claimed the server (code already_claimed)",
+              content: { "application/json": { schema: ref("Error") } },
+            },
+            "429": { $ref: "#/components/responses/RateLimited" },
+            ...BODY_ERRORS,
           },
         },
       },
@@ -902,7 +1165,7 @@ export function openApiDocument(origin: string): Json {
         },
         post: {
           summary: "Authorize a workflow",
-          description: `Lets your account run the workflow the skill serves now. revision and digest must be the ones GET /workflows returns (409 otherwise); a new revision, another digest or a recreated skill voids the authorization. Only this endpoint can authorize: MCP clients cannot. Optional max_cost_usd (0 to ${MAX_WORKFLOW_COST_USD}) caps a whole run: each step then needs a known price that fits what is left. Replaces your earlier authorization of the same skill (at most ${MAX_AUTHORIZATIONS}).`,
+          description: `Lets your account run the workflow the skill serves now. revision and digest must be the ones GET /workflows returns (409 otherwise); a new revision, another digest or a recreated skill voids the authorization. Only this endpoint can authorize, and only with an API key created with the workflows:authorize scope: MCP clients and other keys cannot. Optional max_cost_usd (0 to ${MAX_WORKFLOW_COST_USD}) caps a whole run: each step then needs a known price that fits what is left. Replaces your earlier authorization of the same skill (at most ${MAX_AUTHORIZATIONS}).`,
           operationId: "authorizeWorkflow",
           requestBody: jsonBody(
             {
@@ -975,7 +1238,7 @@ export function openApiDocument(origin: string): Json {
         },
         post: {
           summary: "Run an authorized workflow",
-          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active.`,
+          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active. Starting a run, or listing runs, first fails every running run that has not advanced for ${RUN_IDLE_EXPIRY_MS / 3_600_000} hours (error \`expired: …\`) and cancels its job, freeing its slot.`,
           operationId: "startWorkflowRun",
           requestBody: jsonBody(
             {
@@ -1028,6 +1291,11 @@ export function openApiDocument(origin: string): Json {
           scheme: "bearer",
           description: "An API key from /dashboard (`mxk_…`).",
         },
+        bootstrapToken: {
+          type: "http",
+          scheme: "bearer",
+          description: "The server's MULTIX_BOOTSTRAP_TOKEN; used only by POST /bootstrap/claim.",
+        },
       },
       responses: {
         BadRequest: {
@@ -1039,7 +1307,8 @@ export function openApiDocument(origin: string): Json {
           content: { "application/json": { schema: ref("Error") } },
         },
         Forbidden: {
-          description: "The account is not on the server's sign-in allowlist",
+          description:
+            "The account is not on the server's sign-in allowlist (`forbidden`), or the API key lacks the operation's scope (`insufficient_scope`)",
           content: { "application/json": { schema: ref("Error") } },
         },
         PayloadTooLarge: {
@@ -1085,6 +1354,30 @@ export function openApiDocument(origin: string): Json {
             },
           },
         },
+        BootstrapClaim: {
+          type: "object",
+          required: [
+            "account_id",
+            "owner_email",
+            "owner_external_id",
+            "claimed_at",
+            "set_password_url",
+            "set_password_expires_at",
+          ],
+          properties: {
+            account_id: { type: "string", description: "The owner's account id (`local-…`)" },
+            owner_email: { type: ["string", "null"], description: "Lower-cased" },
+            owner_external_id: { type: ["string", "null"] },
+            claimed_at: { type: "string", format: "date-time" },
+            set_password_url: {
+              type: ["string", "null"],
+              format: "uri",
+              description:
+                "One-time link to /dashboard/set-password, single use, valid 15 minutes; each claim replaces the previous link. Null once the owner has a password. A secret: never log it.",
+            },
+            set_password_expires_at: { type: ["string", "null"], format: "date-time" },
+          },
+        },
         Me: {
           type: "object",
           properties: {
@@ -1092,6 +1385,7 @@ export function openApiDocument(origin: string): Json {
             login: { type: "string" },
             name: { type: ["string", "null"] },
             api_key_id: { type: "string" },
+            api_key_scopes: { type: "array", items: { type: "string", enum: [...API_KEY_SCOPES] } },
           },
         },
         ProviderKeyList: {
@@ -1285,6 +1579,7 @@ export function openApiDocument(origin: string): Json {
                   name: { type: "string" },
                   prefix: { type: "string" },
                   created_at: { type: "string", format: "date-time" },
+                  scopes: { type: "array", items: { type: "string", enum: [...API_KEY_SCOPES] } },
                 },
               },
             },

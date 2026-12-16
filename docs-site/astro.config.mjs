@@ -1,5 +1,6 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
+import { noJsLightTheme } from "./scripts/no-js-light-theme.mjs";
 
 const structuredData = JSON.stringify([
   {
@@ -50,6 +51,8 @@ document.addEventListener("DOMContentLoaded", () => {
 export default defineConfig({
   site: "https://multix.zuey.me",
   output: "static",
+  // Fills custom.css's no-JS light theme from the light rules of tokens.css and custom.css.
+  vite: { plugins: [noJsLightTheme()] },
   integrations: [
     starlight({
       title: "multix",
@@ -116,6 +119,7 @@ export default defineConfig({
             { label: "ElevenLabs", slug: "commands/elevenlabs" },
             { label: "Fish Audio", slug: "commands/fish" },
             { label: "fal.ai", slug: "commands/fal" },
+            { label: "WaveSpeedAI", slug: "commands/wavespeed" },
             { label: "Atlas Cloud", slug: "commands/atlascloud" },
             { label: "Replicate", slug: "commands/replicate" },
             { label: "Runway", slug: "commands/runway" },

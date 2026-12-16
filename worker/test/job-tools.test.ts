@@ -310,6 +310,26 @@ describe("CLI runner tools", () => {
     expect(spec?.upload?.keyPrefix).toMatch(/^team\/out\/[0-9a-f]{16}\/[0-9a-f-]{36}$/);
   });
 
+  it("records the provider and model a job runs with its owner record", async () => {
+    const store = new JobStore(fakeKv());
+    const jobs = jobsContext(new FakeBackend(succeeded), { store });
+    const result = await callTool(
+      env,
+      "multix_run",
+      {
+        command: "gemini generate",
+        options: { prompt: "a cat", model: "imagen-4.0-generate-001" },
+      },
+      { jobs },
+    );
+    const record = await store.ownedBy(result.structuredContent.job_id, "gh-1");
+    expect(record).toMatchObject({
+      command: "gemini generate",
+      provider: "gemini",
+      model: "imagen-4.0-generate-001",
+    });
+  });
+
   it("returns a running job after wait_seconds and lets only its owner read or cancel it", async () => {
     const backend = new FakeBackend(succeeded, 100);
     const store = new JobStore(fakeKv());
@@ -500,11 +520,13 @@ describe("CLI runner tools", () => {
     const unknown = await callTool(
       env,
       "multix_run",
-      { command: "gemini generate", options: { prompt: "a cat" }, max_cost_usd: 5 },
+      { command: "cloudflare generate", options: { prompt: "a cat" }, max_cost_usd: 5 },
       { jobs },
     );
     expect(unknown.isError).toBe(true);
-    expect(unknown.content[0].text).toMatch(/^Refusing to run: cost of gemini( \S+)? is unknown/);
+    expect(unknown.content[0].text).toMatch(
+      /^Refusing to run: cost of cloudflare( \S+)? is unknown/,
+    );
     const unproven = await callTool(
       env,
       "multix_run",
@@ -513,6 +535,32 @@ describe("CLI runner tools", () => {
     );
     expect(unproven.isError).toBe(true);
     expect(unproven.content[0].text).toContain("--cost-policy estimate");
+    expect(backend.specs.size).toBe(0);
+  });
+
+  it("fish tts with a --dictionary-file input is refused under max_cost_usd: the aliases are not read here", async () => {
+    const backend = new FakeBackend(succeeded);
+    const jobs = jobsContext(backend);
+    const run = {
+      command: "fish tts",
+      options: { text: "50 km/h" },
+      inputs: { "dictionary-file": "https://example.com/dict.json" },
+    };
+    const refused = await callTool(env, "multix_run", { ...run, max_cost_usd: 5 }, { jobs });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toMatch(/^Refusing to run: cost of fish is unknown/);
+    expect(refused.content[0].text).toContain("--dictionary-file");
+    expect(refused.structuredContent?.error).toMatchObject({ code: "BUDGET_UNPROVEN" });
+    const priced = await callTool(
+      env,
+      "multix_run",
+      { command: "fish tts", options: { text: "50 km/h" }, estimate: true, max_cost_usd: 5 },
+      { jobs },
+    );
+    expect(priced.structuredContent).toMatchObject({
+      estimate: { status: "estimated", provider: "fish" },
+      budget: { ok: true },
+    });
     expect(backend.specs.size).toBe(0);
   });
 
@@ -607,6 +655,73 @@ describe("multix_run: runs the operator caps cannot bound", () => {
     );
     expect(ran.isError).toBeUndefined();
     expect(allowed.specs.size).toBe(1);
+  });
+
+  it("prices a Kling 4.5 Preview fal run from its model id and enforces max_cost_usd", async () => {
+    const kling = {
+      command: "fal run",
+      args: ["kling/v4.5-preview/text-to-video"],
+      options: { input: '{"prompt":"a fox","duration":5,"resolution":"480p"}' },
+    };
+    const backend = new FakeBackend(succeeded, 0);
+    const estimate = await callTool(
+      falEnv("budget"),
+      "multix_run",
+      { ...kling, estimate: true },
+      { jobs: jobsContext(backend) },
+    );
+    expect(estimate.structuredContent.estimate).toMatchObject({
+      status: "estimated",
+      high_usd: 0.245,
+      upper_bound: "proven",
+    });
+    const over = await callTool(
+      falEnv("budget"),
+      "multix_run",
+      { ...kling, max_cost_usd: 0.2 },
+      { jobs: jobsContext(backend) },
+    );
+    expect(over.content[0].text).toMatch(/exceeds --max-cost/);
+    expect(backend.specs.size).toBe(0);
+    const draft = await callTool(
+      falEnv("budget"),
+      "multix_run",
+      {
+        command: "fal run",
+        args: ["kling/v4.5-preview/draft-to-video"],
+        options: { input: '{"draft_id":"d1"}' },
+        max_cost_usd: 5,
+      },
+      { jobs: jobsContext(backend) },
+    );
+    expect(draft.content[0].text).toMatch(/is unknown \(unknown_duration/);
+    expect(backend.specs.size).toBe(0);
+    const ran = await callTool(
+      falEnv("budget"),
+      "multix_run",
+      { ...kling, max_cost_usd: 0.3, wait_seconds: 10 },
+      { jobs: jobsContext(backend) },
+    );
+    expect(ran.isError).toBeUndefined();
+    expect(backend.specs.size).toBe(1);
+  });
+
+  it("multix_catalog shows Kling 4.5 Preview ids as verified previews", async () => {
+    const jobs = jobsContext(new FakeBackend(succeeded));
+    for (const [group, model] of [
+      ["fal", "kling/v4.5-preview/image-to-video"],
+      ["atlas", "kwaivgi/kling-v4.5-preview/draft-complete"],
+    ]) {
+      const view = (await callTool(env, "multix_catalog", { group, model }, { jobs }))
+        .structuredContent;
+      expect(view.verified, model).toMatchObject({
+        provider: group,
+        model,
+        preview: true,
+        command: `${group} run`,
+        source: { verified_at: "2026-12-16" },
+      });
+    }
   });
 
   it("leaves capped commands alone and states the mode in the tool description", async () => {

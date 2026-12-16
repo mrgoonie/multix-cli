@@ -24,7 +24,9 @@ multix elevenlabs voice-changer --input source.wav --voice <voiceId> --output ch
 ```
 
 `tts` trả audio đồng bộ. Input clone là audio local và nên dài tổng cộng từ
-một đến ba phút.
+một đến ba phút. Voice ID truyền cho `voices get`, `voices delete`, `tts` hay
+`voice-changer` chỉ gồm chữ, số, `_` hoặc `-`; giá trị khác bị từ chối trước
+khi gửi request.
 
 ## Model TTS và tùy chọn
 
@@ -120,4 +122,7 @@ multix elevenlabs dub --input video.mp4 --target-lang es --async
 multix elevenlabs dub-status <dubbingId> --download es --output video-es.mp4
 ```
 
-Hoặc `dub --download` sẽ đợi job xong trước khi tải.
+Hoặc `dub --download` sẽ đợi job xong trước khi tải. Dubbing ID,
+`--target-lang` và ngôn ngữ của `--download` chỉ gồm chữ, số, `_` hoặc `-`, vì
+chúng nằm trong đường dẫn request và tên file mặc định; giá trị khác bị từ chối
+trước mọi upload, request hay thao tác ghi file.

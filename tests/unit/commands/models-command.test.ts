@@ -32,6 +32,10 @@ beforeEach(() => {
   vi.stubEnv("MULTIX_CACHE_DIR", tmp);
   vi.stubEnv("FAL_KEY", "");
   vi.stubEnv("OPENROUTER_API_KEY", "");
+  // Gemini lists models per key: no key here unless a test sets one.
+  for (const k of Object.keys(process.env)) {
+    if (k.startsWith("GEMINI_API_KEY")) vi.stubEnv(k, "");
+  }
   stdout = [];
   vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => {
     stdout.push(a.map(String).join(" "));
@@ -66,15 +70,23 @@ function stubCatalogs(down: string[] = []) {
     calls.push(url);
     const host = new URL(url).host;
     if (down.some((d) => host.includes(d))) throw new TypeError("fetch failed");
-    const body = host.includes("fal.ai")
+    const body = host.includes("generativelanguage")
       ? {
           models: [
-            { endpoint_id: "elevenlabs/tts/eleven-v4", metadata: { status: "active" } },
-            { endpoint_id: "vendor/new-tts", metadata: { display_name: "New TTS" } },
+            { name: "models/lyria-4", displayName: "Lyria 4" },
+            { name: "models/lyria-future-1" },
+            { name: "models/gemini-2.5-flash" },
           ],
-          has_more: false,
         }
-      : { data: [{ id: "vendor/or-tts", name: "OR TTS", supported_voices: ["a"] }] };
+      : host.includes("fal.ai")
+        ? {
+            models: [
+              { endpoint_id: "elevenlabs/tts/eleven-v4", metadata: { status: "active" } },
+              { endpoint_id: "vendor/new-tts", metadata: { display_name: "New TTS" } },
+            ],
+            has_more: false,
+          }
+        : { data: [{ id: "vendor/or-tts", name: "OR TTS", supported_voices: ["a"] }] };
     return new Response(JSON.stringify(body), { status: 200 });
   });
   return calls;
@@ -153,7 +165,10 @@ describe("multix models --live", () => {
     const live = (await models("--task", "speech", "--live")) as Json;
     expect(live.schema).toBe("multix.capabilities/v1");
     expect(Array.isArray(live.commands)).toBe(true);
-    expect(live.sources.map((s: { state: string }) => s.state)).toEqual(["fresh", "fresh"]);
+    // Gemini's list needs GEMINI_API_KEY: without one it is unavailable, not empty.
+    expect(
+      live.sources.map((s: { provider: string; state: string }) => `${s.provider}:${s.state}`),
+    ).toEqual(["fal:fresh", "openrouter:fresh", "gemini:unavailable"]);
     const byId = Object.fromEntries(live.models.map((m: { model: string }) => [m.model, m]));
     expect(byId["elevenlabs/tts/eleven-v4"]).toMatchObject({
       verified: true,
@@ -174,16 +189,34 @@ describe("multix models --live", () => {
     expect(calls).toHaveLength(2);
 
     const again = (await models("--task", "speech", "--live")) as Json;
-    expect(again.sources.map((s: { state: string }) => s.state)).toEqual(["cached", "cached"]);
+    expect(again.sources.map((s: { state: string }) => s.state)).toEqual([
+      "cached",
+      "cached",
+      "unavailable",
+    ]);
     expect(calls).toHaveLength(2);
     await models("--task", "speech", "--refresh");
     expect(calls).toHaveLength(4);
+  });
+
+  it("lists the Gemini media models a key can use, verified or not, and no text models", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "models-test-key");
+    const calls = stubCatalogs();
+    const live = (await models("--task", "music", "--provider", "gemini", "--live")) as Json;
+    expect(live.sources.map((s) => `${s.provider}:${s.state}`)).toEqual(["gemini:fresh"]);
+    expect(calls.every((u) => !u.includes("models-test-key"))).toBe(true);
+    const byId = Object.fromEntries(live.models.map((m) => [m.model, m]));
+    expect(byId["lyria-4"]).toMatchObject({ verified: true, listed: true });
+    expect(byId["lyria-future-1"]).toMatchObject({ verified: false, listed: true });
+    expect(byId["gemini-2.5-flash"]).toBeUndefined();
+    expect(byId["lyria-3.5"]).toMatchObject({ verified: true, listed: false });
   });
 
   it("offline with no cache: catalogs are unavailable and nothing is claimed listed", async () => {
     stubCatalogs(["fal.ai", "openrouter.ai"]);
     const live = (await models("--task", "speech", "--live")) as Json;
     expect(live.sources.map((s: { state: string }) => s.state)).toEqual([
+      "unavailable",
       "unavailable",
       "unavailable",
     ]);

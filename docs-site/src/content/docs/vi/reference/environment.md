@@ -90,6 +90,7 @@ Windows, việc kiểm tra không phân biệt hoa thường, giống hệ đi�
 | `SUME_API_KEY` | Sume (số dư USD, lấy từ [ứng dụng Sume](https://app.sume.com)) |
 | `TOPVIEW_API_KEY` và `TOPVIEW_UID` | TopView Legacy API (credit của gói, lấy ở [API Settings](https://www.topview.ai/api-settings)) |
 | `TOPVIEW_PLATFORM_API_KEY` | TopView API Platform (số dư USD riêng, lấy từ [platform.topview.ai](https://platform.topview.ai)) |
+| `WAVESPEED_API_KEY` | WaveSpeedAI (lấy từ [WaveSpeedAI access keys](https://wavespeed.ai/accesskey)) |
 | `TOAPIS_API_KEY` | Bên bán lại ToAPIs (số dư USD, lấy từ [bảng điều khiển ToAPIs](https://toapis.com/dashboard/tokens)) |
 
 ```bash
@@ -225,6 +226,9 @@ Legacy API (mặc định `https://api.topview.ai`) và `TOPVIEW_PLATFORM_BASE_U
 cho API Platform (mặc định `https://platform-backend.topview.ai`). Việc tải
 output của Sume và TopView cũng dừng ở `MULTIX_MAX_DOWNLOAD_MB`; xem
 [Sume](/vi/commands/sume/#kết-quả) và [TopView](/vi/commands/topview/#kết-quả-đầu-ra).
+
+WaveSpeedAI nhận `WAVESPEED_BASE_URL` (mặc định `https://api.wavespeed.ai/api/v3`); xem
+[WaveSpeedAI](/vi/commands/wavespeed/).
 
 ToAPIs nhận `TOAPIS_BASE_URL` (mặc định `https://toapis.com`),
 `TOAPIS_IMAGE_MODEL` (mặc định `doubao-seedream-4-5`) và `TOAPIS_VIDEO_MODEL`

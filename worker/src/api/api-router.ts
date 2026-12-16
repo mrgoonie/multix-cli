@@ -3,6 +3,8 @@
  * /dashboard (`Authorization: Bearer mxk_…`).
  *
  *   GET    /api/v1/openapi.json                public: OpenAPI 3.1 document
+ *   POST   /api/v1/bootstrap/claim             one-time owner claim with MULTIX_BOOTSTRAP_TOKEN
+ *                                              (self-hosted with local sign-in only; bootstrap-claim.ts)
  *   GET    /api/v1/me                          the calling account
  *   GET    /api/v1/provider-keys               which provider keys are set (never values)
  *   PATCH  /api/v1/provider-keys               set and remove several keys at once
@@ -12,7 +14,12 @@
  *   PUT    /api/v1/storage                     check access, then save R2 settings
  *   DELETE /api/v1/storage                     remove R2 settings
  *   GET    /api/v1/catalog[?group=&task=&model=] CLI commands, task routes, verified models
- *   GET    /api/v1/model-catalog[?view=&task=…]  offerings, prices per configuration, comparisons
+ *   GET    /api/v1/model-catalog[?view=&task=…]  offerings, prices per configuration, comparisons,
+ *                                       team/public reviews, recommendations, usage
+ *   POST   /api/v1/model-reviews                save a team or public review (yours per offering + use case)
+ *   PATCH|DELETE /api/v1/model-reviews/{id}     change or remove your own review
+ *   POST   /api/v1/model-notes                  add a team or public use-case note
+ *   PATCH|DELETE /api/v1/model-notes/{id}       change or remove your own note
  *   POST   /api/v1/jobs                        run a CLI command (same input as multix_run)
  *   GET    /api/v1/jobs/{id}                   job status and outputs
  *   POST   /api/v1/jobs/{id}/cancel            stop a job
@@ -44,18 +51,22 @@
  *   DELETE /api/v1/api-keys/{id}               revoke an API key
  *
  * Every authenticated request checks the key, the per-account rate limit
- * shared with /mcp and the sign-in allowlist. Failed authentication is rate
+ * shared with /mcp, the sign-in allowlist and then the key's scopes
+ * (accounts/api-key-scopes.ts): POST /workflow-authorizations needs
+ * `workflows:authorize`, which no key holds unless it was chosen at creation. Failed authentication is rate
  * limited per IP.
  */
 
 import { toolEnvFor } from "../accounts/account-store.js";
 import { accountAllowed } from "../accounts/allowlist.js";
+import { UNMAPPED_RESOURCE_SCOPE, requiredScope } from "../accounts/api-key-scopes.js";
 import { ApiKeyStore } from "../accounts/api-key-store.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
+import { type ReviewsContext, reviewsContextFor } from "../reviews/shared-review-service.js";
 import {
   type ApiCaller,
   deleteProviderKey,
@@ -70,6 +81,7 @@ import {
   revokeApiKey,
 } from "./account-api-handlers.js";
 import { ApiError, apiError, errorResponse } from "./api-http.js";
+import { BOOTSTRAP_CLAIM_PATH, handleBootstrapClaim } from "./bootstrap-claim.js";
 import {
   createSubscription,
   deleteSubscription,
@@ -82,6 +94,7 @@ import {
 } from "./event-api-handlers.js";
 import { cancelJob, getCatalog, getJob, getModelCatalog, postJob } from "./job-api-handlers.js";
 import { openApiDocument } from "./openapi-document.js";
+import { routeModelNotes, routeModelReviews } from "./review-api-handlers.js";
 import { routeSkillShares, routeSkills, skillManager } from "./skill-api-handlers.js";
 import {
   routeWorkflowAuthorizations,
@@ -131,7 +144,18 @@ async function authenticate(app: AppContext, request: Request): Promise<ApiCalle
   if (!account || !(await accountAllowed(app.env, account))) {
     return apiError(403, "forbidden", "This account may not use the API");
   }
-  return { account, keyId: owner.keyId };
+  return { account, keyId: owner.keyId, scopes: owner.scopes };
+}
+
+/** The caller's shared reviews context; job verification uses the job records and status. */
+function reviewsFor(
+  app: AppContext,
+  deps: AppDeps,
+  caller: ApiCaller,
+  keys: ProviderKeys,
+): ReviewsContext | undefined {
+  const jobs = jobsContextFor(app.env, app, caller.account.id, keys, deps);
+  return reviewsContextFor(app.env, caller.account, jobs, deps.reviews);
 }
 
 /** Split `/api/v1/a/b/c` into validated segments after the prefix. */
@@ -194,7 +218,15 @@ async function route(
 
   if (resource === "model-catalog" && !id) {
     if (method !== "GET") methodNotAllowed("GET");
-    return getModelCatalog(keys, url);
+    return getModelCatalog(keys, url, reviewsFor(app, deps, caller, keys));
+  }
+
+  if (resource === "model-reviews") {
+    return routeModelReviews(reviewsFor(app, deps, caller, keys), request, parts.slice(1));
+  }
+
+  if (resource === "model-notes") {
+    return routeModelNotes(reviewsFor(app, deps, caller, keys), request, parts.slice(1));
   }
 
   if (resource === "jobs") {
@@ -288,6 +320,14 @@ export async function handleApi(
     }
     return json(200, openApiDocument(app.origin), { "access-control-allow-origin": "*" });
   }
+  // Authenticated with the bootstrap token, not an API key.
+  if (url.pathname === BOOTSTRAP_CLAIM_PATH) {
+    try {
+      return await handleBootstrapClaim(app, request);
+    } catch (error) {
+      return errorResponse(error, "bootstrap", []);
+    }
+  }
   let routeName = "unknown";
   let secrets: string[] = [];
   try {
@@ -295,6 +335,14 @@ export async function handleApi(
     routeName = parts[0] ?? "root";
     const caller = await authenticate(app, request);
     if (caller instanceof Response) return caller;
+    const scope = requiredScope(parts, request.method, caller.keyId);
+    // A resource without a scope is open to no key; it answers like any unknown path.
+    if (scope === UNMAPPED_RESOURCE_SCOPE) throw new ApiError(404, "not_found", "Not found");
+    if (scope && !caller.scopes.includes(scope)) {
+      return apiError(403, "insufficient_scope", `This API key lacks the ${scope} scope`, {
+        "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${scope}"`,
+      });
+    }
     // Only the catalogs, jobs and workflow runs use the decrypted keys; the other routes
     // must keep working (e.g. to revoke an API key) even if a stored key cannot be decrypted.
     const needsKeys =

@@ -21,6 +21,7 @@ import {
 import {
   MAX_ACTIVE_RUNS,
   MAX_STORED_RUNS,
+  RUN_IDLE_EXPIRY_MS,
   type WorkflowRun,
 } from "../src/skills/workflow-store.js";
 import { fakeKv } from "./fake-kv.js";
@@ -606,14 +607,97 @@ describe("workflow runs", () => {
     expect(after.error).toMatch(/Refusing to run/);
     expect(backend.started).toHaveLength(1);
 
-    // A command with no price cannot run under a budget at all.
+    // A command without a proven ceiling (gemini image tokens) cannot run under a strict budget.
     const { registries: r2, backend: b2, manager: m2 } = setup();
     await publishWorkflow(r2);
     await authorize(m2(), URI, { max_cost_usd: 5 });
     const unknown = await m2().start(URI, { subject: "a fox" });
     expect(unknown.status).toBe("failed");
-    expect(unknown.error).toMatch(/cost of gemini/);
+    expect(unknown.error).toMatch(/Refusing to run: .*not a proven cap/);
     expect(b2.started).toEqual([]);
+  });
+
+  it("prices a fal run step from its positional model id under max_cost_usd", async () => {
+    const kling = {
+      version: 1,
+      steps: [
+        {
+          id: "clip",
+          command: "fal run",
+          args: ["kling/v4.5-preview/text-to-video"],
+          options: { input: '{"prompt":"a fox","duration":5,"resolution":"480p"}' },
+        },
+      ],
+    };
+    // 5 s at the 480p list price: a proven ceiling of $0.245.
+    const { registries, backend, jobs, manager } = setup();
+    Object.assign(jobs.keys, { FAL_KEY: "fal-secret-value-1234" });
+    await publishWorkflow(registries, kling);
+    await authorize(manager(), URI, { max_cost_usd: 0.3 });
+    const run = await manager().start(URI);
+    expect(run.steps[0]).toMatchObject({ status: "running", estimate_usd: 0.245 });
+    expect(backend.started).toHaveLength(1);
+
+    const { registries: r2, backend: b2, jobs: j2, manager: m2 } = setup();
+    Object.assign(j2.keys, { FAL_KEY: "fal-secret-value-1234" });
+    await publishWorkflow(r2, kling);
+    await authorize(m2(), URI, { max_cost_usd: 0.2 });
+    const over = await m2().start(URI);
+    expect(over.status).toBe("failed");
+    expect(over.error).toMatch(/exceeds/);
+    expect(b2.started).toEqual([]);
+  });
+
+  it("prices a step with its file inputs named, so an unread fish dictionary file is BUDGET_UNPROVEN", async () => {
+    const { registries, backend, manager } = setup();
+    const fish = {
+      version: 1,
+      inputs: {
+        text: { type: "string", required: true },
+        rules: { type: "url", required: true },
+      },
+      steps: [
+        {
+          id: "speak",
+          command: "fish tts",
+          options: { text: "{{inputs.text}}", model: "s3-pro" },
+          inputs: { "dictionary-file": "{{inputs.rules}}" },
+        },
+      ],
+    };
+    await publishWorkflow(registries, fish);
+    const text = "50 km/h";
+    const jobTools = await import("../src/jobs/job-tools.js");
+    // The same request without the file input is priced, well under the cap.
+    const plain = jobTools.costPreflight("fish tts", {
+      options: { text, model: "s3-pro" },
+      estimate: true,
+    }) as { estimate: { status: string } };
+    expect(plain.estimate.status).toBe("estimated");
+    // The workflow names the input the same way the runner's preflight does.
+    const unproven = (() => {
+      try {
+        jobTools.costPreflight("fish tts", {
+          options: { text, model: "s3-pro" },
+          inputs: { "dictionary-file": "https://media.example.com/rules.json" },
+          max_cost_usd: 5,
+        });
+      } catch (error) {
+        return error as { code?: string };
+      }
+      return undefined;
+    })();
+    expect(unproven?.code).toBe("BUDGET_UNPROVEN");
+
+    await authorize(manager(), URI, { max_cost_usd: 5 });
+    const run = await manager().start(URI, {
+      text,
+      rules: "https://media.example.com/rules.json",
+    });
+    expect(run).toMatchObject({ status: "failed", steps: [{ status: "failed" }] });
+    expect(run.error).toMatch(/Refusing to run: cost of fish s3-pro is unknown/);
+    expect(run.error).toMatch(/--dictionary-file alias rules could not be read/);
+    expect(backend.started).toEqual([]);
   });
 
   it("waits for a free job slot instead of failing", async () => {
@@ -665,6 +749,54 @@ describe("workflow runs", () => {
     await expect(manager(OTHER).status(runs[0]?.run_id as string)).rejects.toMatchObject({
       reason: "not_found",
     });
+  });
+
+  it("expires runs nobody advanced for a day, freeing their slots and stopping their jobs", async () => {
+    const { registries, backend, jobs } = setup();
+    const at = (now: number) =>
+      new WorkflowManager({ userId: OWNER, registries, jobs, limits, now: () => now });
+    const t0 = Date.now();
+    await publishWorkflow(registries);
+    await authorize(at(t0), URI);
+    const runs = [];
+    for (let i = 0; i < MAX_ACTIVE_RUNS; i++) {
+      runs.push(await at(t0).start(URI, { subject: "x", style: "ink" }));
+    }
+    const firstJobs = [...backend.started];
+    // Reading a run advances it: its first step finished, so the second one starts.
+    const read = await at(t0 + RUN_IDLE_EXPIRY_MS / 2).status(runs[0]?.run_id as string);
+    expect(read.current_step).toBe("restyle");
+
+    const almost = at(t0 + RUN_IDLE_EXPIRY_MS - 1);
+    await expect(almost.start(URI, { subject: "x" })).rejects.toMatchObject({ reason: "busy" });
+    expect((await almost.list()).runs.every((r) => r.status === "running")).toBe(true);
+    expect(backend.canceled).toEqual([]);
+
+    const later = at(t0 + RUN_IDLE_EXPIRY_MS + 1);
+    const listed = await later.list();
+    const statuses = Object.fromEntries(listed.runs.map((r) => [r.run_id, r.status]));
+    expect(statuses[runs[0]?.run_id as string]).toBe("running");
+    for (const run of runs.slice(1)) expect(statuses[run.run_id]).toBe("failed");
+    expect(backend.canceled.sort()).toEqual(firstJobs.slice(1).sort());
+
+    const expired = await later.status(runs[1]?.run_id as string);
+    expect(expired).toMatchObject({ status: "failed", steps: [{ status: "canceled" }, {}] });
+    expect(expired.error).toMatch(/^expired: the run did not advance for 24 hours/);
+    expect(expired).not.toHaveProperty("next");
+    const fresh = await later.start(URI, { subject: "y" });
+    expect(fresh.status).toBe("running");
+  });
+
+  it("expires idle runs when a new run starts, without listing first", async () => {
+    const { registries, jobs } = setup();
+    const at = (now: number) =>
+      new WorkflowManager({ userId: OWNER, registries, jobs, limits, now: () => now });
+    const t0 = Date.now();
+    await publishWorkflow(registries);
+    await authorize(at(t0), URI);
+    for (let i = 0; i < MAX_ACTIVE_RUNS; i++) await at(t0).start(URI, { subject: "x" });
+    const started = await at(t0 + RUN_IDLE_EXPIRY_MS + 1).start(URI, { subject: "y" });
+    expect(started.status).toBe("running");
   });
 
   it("runs a team skill for a grantee under the grantee's own authorization", async () => {

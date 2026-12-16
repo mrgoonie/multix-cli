@@ -106,8 +106,10 @@ export async function reportOutputs(task: RunwayTask, opts: ReportOptions): Prom
     output: opts.output,
     logger: opts.logger,
     retryHint: `Retry while the output URLs are live (24-48h): multix runway status ${task.id} --download`,
+    logSaved: !opts.finalize,
   });
   const finals = opts.finalize ? opts.finalize(saved) : saved;
+  if (opts.finalize) for (const f of finals) opts.logger.success(`Saved ${f}`);
   console.log(`\nSaved ${finals.length} file(s) from task ${task.id}:`);
   for (const f of finals) console.log(`  ${f}`);
   return finals;

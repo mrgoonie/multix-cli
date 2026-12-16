@@ -147,7 +147,7 @@ export const VI: Messages = {
   apiKeys: {
     heading: "Khóa API",
     intro: (origin) =>
-      `Dành cho REST API (<a href="/api/docs">tài liệu</a>, URL gốc <span class="mono">${escapeHtml(origin)}/api/v1</span>). Một khóa hoạt động thay tài khoản của bạn: nó có thể đổi khóa nhà cung cấp, lưu trữ và chạy job. Chỉ lưu bản băm. Khóa đã thu hồi có thể còn hoạt động tối đa một phút.`,
+      `Dành cho REST API (<a href="/api/docs">tài liệu</a>, URL gốc <span class="mono">${escapeHtml(origin)}/api/v1</span>). Một khóa hoạt động thay tài khoản của bạn trong phạm vi các quyền bạn chọn. Chỉ lưu bản băm. Khóa đã thu hồi có thể còn hoạt động tối đa một phút.`,
     none: "Chưa có khóa API nào.",
     created: (date) => `Tạo lúc ${escapeHtml(date)}`,
     revoke: "Thu hồi",
@@ -159,6 +159,17 @@ export const VI: Messages = {
     newBody:
       "Hãy sao chép ngay. Khóa chỉ hiển thị một lần; nếu làm mất, hãy thu hồi và tạo khóa khác. Đừng tải lại trang này: việc đó gửi lại biểu mẫu và tạo thêm một khóa.",
     newLabel: "khóa API mới",
+    scopes: "Quyền",
+    noScopes: "không có",
+    scopesLegend: "Quyền của khóa mới (không đổi được sau khi tạo)",
+    scopeHelp: {
+      account: "khóa nhà cung cấp, lưu trữ và khóa API",
+      jobs: "danh mục, review model, job và sự kiện job: tiêu tín dụng nhà cung cấp",
+      skills: "soạn, phát hành và chia sẻ skill",
+      workflows: "xem workflow, bắt đầu, đọc và hủy lượt chạy, rút lại cấp quyền",
+      "workflows:authorize":
+        "cấp quyền cho workflow của skill chi tiêu qua khóa của bạn; chỉ dùng cho khóa do chính bạn giữ",
+    },
   },
   clients: {
     heading: "MCP client đã kết nối",
@@ -327,6 +338,14 @@ export const VI: Messages = {
       "Tên người dùng phải gồm 3–32 ký tự chữ thường, chữ số, dấu chấm, gạch dưới hoặc gạch ngang, bắt đầu bằng chữ cái hoặc chữ số.",
     badPassword: "Mật khẩu phải dài 12–256 ký tự.",
     passwordMismatch: "Hai mật khẩu không khớp.",
+    setPasswordTitle: "Đặt mật khẩu",
+    setPasswordBody:
+      "Liên kết này chỉ dùng được một lần và hết hạn 15 phút sau khi được cấp. Chọn tên người dùng và mật khẩu bạn sẽ dùng để đăng nhập.",
+    setPasswordSubmit: "Lưu và đăng nhập",
+    linkInvalidTitle: "Liên kết không hợp lệ",
+    linkInvalid:
+      "Liên kết đặt mật khẩu này không hợp lệ: nó đã được dùng, đã bị thay bằng liên kết mới hơn hoặc đã hết hạn. Gửi lại yêu cầu nhận chủ sở hữu (owner claim) để có liên kết mới.",
+    usernameTaken: "Tên người dùng này đã được dùng. Hãy chọn tên khác.",
   },
   messages: {
     back: "Quay lại bảng điều khiển",
@@ -355,6 +374,7 @@ export const VI: Messages = {
     "api-key-not-found": "Không thu hồi khóa API nào: không tìm thấy khóa, có thể đã bị xóa.",
     "api-key-invalid-name": "Chưa tạo khóa API: tên phải dài 1–64 ký tự in được.",
     "api-key-limit": "Chưa tạo khóa API: hãy thu hồi một khóa trước, mỗi tài khoản có tối đa 10.",
+    "api-key-invalid-scopes": "Chưa tạo khóa API: hãy chọn ít nhất một quyền.",
     "r2-saved":
       "Đã lưu cấu hình lưu trữ đầu ra. Quyền truy cập đã được kiểm tra bằng liệt kê, tải lên và xóa.",
     "r2-removed": "Đã xóa cấu hình lưu trữ đầu ra.",

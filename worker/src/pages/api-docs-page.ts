@@ -21,11 +21,23 @@ function exampleOf(operation: Json): unknown {
   return content?.["application/json"]?.example;
 }
 
-function curlFor(base: string, method: string, path: string, example: unknown): string {
+/** The environment variable holding the operation's bearer credential. */
+function credentialVar(operation: Json): string {
+  const security = operation.security as Json[] | undefined;
+  return security?.some((s) => "bootstrapToken" in s) ? "MULTIX_BOOTSTRAP_TOKEN" : "MULTIX_API_KEY";
+}
+
+function curlFor(
+  base: string,
+  method: string,
+  path: string,
+  example: unknown,
+  credential: string,
+): string {
   const lines = [
     `curl -X ${method.toUpperCase()} ${base}${path.replace(/\{(\w+)\}/g, (_, name: string) => `$${name.toUpperCase()}`)} \\`,
   ];
-  lines.push(`  -H "Authorization: Bearer $MULTIX_API_KEY"${example === undefined ? "" : " \\"}`);
+  lines.push(`  -H "Authorization: Bearer $${credential}"${example === undefined ? "" : " \\"}`);
   if (example !== undefined) {
     // Body on stdin, so values substituted from the environment stay out of the process list.
     lines.push(`  -H "Content-Type: application/json" \\`);
@@ -62,7 +74,7 @@ function operationCard(
 <h3 class="secret-head"><span><span class="method">${method.toUpperCase()}</span><span class="mono">/api/v1${escapeHtml(path)}</span></span></h3>
 <p lang="en"><strong>${escapeHtml(String(operation.summary ?? ""))}</strong></p>
 ${description}
-${copyBlock(curlFor(base, method, path, exampleOf(operation)), label, lang)}
+${copyBlock(curlFor(base, method, path, exampleOf(operation), credentialVar(operation)), label, lang)}
 <p class="muted"><small>${statusList(operation)}</small></p>
 </div>`;
 }

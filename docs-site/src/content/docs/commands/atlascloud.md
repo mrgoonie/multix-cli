@@ -75,7 +75,7 @@ multix atlas audio --audio meeting.mp3 [-m <model>] [--language en] [--output tr
 ## 3D
 
 ```bash
-multix atlas 3d "a low-poly treasure chest" [-m <model>] [--format GLB] [--seed <n>]
+multix atlas 3d "a low-poly treasure chest" [-m <model>] [--format glb] [--seed <n>]
 multix atlas 3d --ref object.png [-m <model>]
 ```
 
@@ -84,6 +84,14 @@ multix atlas 3d --ref object.png [-m <model>]
 pass `--ref`, the default is `tencent/hunyuan3d-rapid/image-to-3d`
 (`ATLASCLOUD_IMAGE_TO_3D_MODEL`). Atlas Cloud serves 3D models through its image
 endpoint, and multix reads the right endpoint from each model's schema.
+
+`--format` is checked against the formats the model's schema lists before
+anything is submitted, and you can type it in any letter case: multix sends the
+model's own spelling (`glb` for Meshy and Hi3D, `GLB` for Hunyuan3D). A format
+the model does not list fails with the valid values. `atlas run --input` payloads
+are checked the same way but sent exactly as written, so use the schema's
+spelling there. With `--no-validate`, or when the schema cannot be loaded,
+nothing is checked and `--format` is sent as typed, so use the model's spelling.
 
 ### 3D prices
 
@@ -109,14 +117,55 @@ multix catalog models --task 3d     # one price per configuration, with source a
 - Most Atlas 3D models are quoted again at submit time from the full request,
   so their high end is an estimate: `--max-cost` needs `--cost-policy estimate`.
   A model with one price that Atlas does not re-quote (Hi3D) has a proven cap.
-- After a successful run that waited for its result, `cost.actual_usd` is that
-  list price (`computed`, `actual_source: "list_price"`), because Atlas returns no
-  cost for a prediction. This needs one listed price for exactly the request's
-  settings; otherwise, and for an `--async` submit, the actual cost stays
-  `null`. A run that failed after sending only read requests (a schema read)
-  says it submitted no billable work.
+- A finished prediction of any Atlas model (image, video, audio, 3D) reports
+  what Atlas charged as `data.price` (USD). A run that waited for its result,
+  and `multix atlas status <id>`, report it as
+  `cost.actual_usd` (`settled`, `actual_source: "provider_reported"`;
+  `usage.sources.cost_usd` names `body.data.price`), and `multix history` shows
+  it. A 3D run often costs many times the per-unit list price (a Meshy
+  multi-image run: list `base_price` $0.02, charged $0.66).
+- When the prediction reports no price, a successful run that waited for its
+  result falls back to the list price (`computed`, `actual_source:
+  "list_price"`). This needs one listed price for exactly the request's
+  settings; otherwise, and for an `--async` submit, that run's actual cost
+  stays `null`. A later `atlas status` of the finished prediction reports
+  `data.price`, and `multix history` counts it once for the prediction. A run that failed
+  after sending only read requests (a schema read) says it submitted no
+  billable work.
 - With no cached list and no network, or a list older than 7 days, the price is
   `unknown` and `--max-cost` refuses the run.
+
+### Kling 4.5 Preview prices
+
+Atlas serves Kling 4.5 Preview (a preview: inputs and prices may change) as
+`kwaivgi/kling-v4.5-preview/text-to-video`, `.../image-to-video` (`image`,
+`last_image` or both) and `.../draft-complete` (`draft_id` of a 480p draft, at
+most 14 days old). Run them with `atlas run`; fields and bounds are in
+`multix models --model kwaivgi/kling-v4.5-preview/text-to-video`.
+
+```bash
+multix atlas run kwaivgi/kling-v4.5-preview/text-to-video \
+  --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
+multix atlas run kwaivgi/kling-v4.5-preview/draft-complete --input '{"draft_id":"<prediction id>"}' --max-cost 2
+```
+
+- Atlas's price list shows $0.06006 per second at 480p and $0.22386 per second
+  at 1080p (checked 2026-12-16), billed for the requested `duration` (default
+  10 s); a draft completion is billed at the 1080p rate for the draft's length.
+  Atlas quotes each request at submit time, so these are estimates.
+- With `ATLASCLOUD_API_KEY` set, `--estimate` and `--max-cost` ask Atlas's
+  `POST /model/calculate` for the price of exactly this request (free; it starts
+  no task). That quote is Atlas's stated price for this request on your
+  account, discounts included, not a guarantee of the final charge. `--max-cost`
+  checks against it (a quote Atlas marks as estimated needs
+  `--cost-policy estimate`), and multix keeps it only in this run's estimate
+  and receipt.
+- Without a quote (no key, `--dry-run`, or the quote failed) text-to-video and
+  image-to-video use the listed per-second price as an estimate
+  (`--max-cost` needs `--cost-policy estimate`), and a draft completion is
+  `unknown`, so `--max-cost` refuses it.
+- The conversion of a 480p draft is a separate request, billed separately;
+  multix never submits it for you.
 
 ## Any model: `run`
 
@@ -142,12 +191,19 @@ multix atlas status <predictionId> --download [--output <path>]
 `--async` prints only the prediction id on stdout, so scripts can capture it
 with `id=$(multix atlas video "waves" --async)`. Progress lines and a resume
 command go to stderr. When a wait times out, in a generation command or in
-`status --wait`, the error includes the same resume command, with your
-`--output` if you gave one, so the files land in the same place. Ctrl-C,
+`status --wait`, the error includes the same resume command. It keeps the
+output flags you gave (`--output`, `--image-format`, `--no-webp`, `--no-thumb`),
+so the files land in the same place and format, and it adds `--download` only
+when the run would have downloaded: after `--no-download`, or a plain
+`status --wait`, it is `multix atlas status <id> --wait`. Ctrl-C,
 SIGTERM or a closed terminal (SIGHUP) while the command waits, in a generation
 command or in `status --wait`, stops polling and exits with 130, 143 or 129 after
 printing that resume command; the prediction keeps running and is billed, so
-resume it instead of running the command again. With `--json`, the envelope
+resume it instead of running the command again. Once the prediction has
+finished and its outputs are downloading (also in `status --download`), even
+before the first download answers, a signal exits the same way: the prediction
+has already finished and is billed, so the resume command fetches its outputs,
+and the command removes its partial downloads. With `--json`, the envelope
 lists the id in `provider_ids` and the resume command first in `next`. A signal
 while the submit request is still in flight cannot tell whether Atlas Cloud
 accepted it, and the id is unknown: the envelope says so (`retryable: false`),

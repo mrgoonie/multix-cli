@@ -89,6 +89,8 @@ export interface Offering {
   command?: string;
   /** True when multix checked the model's inputs against the provider schema. */
   verified_capability: boolean;
+  /** The provider labels the model a preview (inputs, prices and availability may change). */
+  preview?: boolean;
   rates: RateView[];
   /** ISO date the provider's catalog lists this model (see ReleaseSource); absent when unknown. */
   released_at?: string;
@@ -147,6 +149,10 @@ export interface QuoteRow {
   /** 1 = lowest quote among ranked rows; absent for rows that are not ranked. */
   price_rank?: number;
 }
+
+/** How `catalog usage` (and the server's usage view) groups rows. */
+export const USAGE_GROUPS = ["provider", "model", "offering", "task", "command"] as const;
+export type UsageGroup = (typeof USAGE_GROUPS)[number];
 
 export type ReviewScope = "private" | "project";
 export const REVIEW_SCOPES: readonly ReviewScope[] = ["private", "project"];

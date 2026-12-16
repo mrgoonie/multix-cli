@@ -23,6 +23,7 @@ import { AccountEvents } from "../src/events/account-events.js";
 import { json } from "../src/http-responses.js";
 import { createWorker } from "../src/index.js";
 import { logEvent } from "../src/redaction.js";
+import { CatalogReviews } from "../src/reviews/catalog-reviews.js";
 import { AccountSkills } from "../src/skills/account-skills.js";
 import { DurableObjectHost } from "./durable-object-host.js";
 import {
@@ -91,6 +92,7 @@ export async function createStandaloneApp(options: StandaloneOptions): Promise<S
   const mutableEnv = env as unknown as Record<string, unknown>;
   mutableEnv.MULTIX_EVENTS = host.namespace("MULTIX_EVENTS", AccountEvents as never);
   mutableEnv.MULTIX_SKILLS = host.namespace("MULTIX_SKILLS", AccountSkills as never);
+  mutableEnv.MULTIX_REVIEWS = host.namespace("MULTIX_REVIEWS", CatalogReviews as never);
   let jobs: LocalJobs | undefined;
   if (options.jobs) {
     mutableEnv.MULTIX_JOB_QUOTA = host.namespace("MULTIX_JOB_QUOTA", LocalAccountJobQuota as never);

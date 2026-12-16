@@ -251,13 +251,29 @@ describe("model defaults from a .env file", () => {
   });
 
   it("byteplus video uses BYTEPLUS_VIDEO_MODEL as the --model default", async () => {
-    const call = await runWithEnvFile("BYTEPLUS_VIDEO_MODEL=seedance-2.0-fast\n", [
+    const call = await runWithEnvFile("BYTEPLUS_VIDEO_MODEL=dreamina-seedance-2-0-fast-260128\n", [
       "byteplus",
       "video",
       "--prompt",
       "a cat",
     ]);
-    expect(call.body?.model).toBe("seedance-2.0-fast");
+    expect(call.body?.model).toBe("dreamina-seedance-2-0-fast-260128");
+  });
+
+  it("byteplus video sends the documented id for a legacy BYTEPLUS_VIDEO_MODEL name", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const call = await runWithEnvFile("BYTEPLUS_VIDEO_MODEL=seedance-2.0-fast\n", [
+        "byteplus",
+        "video",
+        "--prompt",
+        "a cat",
+      ]);
+      expect(call.body?.model).toBe("dreamina-seedance-2-0-fast-260128");
+      expect(warn.mock.calls.flat().join("\n")).toContain("not a documented BytePlus model ID");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("byteplus generate-3d uses BYTEPLUS_3D_MODEL as the --model default", async () => {

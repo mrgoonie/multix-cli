@@ -1,9 +1,9 @@
 ---
 title: Generate (mọi provider)
-description: Tạo ảnh, video, lip-sync và upscale trên mọi provider với một bộ flag, routing tường minh, và kiểm tra input trước mọi request.
+description: Tạo ảnh, video, lip-sync, upscale và 3D trên mọi provider với một bộ flag, routing tường minh, và kiểm tra input trước mọi request.
 ---
 
-`multix generate <task>` gom tạo ảnh, video, lip-sync và upscale của 14
+`multix generate <task>` gom tạo ảnh, video, lip-sync, upscale và 3D của 15
 provider sau cùng một bộ flag. Nó không thay thế lệnh của từng provider; nó
 ánh xạ request của bạn sang lệnh provider phục vụ được và chạy lệnh đó, nên
 kiểm tra input, `--estimate` / `--max-cost`, polling, tải file, history và
@@ -12,11 +12,12 @@ key riêng (xem [Biến môi trường](/vi/reference/environment/)).
 
 Task: `image` (text-to-image, hoặc sửa ảnh với `--image`), `video`
 (text-to-video, hoặc image-to-video với `--image` và tùy chọn `--end-image`),
-`lipsync`, `upscale`.
+`lipsync`, `upscale`, `3d` (text-to-3D từ prompt, hoặc image-to-3D từ một hay
+nhiều góc nhìn `--image`).
 
 Provider: `gemini`, `minimax`, `openai`, `openrouter`, `leonardo`,
 `byteplus`, `cloudflare`, `fal`, `atlas`, `replicate`, `runway`, `sume`,
-`topview`, `heygen`.
+`topview`, `heygen`, `wavespeed`.
 
 ## Tìm model
 
@@ -47,8 +48,11 @@ Atlas Cloud, Replicate, Leonardo, Sume, TopView; được cache như các catalo
 `--live` khác) và `static` trong trường hợp còn lại. Danh sách cần key, hoặc
 lần đọc bị lỗi, sẽ quay về các model multix đã biết, kèm lý do trong
 `source.error`. `tasks` là các task năng lực mà model phục vụ (`image`,
-`image-edit`, `video`, `image-to-video`, `lipsync`, `upscale`). `any_model`
-nghĩa là lệnh nhận bất kỳ model id nào của provider.
+`image-edit`, `video`, `image-to-video`, `lipsync`, `upscale`, `3d`).
+`any_model` nghĩa là lệnh nhận bất kỳ model id nào của provider. Với `3d`,
+danh sách của Atlas Cloud là danh sách model 3D kèm giá đọc trực tiếp; fal,
+WaveSpeedAI và BytePlus liệt kê các preset multix đã kiểm tra với schema của
+từng endpoint, và chỉ những preset đó chạy được qua `generate`.
 
 ## Chạy
 
@@ -59,13 +63,15 @@ multix generate video "waves at dusk" --model atlas:bytedance/seedance-v1-pro-fa
 multix generate video "slow pan" --provider byteplus --image a.png --end-image b.png --duration 5 --no-generate-audio
 multix generate lipsync --provider heygen --video in.mp4 --audio line.wav --output out.mp4
 multix generate upscale --provider leonardo --image <leonardo-image-id>
+multix generate 3d "a wooden chest" --provider fal --model meshy/v7.1/text-to-3d --output chest.glb
+multix generate 3d --provider wavespeed --image front.png --image left.png --model tripo3d/h3.1/multiview-to-3d
 ```
 
 | Flag | Ý nghĩa |
 | --- | --- |
 | `--provider <id>` | Provider. Bắt buộc, trừ khi `--model <provider>:<model>` đã nêu. Không có fallback tự động. |
 | `--model <id>` | Model id, hoặc `<provider>:<model>`. Mặc định là model mặc định của lệnh provider. |
-| `--image <path\|url>` | Ảnh đầu vào, lặp lại được: sửa ảnh, frame đầu, chủ thể lip-sync, nguồn upscale. |
+| `--image <path\|url>` | Ảnh đầu vào, lặp lại được: sửa ảnh, frame đầu, chủ thể lip-sync, nguồn upscale, góc nhìn của vật thể cho 3D. |
 | `--end-image <path\|url>` | Frame cuối của lần chạy image-to-video (cần `--image`). |
 | `--video`, `--audio` | Video nguồn và track âm thanh (lip-sync). |
 | `--aspect-ratio`, `--resolution`, `--duration`, `--num-images` | Được ánh xạ sang flag và giá trị riêng của provider. |
@@ -74,6 +80,8 @@ multix generate upscale --provider leonardo --image <leonardo-image-id>
 | `--async` | Gửi job và trả về job id cùng lệnh resume thay vì chờ. |
 | `--wait-timeout <ms>` | Thời gian chờ. Mặc định: `MULTIX_WAIT_TIMEOUT`, nếu không thì theo lệnh provider. |
 | `--json`, `--dry-run`, `--estimate`, `--max-cost`, `--cost-policy` | Chuyển cho lệnh provider. `--max-cost` bị từ chối khi lệnh đó không áp được. |
+
+`--estimate` định giá model ảnh và video mặc định của gemini (ảnh), openai (`gpt-image-2`), minimax, openrouter (ảnh và video `google/veo-3.1`), fal, replicate, byteplus (ảnh và video mặc định `dreamina-seedance-2-0-260128`, hoặc `dreamina-seedance-2-0-fast-260128`), runway, cloudflare (video), atlas, sume và toapis theo bảng giá của chính provider, cùng video Gemini với `--model gemini-omni-1.2-flash` và `topview run` trên các route tính theo giây hoặc theo ảnh. Model video mặc định của Gemini, Leonardo, ảnh Cloudflare, HeyGen và route Seedance của TopView vẫn là `unknown` (không bao giờ là $0), nên `--max-cost` từ chối chúng; xem [Giá ảnh và video](/vi/reference/for-ai-agents/#giá-ảnh-và-video) để biết giá, nguồn và lý do.
 
 Request mà lệnh provider không nhận được (task không hỗ trợ, flag không có
 tương đương, file local khi cần URL) sẽ lỗi `CONFIG_ERROR` (exit 3) trước mọi
@@ -111,6 +119,26 @@ Envelope là `multix.result/v1` của lệnh provider, thêm `route`:
 | image-to-video (`video --image`) | gemini, minimax, openrouter, leonardo, byteplus, fal, atlas, replicate, runway, sume, topview, heygen |
 | lipsync | heygen, sume |
 | upscale | leonardo (chỉ image id của Leonardo) |
+| 3d | atlas, byteplus (Hyper3D Gen2, Hitem3d 2.0), fal, wavespeed (chỉ preset đã kiểm tra) |
+
+### 3D
+
+`generate 3d` chạy `atlas 3d`, `byteplus generate-3d`, `fal 3d` hoặc
+`wavespeed 3d` và nhận prompt, `--image` (lặp lại được), `--model`, `--output`,
+`--async` và `--wait-timeout`. Trước mọi lần upload hay request, nó kiểm tra
+hình dạng input mà model nhận: model text cần prompt và không có ảnh, model ảnh
+cần một ảnh và không có prompt, model multiview cần 2-4 ảnh (Tripo) hoặc 1-4
+(Meshy), Hitem3d cần ít nhất một ảnh, BytePlus tối đa 5 ảnh. Trên fal và
+WaveSpeedAI, model ngoài các preset đã kiểm tra bị từ chối; hãy dùng `fal run`
+hoặc `wavespeed run` cho model đó. Atlas Cloud kiểm tra request theo schema mà
+model công bố.
+
+Không lệnh nào trong số này có giá đã chứng minh: 3D của fal, WaveSpeedAI và
+BytePlus chưa có giá, còn giá niêm yết của Atlas Cloud chỉ là ước tính. Vì vậy
+`--max-cost` từ chối với `BUDGET_UNPROVEN` (exit 2) trước khi gửi bất cứ gì.
+Atlas Cloud chấp nhận nó khi có `--cost-policy estimate`, và chỉ với model có
+giá trong bảng giá 3D của Atlas (`multix models --task 3d --live` cho biết model
+nào); model không có trong bảng giá vẫn bị từ chối.
 
 Với những gì ngoài bảng này (ví dụ `fal run` với input tùy ý), hãy chạy trực
 tiếp lệnh provider.

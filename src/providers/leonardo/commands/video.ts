@@ -10,6 +10,7 @@
 
 import path from "node:path";
 import type { Command } from "commander";
+import { ProviderError, ProviderJobFailedError } from "../../../core/errors.js";
 import { downloadFile } from "../../../core/http-client.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
@@ -104,10 +105,7 @@ export function registerLeonardoVideoCommand(parent: Command): void {
           jobId = res.motionVideoGenerationJob?.generationId;
         }
 
-        if (!jobId) {
-          logger.error("No generationId returned by Leonardo");
-          process.exit(1);
-        }
+        if (!jobId) throw new ProviderError("No generationId returned by Leonardo", "leonardo");
 
         const shouldWait = !!(opts.wait || opts.download);
         if (!shouldWait) {
@@ -163,8 +161,11 @@ async function pollAndDownload(
 
   const gen = res.generations_by_pk;
   if (!gen) {
-    logger.error("No generation in response");
-    process.exit(1);
+    throw new ProviderJobFailedError(
+      `Leonardo returned no generation for ${jobId}; inspect it with: multix leonardo status ${jobId}`,
+      "leonardo",
+      { terminal: false },
+    );
   }
 
   const videoUrl =
@@ -176,9 +177,13 @@ async function pollAndDownload(
     if (typeof videoUrl === "string") console.log(videoUrl);
     return;
   }
+  // The generation echoes the prompt: it stays out of the message.
   if (typeof videoUrl !== "string") {
-    logger.error(`No video URL in completed generation: ${JSON.stringify(gen)}`);
-    process.exit(1);
+    throw new ProviderJobFailedError(
+      `Leonardo generation ${jobId} completed but returned no video URL; inspect it with: multix leonardo status ${jobId}`,
+      "leonardo",
+      { terminal: false },
+    );
   }
 
   const outPath =

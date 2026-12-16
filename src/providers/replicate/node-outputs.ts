@@ -45,6 +45,11 @@ export interface SaveMediaOptions {
   logger: Logger;
   /** Appended to the partial-failure error, e.g. a resume command. */
   retryHint?: string;
+  /**
+   * false: log each download at debug level only, for a caller that renames the
+   * files afterwards (WebP finalize) and logs the delivered paths itself.
+   */
+  logSaved?: boolean;
   /** Injectable for tests; defaults to globalThis.fetch. */
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   /** Injectable for tests; waits between download retries. */
@@ -234,7 +239,8 @@ export async function saveMediaOutputs(
     try {
       const dest = await saveWithRetry(item, predictionId, i, media.length, withCap);
       saved.push(dest);
-      opts.logger.success(`Saved ${dest}`);
+      if (opts.logSaved === false) opts.logger.debug(`Downloaded ${dest}`);
+      else opts.logger.success(`Saved ${dest}`);
     } catch (e) {
       failed.push(item.path);
       opts.logger.warn(`Download failed for ${item.path}: ${describeDownloadError(e, item.url)}`);

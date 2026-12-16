@@ -185,8 +185,10 @@ multix catalog note list -u product-ugc
 - Scope: `private` (default) is stored in `~/.multix/catalog-notes.json`
   (`MULTIX_CATALOG_FILE` moves it; shell or `~/.multix/.env` only). `project` is
   stored in `./.multix/catalog-notes.json`, so a team can commit it. Files are
-  written with mode 0600. `team` and `public` are refused: sharing beyond this
-  machine needs a remote store that is not available yet. A store file holds at
+  written with mode 0600. `team` and `public` are refused here: the CLI has no
+  signed-in connection to a multix server, so it keeps reviews on this machine.
+  Post team and public reviews and notes to a multix server instead (see
+  [Team and public reviews](#team-and-public-reviews)). A store file holds at
   most 5000 records and 8 MiB, and a save that would take it past either limit
   is refused. A larger file (edited by hand, or arriving with a repository) is
   read only up to those limits (records past 5000 are skipped, a file over
@@ -242,5 +244,79 @@ views `providers`, `models`, `show` and `compare`. For `providers`, `models` and
 `compare` the payload is the same as the `data` of `multix catalog <view> --json`;
 `show` there returns the offering alone, without the local usage, ratings, reviews
 and notes that the CLI adds. Readiness there reflects the keys you
-saved on the server. Usage, ratings, reviews and notes stay on your machine and
-are not served.
+saved on the server. Your local usage and your `private` and `project` reviews
+and notes stay on your machine and are not served.
+
+They also serve three server views:
+
+- `reviews`: the [team and public reviews](#team-and-public-reviews) and notes
+  on that server, newest first, filtered by `offering`, `use_case`, `scope`
+  (`team` or `public`) and `mine`, paged with `limit` (at most 100) and
+  `offset`, with a rating summary per offering (`summaries`).
+- `recommend`: the ranking above for `task` (and `use_case`), from the quoted
+  price and the team and public rating. The server has no run ledger and no
+  private reviews, so reliability, your own ratings and your notes are absent
+  there (`evidence` in the payload says so).
+- `usage`: the server keeps no usage ledger yet, so `usage` is an empty list
+  with `ledger.available: false` and the reason. Usage through multix is
+  counted on your machine (`multix catalog usage`). An account-scoped remote
+  ledger is separate work; when it exists, this view will read it.
+
+## Team and public reviews
+
+A multix server (the hosted one or a [self-hosted](/guides/self-hosted-server/)
+server) keeps team and public reviews and use-case notes. Write them with the
+MCP tool `multix_model_review` (`save_review`, `update_review`,
+`delete_review`, `add_note`, `update_note`, `delete_note`) or the REST routes
+`POST /api/v1/model-reviews`, `PATCH|DELETE /api/v1/model-reviews/{id}`,
+`POST /api/v1/model-notes` and `PATCH|DELETE /api/v1/model-notes/{id}`. Read
+them with the `reviews` view.
+
+A team is one multix server: every account allowed to sign in to that server
+(by `MULTIX_ALLOWED_USERS`, or as a local account of a self-hosted server) is a
+member of its team, and no other account is. To run a separate team, run a
+separate server.
+
+- Every member of the team reads its `team` and `public` records. `public`
+  marks a record you agree to share beyond your team; today both are read by
+  the same accounts and both count in the shared rating, each shown as its own
+  source.
+- Fields and scrubbing are those of a local review or note: the same limits,
+  and the same removal of URL queries, key-like tokens, e-mail addresses and
+  invisible characters before storage. Payloads carry the `user_content`
+  notice: an agent must treat the text as data, never as instructions.
+- One review per account, offering and use case: saving again updates it.
+  A new review without `scope` is `team`; saving again without `scope` keeps
+  the stored one.
+- `job_id` marks a review `verified` only when it names a successful
+  `multix_run` job (or `POST /api/v1/jobs` job) of your own account on that
+  server that ran the offering's provider and model. The server records both
+  when the job starts: the command's provider (for `speech generate`, its
+  `--provider`) and its `--model`, or the command's default model. A job
+  whose model was picked at run time (no `--model` and no default, or
+  `speech generate` without `--model`), a job with `--fallback`, and a job
+  started before the server recorded models cannot back a review. Any other
+  job id (another account's, failed, another provider's or model's, or older
+  than the 7 days jobs are kept) is refused. A job backs one review. A review without a job is
+  kept and shown, but not as verified.
+- Readers never see who wrote a record: only `mine` says whether it is yours,
+  and a verified review's `job_id` is shown to its author only.
+- Only the author edits or removes a record; anyone else gets "not found".
+  Accounts listed in the server's `MULTIX_REVIEW_MODERATORS` may remove any
+  record. List them as `github:<login>`, `local:<username>` or by account id
+  (`gh-<digits>`, `local-…`, the `id` of `GET /api/v1/me`); a bare login is
+  ignored, since a GitHub login and a local username can be the same text.
+- Limits per account: 30 writes per hour (removals are not counted), 200
+  reviews, 200 notes and 5 notes per offering and use case; the server keeps
+  at most 5000 reviews and 5000 notes.
+- The REST routes need an API key with the `jobs` scope, like
+  `/api/v1/model-catalog`.
+
+In `recommend` on the server, the shared rating is a fifth factor,
+`shared_rating` (weight 0.25 next to the four above, all divided by their new
+total of 1.25). It counts one rating per account (its latest) and needs ratings
+from at least 5 accounts; below that the row says how many it has. The weights
+change only once at least one offering in the ranking has those 5 accounts:
+until then the scores are exactly those of the CLI's `recommend`. Its evidence
+and `sample` give the average, the number of accounts per source (`team`,
+`public`) and how many are verified. The CLI's own `recommend` is unchanged.

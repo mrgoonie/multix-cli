@@ -2,7 +2,7 @@
 
 **Give every AI agent eyes, ears, a voice and imagination.**
 
-One CLI, one MCP server and one REST API for image, video, speech, music and 3D across 17 providers. Bring your own keys, validate any request for free with `--dry-run`, and get one JSON result shape whichever provider runs it.
+One CLI, one MCP server and one REST API for image, video, speech, music and 3D across 18 providers. Bring your own keys, validate any request for free with `--dry-run`, and get one JSON result shape whichever provider runs it.
 
 [![npm](https://img.shields.io/npm/v/@mrgoonie/multix?color=black)](https://www.npmjs.com/package/@mrgoonie/multix)
 [![CI](https://github.com/mrgoonie/multix-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/mrgoonie/multix-cli/actions/workflows/ci.yml)
@@ -78,7 +78,7 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | [Cloudflare](https://multix.zuey.me/commands/cloudflare/) | Workers AI image and speech, AI Gateway-routed Replicate video | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
 | [ElevenLabs](https://multix.zuey.me/commands/elevenlabs/) | TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment | `ELEVENLABS_API_KEY` |
 | [Fish Audio](https://multix.zuey.me/commands/fish/) | Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design and cloning | `FISH_API_KEY` |
-| [fal.ai](https://multix.zuey.me/commands/fal/) | Any fal model, plus image, video and TTS shortcuts | `FAL_KEY` |
+| [fal.ai](https://multix.zuey.me/commands/fal/) | Any fal model, plus image, video, TTS and 3D shortcuts | `FAL_KEY` |
 | [Atlas Cloud](https://multix.zuey.me/commands/atlascloud/) | Any model: image, image edit, video, audio, 3D, with resumable predictions | `ATLASCLOUD_API_KEY` |
 | [Replicate](https://multix.zuey.me/commands/replicate/) | Any Replicate model, plus image and video, with prediction status and cancel | `REPLICATE_API_TOKEN` |
 | [Runway](https://multix.zuey.me/commands/runway/) | Gen-4.5 and Gen-4 Turbo video, Gen-4 images, resumable tasks | `RUNWAYML_API_SECRET` |
@@ -86,6 +86,7 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | [Sume](https://multix.zuey.me/commands/sume/) | Any image or video model in Sume's catalog, including lip-sync and captions | `SUME_API_KEY` |
 | [TopView](https://multix.zuey.me/commands/topview/) | Product marketing videos, talking and product avatars, product shots; API Platform models such as Seedance, Wan and GPT Image 2 | `TOPVIEW_API_KEY` + `TOPVIEW_UID`, or `TOPVIEW_PLATFORM_API_KEY` |
 | [ToAPIs](https://multix.zuey.me/commands/toapis/) | Reseller: Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux and more on one key | `TOAPIS_API_KEY` |
+| [WaveSpeedAI](https://multix.zuey.me/commands/wavespeed/) | Seed3D, Tripo, Hunyuan3D and Meshy 3D, any model with resumable predictions | `WAVESPEED_API_KEY` |
 
 Provider-neutral commands work across them: [`multix generate`](https://multix.zuey.me/commands/generate/) (one request shape, any provider), [`multix speech`](https://multix.zuey.me/commands/speech/), [`multix scene`](https://multix.zuey.me/commands/scene/), [`multix catalog`](https://multix.zuey.me/commands/catalog/), and [`multix media` / `multix doc`](https://multix.zuey.me/commands/media-and-documents/) for local ffmpeg, ImageMagick and document work. Full list: [Commands](https://multix.zuey.me/commands/).
 

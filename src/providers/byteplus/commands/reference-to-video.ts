@@ -5,6 +5,7 @@
 
 import path from "node:path";
 import type { Command } from "commander";
+import { ValidationError } from "../../../core/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
@@ -18,7 +19,7 @@ import {
   toTaskWaitError,
   waitForVideoTask,
 } from "../generators/video.js";
-import { BYTEPLUS_DEFAULTS } from "../models.js";
+import { BYTEPLUS_DEFAULTS, resolveBytePlusVideoModel } from "../models.js";
 import { REF_LIMITS, resolveRefSpecs, validateRefCounts } from "../reference-input.js";
 
 function collect(value: string, prev: string[]): string[] {
@@ -86,6 +87,8 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
         verbose?: boolean;
       }) => {
         const logger = createLogger({ verbose: opts.verbose ?? false });
+        const { model, deprecation } = resolveBytePlusVideoModel(opts.model);
+        if (deprecation) logger.warn(deprecation);
 
         const specs = [
           ...opts.refImage.map((s) => ({ kind: "image" as const, spec: s })),
@@ -93,8 +96,9 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
           ...opts.refAudio.map((s) => ({ kind: "audio" as const, spec: s })),
         ];
         if (specs.length === 0) {
-          logger.error("At least one --ref-image / --ref-video / --ref-audio is required");
-          process.exit(2);
+          throw new ValidationError(
+            "At least one --ref-image / --ref-video / --ref-audio is required",
+          );
         }
 
         const refs = await resolveRefSpecs(specs, logger);
@@ -102,7 +106,7 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
 
         const client = createBytePlusClient();
         const body = buildVideoTaskBody({
-          model: opts.model,
+          model,
           prompt: opts.prompt,
           resolution: opts.resolution,
           duration: Number.parseInt(opts.duration, 10),
@@ -114,7 +118,7 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
           references: refs,
         });
 
-        logger.info(`Submitting r2v task (${opts.model}, ${refs.length} refs)`);
+        logger.info(`Submitting r2v task (${model}, ${refs.length} refs)`);
         const submitted = await submitVideoTask(client, body, logger);
         const taskId = submitted.id;
 

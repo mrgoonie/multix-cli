@@ -466,6 +466,21 @@ export const PRICING_CATALOG: PriceEntry[] = [
     notes: "Billed per full song, whatever its length; no free tier.",
   },
   {
+    id: "gemini/lyria-4@paid-standard",
+    provider: "gemini",
+    task: "music",
+    models: ["lyria-4"],
+    tier: "paid-standard",
+    currency: "USD",
+    region: "global",
+    windows: [{ components: [{ meter: "requests", usd: 0.1, per: 1 }] }],
+    last_checked: "2026-12-16",
+    source: GEMINI_PRICING,
+    verified: true,
+    notes:
+      "Billed per request, whatever the song's length, including each editing turn; blocked requests are not billed; no free tier.",
+  },
+  {
     id: "elevenlabs/multilingual@api",
     provider: "elevenlabs",
     models: ["eleven_v4", "eleven_v3", "eleven_multilingual_v2"],
@@ -545,6 +560,31 @@ export const PRICING_CATALOG: PriceEntry[] = [
       "Speech to Text: USD 0.20 per hour of audio for Scribe v3, v2 and v2 Medical, billed per audio minute. Keyterm prompting, transcript editing, speaker roles and multichannel cost extra; multix sends none of them.",
   },
   {
+    id: "fish/s3-pro@api",
+    provider: "fish",
+    models: ["s3-pro"],
+    tier: "api-usage",
+    currency: "USD",
+    region: "global",
+    windows: [{ components: [perM("utf8_bytes", 15)] }],
+    last_checked: "2026-12-16",
+    source: FISH_PRICING,
+    verified: true,
+  },
+  {
+    id: "fish/s3-pro-free@api",
+    provider: "fish",
+    models: ["s3-pro-free"],
+    tier: "api-usage",
+    currency: "USD",
+    region: "global",
+    // Listed at $0 under fair-use limits; the free model's limits are not modelled.
+    windows: [{ components: [perM("utf8_bytes", 0)] }],
+    last_checked: "2026-12-16",
+    source: FISH_PRICING,
+    verified: true,
+  },
+  {
     id: "fish/s2-pro@api",
     provider: "fish",
     models: ["s2.1-pro", "s2-pro"],
@@ -569,19 +609,8 @@ export const PRICING_CATALOG: PriceEntry[] = [
     verified: true,
     notes: "Billed once per successful POST /v1/voice-design, however many candidates it returns.",
   },
-  {
-    id: "fish/s2.1-pro-free@api",
-    provider: "fish",
-    models: ["s2.1-pro-free"],
-    tier: "api-usage",
-    currency: "USD",
-    region: "global",
-    // Listed at $0 on the pricing page; the free model's limits are not modelled.
-    windows: [{ components: [perM("utf8_bytes", 0)] }],
-    last_checked: "2026-10-27",
-    source: FISH_PRICING,
-    verified: true,
-  },
+  // s2.1-pro-free has no entry: Fish's pricing page no longer lists it and its
+  // deprecations page names s3-pro-free as the replacement, so it stays unknown.
   {
     id: "fish/s1@api",
     provider: "fish",
@@ -589,7 +618,7 @@ export const PRICING_CATALOG: PriceEntry[] = [
     tier: "api-usage",
     currency: "USD",
     region: "global",
-    // Retired after 2026; requests are then served (and billed) as s2.1-pro.
+    // Retired after 2026; requests are then served (and billed) as s3-pro, at the same price.
     windows: [{ components: [perM("utf8_bytes", 15)] }],
     last_checked: "2026-10-26",
     source: FISH_PRICING,

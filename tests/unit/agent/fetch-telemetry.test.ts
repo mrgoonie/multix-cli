@@ -8,6 +8,7 @@ import {
   type DryRunRequest,
   installFetchTelemetry,
   settleTelemetry,
+  shortenText,
 } from "../../../src/agent/fetch-telemetry.js";
 import { run, summarizeUsage } from "../../../src/agent/run-state.js";
 
@@ -110,7 +111,7 @@ describe("dry-run request body", () => {
       input_audio: { url: "https://cdn.example.com/x/talk.m4a?[redacted]", format: "m4a" },
       image_urls: [
         "https://bucket.s3.amazonaws.com/a.png?[redacted]",
-        "http://r2.example.dev/b.jpg?[redacted]#frag",
+        "http://r2.example.dev/b.jpg?[redacted]",
         "https://plain.example.com/c.png",
       ],
       prompt: "describe https://host.example/p.png?[redacted] please",
@@ -128,6 +129,27 @@ describe("dry-run request body", () => {
     expect(request.body).toEqual({
       a: "https://cdn.example.com/it's.png?[redacted]",
       b: "https://a.example/x?[redacted]",
+    });
+  });
+
+  it("redacts fragment tokens, userinfo, queries after a space and before the length cap", async () => {
+    const long = `https://bucket.s3.amazonaws.com/a.png?X-Amz-Signature=${"S".repeat(500)}LEAK5`;
+    const request = await dryRunBody(
+      JSON.stringify({
+        a: "https://r2.example.com/b.png#access_token=LEAK1",
+        b: "https://cdn.example.com/my photo.png?sig=LEAK2",
+        c: "https://user:LEAK3@x.com/a.png",
+        d: "see https://u:LEAK4@x.com/a.png?w=1 and https://x.com/b?a=it's&sig=LEAK6 ok",
+        e: long,
+      }),
+    );
+    expect(JSON.stringify(request)).not.toMatch(/LEAK/);
+    expect(request.body).toEqual({
+      a: "https://r2.example.com/b.png?[redacted]",
+      b: "https://cdn.example.com/my photo.png?[redacted]",
+      c: "https://x.com/a.png",
+      d: "see https://x.com/a.png?[redacted] and https://x.com/b?[redacted] ok",
+      e: "https://bucket.s3.amazonaws.com/a.png?[redacted]",
     });
   });
 
@@ -156,5 +178,19 @@ describe("dry-run request body", () => {
     expect(seen?.headers).toEqual(expect.arrayContaining(["authorization", "model"]));
     expect(seen?.header_values).toEqual({ model: "drama-3" });
     expect(JSON.stringify(seen)).not.toContain("FISHSECRET");
+  });
+});
+
+describe("shortenText (Codex EXEC dry-run args)", () => {
+  it("redacts every URL query, plain or signed, and caps long text", () => {
+    expect(shortenText("--image")).toBe("--image");
+    expect(shortenText("https://x.example.com/a.png?auth=SECRET")).toBe(
+      "https://x.example.com/a.png?[redacted]",
+    );
+    expect(shortenText("draw https://www.youtube.com/watch?v=abc as a poster")).toBe(
+      "draw https://www.youtube.com/watch?[redacted] as a poster",
+    );
+    expect(shortenText("x".repeat(401))).toBe("<401 chars>");
+    expect(shortenText("data:image/png;base64,AAAA")).toBe("<26 chars>");
   });
 });

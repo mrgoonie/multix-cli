@@ -35,15 +35,27 @@ https://multix.zuey.me/llms.txt
    tra trước khi gửi; id TTS khác của fal cần `--text-field`), còn MiniMax dùng
    một dòng `fal run` chỉ nêu model đã xác minh đó.
    `multix models --task <task> --live` liệt kê thêm những model mà catalog
-   của fal và OpenRouter đang phục vụ, mỗi model được đánh dấu `verified` hay
+   của fal và OpenRouter đang phục vụ, và khi có `GEMINI_API_KEY`, các model
+   Gemini tạo media (ảnh, video, giọng nói, nhạc và âm thanh khác) mà danh sách
+   Models API của key đó nêu. Gemini không báo modality đầu ra, nên một model
+   chỉ được tính là media khi thuộc một họ model mà Google ghi rõ là tạo media;
+   model chỉ trả về text và họ model chưa biết bị loại ra. Danh sách đó là những
+   gì một key dùng được, được cache riêng theo từng key (không chia sẻ), nên nguồn
+   của nó có `scope: "key"`; không có key thì nguồn Gemini là `unavailable` và
+   các model Gemini đã xác minh giữ `listed: null`. Một id Gemini được phát hiện
+   mà lệnh gemini nhận (ví dụ `gemini-2.5-flash-image` với `gemini generate`)
+   ghi rõ `command` đó; các id khác ghi là chưa có lệnh multix nào chạy được.
+   Mỗi model được đánh dấu `verified` hay
    không, kèm `listed` (`true`/`false`, hoặc `null` khi không đọc được toàn bộ catalog)
-   và trạng thái `missing` cho model đã xác minh mà catalog không còn liệt kê
-   (đã bị gỡ hoặc đổi tên). Catalog được cache một ngày trong
+   và trạng thái `missing` cho model đã xác minh mà catalog công khai không còn
+   liệt kê (đã bị gỡ hoặc đổi tên), hoặc `not-listed-for-key` khi danh sách của
+   key bỏ sót nó: key có thể không có quyền dùng (`lyria-4` cần key gói trả phí),
+   nên model không bị coi là đã gỡ. Catalog được cache một ngày trong
    `~/.multix/cache/models` (`--refresh` để tải lại; `MULTIX_CACHE_DIR` và
    `MULTIX_MODELS_TTL` đổi thư mục và TTL tính bằng giây, tối đa 7 ngày). Khi offline, bản
    cache cũ (tối đa 7 ngày) được dùng; không có bản nào như vậy thì catalog là
    `unavailable` và không model nào được coi là có sẵn.
-   Với `image`, `video`, `lipsync` và `upscale`, `--live` còn thêm
+   Với `image`, `video`, `lipsync`, `upscale` và `3d`, `--live` còn thêm
    `providers`: mọi provider mà [`multix generate`](/vi/commands/generate/)
    có thể route task tới, kèm model của nó (live khi provider có catalog, nếu
    không thì static), `ready` và `command` để chạy.
@@ -98,10 +110,10 @@ https://multix.zuey.me/llms.txt
 | `error` | `code`, `message`, `retryable`, `retry_after_s`, `hint`, `http_status`, `env` (tên key khi thiếu key). Query string của URL trong `message` và `log` đều bị che, kể cả URL đầu vào đã ký mà provider lặp lại trong thông báo lỗi. |
 | `usage` | Số liệu provider trả về: `tokens` (`input`, `output`, `total`, `thinking`), `cost_usd`, `credits` và các `metrics` dạng số khác theo key path. `sources.cost_usd` / `sources.credits` ghi nguồn của từng số (ví dụ `api.elevenlabs.io header.character-cost`). Không ước tính: số ước tính hoặc báo giá của provider (như `estimatedCost` của Runway) chỉ nằm trong `metrics`, không bao giờ được báo là `cost_usd` hay `credits`. `cost_usd` và `credits` là số đã tiêu cho lần chạy: số dư tài khoản (`apiCredit` của Leonardo từ `leonardo me`, credit còn lại hoặc credit đi kèm gói của HeyGen từ `heygen me`, `remainCredit` của TopView từ `topview credit`) không bao giờ được tính vào `credits` hay `cost_usd`. |
 | `http` | Số request tới provider, số request lỗi và tổng thời gian. |
-| `model_requested` / `model_resolved` | Model mà lần chạy yêu cầu (ghi trong request gửi provider, nếu không thì lấy từ `--model`) và model mà response của provider báo đã dùng (`model` cấp cao nhất, `modelVersion` của Gemini, hoặc các khóa đó bên trong `data`). `model_resolved` là `null` khi provider không báo, và luôn là `null` khi dry run hoặc estimate; không bao giờ đoán. Trường `model` vẫn giữ nguyên và bằng `model_requested`. |
-| `job` | `{ provider, id, attempt }` cho job mà lần chạy nhắm tới: job đang chạy (prediction của Atlas, job của Sume hoặc request fal mà lần chạy đang chờ), nếu không thì job được truyền cho lệnh (`fal result <model> <requestId>`, `replicate status <id>` và các lệnh đọc trạng thái khác, vẫn được nêu khi lần đọc lỗi, nên lần đọc lỗi thuộc về operation của job đó), nếu không thì id đầu tiên mà một lần submit thành công trả về (không tính upload file), nếu không nữa thì id đầu tiên mà một lần đọc trạng thái thành công trả về. Id của request thất bại chỉ nằm trong `provider_ids`. `attempt` là 1, cộng thêm một cho mỗi lần gửi cùng submit đó thất bại trước đó (ví dụ một lệnh Gemini thử lại bằng key khác sau 429); lần đọc trạng thái thất bại không được tính. |
+| `model_requested` / `model_resolved` | Một cặp lấy từ cùng một request, request sinh nội dung: request không phải GET đầu tiên thành công có nêu model trong body hoặc path, hoặc có path chứa model của lệnh (`fal run <model>`, `replicate run <model>`). `model_requested` là model request đó yêu cầu và `model_resolved` là model mà chính response của nó báo đã dùng (`model` cấp cao nhất, `modelVersion` của Gemini, hoặc các khóa đó bên trong `data`). Khi có fallback, cả hai lấy từ route thành công. Payload của poll, status và result không bao giờ được đọc làm model đã dùng. Nếu không có request sinh nội dung thành công, `model_requested` là model đầu tiên một request nêu, nếu không thì `--model` hoặc đối số `<model>`. `model_resolved` là `null` khi response đó không báo, và luôn là `null` khi dry run hoặc estimate; không bao giờ đoán. Trường `model` giữ để tương thích: model đầu tiên một request nêu, nếu không thì `--model` hoặc `<model>`. |
+| `job` | `{ provider, id, attempt }` cho job mà lần chạy nhắm tới: job đang chạy (prediction của Atlas, job của Sume hoặc request fal mà lần chạy đang chờ), nếu không thì job được truyền cho lệnh (`fal result <model> <requestId>`, `replicate status <id>` và các lệnh đọc trạng thái khác, vẫn được nêu khi lần đọc lỗi, nên lần đọc lỗi thuộc về operation của job đó), nếu không thì id đầu tiên mà một lần submit thành công trả về (không tính upload file), nếu không nữa thì id đầu tiên mà một lần đọc trạng thái thành công trả về. `name` của operation Gemini (`models/<model>/operations/<id>`, lần chạy Veo), `dubbing_id` của ElevenLabs và `lipsync_id` của HeyGen là id job. Id của request thất bại chỉ nằm trong `provider_ids`. `provider` là nhóm lệnh, trừ lần chạy `speech` và `scene` mà nhóm vẫn là bộ định tuyến: khi đó là API host đã trả id (ví dụ `openrouter.ai`). `attempt` là 1, cộng thêm một cho mỗi lần gửi cùng submit đó thất bại trước đó (ví dụ một lệnh Gemini thử lại bằng key khác sau 429); lần đọc trạng thái thất bại không được tính. |
 | `provider_ids` | Request id, job id hoặc prediction id provider trả về: 10 id đầu tiên, cộng thêm id của job khi lần chạy đã thấy nhiều id hơn trước lần submit (ví dụ upload nhiều input). |
-| `request` | Với `--dry-run`: request lẽ ra đã được gửi. Giá trị header, các trường có tên dạng secret và query string của URL (URL đã ký) đều bị che; giá trị header duy nhất được hiển thị là `model` của Fish Audio (trong `header_values`), vì nó quyết định model nào chạy và bị tính phí, và không chứa secret. |
+| `request` | Với `--dry-run`: request lẽ ra đã được gửi. Giá trị header, các trường có tên dạng secret, cùng query string, fragment và `user:password@` của mọi URL (trong body và trong đối số `EXEC` của driver Codex) đều bị che; giá trị header duy nhất được hiển thị là `model` của Fish Audio (trong `header_values`), vì nó quyết định model nào chạy và bị tính phí, và không chứa secret. |
 | `estimate` | Giá ước tính trước khi chạy (với `--estimate`, `--max-cost`, hoặc với lệnh có bảng giá). `estimate_only: true` đánh dấu lần chạy `--estimate`. |
 | `budget` | Với `--max-cost`: `ok`, `max_cost_usd`, `policy`, cùng `code` và `message` khi bị từ chối. |
 | `cost` | Biên nhận chi phí của lần chạy (`multix.cost/v1`); xem [Biên nhận chi phí](#biên-nhận-chi-phí). |
@@ -156,7 +168,7 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | Lệnh | Tính phí theo | Mức trần |
 | --- | --- | --- |
 | `gemini generate-speech` | Token văn bản đầu vào, token âm thanh đầu ra (25 token mỗi giây âm thanh) | Ước tính: model quyết định độ dài âm thanh, nên `--max-cost` cần `--cost-policy estimate`. |
-| `gemini generate-music` | Giá cố định theo bài: $0.04 cho một clip `lyria-3-clip-preview`, $0.08 cho một bài `lyria-3.5`; biên nhận đếm số request | Đã chứng minh. `gemini music-live` (Lyria RealTime) chưa có giá công bố nên vẫn là `unknown`. |
+| `gemini generate-music` | Giá cố định theo bài: $0.04 cho một clip `lyria-3-clip-preview`, $0.08 cho một bài `lyria-3.5`, $0.10 cho một bài hoặc một lượt chỉnh sửa `lyria-4`; biên nhận đếm số request | Đã chứng minh. `gemini music-live` đã ngừng (Google ngừng Lyria RealTime từ 2026-12-15) và từ chối với `CONFIG_ERROR`. |
 | `elevenlabs tts` | Ký tự (Unicode code point đúng như khi gửi) | Đã chứng minh. `--previous-text` và `--next-text` chỉ được tính vào mức cao. |
 | `elevenlabs sfx` | $0.12 mỗi phút âm thanh (`eleven_text_to_sound_v2`, model mặc định của API): theo `--duration-seconds` đã đặt (0.5 đến 30), hoặc 30 giây khi model tự chọn độ dài | Ước tính: ElevenLabs cũng ghi sound effects tính phí theo lần tạo và không công bố cách làm tròn, nên `--max-cost` cần `--cost-policy estimate`. Thời lượng ngoài 0.5 đến 30 là `unknown`. |
 | `elevenlabs music` | $0.15 mỗi phút nhạc (`music_v1`, `music_v2`, `music_v2_5`): theo `--music-length-ms` (3000 đến 600000), khi chạy CLI là tổng `duration_ms` của các section hoặc chunk trong `--plan` đọc được, hoặc 10 phút khi model tự chọn độ dài | Ước tính, như `elevenlabs sfx`. Qua MCP, hoặc khi đi kèm `--prompt` hay `--music-length-ms`, `--plan` không được tính giá. |
@@ -166,10 +178,54 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | `fish voice-design` | Cố định $0.01 cho mỗi request thành công, bất kể prompt hay `--count`; biên nhận đếm số request | Đã chứng minh. |
 | `openrouter transcribe` | Số giây âm thanh đầu vào, đo bằng `ffprobe` từ file `--input` cục bộ | Đã chứng minh. Mức cao cộng thêm 5% vào độ dài đo được và làm tròn lên tròn phút. Đầu vào là URL, file mà `ffprobe` không đọc được, hoặc model tính giá theo token sẽ là `unknown`. |
 | `speech generate` | Giá của từng route, tính như `gemini generate-speech`, `elevenlabs tts` hoặc `fish tts`; văn bản từ `--text` hoặc `--text-file` | Như provider đó. Với Gemini, `--style` được tính vào mức cao; với ElevenLabs, `--extra elevenlabs.previous_text`/`next_text` được tính vào mức cao. Kế hoạch có `--fallback` được tính theo route đắt nhất và chỉ được chứng minh khi mọi route đều được chứng minh. Một route trên provider khác (OpenAI, MiniMax, Atlas) hoặc model ElevenLabs chưa có giá (`eleven_v3_conversational`) khiến cả lần chạy là `unknown`. Qua MCP, `text-file` không được tính giá. |
-| `atlas 3d`, và `atlas run` với model 3D | Bảng giá trực tiếp của Atlas Cloud (`/api/v1/pricing/models`, được cache như `multix models --live`): mỗi model 3D một mức giá theo từng cấu hình. `atlas 3d` không đặt thiết lập nào ảnh hưởng đến giá, nên áp dụng giá với thiết lập mặc định của model; `atlas run` thu hẹp các cấu hình theo thiết lập mà `--input` đặt. Khi ước tính chỉ ra đúng một mức giá cho thiết lập của request, lần chạy thành công có chờ kết quả báo mức giá đó là `cost.actual_usd` (`computed`, `actual_source: "list_price"`), vì Atlas không trả về chi phí; lần submit `--async` thì không | Chỉ được chứng minh với model có một mức giá duy nhất mà Atlas không báo giá lại (Hi3D); các model khác là ước tính (Atlas báo giá cuối cùng lúc submit), nên `--max-cost` cần `--cost-policy estimate`. Khi không đọc được bảng giá, hoặc bảng giá cũ hơn 7 ngày, ước tính là `unknown`. Qua MCP, Atlas 3D không được tính giá. |
+| `atlas 3d`, và `atlas run` với model 3D | Bảng giá trực tiếp của Atlas Cloud (`/api/v1/pricing/models`, được cache như `multix models --live`): mỗi model 3D một mức giá theo từng cấu hình. `atlas 3d` không đặt thiết lập nào ảnh hưởng đến giá, nên áp dụng giá với thiết lập mặc định của model; `atlas run` thu hẹp các cấu hình theo thiết lập mà `--input` đặt. `data.price` của prediction đã hoàn tất (số tiền Atlas đã tính) là `cost.actual_usd` (`provider_reported`) cho lần chạy có chờ kết quả và cho `atlas status`. Khi không có nó, nếu ước tính chỉ ra đúng một mức giá cho thiết lập của request, lần chạy thành công có chờ kết quả báo mức giá đó (`computed`, `actual_source: "list_price"`); lần submit `--async` thì không | Chỉ được chứng minh với model có một mức giá duy nhất mà Atlas không báo giá lại (Hi3D); các model khác là ước tính (Atlas báo giá cuối cùng lúc submit), nên `--max-cost` cần `--cost-policy estimate`. Khi không đọc được bảng giá, hoặc bảng giá cũ hơn 7 ngày, ước tính là `unknown`. Qua MCP, Atlas 3D không được tính giá. |
+| `fal run` / `atlas run` với endpoint Kling 4.5 Preview | Số giây của `duration` được yêu cầu (mặc định 10) ở `resolution` được yêu cầu (mặc định 1080p): fal $0.049/giây ở 480p và $0.197/giây ở 1080p, giá niêm yết của Atlas $0.06006/giây và $0.22386/giây. Khi có `ATLASCLOUD_API_KEY`, CLI tính giá lần chạy Atlas bằng báo giá `POST /model/calculate` của chính Atlas cho request (miễn phí, riêng cho tài khoản, không bao giờ được cache). Ước tính của bản nháp 480p ghi lần chuyển lên 1080p như một khoản phí riêng | fal: được chứng minh. Atlas: ước tính, hoặc được chứng minh khi Atlas đã báo giá request. Lần chuyển đổi bản nháp (request không có độ dài bản nháp), `duration: null` của fal, `duration` ngoài khoảng hoặc `resolution` không được hỗ trợ là `unknown`. Qua MCP, id model lấy từ `args[0]`; báo giá Atlas chỉ có trên CLI. |
+| Các lệnh ảnh và video mà `multix generate` chuyển tới, với model mặc định (xem [Giá ảnh và video](#giá-ảnh-và-video)) | Theo ảnh, theo giây video, theo video hoặc theo megapixel, lấy từ trang giá của chính từng provider (`src/budget/media-rates.ts`, kiểm tra 2026-12-16) | Đã chứng minh khi request cố định số đơn vị và bậc giá (MiniMax, Runway, fal, Replicate, BytePlus Seedream, video Cloudflare, Veo trên OpenRouter khi có `--resolution` và `--duration`); là ước tính với ảnh Gemini, OpenAI và OpenRouter và video Gemini Omni (token tính thêm), BytePlus Seedance (tính theo token được báo) và khi không đặt kích thước hay độ phân giải (tính trên mọi bậc giá). |
+| `atlas image`, `atlas image-to-image`, `atlas video`, `atlas image-to-video` | Bảng giá trực tiếp của Atlas Cloud (`/api/v1/pricing/models`, cache 24 giờ): giá mỗi ảnh (`/pic`) nhân `--num-images`, hoặc giá mỗi giây (`/s`) nhân `--duration` (thời lượng mặc định Atlas dùng để báo giá khi không đặt), ở các dòng khớp `--resolution`/`--size`. Không bao giờ dùng `base_price` của `/models`, vốn chỉ là cấu hình rẻ nhất. Bảng giá chỉ được tải khi lần chạy yêu cầu tính giá | Là ước tính với model Atlas báo giá lại lúc submit (phần lớn), nên `--max-cost` cần `--cost-policy estimate`. Đơn vị tính khác (token, megapixel), không đọc được bảng giá, hoặc bảng giá cũ hơn 7 ngày: `unknown`. Qua MCP, ảnh và video Atlas không được tính giá. |
 
 Mọi lệnh hoặc model khác có trạng thái ước tính `unknown`, không bao giờ là $0,
 và `--max-cost` từ chối chạy.
+
+### Giá ảnh và video
+
+`multix generate image|video --estimate` chạy lệnh của provider và tính giá
+model mặc định của nó (áp dụng biến môi trường ghi đè như `REPLICATE_IMAGE_MODEL`).
+Giá kiểm tra ngày 2026-12-16:
+
+| Lệnh | Model mặc định | Giá (USD) | Nguồn |
+| --- | --- | --- | --- |
+| `gemini generate` | `gemini-3.1-flash-image` | $0.045 / $0.067 / $0.101 / $0.151 mỗi ảnh 0.5K / 1K / 2K / 4K, cộng token đầu vào và token văn bản/suy nghĩ | [Bảng giá Gemini API](https://aistudio.google.com/docs/pricing) |
+| `gemini image-to-image` | `gemini-2.5-flash-image` | $0.039 mỗi ảnh, cộng token | như trên |
+| `minimax generate`, `minimax image-to-image` | `image-01` | $0.0035 mỗi ảnh | [Bảng giá MiniMax](https://platform.minimax.io/docs/guides/pricing) |
+| `minimax generate-video` | `MiniMax-Hailuo-2.3` | $0.28 (768P 6 s), $0.56 (768P 10 s), $0.49 (1080P 6 s, mặc định) mỗi video; 1080P 10 s không có giá | như trên |
+| `openrouter generate` | `google/gemini-3.1-flash-image` | đầu ra ảnh $60 / 1M token: $0.0672 mỗi ảnh 1K (theo số token của Google), cộng token prompt/văn bản | [Endpoint OpenRouter](https://openrouter.ai/api/v1/models/google/gemini-3.1-flash-image/endpoints) |
+| `openrouter image-to-image` | `google/gemini-2.5-flash-image` | $0.0387 mỗi ảnh, cộng token | như trên, cho model đó |
+| `fal image` | `fal-ai/flux/schnell` | $0.003 mỗi megapixel, làm tròn lên theo từng ảnh | [Trang model fal](https://fal.ai/models/fal-ai/flux/schnell) |
+| `fal video` | `fal-ai/kling-video/v1.6/standard/{text,image}-to-video` | $0.056 mỗi giây (5 hoặc 10 s) | [Trang model fal](https://fal.ai/models/fal-ai/kling-video/v1.6/standard/text-to-video) |
+| `replicate image` | `black-forest-labs/flux-schnell` | $0.003 mỗi ảnh | [Trang model Replicate](https://replicate.com/black-forest-labs/flux-schnell) |
+| `replicate video`, `cloudflare generate-video` | `prunaai/p-video` | $0.02 / $0.04 mỗi giây ở 720p / 1080p, chế độ draft $0.005 / $0.01 (video Cloudflare do Replicate tính tiền) | [Trang model Replicate](https://replicate.com/prunaai/p-video) |
+| `byteplus generate`, `byteplus image-to-image` | `seedream-4-0-250828` | $0.03 mỗi ảnh đầu ra | [Bảng giá BytePlus ModelArk](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) |
+| `runway image` | `gen4_image` | 5 credit (720p) hoặc 8 credit (1080p) mỗi ảnh, $0.01 mỗi credit | [Bảng giá Runway API](https://docs.dev.runwayml.com/guides/pricing/) |
+| `runway video` | `gen4.5` | 12 credit mỗi giây | như trên |
+| `atlas image`, `atlas video` và dạng có ảnh đầu vào | `black-forest-labs/flux-schnell`, `bytedance/seedance-v1-pro-fast/*` | Bảng giá trực tiếp của Atlas | [Bảng giá Atlas](https://www.atlascloud.ai/pricing/models) |
+| `gemini generate-video`, `gemini image-to-video` | `gemini-omni-1.2-flash` qua `--model` (model mặc định `gemini-omni-1.1-flash` không có giá) | đầu ra video $12 / 1M token: $0.0232 / $0.0695 / $0.1043 / $0.2085 mỗi giây ở 360p / 720p (mặc định) / 1080p / 4k, cộng token đầu vào; không đặt `--duration` thì tính tối đa 15 s, thời lượng dài nhất model có thể chọn | [Bảng giá Gemini API](https://aistudio.google.com/docs/pricing) |
+| `openai generate`, `openai image-to-image` | `gpt-image-2` (Image API; `--driver codex` không được tính giá) | Chi phí đầu ra mỗi ảnh do OpenAI công bố: low $0.006 / $0.005, medium $0.053 / $0.041, high $0.211 / $0.165 ở 1024x1024 / 1024x1536 hoặc 1536x1024, cộng token văn bản và ảnh đầu vào; `--size auto` không được tính giá (model có thể chọn kích thước có cạnh tới 3840 px) | [Hướng dẫn tạo ảnh OpenAI](https://developers.openai.com/api/docs/guides/image-generation) |
+| `openrouter image-to-video` | `google/veo-3.1` | $0.40 mỗi giây ở 720p/1080p, $0.60 ở 4K (có âm thanh, mặc định của Veo; không âm thanh $0.20 / $0.40); `--duration` 4, 6 hoặc 8, tối đa 8 s khi không đặt | [Model video OpenRouter](https://openrouter.ai/api/v1/videos/models) |
+| `byteplus video`, `byteplus image-to-video` | `dreamina-seedance-2-0-260128` (mặc định) hoặc `dreamina-seedance-2-0-fast-260128` qua `--model`; tên cũ `seedance-2.0`, `-fast` và `-pro` được tính giá theo id mà multix gửi thay cho chúng | Ví dụ 5 s 16:9 của chính BytePlus: $0.07 / $0.152 / $0.374 mỗi giây ở 480p / 720p / 1080p (fast: $0.056 / $0.12 ở 480p / 720p); tính theo video token mà BytePlus báo, tăng theo kích thước khung hình, nên là ước tính; mức cao dùng khung hình lớn nhất trong mọi tỷ lệ khung ở độ phân giải đó (720p: 21:9, 1504x640, cao hơn 16:9 khoảng 9,6%) | [Bảng giá BytePlus ModelArk](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) |
+| `topview run` (route Topview T1, MiniMax H3, Wan 3.0, GPT Image 2) | route | `saleUnitUsd` của dòng khớp trong catalog công khai của TopView (cache 24 giờ, chỉ tải khi lần chạy yêu cầu tính giá) nhân số giây hoặc số ảnh; độ phân giải, thời lượng và chất lượng lấy từ `--input` hoặc mặc định API của route; kích thước pixel (WxH) trong `size` hoặc `aspect_ratio` của GPT Image 2 dùng bậc 4k; lần chạy có video tham chiếu (`video_url` của Topview T1, `reference_video` của Wan 3.0) không được tính giá, vì số giây đầu vào cũng bị tính phí; khoản phí được chốt bằng `charged_usd` | [Catalog TopView API Platform](https://platform.topview.ai/pricing) |
+
+Không được tính giá, và lý do (`--estimate` báo `unknown` kèm lý do này; `--max-cost` từ chối):
+
+| Lệnh | Lý do |
+| --- | --- |
+| `gemini generate-video`, `gemini image-to-video` (model mặc định) | Trang giá của Google có giá cho `gemini-omni-1.2-flash` nhưng không có cho model mặc định `gemini-omni-1.1-flash`; truyền `--model gemini-omni-1.2-flash`. Model Veo không được tính giá. |
+| `openrouter image-to-video` (model khác) | Chỉ `google/veo-3.1` có giá. |
+| `leonardo generate`, `image-to-image`, `video`, `image-to-video`, `upscale` | Leonardo tính bằng API credit; số credit mỗi lần tạo chỉ có từ công cụ tính giá cần đăng nhập, và Leonardo không công bố giá USD mỗi credit hay mỗi lần chạy. Số credit mà lần chạy báo (`apiCreditCost`) được ghi vào `usage.credits`. |
+| `cloudflare generate` | Workers AI tính flux-1-schnell theo ô 512x512 ($0.0000528) và theo step ($0.0001056), và Cloudflare không ghi kích thước ảnh đầu ra, nên không biết số ô. |
+| `heygen model-video`, `heygen lipsync` | Bảng giá API của HeyGen chỉ mở sau khi đăng nhập, bài viết giá công khai không có giá dạng văn bản, và endpoint báo giá trả lời theo từng tài khoản. |
+| `topview run` trên route Seedance | Tính theo completion token, mà TopView chỉ đếm sau khi chạy. Qua MCP, `topview run` không được tính giá. |
+
+Biên nhận: khi provider báo khoản phí, biên nhận `cost` của lần chạy là `settled` với `actual_source: "provider_reported"`: `charged_usd` của TopView, và `usage.cost` của video OpenRouter ở lần đọc trạng thái (`openrouter video-status`), chốt operation mà lần submit đã bắt đầu.
 
 ### Bảng giá
 
@@ -181,7 +237,7 @@ chưa xác minh, hoặc được kiểm tra lần cuối hơn 120 ngày trước
 `unknown`. Trong vòng 24 giờ quanh một lần đổi giá, mức cao dùng giá cao hơn; giá kết thúc
 trong vòng 24 giờ mà chưa biết giá tiếp theo sẽ là `unknown`.
 
-Giá được kiểm tra ngày 2026-10-26, riêng Sound Effects, Music và Speech to Text của ElevenLabs ngày 2026-11-12 (`--estimate` hiển thị giá đang áp dụng):
+Giá được kiểm tra ngày 2026-10-26, riêng Sound Effects, Music và Speech to Text của ElevenLabs ngày 2026-11-12, Fish S3 Pro ngày 2026-12-16 (`--estimate` hiển thị giá đang áp dụng):
 
 | Rate id | Model | Giá (USD) |
 | --- | --- | --- |
@@ -195,8 +251,10 @@ Giá được kiểm tra ngày 2026-10-26, riêng Sound Effects, Music và Speec
 | `elevenlabs/sound-effects@api` | `eleven_text_to_sound_v2` (chỉ `elevenlabs sfx`) | $0,12 / phút âm thanh |
 | `elevenlabs/music@api` | `music_v1`, `music_v2`, `music_v2_5` (chỉ `elevenlabs music`) | $0,15 / phút nhạc |
 | `elevenlabs/scribe@api` | `scribe_v3`, `scribe_v2`, `scribe_v2_medical` (chỉ `elevenlabs transcribe`) | $0,20 / giờ âm thanh đầu vào |
+| `fish/s3-pro@api` | `s3-pro` | $15 / 1 triệu byte UTF-8 |
+| `fish/s3-pro-free@api` | `s3-pro-free` | $0 (giới hạn của model miễn phí không được mô hình hóa) |
 | `fish/s2-pro@api` | `s2.1-pro`, `s2-pro` | $15 / 1 triệu byte UTF-8 |
-| `fish/s2.1-pro-free@api` | `s2.1-pro-free` | $0 (giới hạn của model miễn phí không được mô hình hóa) |
+| (không có mục) | `s2.1-pro-free` | Không xác định: đã ngừng hỗ trợ, thay bằng `s3-pro-free`; Fish không còn niêm yết giá cho nó |
 | `fish/s1@api` | `s1` | $15 / 1 triệu byte UTF-8 |
 | `fish/drama-3@api` | `drama-3` | $10 / 1 triệu byte UTF-8 (khuyến mãi đến 2026-11-12T17:00Z), sau đó $50 |
 
@@ -235,7 +293,7 @@ nhận `cost` (`multix.cost/v1`):
 | `status` | `settled` (provider báo, hoặc $0 vì không gửi gì hay provider từ chối mọi request tính phí bằng lỗi 4xx), `computed` (usage đo được nhân giá trong catalog), `uncertain` (đã gửi request tính phí rồi lần chạy lỗi hoặc bị cắt), `unknown`. |
 | `estimate` | Khoảng ước tính trước khi chạy ở dạng rút gọn, kèm rate id, nguồn và `last_checked`. |
 | `provider_reported` | `cost_usd` và `credits` đúng như provider báo; `null` khi không báo, và `null` không có nghĩa là $0. |
-| `actual_usd`, `actual_source` | Chi phí thực và nguồn của nó: `provider_reported`, `computed_from_usage`, `list_price` (giá niêm yết của provider cho đúng request này, khi provider không báo chi phí: Atlas Cloud 3D), `no_request` hoặc `refused`. `null` khi không rõ hoặc không chắc chắn. |
+| `actual_usd`, `actual_source` | Chi phí thực và nguồn của nó: `provider_reported`, `computed_from_usage`, `list_price` (giá niêm yết của provider cho đúng request này, khi provider không báo chi phí: prediction 3D của Atlas Cloud không có `data.price`), `no_request` hoặc `refused`. `null` khi không rõ hoặc không chắc chắn. |
 | `measured` | Số đơn vị dùng để tính chi phí thực. |
 | `variance_usd` | Chi phí thực trừ chi phí dự kiến. |
 | `max_cost_usd`, `policy` | Giới hạn `--max-cost` và policy, khi có đặt. |
@@ -256,7 +314,10 @@ mà bất kỳ phản hồi nào trả về, hoặc `run:<history id>` khi provi
 
 Mỗi lệnh provider ghi thêm một dòng vào `~/.multix/history.jsonl` (quyền file
 0600, xoay vòng ở 20 MB): id, thời điểm, thời lượng, lệnh, provider, model (`model_requested`, `model_resolved`, `job`),
-argv (giá trị của option có tên kiểu key, token, secret hoặc password bị che),
+argv (giá trị của option có tên kiểu key, token, secret hoặc password bị che; `user:password@`
+và query string của mọi URL, dù là cả đối số, dạng `--opt=<url>` hay nằm trong văn bản, có tham số
+mang tên kiểu credential như `sig`, `token`, `key`, `auth`, `policy`, `X-Amz-*`, `X-Goog-*` cũng bị che;
+query thường như `watch?v=` được giữ để `multix rerun` chạy lại được; `next[]` dùng cùng argv này),
 kết quả và mã lỗi, output kèm kích thước và hash, usage của provider (tokens,
 cost, credits, metrics), số liệu HTTP và id phía provider. Key và signed URL
 không bao giờ được ghi.
@@ -304,6 +365,7 @@ offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
 | Voice workflow, dubbing hoặc audio generation | [ElevenLabs](/vi/commands/elevenlabs/) |
 | Speech qua API gốc của Fish Audio: Drama 3, hội thoại nhiều giọng, từ điển phát âm | [Fish Audio](/vi/commands/fish/) |
 | Bất kỳ model queue fal.ai, ảnh hoặc video | [fal.ai](/vi/commands/fal/) |
+| Tạo 3D bằng WaveSpeedAI Seed3D, Tripo, Hunyuan Rapid hoặc Meshy; hỗ trợ job bất đồng bộ | [WaveSpeedAI](/vi/commands/wavespeed/) |
 | Bất kỳ model Atlas Cloud nào, hoặc job ảnh/video/âm thanh/3D bất đồng bộ cần tiếp tục sau | [Atlas Cloud](/vi/commands/atlascloud/) |
 | Bất kỳ model Replicate, ảnh hoặc video; tiếp tục/hủy theo prediction ID | [Replicate](/vi/commands/replicate/) |
 | Video Runway Gen-4.5 / Gen-4 Turbo hoặc ảnh Gen-4; tiếp tục/hủy theo task ID | [Runway](/vi/commands/runway/) |

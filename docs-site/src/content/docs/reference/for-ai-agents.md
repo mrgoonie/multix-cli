@@ -35,15 +35,26 @@ https://multix.zuey.me/llms.txt
    ids need `--text-field`), and MiniMax uses a `fal run` row naming only that
    verified model.
    `multix models --task <task> --live` also lists what the fal and OpenRouter
-   catalogs serve now, each marked `verified` or not, with `listed`
+   catalogs serve now, and, with `GEMINI_API_KEY`, the Gemini media models
+   (image, video, speech, music and other audio) that key's Models API list
+   names. Gemini reports no output modality, so a model counts as media only
+   when it belongs to a family Google documents as producing media; text-only
+   models and unknown families are left out. That list is what one key can
+   use, cached per key (never shared), so its source carries `scope: "key"`;
+   without a key the Gemini source is `unavailable` and verified Gemini models
+   stay `listed: null`. A discovered Gemini id that a gemini command accepts
+   (for example `gemini-2.5-flash-image` with `gemini generate`) names that
+   `command`; other ids say no multix command runs them. Each model is
+   marked `verified` or not, with `listed`
    (`true`/`false`, or `null` when the catalog could not be read in full) and status
-   `missing` for a verified model the catalog no longer lists (removed or
-   renamed). Catalogs are cached for a day in `~/.multix/cache/models`
+   `missing` for a verified model a public catalog no longer lists (removed or
+   renamed), or `not-listed-for-key` for one the key's list omits: the key may
+   lack access (`lyria-4` needs a paid-tier key), so it is not called removed. Catalogs are cached for a day in `~/.multix/cache/models`
    (`--refresh` refetches; `MULTIX_CACHE_DIR` and `MULTIX_MODELS_TTL` override
    the directory and TTL in seconds, up to 7 days). Offline, a stale copy up to 7 days
    old is used; with no such copy the catalog is `unavailable` and nothing is
    claimed available.
-   For `image`, `video`, `lipsync` and `upscale`, `--live` also adds
+   For `image`, `video`, `lipsync`, `upscale` and `3d`, `--live` also adds
    `providers`: every provider that [`multix generate`](/commands/generate/)
    can route the task to, with its models (live where the provider has a
    catalog, else static), `ready` and the `command` to run.
@@ -98,10 +109,10 @@ https://multix.zuey.me/llms.txt
 | `error` | `code`, `message`, `retryable`, `retry_after_s`, `hint`, `http_status`, `env` (the key name when one is missing). URL query strings in `message` and `log` are redacted, including a pre-signed input URL a provider echoes back in its error. |
 | `usage` | What the provider reported: `tokens` (`input`, `output`, `total`, `thinking`), `cost_usd`, `credits`, and other numeric `metrics` by key path. `sources.cost_usd` / `sources.credits` name where each number came from (for example `api.elevenlabs.io header.character-cost`). Nothing is estimated: a provider's own estimate or quote (such as Runway `estimatedCost`) stays in `metrics` and is never reported as `cost_usd` or `credits`. `cost_usd` and `credits` are what the run spent: an account balance (Leonardo `apiCredit` from `leonardo me`, HeyGen remaining or included credits from `heygen me`, TopView `remainCredit` from `topview credit`) is never reported as `credits` or `cost_usd`. |
 | `http` | Provider request count, failed requests and total time. |
-| `model_requested` / `model_resolved` | The model the run asked for (named in the provider request, else `--model`) and the one the provider response reported serving (a top-level `model`, Gemini `modelVersion`, or the same keys under `data`). `model_resolved` is `null` when the provider reported none, and always on a dry run or estimate; it is never guessed. `model` is kept and equals `model_requested`. |
-| `job` | `{ provider, id, attempt }` for the job the run is about: the in-flight job (an Atlas prediction, a Sume job or a fal request the run was waiting on), else the job the command was given (`fal result <model> <requestId>`, `replicate status <id>` and the other status readers, named even when the read fails, so a failed read joins that job's operation), else the first id a successful submit returned (file uploads excluded), else the first id a successful status read returned. Ids of failed requests stay in `provider_ids` only. `attempt` is 1, plus one for each failed send of the same submit before it (for example a Gemini call retried on another key after a 429); failed status reads do not count. |
+| `model_requested` / `model_resolved` | A pair read from one request, the generation request: the first successful non-GET request that named a model in its body or path, or whose path carries the command's model (`fal run <model>`, `replicate run <model>`). `model_requested` is the model that request asked for and `model_resolved` the one its own response reported serving (a top-level `model`, Gemini `modelVersion`, or the same keys under `data`). With a fallback, both come from the route that succeeded. Poll, status and result payloads are never read as the served model. Without a successful generation request, `model_requested` is the first model a request named, else `--model` or a `<model>` argument. `model_resolved` is `null` when that response reported none, and always on a dry run or estimate; it is never guessed. `model` is kept for compatibility: the first model a request named, else `--model` or `<model>`. |
+| `job` | `{ provider, id, attempt }` for the job the run is about: the in-flight job (an Atlas prediction, a Sume job or a fal request the run was waiting on), else the job the command was given (`fal result <model> <requestId>`, `replicate status <id>` and the other status readers, named even when the read fails, so a failed read joins that job's operation), else the first id a successful submit returned (file uploads excluded), else the first id a successful status read returned. A Gemini operation `name` (`models/<model>/operations/<id>`, a Veo run), ElevenLabs `dubbing_id` and HeyGen `lipsync_id` are job ids. Ids of failed requests stay in `provider_ids` only. `provider` is the command group, except for `speech` and `scene` runs whose group still names the router: there it is the API host that returned the id (for example `openrouter.ai`). `attempt` is 1, plus one for each failed send of the same submit before it (for example a Gemini call retried on another key after a 429); failed status reads do not count. |
 | `provider_ids` | Request, job or prediction ids the provider returned: the first 10, plus the job's id when a run saw more ids before its submit (for example many uploaded inputs). |
-| `request` | With `--dry-run`: the request that would have been sent. Header values, secret-named fields and URL query strings (pre-signed URLs) are redacted; the one header value shown is Fish Audio's `model` (in `header_values`), because it chooses what runs and is billed and holds no secret. |
+| `request` | With `--dry-run`: the request that would have been sent. Header values, secret-named fields, and the query string, fragment and `user:password@` of every URL (in the body and in the Codex driver's `EXEC` args) are redacted; the one header value shown is Fish Audio's `model` (in `header_values`), because it chooses what runs and is billed and holds no secret. |
 | `estimate` | Pre-flight price of the run (with `--estimate`, `--max-cost`, or on a priced command). `estimate_only: true` marks an `--estimate` run. |
 | `budget` | With `--max-cost`: `ok`, `max_cost_usd`, `policy`, and the refusal `code` and `message`. |
 | `cost` | The run's cost receipt (`multix.cost/v1`); see [Cost receipt](#cost-receipt). |
@@ -157,7 +168,7 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | Command | Billed on | Ceiling |
 | --- | --- | --- |
 | `gemini generate-speech` | Text tokens in, audio tokens out (25 tokens per second of audio) | Estimated: the model decides the audio length, so `--max-cost` needs `--cost-policy estimate`. |
-| `gemini generate-music` | A flat price per song: $0.04 for a `lyria-3-clip-preview` clip, $0.08 for a `lyria-3.5` song; the receipt counts the request | Proven. `gemini music-live` (Lyria RealTime) has no published price and stays `unknown`. |
+| `gemini generate-music` | A flat price per song: $0.04 for a `lyria-3-clip-preview` clip, $0.08 for a `lyria-3.5` song, $0.10 for a `lyria-4` song or edit turn; the receipt counts the request | Proven. `gemini music-live` is retired (Google shut down Lyria RealTime on 2026-12-15) and refuses with `CONFIG_ERROR`. |
 | `elevenlabs tts` | Characters (Unicode code points as sent) | Proven. `--previous-text` and `--next-text` count only in the high end. |
 | `elevenlabs sfx` | $0.12 per minute of sound (`eleven_text_to_sound_v2`, the API's default): the set `--duration-seconds` (0.5 to 30), or 30 s when the model picks the length | Estimated: ElevenLabs also says sound effects are billed per generation and publishes no rounding, so `--max-cost` needs `--cost-policy estimate`. A duration outside 0.5 to 30 is `unknown`. |
 | `elevenlabs music` | $0.15 per minute of music (`music_v1`, `music_v2`, `music_v2_5`): `--music-length-ms` (3000 to 600000), from the CLI the total `duration_ms` of a readable `--plan`'s sections or chunks, or 10 minutes when the model picks the length | Estimated, as for `elevenlabs sfx`. Over MCP, or combined with `--prompt` or `--music-length-ms`, a `--plan` is not priced. |
@@ -167,10 +178,54 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | `fish voice-design` | A flat $0.01 per successful request, whatever the prompt or `--count`; the receipt counts the request | Proven. |
 | `openrouter transcribe` | Seconds of input audio, measured with `ffprobe` from the local `--input` file | Proven. The high end adds 5% to the measured length and rounds up to a whole minute. A URL input, a file `ffprobe` cannot read, or a token-priced model is `unknown`. |
 | `speech generate` | Each route's price, as `gemini generate-speech`, `elevenlabs tts` or `fish tts` would bill it; text from `--text` or `--text-file` | As for that provider. `--style` counts in the high end on Gemini; `--extra elevenlabs.previous_text`/`next_text` count in the high end on ElevenLabs. A `--fallback` plan is priced at its most expensive route and is proven only if every route is. A route on another provider (OpenAI, MiniMax, Atlas) or an ElevenLabs model without a listed price (`eleven_v3_conversational`) makes the whole run `unknown`. Over MCP, `text-file` is not priced. |
-| `atlas 3d`, and `atlas run` with a 3D model | Atlas Cloud's live price list (`/api/v1/pricing/models`, cached like `multix models --live`): one price per 3D model, by configuration. `atlas 3d` sets none of the settings the price depends on, so the model's default-settings price applies; `atlas run` narrows the configurations to the settings its `--input` sets. When the estimate names one price for exactly the request's settings, a successful run that waited for its result reports that price as `cost.actual_usd` (`computed`, `actual_source: "list_price"`), since Atlas returns no cost; an `--async` submit does not | Proven only for a single price Atlas does not re-quote (Hi3D); the others are estimated (Atlas quotes the final price at submit time), so `--max-cost` needs `--cost-policy estimate`. With no readable list, or one older than 7 days, the estimate is `unknown`. Over MCP, Atlas 3D is not priced. |
+| `atlas 3d`, and `atlas run` with a 3D model | Atlas Cloud's live price list (`/api/v1/pricing/models`, cached like `multix models --live`): one price per 3D model, by configuration. `atlas 3d` sets none of the settings the price depends on, so the model's default-settings price applies; `atlas run` narrows the configurations to the settings its `--input` sets. A finished prediction's `data.price` (what Atlas charged) is `cost.actual_usd` (`provider_reported`) for a run that waited and for `atlas status`. Without it, when the estimate names one price for exactly the request's settings, a successful run that waited for its result reports that price (`computed`, `actual_source: "list_price"`); an `--async` submit does not | Proven only for a single price Atlas does not re-quote (Hi3D); the others are estimated (Atlas quotes the final price at submit time), so `--max-cost` needs `--cost-policy estimate`. With no readable list, or one older than 7 days, the estimate is `unknown`. Over MCP, Atlas 3D is not priced. |
+| `fal run` / `atlas run` of a Kling 4.5 Preview endpoint | Seconds of the requested `duration` (default 10) at the requested `resolution` (default 1080p): fal $0.049/s at 480p and $0.197/s at 1080p, Atlas's listed $0.06006/s and $0.22386/s. With `ATLASCLOUD_API_KEY`, the CLI prices an Atlas run with Atlas's own `POST /model/calculate` quote for the request (free, account-specific, never cached). A 480p draft's estimate names its 1080p conversion as a separate charge | fal: proven. Atlas: estimated, or proven when Atlas quoted the request. A draft conversion (the draft's length is not in the request), fal `duration: null`, an out-of-range `duration` or an unoffered `resolution` are `unknown`. Over MCP the model id comes from `args[0]`; Atlas quotes are CLI only. |
+| Image and video commands `multix generate` routes to, default models (see [Image and video prices](#image-and-video-prices)) | Per image, per second of video, per video or per megapixel, from each provider's own price page (`src/budget/media-rates.ts`, checked 2026-12-16) | Proven when the units and price tier are fixed by the request (MiniMax, Runway, fal, Replicate, BytePlus Seedream, Cloudflare video, OpenRouter Veo with `--resolution` and `--duration`); estimated for Gemini, OpenAI and OpenRouter images and Gemini Omni video (token extras on top), BytePlus Seedance (billed by reported tokens) and an unset size or resolution (priced across the tiers). |
+| `atlas image`, `atlas image-to-image`, `atlas video`, `atlas image-to-video` | Atlas Cloud's live price list (`/api/v1/pricing/models`, cached 24 h): per image (`/pic`) times `--num-images`, or per second (`/s`) times `--duration` (Atlas's quoted default duration when unset), at the rows matching `--resolution`/`--size`. Never the `base_price` of `/models`, which is the cheapest configuration at best. The list is fetched only when the run asks for a price | Estimated for models Atlas re-quotes at submit time (most of them), so `--max-cost` needs `--cost-policy estimate`. Other billing units (tokens, megapixels), no readable list, or one older than 7 days: `unknown`. Over MCP, Atlas images and video are not priced. |
 
 Any other command or model has estimate status `unknown`, never $0, and
 `--max-cost` refuses it.
+
+### Image and video prices
+
+`multix generate image|video --estimate` runs the provider command and prices
+its default model (env overrides such as `REPLICATE_IMAGE_MODEL` apply). Prices
+checked on 2026-12-16:
+
+| Command | Default model | Price (USD) | Source |
+| --- | --- | --- | --- |
+| `gemini generate` | `gemini-3.1-flash-image` | $0.045 / $0.067 / $0.101 / $0.151 per 0.5K / 1K / 2K / 4K image, plus input and text/thinking tokens | [Gemini API pricing](https://aistudio.google.com/docs/pricing) |
+| `gemini image-to-image` | `gemini-2.5-flash-image` | $0.039 per image, plus tokens | same |
+| `minimax generate`, `minimax image-to-image` | `image-01` | $0.0035 per image | [MiniMax pricing](https://platform.minimax.io/docs/guides/pricing) |
+| `minimax generate-video` | `MiniMax-Hailuo-2.3` | $0.28 (768P 6 s), $0.56 (768P 10 s), $0.49 (1080P 6 s, the default) per video; 1080P 10 s has no price | same |
+| `openrouter generate` | `google/gemini-3.1-flash-image` | image output $60 / 1M tokens: $0.0672 per 1K image (Google's token counts), plus prompt/text tokens | [OpenRouter endpoints](https://openrouter.ai/api/v1/models/google/gemini-3.1-flash-image/endpoints) |
+| `openrouter image-to-image` | `google/gemini-2.5-flash-image` | $0.0387 per image, plus tokens | same, for that model |
+| `fal image` | `fal-ai/flux/schnell` | $0.003 per megapixel, rounded up per image | [fal model page](https://fal.ai/models/fal-ai/flux/schnell) |
+| `fal video` | `fal-ai/kling-video/v1.6/standard/{text,image}-to-video` | $0.056 per second (5 or 10 s) | [fal model page](https://fal.ai/models/fal-ai/kling-video/v1.6/standard/text-to-video) |
+| `replicate image` | `black-forest-labs/flux-schnell` | $0.003 per image | [Replicate model page](https://replicate.com/black-forest-labs/flux-schnell) |
+| `replicate video`, `cloudflare generate-video` | `prunaai/p-video` | $0.02 / $0.04 per second at 720p / 1080p, draft $0.005 / $0.01 (Cloudflare video is billed by Replicate) | [Replicate model page](https://replicate.com/prunaai/p-video) |
+| `byteplus generate`, `byteplus image-to-image` | `seedream-4-0-250828` | $0.03 per output image | [BytePlus ModelArk pricing](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) |
+| `runway image` | `gen4_image` | 5 credits (720p) or 8 credits (1080p) per image, $0.01 per credit | [Runway API pricing](https://docs.dev.runwayml.com/guides/pricing/) |
+| `runway video` | `gen4.5` | 12 credits per second | same |
+| `atlas image`, `atlas video` and their image-input forms | `black-forest-labs/flux-schnell`, `bytedance/seedance-v1-pro-fast/*` | Atlas's live list | [Atlas pricing](https://www.atlascloud.ai/pricing/models) |
+| `gemini generate-video`, `gemini image-to-video` | `gemini-omni-1.2-flash` with `--model` (the default `gemini-omni-1.1-flash` has no price) | video output $12 / 1M tokens: $0.0232 / $0.0695 / $0.1043 / $0.2085 per second at 360p / 720p (default) / 1080p / 4k, plus input tokens; no `--duration` is priced at up to 15 s, the longest the model may pick | [Gemini API pricing](https://aistudio.google.com/docs/pricing) |
+| `openai generate`, `openai image-to-image` | `gpt-image-2` (Image API; `--driver codex` is not priced) | OpenAI's output cost per image: low $0.006 / $0.005, medium $0.053 / $0.041, high $0.211 / $0.165 at 1024x1024 / 1024x1536 or 1536x1024, plus text and image input tokens; `--size auto` is not priced (the model may pick sizes up to a 3840 px edge) | [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation) |
+| `openrouter image-to-video` | `google/veo-3.1` | $0.40 per second at 720p/1080p, $0.60 at 4K (with audio, Veo's default; without audio $0.20 / $0.40); `--duration` 4, 6 or 8, up to 8 s when unset | [OpenRouter video models](https://openrouter.ai/api/v1/videos/models) |
+| `byteplus video`, `byteplus image-to-video` | `dreamina-seedance-2-0-260128` (the default) or `dreamina-seedance-2-0-fast-260128` with `--model`; the legacy names `seedance-2.0`, `-fast` and `-pro` are priced as the ID multix sends for them | BytePlus's own 5 s 16:9 examples: $0.07 / $0.152 / $0.374 per second at 480p / 720p / 1080p (fast: $0.056 / $0.12 at 480p / 720p); billed by the video tokens it reports, which grow with the frame size, so an estimate whose high end uses the largest frame of any aspect ratio at the resolution (720p: 21:9, 1504x640, about 9.6% above 16:9) | [BytePlus ModelArk pricing](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) |
+| `topview run` (Topview T1, MiniMax H3, Wan 3.0, GPT Image 2 routes) | the route | `saleUnitUsd` of the matching row of TopView's public catalog (cached 24 h, fetched only when a price is asked for) times the seconds or images; resolution, duration and quality from `--input` or the route's API default; pixel dimensions (WxH) in GPT Image 2's `size` or `aspect_ratio` take the 4k tier; a run with a reference video (Topview T1 `video_url`, Wan 3.0 `reference_video`) is not priced, because its input seconds are billed too; the charge is settled by `charged_usd` | [TopView API Platform catalog](https://platform.topview.ai/pricing) |
+
+Not priced, and why (`--estimate` reports `unknown` with this reason; `--max-cost` refuses):
+
+| Command | Reason |
+| --- | --- |
+| `gemini generate-video`, `gemini image-to-video` (default model) | Google's pricing page prices `gemini-omni-1.2-flash` but not the default `gemini-omni-1.1-flash`; pass `--model gemini-omni-1.2-flash`. Veo models are not priced. |
+| `openrouter image-to-video` (other models) | Only `google/veo-3.1` has a price on file. |
+| `leonardo generate`, `image-to-image`, `video`, `image-to-video`, `upscale` | Leonardo bills API credits; the credits per generation come only from its signed-in pricing calculator, and it publishes no USD price per credit or per run. The credits a run reports (`apiCreditCost`) are recorded in `usage.credits`. |
+| `cloudflare generate` | Workers AI bills flux-1-schnell per 512x512 tile ($0.0000528) and per step ($0.0001056), and Cloudflare does not document the output size, so the tile count is not known. |
+| `heygen model-video`, `heygen lipsync` | HeyGen's API price table opens only after sign-in, its public pricing article carries no rates as text, and its quote endpoint answers per account. |
+| `topview run` on Seedance routes | Billed by completion tokens, which TopView counts only after the run. Over MCP, `topview run` is not priced. |
+
+Receipts: when the provider reports the charge, the run's `cost` receipt is `settled` with `actual_source: "provider_reported"`: TopView's `charged_usd`, and OpenRouter video's `usage.cost` on the status read (`openrouter video-status`), which settles the operation its submit started.
 
 ### Pricing catalog
 
@@ -182,7 +237,7 @@ unverified, or last checked more than 120 days ago resolves to `unknown`.
 Within 24 hours of a price change the high end uses the higher price; a price
 that ends within 24 hours with no known next price is `unknown`.
 
-Prices as checked on 2026-10-26, ElevenLabs Sound Effects, Music and Speech to Text on 2026-11-12 (`--estimate` shows the rate in force):
+Prices as checked on 2026-10-26, ElevenLabs Sound Effects, Music and Speech to Text on 2026-11-12, Fish S3 Pro on 2026-12-16 (`--estimate` shows the rate in force):
 
 | Rate id | Models | Price (USD) |
 | --- | --- | --- |
@@ -196,8 +251,10 @@ Prices as checked on 2026-10-26, ElevenLabs Sound Effects, Music and Speech to T
 | `elevenlabs/sound-effects@api` | `eleven_text_to_sound_v2` (`elevenlabs sfx` only) | $0.12 / minute of sound |
 | `elevenlabs/music@api` | `music_v1`, `music_v2`, `music_v2_5` (`elevenlabs music` only) | $0.15 / minute of music |
 | `elevenlabs/scribe@api` | `scribe_v3`, `scribe_v2`, `scribe_v2_medical` (`elevenlabs transcribe` only) | $0.20 / hour of input audio |
+| `fish/s3-pro@api` | `s3-pro` | $15 / 1M UTF-8 bytes |
+| `fish/s3-pro-free@api` | `s3-pro-free` | $0 (the free model's limits are not modelled) |
 | `fish/s2-pro@api` | `s2.1-pro`, `s2-pro` | $15 / 1M UTF-8 bytes |
-| `fish/s2.1-pro-free@api` | `s2.1-pro-free` | $0 (the free model's limits are not modelled) |
+| (no entry) | `s2.1-pro-free` | Unknown: deprecated, replaced by `s3-pro-free`; Fish no longer lists a price for it |
 | `fish/s1@api` | `s1` | $15 / 1M UTF-8 bytes |
 | `fish/drama-3@api` | `drama-3` | $10 / 1M UTF-8 bytes (promotion until 2026-11-12T17:00Z), then $50 |
 
@@ -236,7 +293,7 @@ a `cost` receipt (`multix.cost/v1`):
 | `status` | `settled` (provider-reported, or $0 because nothing was sent or the provider refused every billable request with a 4xx), `computed` (measured usage at the catalog price), `uncertain` (a billable request was sent and the run failed or was cut off), `unknown`. |
 | `estimate` | The pre-flight range in short form, with rate id, source and `last_checked`. |
 | `provider_reported` | `cost_usd` and `credits` as the provider reported them; `null` when not reported, which is not $0. |
-| `actual_usd`, `actual_source` | The actual cost and where it came from: `provider_reported`, `computed_from_usage`, `list_price` (the provider's list price for exactly this request, when it reports no cost: Atlas Cloud 3D), `no_request` or `refused`. `null` when unknown or uncertain. |
+| `actual_usd`, `actual_source` | The actual cost and where it came from: `provider_reported`, `computed_from_usage`, `list_price` (the provider's list price for exactly this request, when it reports no cost: an Atlas Cloud 3D prediction without `data.price`), `no_request` or `refused`. `null` when unknown or uncertain. |
 | `measured` | Units the actual was computed from. |
 | `variance_usd` | Actual minus expected estimate. |
 | `max_cost_usd`, `policy` | The `--max-cost` limit and policy, when set. |
@@ -257,7 +314,11 @@ Set it in the shell for the run; a project `.env` cannot set it.
 
 Each provider command appends one line to `~/.multix/history.jsonl` (file mode
 0600, rotated at 20 MB): id, time, duration, command, provider, model (`model_requested`, `model_resolved`, `job`), argv
-(values of options named like key, token, secret or password are redacted),
+(values of options named like key, token, secret or password are redacted, and so
+are `user:password@` and the query string of any URL, given whole, as `--opt=<url>` or
+inside text, with a parameter named like a credential: `sig`, `token`, `key`, `auth`,
+`policy`, `X-Amz-*`, `X-Goog-*` and so on; plain queries such as `watch?v=` are kept
+so `multix rerun` can replay them; `next[]` uses the same argv),
 outcome and error code, outputs with size and hash, provider usage (tokens,
 cost, credits, metrics), HTTP counts and provider ids. Keys and signed URLs are
 never written.
@@ -307,6 +368,7 @@ offerings before you run it; see [Catalogue](/commands/catalog/).
 | Voice workflows, dubbing, or generated audio | [ElevenLabs](/commands/elevenlabs/) |
 | Native Fish Audio speech: Drama 3, multi-speaker turns, pronunciation dictionaries | [Fish Audio](/commands/fish/) |
 | Any fal.ai queue model, image, or video | [fal.ai](/commands/fal/) |
+| WaveSpeedAI 3D models such as Seed3D, Tripo H3.1, Hunyuan Rapid or Meshy, including resumable async jobs | [WaveSpeedAI](/commands/wavespeed/) |
 | Any Atlas Cloud model, or a resumable async image/video/audio/3D job | [Atlas Cloud](/commands/atlascloud/) |
 | Any Replicate model, image, or video; resume/cancel by prediction ID | [Replicate](/commands/replicate/) |
 | Runway Gen-4.5 / Gen-4 Turbo video or Gen-4 images; resume/cancel by task ID | [Runway](/commands/runway/) |

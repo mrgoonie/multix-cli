@@ -157,7 +157,8 @@ export async function generateOpenRouterImage(opts: {
       const dest = path.join(outDir, `openrouter_image_${outputStamp()}_${i}.png`);
       fs.writeFileSync(dest, bytes);
       savedFiles.push(dest);
-      logger?.success(`Saved: ${dest}`);
+      // The command logs the delivered path after WebP finalize renames this file.
+      logger?.debug(`Downloaded: ${dest}`);
     } catch (e) {
       throw new ProviderError(
         `Failed to save image: ${e instanceof Error ? e.message : String(e)}`,

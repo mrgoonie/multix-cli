@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { API_KEY_SCOPES, DEFAULT_API_KEY_SCOPES } from "../src/accounts/api-key-scopes.js";
 import { ApiKeyStore } from "../src/accounts/api-key-store.js";
 import { openApiDocument } from "../src/api/openapi-document.js";
 import type { EventHub } from "../src/events/event-hub.js";
@@ -41,13 +42,18 @@ const GEMINI_KEY = "AIza-gemini-secret-value-1234";
 const OPENAI_KEY = "sk-openai-secret-value-123456";
 
 /** Sign in, create an API key from the dashboard and read it from the one-time display. */
-async function createApiKey(browser: Browser, name = "ci"): Promise<string> {
+async function createApiKey(
+  browser: Browser,
+  name = "ci",
+  scopes: readonly string[] = DEFAULT_API_KEY_SCOPES,
+): Promise<string> {
   const dashboard = await (await browser.request("/dashboard")).text();
-  const created = await browser.post("/dashboard/api-keys", {
-    csrf: hiddenField(dashboard, "csrf"),
-    name,
-    intent: "create",
-  });
+  const created = await browser.post("/dashboard/api-keys", [
+    ["csrf", hiddenField(dashboard, "csrf")],
+    ["name", name],
+    ["intent", "create"],
+    ...scopes.map((scope): [string, string] => ["scope", scope]),
+  ]);
   expect(created.status).toBe(200);
   const page = await created.text();
   expect(page).toContain('aria-label="Copy New API key"');
@@ -114,13 +120,84 @@ describe("REST API keys", () => {
 
   it("keeps every key listed when keys are created at the same time", async () => {
     const store = new ApiKeyStore(fakeKv());
-    const created = await Promise.all(["a", "b", "c"].map((name) => store.create("gh-1", name)));
+    const created = await Promise.all(
+      ["a", "b", "c"].map((name) => store.create("gh-1", name, ["jobs"])),
+    );
     expect((await store.list("gh-1")).map((r) => r.name).sort()).toEqual(["a", "b", "c"]);
     expect(await store.list("gh-12")).toEqual([]);
     expect(await store.revoke("gh-2", created[0]?.record.id ?? "")).toBe(false);
     expect(await store.revoke("gh-1", created[0]?.record.id ?? "")).toBe(true);
     expect(await store.verify(created[0]?.key ?? "")).toBeNull();
-    expect(await store.verify(created[1]?.key ?? "")).toMatchObject({ userId: "gh-1" });
+    expect(await store.verify(created[1]?.key ?? "")).toMatchObject({
+      userId: "gh-1",
+      scopes: ["jobs"],
+    });
+  });
+
+  it("offers scopes when creating a key, with workflow authorization unticked", async () => {
+    const { browser } = await signedInBrowser();
+    const dashboard = await (await browser.request("/dashboard")).text();
+    expect(dashboard).toContain('name="scope" value="jobs" checked');
+    expect(dashboard).toContain('name="scope" value="workflows:authorize">');
+    const create = (scopes: string[]) =>
+      browser.post("/dashboard/api-keys", [
+        ["csrf", hiddenField(dashboard, "csrf")],
+        ["name", "ci"],
+        ["intent", "create"],
+        ...scopes.map((scope): [string, string] => ["scope", scope]),
+      ]);
+    expect((await create([])).headers.get("location")).toContain("api-key-invalid-scopes");
+    expect((await create(["jobs", "admin"])).headers.get("location")).toContain(
+      "api-key-invalid-scopes",
+    );
+    const key = await createApiKey(browser, "runner", ["jobs"]);
+    const me = await body(await api(browser, key, "/me"));
+    expect(me.api_key_scopes).toEqual(["jobs"]);
+    const list = await (await browser.request("/dashboard")).text();
+    expect(list).toMatch(/runner<\/strong>[\s\S]*Scopes: <span class="mono">jobs<\/span>/);
+  });
+
+  it("refuses routes outside a key's scopes but lets a key revoke itself", async () => {
+    const { browser } = await signedInBrowser();
+    const key = await createApiKey(browser, "runner", ["jobs"]);
+    const refused = await api(browser, key, "/provider-keys");
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get("www-authenticate")).toContain('error="insufficient_scope"');
+    expect(refused.headers.get("www-authenticate")).toContain('scope="account"');
+    expect(await refused.json()).toMatchObject({ error: { code: "insufficient_scope" } });
+    expect((await api(browser, key, "/skills")).status).toBe(403);
+    expect((await api(browser, key, "/workflow-runs")).status).toBe(403);
+    expect((await api(browser, key, "/catalog")).status).toBe(200);
+
+    const other = await createApiKey(browser, "other", ["skills"]);
+    const { api_key_id: otherId } = await body(await api(browser, other, "/me"));
+    expect((await api(browser, key, `/api-keys/${otherId}`, { method: "DELETE" })).status).toBe(
+      403,
+    );
+    const { api_key_id: ownId } = await body(await api(browser, key, "/me"));
+    expect((await api(browser, key, `/api-keys/${ownId}`, { method: "DELETE" })).status).toBe(200);
+    expect((await api(browser, key, "/me")).status).toBe(401);
+  });
+
+  it("gives a key created before scopes every scope except workflow authorization", async () => {
+    const { env, browser } = await signedInBrowser();
+    const kv = env.ACCOUNTS_KV as KVNamespace;
+    const { key, record } = await new ApiKeyStore(kv).create("gh-1", "old", ["account"]);
+    // The two entries as they were written before keys had scopes.
+    const { scopes: _dropped, ...legacy } = record;
+    await kv.put(`apikeys:gh-1:${record.id}`, JSON.stringify(legacy), { metadata: legacy });
+    await kv.put(`apikey:${record.hash}`, JSON.stringify({ userId: "gh-1", id: record.id }));
+
+    const me = await body(await api(browser, key, "/me"));
+    expect(me.api_key_scopes).toEqual(["account", "jobs", "skills", "workflows"]);
+    const listed = await body(await api(browser, key, "/api-keys"));
+    expect(listed.api_keys[0].scopes).toEqual(["account", "jobs", "skills", "workflows"]);
+    const authorize = await api(browser, key, "/workflow-authorizations", {
+      method: "POST",
+      body: JSON.stringify({ uri: "skill://private/x/SKILL.md", revision: 1, digest: "x" }),
+    });
+    expect(authorize.status).toBe(403);
+    expect(await authorize.json()).toMatchObject({ error: { code: "insufficient_scope" } });
   });
 
   it("says so when a dashboard revoke matches no key", async () => {
@@ -565,10 +642,11 @@ describe("REST API documentation", () => {
   it("documents only routes the router answers", async () => {
     const { browser } = await signedInBrowser({ MULTIX_SKILLS: fakeRegistries() });
     const key = await createApiKey(browser);
-    const paths = openApiDocument(ORIGIN).paths as Record<string, Record<string, unknown>>;
+    const paths = openApiDocument(ORIGIN).paths as Record<string, Record<string, Json>>;
     for (const [path, item] of Object.entries(paths)) {
       for (const method of ["get", "put", "patch", "post", "delete"]) {
-        if (!item[method]) continue;
+        // The bootstrap claim takes no API key and is off here (bootstrap-claim.test.ts).
+        if (!item[method] || !item[method].security[0].apiKey) continue;
         const concrete = path
           .replace("{name}", "GEMINI_API_KEY")
           .replace("{id}", "00000000-0000-4000-8000-000000000000")
@@ -583,6 +661,43 @@ describe("REST API documentation", () => {
         expect(response.status, `${method} ${path}`).not.toBe(405);
         // Only an unknown job, API key id or skill may be "not found"; the route itself must exist.
         if (response.status === 404) expect(path, `${method} ${path}`).toMatch(/\{id\}|\{skill\}/);
+      }
+    }
+  });
+
+  it("documents the scope each operation needs, and the router enforces exactly it", async () => {
+    const { browser } = await signedInBrowser({ MULTIX_SKILLS: fakeRegistries() });
+    const paths = openApiDocument(ORIGIN).paths as Record<string, Record<string, Json>>;
+    expect(paths["/workflow-authorizations"]?.post?.security).toEqual([
+      { apiKey: ["workflows:authorize"] },
+    ]);
+    expect(paths["/me"]?.get?.security).toEqual([{ apiKey: [] }]);
+    for (const missing of API_KEY_SCOPES) {
+      const key = await createApiKey(
+        browser,
+        `without ${missing}`,
+        API_KEY_SCOPES.filter((scope) => scope !== missing),
+      );
+      for (const [path, item] of Object.entries(paths)) {
+        for (const method of ["get", "put", "patch", "post", "delete"]) {
+          const operation = item[method];
+          if (!operation?.security[0].apiKey) continue;
+          const [needed] = operation.security[0].apiKey;
+          const concrete = path
+            .replace("{name}", "GEMINI_API_KEY")
+            .replace("{id}", "00000000-0000-4000-8000-000000000000")
+            .replace("{skill}", "brand-voice")
+            .replace("{revision}", "1")
+            .replace("{account}", "gh-2")
+            .replace("{owner}", "gh-2");
+          const response = await api(browser, key, concrete, {
+            method: method.toUpperCase(),
+            body: ["put", "patch", "post"].includes(method) ? "{}" : undefined,
+          });
+          const refused =
+            response.status === 403 && (await body(response)).error.code === "insufficient_scope";
+          expect(refused, `${method} ${path} without ${missing}`).toBe(needed === missing);
+        }
       }
     }
   });
@@ -639,7 +754,10 @@ describe("REST API workflows", () => {
       MULTIX_JOBS: namespace,
       MULTIX_JOB_QUOTA: fakeQuotaNamespace(),
     });
-    const key = await createApiKey(browser);
+    const key = await createApiKey(browser, "owner", [
+      ...DEFAULT_API_KEY_SCOPES,
+      "workflows:authorize",
+    ]);
     await api(browser, key, "/provider-keys", {
       method: "PATCH",
       body: JSON.stringify({ keys: { GEMINI_API_KEY: GEMINI_KEY } }),
@@ -670,6 +788,17 @@ describe("REST API workflows", () => {
       post({ uri: URI, revision: 2, digest: described.digest }),
     );
     expect(stale.status).toBe(409);
+    // A key without workflows:authorize (the dashboard default) cannot authorize.
+    const agentKey = await createApiKey(browser, "agent");
+    const unscoped = await api(
+      browser,
+      agentKey,
+      "/workflow-authorizations",
+      post({ uri: URI, revision: 1, digest: described.digest }),
+    );
+    expect(unscoped.status).toBe(403);
+    expect((await body(unscoped)).error.code).toBe("insufficient_scope");
+    expect((await api(browser, agentKey, "/workflow-authorizations")).status).toBe(200);
     const granted = await api(
       browser,
       key,

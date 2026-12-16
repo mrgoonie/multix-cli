@@ -9,6 +9,7 @@
 
 import { ValidationError } from "../../core/errors.js";
 import {
+  FISH_DEPRECATED_TTS_MODELS,
   FISH_LATENCIES,
   FISH_MAX_SPEAKERS,
   FISH_MAX_TEXT_BYTES,
@@ -32,10 +33,15 @@ export const MAX_DICTIONARY_ITEMS = 5000;
 const MAX_KEY_CHARS = 256;
 const MAX_VALUE_CHARS = 1024;
 
+/** `phoneme` (Fish's default) speaks the value as phonemes; `alias` speaks it as plain text. */
+export const PRONUNCIATION_RULE_TYPES = ["phoneme", "alias"] as const;
+export type PronunciationRuleType = (typeof PRONUNCIATION_RULE_TYPES)[number];
+
 export interface PronunciationItem {
   key: string;
   value: string;
   case_sensitive?: boolean;
+  type?: PronunciationRuleType;
 }
 export interface PronunciationDictionaryRef {
   id: string;
@@ -89,8 +95,16 @@ export interface FishTtsInput {
 
 export interface FishTtsPlan {
   body: FishTtsBody;
-  /** UTF-8 bytes of `text`, the unit Fish bills. */
+  /** UTF-8 bytes of `text` as sent. */
   utf8Bytes: number;
+  /**
+   * The text Fish bills: `text` with the inline alias rules applied (Fish bills
+   * the synthesized text, so an alias that expands a key costs more). Equal to
+   * `text` without inline alias rules; published dictionaries are not known here.
+   */
+  billedText: string;
+  /** UTF-8 bytes of `billedText`. */
+  billedUtf8Bytes: number;
   /** Speaker indexes used in the text (empty for single-speaker text). */
   speakers: number[];
   warnings: string[];
@@ -147,6 +161,25 @@ export function turnsToSpeakerText(turns: Array<{ text: string; voice: string }>
     text += `<|speaker:${index}|>${turn.text}`;
   }
   return { text, voices };
+}
+
+// Alias limits from the TTS API schema (PronunciationItem): the key has no
+// surrounding whitespace, control characters, <, >, (, ), [ or ]; the value has no <| or |>.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this rejects
+const ALIAS_KEY_FORBIDDEN = /[\u0000-\u001f\u007f<>()[\]]/;
+
+function checkAliasRule(where: string, key: string, value: string): void {
+  if (key !== key.trim()) {
+    throw new ValidationError(`${where}: an alias "key" cannot start or end with whitespace`);
+  }
+  if (ALIAS_KEY_FORBIDDEN.test(key)) {
+    throw new ValidationError(
+      `${where}: an alias "key" cannot contain control characters, <, >, (, ), [ or ]`,
+    );
+  }
+  if (value.includes("<|") || value.includes("|>")) {
+    throw new ValidationError(`${where}: an alias "value" cannot contain <| or |>`);
+  }
 }
 
 /**
@@ -213,7 +246,7 @@ export function validateDictionaries(value: unknown): PronunciationDictionaries 
       if (!item || typeof item.key !== "string" || typeof item.value !== "string") {
         throw new ValidationError(`${where} needs "key" and "value" strings`);
       }
-      const { key, value: val, case_sensitive, ...rest } = item;
+      const { key, value: val, case_sensitive, type, ...rest } = item;
       if (Object.keys(rest).length > 0) {
         throw new ValidationError(`${where}: unexpected field(s) ${Object.keys(rest).join(", ")}`);
       }
@@ -233,14 +266,40 @@ export function validateDictionaries(value: unknown): PronunciationDictionaries 
       if (case_sensitive !== undefined && typeof case_sensitive !== "boolean") {
         throw new ValidationError(`${where}: "case_sensitive" must be true or false`);
       }
+      // Fish treats an omitted or null type as phoneme and rejects any other value.
+      if (
+        type !== undefined &&
+        type !== null &&
+        !(PRONUNCIATION_RULE_TYPES as readonly unknown[]).includes(type)
+      ) {
+        throw new ValidationError(
+          `${where}: "type" must be ${PRONUNCIATION_RULE_TYPES.join(" or ")} (default phoneme)`,
+        );
+      }
+      if (type === "alias") checkAliasRule(where, key, val);
       return {
         key,
         value: val,
         ...(case_sensitive !== undefined ? { case_sensitive } : {}),
+        ...(type === "alias" || type === "phoneme" ? { type: type as PronunciationRuleType } : {}),
       };
     });
     return { items };
   });
+}
+
+/**
+ * The dictionaries in a `--dictionary-file` JSON value: a list of
+ * dictionaries, one `{items}` / `{id, version}` object, or a bare items array
+ * (one inline dictionary). Validated like any other dictionary list.
+ */
+export function dictionariesFromJson(parsed: unknown): PronunciationDictionaries {
+  const list = Array.isArray(parsed)
+    ? parsed.every((d) => d && typeof d === "object" && ("items" in d || "id" in d))
+      ? parsed
+      : [{ items: parsed }]
+    : [parsed];
+  return validateDictionaries(list);
 }
 
 /** `id@version` from the command line. */
@@ -254,6 +313,52 @@ export function parseDictionaryRef(spec: string): PronunciationDictionaryRef {
   return { id: spec.slice(0, at).trim(), version: spec.slice(at + 1).trim() };
 }
 
+const foldAscii = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+/**
+ * The text Fish synthesizes, and bills, once inline dictionaries apply: rules
+ * from every dictionary are matched together, in request order, as plain
+ * substrings (ASCII case-insensitive unless `case_sensitive`). The earliest
+ * match wins, then the longest key, then the first rule; a replacement is not
+ * matched again. Only alias rules change the text: a phoneme rule never
+ * changes the billed length. Published references hold no rules here and are
+ * left out.
+ * Docs: https://docs.fish.audio/developer-guide/core-features/fine-grained-control/pronunciation-dictionaries
+ */
+export function applyAliasRules(text: string, dictionaries?: PronunciationDictionaries): string {
+  const rules = (dictionaries ?? []).flatMap((d) => ("items" in d ? d.items : []));
+  if (!rules.some((r) => r.type === "alias")) return text;
+  // Bucket the rules by their (folded) first character to keep the scan linear in practice.
+  const byFirst = new Map<string, Array<{ rule: PronunciationItem; folded: string }>>();
+  for (const rule of rules) {
+    const entry = { rule, folded: foldAscii(rule.key) };
+    const bucket = byFirst.get(entry.folded[0] ?? "");
+    if (bucket) bucket.push(entry);
+    else byFirst.set(entry.folded[0] ?? "", [entry]);
+  }
+  const folded = foldAscii(text);
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    let best: PronunciationItem | undefined;
+    for (const { rule, folded: key } of byFirst.get(folded[i] as string) ?? []) {
+      if (best && rule.key.length <= best.key.length) continue;
+      const matches = rule.case_sensitive
+        ? text.startsWith(rule.key, i)
+        : folded.startsWith(key, i);
+      if (matches) best = rule;
+    }
+    if (!best) {
+      out += text[i];
+      i += 1;
+      continue;
+    }
+    out += best.type === "alias" ? best.value : text.slice(i, i + best.key.length);
+    i += best.key.length;
+  }
+  return out;
+}
+
 /** Validate a TTS input and build the body to send; nothing is sent here. */
 export function planFishTts(input: FishTtsInput): FishTtsPlan {
   const warnings: string[] = [];
@@ -263,6 +368,12 @@ export function planFishTts(input: FishTtsInput): FishTtsPlan {
   if (utf8Bytes > FISH_MAX_TEXT_BYTES) {
     throw new ValidationError(
       `The text is ${utf8Bytes} UTF-8 bytes; multix sends at most ${FISH_MAX_TEXT_BYTES} per request (split it)`,
+    );
+  }
+  const replacement = FISH_DEPRECATED_TTS_MODELS[model];
+  if (replacement) {
+    warnings.push(
+      `${model} is deprecated: Fish replaced it with ${replacement} and no longer lists a price for it, so the cost is unknown; use --model ${replacement}`,
     );
   }
   const starts = text.split(PHONEME_START).length - 1;
@@ -341,12 +452,19 @@ export function planFishTts(input: FishTtsInput): FishTtsPlan {
   ) {
     throw new ValidationError(`--latency must be one of ${FISH_LATENCIES.join(", ")}`);
   }
+  if (input.latency === "low" && model === "s3-pro-free") {
+    throw new ValidationError(
+      "--latency low is not available on s3-pro-free; use normal or balanced, or --model s3-pro",
+    );
+  }
   const dictionaries = input.dictionaries ? validateDictionaries(input.dictionaries) : undefined;
   if (dictionaries && "id" in (dictionaries[0] ?? {})) {
     warnings.push(
       "Fish skips a dictionary reference it cannot resolve and still returns audio: a 200 does not prove the dictionary was applied",
+      "Fish bills the text after alias rules are applied; alias rules in a published dictionary version can change the billed length, and multix cannot see them, so --max-cost refuses the run",
     );
   }
+  const billedText = applyAliasRules(text, dictionaries);
 
   const prosody = {
     ...(input.speed !== undefined ? { speed: input.speed } : {}),
@@ -376,5 +494,12 @@ export function planFishTts(input: FishTtsInput): FishTtsPlan {
       : {}),
     ...(dictionaries ? { pronunciation_dictionary: dictionaries } : {}),
   };
-  return { body, utf8Bytes, speakers, warnings };
+  return {
+    body,
+    utf8Bytes,
+    billedText,
+    billedUtf8Bytes: billedText === text ? utf8Bytes : utf8Length(billedText),
+    speakers,
+    warnings,
+  };
 }

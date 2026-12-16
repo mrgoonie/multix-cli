@@ -126,6 +126,36 @@ Without `-m`, the default model depends on `--image-url`:
 - Text-to-video: `fal-ai/kling-video/v1.6/standard/text-to-video` (override with `FAL_VIDEO_MODEL`).
 - Image-to-video (`--image-url` set): `fal-ai/kling-video/v1.6/standard/image-to-video` (override with `FAL_VIDEO_IMAGE_MODEL`).
 
+### Kling 4.5 Preview
+
+fal serves Kling 4.5 Preview (a preview: inputs and prices may change) on three
+endpoints. `fal video` sends a string duration and no resolution, so run them
+with `fal run` and the endpoint's own fields:
+
+```bash
+# 480p is Draft Mode: a cheaper draft that returns a draft_id
+multix fal run kling/v4.5-preview/text-to-video \
+  --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
+multix fal run kling/v4.5-preview/image-to-video --file start_image_url=./frame.png \
+  --input '{"duration":5,"resolution":"1080p"}' --max-cost 1
+# Convert a draft to 1080p within 14 days (a separate request, billed separately)
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'
+```
+
+- Fields: `prompt` (required for text-to-video), `start_image_url` / `end_image_url`,
+  `duration` (whole seconds 3-45, default 10), `resolution` (`480p` or `1080p`,
+  default `1080p`), `aspect_ratio` (text-to-video, default `16:9`). See
+  `multix models --model kling/v4.5-preview/text-to-video`.
+- Prices (fal, checked 2026-12-16): $0.049 per second at 480p, $0.197 per second
+  at 1080p, and $0.197 per second of the draft to convert it. A 5 s draft is
+  $0.245, a 5 s 1080p video $0.985, and a 5 s draft plus its conversion $1.23.
+- `--estimate` and `--max-cost` price these runs from `--input` before sending:
+  a set or default duration is a proven cap. The estimate of a 480p draft names
+  the conversion's price as a separate charge; multix never submits it for you.
+- A conversion bills the draft's length, which `draft_id` does not state, and
+  `duration: null` lets the model pick the length from the prompt: both are
+  priced `unknown`, so `--max-cost` refuses them.
+
 ## Speech (text-to-speech)
 
 `fal tts` maps typed flags onto each model's own input schema, then uses the
@@ -180,7 +210,8 @@ from the bytes: WAV, MP3, Ogg/Opus, FLAC, M4A, AAC, WebM and AIFF are
 recognised by their header, whatever the URL or Content-Type says. Raw formats
 with no header (`pcm_*` → `.pcm`, `ulaw_8000` → `.ulaw`, `alaw_8000` →
 `.alaw`) are named from the requested format. An empty file, an error page, a WAV
-with a header but no samples, or bytes that are not the container fal declared
+with a header but no samples, a WAV cut short of the sample bytes its `data` and
+RIFF sizes declare, or bytes that are not the container fal declared
 are refused and no file is left
 behind. `fal result <model> <id> --download` applies the same checks to a
 speech job; for a raw format add `--format <fmt>` (a `--detach` receipt's
@@ -227,3 +258,14 @@ path segments, e.g. `fal-ai/kling-video`); the full model id used for `run`,
 - Media extraction prefers known result fields (`images[].url`, `video.url`,
   `image.url`, `audio.url`) before falling back to a generic scan of the
   result payload.
+
+## 3D models
+
+The typed `fal 3d` command supports Tripo H3.1, Hi3D v3.0/v2.1, Hunyuan 3.1 Pro/Rapid and Meshy v7/v7.1. Model-specific resolution, texture, geometry and PBR options go in `--input` JSON.
+
+```bash
+multix fal 3d --ref ./object.png --model hitem3d/hi3d/v3.0/image-to-3d
+multix fal 3d --ref ./object.png --model meshy/v7.1/image-to-3d
+```
+
+See [3D through WaveSpeedAI and fal.ai](/commands/wavespeed/) for examples and job resumption.

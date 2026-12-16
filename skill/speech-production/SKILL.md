@@ -61,6 +61,8 @@ multix elevenlabs tts --text "Hello world" [--voice <voiceId>] [--model eleven_m
 # --format auto = WAV for pcm-only Gemini/HeyGen, MP3 otherwise (MiniMax: mp3 only). The request is never retried:
 # on UNKNOWN_REMOTE_STATE check `openrouter generation <id>` or openrouter.ai/activity before resending.
 multix openrouter tts --text "Xin chào" --model google/gemini-3.8-flash-lite-tts --voice Kore --output hello.wav
+# OpenRouter multi-speaker = --turns-file (Gemini TTS, fish-audio/* except s1). Native Fish <|speaker:N|> tags are refused
+# on OpenRouter (one voice, no reference_id array): use `multix fish tts` for them.
 multix openrouter speech-models [--model <id>]       # live model list / one model's voices
 multix openrouter generation <generation-id>         # cost, if it was not reported yet
 # Eleven v4 (quality) / v4 Turbo (low latency, 0.5 credits/char): 90+ languages, [audio tags], 10k chars.
@@ -74,7 +76,7 @@ multix elevenlabs models   # live capabilities per model
 
 ```bash
 # Fish Audio native (default drama-3; FISH_TTS_MODEL). Model = exact `model` header, allowlist only:
-# drama-3, s2.1-pro, s2.1-pro-free, s2-pro, s1. Fish serves a missing/misspelled header as s2.1-pro with a 200 and
+# drama-3, s3-pro, s3-pro-free, s2.1-pro, s2.1-pro-free (deprecated -> s3-pro-free; unpriced), s2-pro, s1. Fish serves a missing/misspelled header as s3-pro with a 200 and
 # the audio does not name the model: result has model_header_sent + model_confirmed_by_response: false.
 # Billed per UTF-8 byte (tags included). Never retried: UNKNOWN_REMOTE_STATE = check fish.audio usage before resending.
 # Audio is checked (signature, sample rate, duration, sha256). Tags like [whispering] and phoneme tags are sent unchanged;
@@ -83,15 +85,25 @@ multix fish tts --text "Welcome to multix." --voice adrian --output welcome.mp3 
 multix fish tts --voice adrian --voice sheila --text "<|speaker:0|>Hi.<|speaker:1|>Hello."   # one --voice per speaker, index order; not s1
 multix fish tts --turns-file scene.json   # [{"text": "...", "voice": "<voice-id>|adrian|delia|sheila"}], no --voice
 # Pronunciation dictionaries: up to 3, all --dictionary <id>@<pinned-version> (not latest/V1) OR one --dictionary-file, never mixed;
+# file rules {"key","value","type"?: phoneme|alias,"case_sensitive"?}: alias = spoken as plain text (km/h -> kilometers per hour).
+# Fish bills the text after aliases: estimate applies inline aliases (billed_utf8_bytes_estimate); a shortening alias is priced
+# up to the unaliased bytes. Published dictionaries (--dictionary, or {id,version} in a file) leave the price unknown (BUDGET_UNPROVEN).
 # Fish silently skips an unresolved reference (warned).
 multix fish voices list [--public] [--language vi] [--title <text>]   # free; your voices by default
 multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
+# Manage published dictionaries (free reads). publish = complete rule list as a new immutable version;
+# --expected-latest <latest_version_id>|none is required; a stale one is a 409 conflict, never re-sent: get, merge, publish again.
+multix fish dictionaries create --name "Product names" --json            # id
+multix fish dictionaries get <id> [--version-id <v>] --json               # latest_version_id / rules
+multix fish dictionaries publish <id> --rules-file rules.json --expected-latest none --json   # tts_reference id@version
 # Voice design: header model: voice-design-1, $0.01 per successful request (any --count 1-4), never retried; saves WAV candidates
 multix fish voice-design "A calm Vietnamese narrator" --count 3 --language vi --json   # candidates[].path
+# candidates[].response_keys = field names Fish returned (names only); candidates[].signature appears only when Fish sent one (not in its schema)
 # Clone: POST /model multipart type=tts train_mode=fast, private by default; --consent required; sent once
 # (UNKNOWN_REMOTE_STATE = check `fish voices list` before resending, or you may create a second voice)
 multix fish clone --title "My narrator" --sample a.wav [--sample b.wav] [--transcript-file lines.txt] --consent
+# [--design-signature <sig> per sample] = voice_design_signatures: if a voice-design candidate carries `signature`, pass it here (or one from Fish's own CLI receipt)
 # Native Fish and OpenRouter fish-audio/* are separate routes and prices; multix never falls back between them.
 ```
 
@@ -135,12 +147,13 @@ Gemini transcription (`multix gemini transcribe`) is in [../document-conversion/
 
 ```bash
 multix minimax generate-music --lyrics "..." [--model music-2.5]
-# Gemini Lyria: 30 s MP3 clip (default) or a full song with lyria-3.5 (mp3|wav); billed per song, never re-sent on timeout.
+# Gemini Lyria: 30 s MP3 clip (default), a full song with lyria-3.5 (mp3|wav, images) or lyria-4 (paid tier, 45 s-5 min, mp3|wav, no images); billed per song, never re-sent on timeout.
+# lyria-4: --audio <instrumental mp3|wav, 3-307 s> [--audio-mode style|arrange]; --previous-interaction-id <id> edits an earlier lyria-4 song ($0.10 per turn).
 # Lyrics/structure the model returns are saved next to the audio as gemini_music_<stamp>.txt.
-multix gemini generate-music --prompt "warm folk ballad" [--model lyria-3.5] [--lyrics-file lyrics.txt] [--image mood.png] [--output-format wav]
-# Lyria RealTime (experimental, instrumental only, Node 22+, unpriced, local CLI only): weighted prompts to a 48 kHz WAV.
-# --prompts-file JSON {prompts:[{text,weight}], config?, changes?:[{at,prompts?,config?}]}; Ctrl-C keeps a valid WAV.
-multix gemini music-live --prompt "minimal techno" --prompt "rain" --weight 1 --weight 0.4 [--bpm 124] [--duration 60] [--output live.wav]
+multix gemini generate-music --prompt "warm folk ballad" [--model lyria-3.5] [--lyrics-file lyrics.txt] [--image mood.png] [--output-format wav] [--no-wait]
+# A timed-out, interrupted or --no-wait run is already billed: fetch it (GET only), never rerun generate-music.
+multix gemini music-status <interaction-id> --download [--output song.mp3]
+# gemini music-live is retired (Google shut down Lyria RealTime 2026-12-15): it refuses with CONFIG_ERROR (exit 3 with --json); use generate-music.
 multix elevenlabs music --prompt "dreamy synthwave loop" [--music-length-ms 30000]
 multix elevenlabs sfx --text "car engine starting" [--duration-seconds 5]
 ```

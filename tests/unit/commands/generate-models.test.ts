@@ -81,6 +81,33 @@ describe("generateProviderModels", () => {
     expect(calls.some((u) => u.includes("replicate"))).toBe(false);
   });
 
+  it("lists Atlas Cloud's live 3D models and the verified 3D presets of the others", async () => {
+    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+      const url = String(input instanceof Request ? input.url : input);
+      calls.push(url);
+      const data = url.endsWith("/pricing/models")
+        ? []
+        : [
+            { model: "vendor/i23d", displayName: "I23D", categories: ["IMAGE-TO-3D"] },
+            { model: "vendor/img", categories: ["TEXT-TO-IMAGE"] },
+          ];
+      return new Response(JSON.stringify({ data }), { status: 200 });
+    });
+    const all = await generateProviderModels("3d");
+    const by = (p: string) => all.find((e) => e.provider === p);
+    expect(all.map((p) => p.provider).sort()).toEqual(["atlas", "byteplus", "fal", "wavespeed"]);
+    expect(by("atlas")?.source.kind).toBe("live");
+    expect(by("atlas")?.models).toEqual(
+      expect.arrayContaining([{ id: "vendor/i23d", label: "I23D", tasks: ["3d"] }]),
+    );
+    expect(by("atlas")?.models.some((m) => m.id === "vendor/img")).toBe(false);
+    expect(by("fal")).toMatchObject({ any_model: false, source: { kind: "static" } });
+    expect(by("fal")?.models.map((m) => m.id)).toContain("tripo3d/h3.1/text-to-3d");
+    expect(by("wavespeed")?.default_model).toBe("bytedance/seed3d-2.0/image-to-3d");
+    expect(by("byteplus")?.models.map((m) => m.id)).toContain("hitem3d-2-0-251223");
+    expect(calls.some((u) => u.includes("fal.ai"))).toBe(false);
+  });
+
   it("lists every provider serving the task and never throws", async () => {
     stubAtlas(true);
     const all = await generateProviderModels("lipsync");

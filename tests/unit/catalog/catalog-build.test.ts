@@ -60,6 +60,18 @@ describe("offerings", () => {
     });
   });
 
+  it("names a command that exists for rate-card image-to-video models without a registry entry", () => {
+    // fal has no image-to-video command; these models run through `fal run`.
+    expect(byId("fal:fal-ai/kling-video/v3/pro/image-to-video")).toMatchObject({
+      tasks: ["image-to-video"],
+      command: "fal run",
+      verified_capability: false,
+    });
+    expect(offerings.filter((o) => o.command === "fal image-to-video").map((o) => o.id)).toEqual(
+      [],
+    );
+  });
+
   it("marks an offering with a verified capability but no price as no_price, with no rates", () => {
     const o = byId("fal:elevenlabs/tts/eleven-v4");
     expect(o).toMatchObject({ verified_capability: true, price_status: "no_price", rates: [] });
@@ -204,7 +216,11 @@ describe("sortOfferings", () => {
     const firstSecondRow = video.indexOf("atlas:bytedance/seedance-2.5/text-to-video");
     // output_video_seconds sorts before video_tokens, so every per-second offering comes first.
     expect(firstSecondRow).toBeLessThan(firstTokenRow);
-    expect(video[0]).toBe("fal:fal-ai/kling-video/v3/standard/text-to-video");
+    // Kling 4.5 Preview's 480p draft ($0.049/s) is the lowest per-second price, then v3 standard.
+    expect(video[0]).toBe("fal:kling/v4.5-preview/text-to-video");
+    expect(video.indexOf("fal:fal-ai/kling-video/v3/standard/text-to-video")).toBeLessThan(
+      video.indexOf("fal:fal-ai/kling-video/v3/pro/text-to-video"),
+    );
     expect(video.indexOf("fal:fal-ai/kling-video/v3/pro/text-to-video")).toBeLessThan(
       video.indexOf("fal:fal-ai/kling-video/v3/4k/text-to-video"),
     );

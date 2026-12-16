@@ -18,10 +18,15 @@ SQLite file. Use it on your own host, in Docker Compose or on Kubernetes.
   [Job execution](#job-execution)). Without it, `multix_run`,
   `multix_job_status` and `multix_job_cancel` are not listed, the REST job
   routes answer `503`, and a workflow cannot start a run. `multix_catalog`,
-  `multix_model_catalog`, skills, events, accounts, API keys and the dashboard
-  work either way.
-- **Storage:** OAuth state, accounts, encrypted provider keys, skills and event
-  subscriptions are kept in `$MULTIX_DATA_DIR/multix.sqlite` (default
+  `multix_model_catalog`, team and public catalogue reviews, skills, events,
+  accounts, API keys and the dashboard work either way (without jobs, a review
+  cannot be marked verified with a `job_id`).
+- **One server is one team.** The team of
+  [team catalogue reviews](/commands/catalog/#team-and-public-reviews) is every
+  account allowed on this server: its local accounts and the GitHub accounts
+  `MULTIX_ALLOWED_USERS` lets in. For a separate team, run a separate server.
+- **Storage:** OAuth state, accounts, encrypted provider keys, skills, event
+  subscriptions and team and public catalogue reviews are kept in `$MULTIX_DATA_DIR/multix.sqlite` (default
   `/data/multix.sqlite`, WAL mode) instead of KV and Durable Objects.
 - **Single replica.** Rate limits are counted in memory and one process owns
   the SQLite file. Run exactly one instance.
@@ -131,6 +136,59 @@ and the token is void. The username is 3 to 32 lower-case letters, digits,
 collected centrally, set `MULTIX_BOOTSTRAP_TOKEN` from your secret store so the
 token never reaches a log.
 
+### Claim the owner from a server
+
+A deployment platform can complete the bootstrap from its own backend instead
+of the form, so no person ever sees the token. Set `MULTIX_BOOTSTRAP_TOKEN`
+(32+ characters, from your secret store) together with `MULTIX_LOCAL_AUTH=true`,
+then call once, right after the first deploy:
+
+```bash
+curl -X POST "$MULTIX_PUBLIC_URL/api/v1/bootstrap/claim" \
+  -H "Authorization: Bearer $MULTIX_BOOTSTRAP_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"owner_email":"owner@example.com","owner_external_id":"workspace-owner-42"}'
+```
+
+Send `owner_email`, `owner_external_id` or both (an email of at most 254
+characters, an id of 1 to 256 printable characters without spaces). The
+response is `200`:
+
+```json
+{
+  "account_id": "local-…",
+  "owner_email": "owner@example.com",
+  "owner_external_id": "workspace-owner-42",
+  "claimed_at": "2026-12-16T09:30:00.000Z",
+  "set_password_url": "https://multix.example.com/dashboard/set-password?token=…",
+  "set_password_expires_at": "2026-12-16T09:45:00.000Z"
+}
+```
+
+- The first claim creates the owner's local account and closes setup: from
+  then on `/dashboard/setup` answers `404` and the token no longer opens it.
+- The token then only replays the claim. The same owner (the same email,
+  compared lower-case, and the same external id) gets the same account, so
+  retries are safe; any other owner gets `409` with code `already_claimed`, as
+  does a server whose admin was created in `/dashboard/setup`.
+- A missing or wrong token gets `401`. Every attempt counts against the
+  per-IP sign-in limit (`MULTIX_AUTH_RATE_LIMIT`); once it is used up the
+  address gets `429`, even with the right token. The token, the email and the external id are never logged.
+- Without `MULTIX_BOOTSTRAP_TOKEN`, or with `MULTIX_LOCAL_AUTH` unset, the route
+  answers `404`. A token the server generated and printed is not accepted, and
+  the hosted Cloudflare deployment has no such route.
+- The claim sets no password. Instead, while the owner has none, the response
+  carries `set_password_url`: a one-time link to `/dashboard/set-password`
+  where the owner chooses a username and password (the same rules as the setup
+  form) and is signed in. Hand the link to the owner, for example by opening
+  it in their browser; do not log or store it.
+- The link is single use and expires after 15 minutes
+  (`set_password_expires_at`). The server keeps only a hash of it. Each claim
+  issues a fresh link and invalidates the previous one, so there is never more
+  than one live link; replay the claim if the link expired. Once the owner has
+  set a password, `set_password_url` and `set_password_expires_at` are `null`,
+  and the bootstrap token can no longer reach the account.
+
 The admin is the only local account. Other people sign in with GitHub: set
 `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (callback
 `<origin>/oauth/github/callback`) and list them in `MULTIX_ALLOWED_USERS`. With
@@ -221,9 +279,10 @@ Sign-in:
 
 | Variable | Effect |
 |---|---|
-| `MULTIX_BOOTSTRAP_TOKEN` | Optional bootstrap token (32+ characters). Without it a token is generated and printed at each start until the admin exists. |
+| `MULTIX_BOOTSTRAP_TOKEN` | Optional bootstrap token (32+ characters). Without it a token is generated and printed at each start until the admin exists. When set, it also enables the one-time [owner claim](#claim-the-owner-from-a-server) at `POST /api/v1/bootstrap/claim`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Optional GitHub sign-in. |
 | `MULTIX_ALLOWED_USERS` | GitHub logins or verified emails allowed to sign in with GitHub. Empty allows no GitHub account. |
+| `MULTIX_REVIEW_MODERATORS` | Optional: accounts that may remove any [team or public catalogue review](/commands/catalog/#team-and-public-reviews) or note, as `github:<login>`, `local:<username>` or account ids (`gh-<digits>`, `local-…`). Bare logins are ignored. |
 
 Server:
 

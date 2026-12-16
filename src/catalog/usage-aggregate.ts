@@ -41,8 +41,9 @@ import type { CostReceipt, OperationSpend } from "../budget/cost-receipt.js";
 import { isNoSpend, operationIdFor, settleOperations } from "../budget/cost-receipt.js";
 import { commandCapability } from "../capabilities/command-capabilities.js";
 
-export const USAGE_GROUPS = ["provider", "model", "offering", "task", "command"] as const;
-export type UsageGroup = (typeof USAGE_GROUPS)[number];
+import type { UsageGroup } from "./catalog-types.js";
+
+export { USAGE_GROUPS, type UsageGroup } from "./catalog-types.js";
 
 export const UNKNOWN_MODEL = "(unknown model)";
 

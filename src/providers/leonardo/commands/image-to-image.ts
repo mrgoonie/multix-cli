@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
+import { ValidationError } from "../../../core/errors.js";
 import { downloadFile } from "../../../core/http-client.js";
 import {
   finalizeGeneratedImages,
@@ -80,14 +81,14 @@ export function registerLeonardoImageToImageCommand(parent: Command): void {
         const logger = createLogger({ verbose: opts.verbose ?? false });
         const imageType = opts.imageType.toUpperCase() as ImageType;
         if (imageType !== "GENERATED" && imageType !== "UPLOADED") {
-          logger.error(`--image-type must be GENERATED or UPLOADED, got '${opts.imageType}'`);
-          process.exit(2);
+          throw new ValidationError(
+            `--image-type must be GENERATED or UPLOADED, got '${opts.imageType}'`,
+          );
         }
 
         const initStrength = Number.parseFloat(opts.initStrength);
         if (Number.isNaN(initStrength) || initStrength < 0 || initStrength > 0.9) {
-          logger.error("--init-strength must be a number in [0.0, 0.9]");
-          process.exit(2);
+          throw new ValidationError("--init-strength must be a number in [0.0, 0.9]");
         }
 
         const client = createLeonardoClient();
@@ -156,7 +157,8 @@ export function registerLeonardoImageToImageCommand(parent: Command): void {
           try {
             await downloadFile(img.url, filepath);
             saved.push(filepath);
-            logger.success(`Saved ${filepath}`);
+            // Logged as saved after WebP finalize, which may rename this file.
+            logger.debug(`Downloaded ${filepath}`);
           } catch (e) {
             logger.warn(`Download failed: ${e instanceof Error ? e.message : e}`);
           }
@@ -170,6 +172,7 @@ export function registerLeonardoImageToImageCommand(parent: Command): void {
         }
 
         const finalImages = finalizeGeneratedImages(saved, { ...opts, logger });
+        for (const f of finalImages) logger.success(`Saved ${f}`);
         console.log(`\nGenerated ${finalImages.length} image(s):`);
         for (const f of finalImages) console.log(`  ${f}`);
       },

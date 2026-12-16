@@ -498,11 +498,12 @@ describe("parseScope", () => {
   });
 
   it.each(["team", "public"])(
-    "refuses the %s scope and explains where sharing would need the remote store",
+    "refuses the %s scope and points at the server surfaces that store it",
     (scope) => {
       expect(() => parseScope(scope)).toThrow(ValidationError);
       expect(() => parseScope(scope)).toThrow("shares the review beyond this machine");
-      expect(() => parseScope(scope)).toThrow("Use private or project.");
+      expect(() => parseScope(scope)).toThrow("multix_model_review");
+      expect(() => parseScope(scope)).toThrow("/api/v1/model-reviews");
     },
   );
 

@@ -11,12 +11,7 @@ import { usd } from "../../agent/cost-preflight.js";
 import { findHistory, parseSince, readHistory } from "../../agent/history-store.js";
 import { run } from "../../agent/run-state.js";
 import { TASKS, type Task, isTask } from "../../capabilities/capability-types.js";
-import {
-  PROVIDER_INFO,
-  buildOfferings,
-  filterOfferings,
-  findOfferings,
-} from "../../catalog/catalog-build.js";
+import { PROVIDER_INFO, buildOfferings, filterOfferings } from "../../catalog/catalog-build.js";
 import {
   type CatalogQuery,
   type CatalogView,
@@ -39,12 +34,12 @@ import {
   cleanNote,
   cleanReview,
   parseAspects,
-  parseOffering,
   parseScope,
   parseScore,
   slug,
   summarizeReviews,
 } from "../../catalog/reviews.js";
+import { offeringRef, oneOffering } from "../../catalog/shared-reviews.js";
 import {
   USAGE_GROUPS,
   type UsageGroup,
@@ -93,30 +88,6 @@ function parsePositive(name: string, value: string | undefined): number | undefi
   if (!Number.isFinite(n) || n <= 0)
     throw new ValidationError(`${name} must be a positive number.`);
   return n;
-}
-
-function knownProviders(offerings: Offering[]): Set<string> {
-  return new Set([...Object.keys(PROVIDER_INFO), ...offerings.map((o) => o.provider)]);
-}
-
-/** One offering by "<provider>:<model>" or an unambiguous model id. */
-function oneOffering(offerings: Offering[], ref: string): Offering {
-  const found = findOfferings(offerings, ref);
-  if (found.length === 1) return found[0] as Offering;
-  if (found.length > 1) {
-    throw new ValidationError(
-      `${ref} is offered by ${found.map((o) => o.provider).join(", ")}; use one of ${found.map((o) => o.id).join(", ")}.`,
-    );
-  }
-  throw new ValidationError(`No offering ${ref}. List them: multix catalog models`);
-}
-
-/** Offering id a review or note is about: a catalogue id, or any well-formed id of a known provider. */
-function offeringRef(offerings: Offering[], ref: string): string {
-  const found = findOfferings(offerings, ref);
-  if (found.length === 1) return (found[0] as Offering).id;
-  if (found.length > 1) return oneOffering(offerings, ref).id;
-  return parseOffering(ref, knownProviders(offerings));
 }
 
 /** A successful, non-dry run of this offering in the run ledger. */
@@ -514,7 +485,11 @@ function addReviewOptions(cmd: Command): Command {
       "--job <history id>",
       "Tie the review to a successful run of this offering (multix history list)",
     )
-    .option("--scope <scope>", "private (default, ~/.multix) or project (./.multix)", "private");
+    .option(
+      "--scope <scope>",
+      "private (default, ~/.multix) or project (./.multix); team and public reviews live on a multix server (MCP multix_model_review, REST /api/v1/model-reviews)",
+      "private",
+    );
 }
 
 function registerReviews(catalog: Command): void {
@@ -622,7 +597,11 @@ function registerReviews(catalog: Command): void {
       .description("Add a note: recommended, avoid or mixed for a use case")
       .requiredOption("-u, --use-case <name>", "Use case, e.g. product-ugc")
       .requiredOption("--verdict <verdict>", "recommended, avoid or mixed")
-      .option("--scope <scope>", "private (default) or project", "private"),
+      .option(
+        "--scope <scope>",
+        "private (default) or project; team and public notes live on a multix server (MCP multix_model_review, REST /api/v1/model-notes)",
+        "private",
+      ),
   ).action((ref: string, opts: NoteFlags) => {
     const offering = offeringRef(buildOfferings(), ref);
     const scope = parseScope(opts.scope);

@@ -199,9 +199,10 @@ multix gemini generate-speech --text "Welcome to multix." \
 
 `generate-music` makes music with Google Lyria through the Interactions API.
 The default `lyria-3-clip-preview` returns a 30-second MP3 clip; `lyria-3.5`
-returns a full song of about a couple of minutes, as MP3 or, with
-`--output-format wav`, WAV. Override the default with `--model` or
-`GEMINI_MUSIC_MODEL`.
+returns a full song of up to about 3 minutes, as MP3 or, with
+`--output-format wav`, WAV. `lyria-4` (paid tier only) returns a song of about
+45 seconds to 5 minutes (steer the length in the prompt) as 48 kHz stereo MP3
+or WAV. Override the default with `--model` or `GEMINI_MUSIC_MODEL`.
 
 ```bash
 multix gemini generate-music --prompt "upbeat synthwave with a driving bassline"
@@ -214,52 +215,70 @@ multix gemini generate-music --prompt "a soundtrack for this scene" --image scen
   prompt; section tags such as `[Verse]` and `[Chorus]`, and timings such as
   `[0:00 - 0:15] Intro`, steer the structure.
 - `--image` (repeatable, up to 10 PNG, JPEG, WebP or HEIC images) steers the
-  mood.
+  mood on `lyria-3-clip-preview` and `lyria-3.5`. `lyria-4` takes no images and
+  refuses `--image` before anything is sent.
 - The song is saved as `gemini_music_<stamp>.mp3` (or `.wav`). Lyrics or a song
   structure the model returns are saved next to it as `gemini_music_<stamp>.txt`.
 - Lyria is billed per song (US$0.04 for a clip, US$0.08 for a `lyria-3.5`
-  song, no free tier), so `--estimate` and `--max-cost` work. The request is
-  sent once: after a timeout or a dropped connection it is not re-sent,
-  because Google may already have generated and billed the song; the error is
-  `UNKNOWN_REMOTE_STATE` and not retryable. Only a
-  rate-limit answer moves on to the next `GEMINI_API_KEY_<n>` key.
-
-### Lyria RealTime
-
-`music-live` records an instrumental session from Lyria RealTime
-(`lyria-realtime-exp`, experimental) to a 48 kHz, 16-bit stereo WAV file. The
-session runs over a WebSocket, so it needs Node.js 22 or newer.
+  song, US$0.10 for a `lyria-4` song or edit turn, no free tier), so
+  `--estimate` and `--max-cost` work. A key without billing gets an error and
+  nothing is generated.
+- The request runs as a stored background interaction. Its id is printed and
+  written to `gemini_lyria_<stamp>.json` before the command polls for the
+  song (`--wait-timeout`, default 600000 ms). If the wait times out or the run
+  is interrupted, the song keeps generating and is already billed: fetch it
+  with the `music-status` command the error prints instead of running
+  `generate-music` again. `--no-wait` prints the id and exits.
+- The submit is sent once: after a timeout or a dropped connection before the
+  id arrives it is not re-sent, because Google may already have generated and
+  billed the song; the error is `UNKNOWN_REMOTE_STATE` and not retryable. Only
+  a rate-limit answer moves on to the next `GEMINI_API_KEY_<n>` key.
 
 ```bash
-multix gemini music-live --prompt "minimal techno" --prompt "rain" --weight 1 --weight 0.4 \
-  --bpm 124 --density 0.6 --duration 60
-multix gemini music-live --prompts-file session.json --duration 120 --output live.wav
+multix gemini generate-music --model lyria-3.5 --prompt "indie pop" --no-wait
+multix gemini music-status <interaction-id>              # JSON status, no audio bytes
+multix gemini music-status <interaction-id> --download --output song.mp3
 ```
 
-- Repeat `--prompt` with a matching `--weight` (default 1.0) to blend styles.
-- Controls: `--bpm` (60–200), `--density` and `--brightness` (0–1),
-  `--guidance` (0–6), `--temperature` (0–3), `--top-k` (1–1000), `--seed`,
-  `--scale` (for example `C_MAJOR_A_MINOR`), `--mode`
-  (`QUALITY|DIVERSITY|VOCALIZATION`), `--mute-bass`, `--mute-drums` and
-  `--only-bass-and-drums`. A BPM or scale change resets the model's context,
-  which makes an audible transition.
-- `--prompts-file` takes JSON with `prompts`, an optional `config` (flags
-  override it) and optional `changes` that apply new prompts or config at a
-  point in the recording:
+`music-status <id>` sends GET requests only and never creates or bills a song.
+`--wait` polls until the interaction finishes; `--download` waits if needed,
+then saves the song (and any lyrics) and prints its path. It finds the key
+whose project owns the interaction among the configured `GEMINI_API_KEY_<n>`
+keys. Google keeps stored interactions for a limited time.
 
-  ```json
-  {
-    "prompts": [{ "text": "lo-fi hip hop", "weight": 1 }],
-    "config": { "bpm": 80, "density": 0.4 },
-    "changes": [{ "at": 30, "prompts": [{ "text": "jazz piano", "weight": 1 }] }]
-  }
-  ```
+### Lyria 4 references and edits
 
-- `--duration` (1–600 seconds, default 30) is the length of audio to record.
-  Ctrl-C ends the recording early, writes a valid WAV file (copied to
-  `--output` when given) and exits 130. If the server ends the session early, the partial recording is kept, the command
-  exits 1, and the session is not restarted.
-- The output is instrumental only. Google publishes no price for Lyria
-  RealTime yet, so `--estimate` reports it as unknown and `--max-cost` refuses
-  it. `--dry-run` prints the session messages without connecting.
-- The remote MCP server does not run `music-live`.
+```bash
+multix gemini generate-music --model lyria-4 --prompt "upbeat funk, 2 minutes" \
+  --audio groove.wav --audio-mode style
+multix gemini generate-music --model lyria-4 --previous-interaction-id <id> \
+  --prompt "Replace the drums in the second chorus with brushed snare"
+```
+
+- `--audio` takes one instrumental MP3 or WAV reference, 3 seconds to about
+  5 minutes (307 s), with no singing, speech or humming (Google refuses it with
+  `prohibited_content`). Its length is checked before sending (WAV header, or
+  `ffprobe` for MP3). A file up to 20 MB is sent inline; a larger one goes
+  through the Files API, which keeps it for 48 hours.
+- Google picks how the reference is used from the prompt wording.
+  `--audio-mode style` adds a sentence asking for a new song in the clip's
+  style (Google samples about 30 seconds of it); `--audio-mode arrange` asks to
+  build on the clip and keep its timeline.
+- `--previous-interaction-id <id>` edits an earlier completed `lyria-4` song
+  (describe the change in `--prompt`): it runs on the key whose project stored
+  that song, and every turn is billed as a new song. Google keeps stored
+  interactions for 55 days; an earlier turn that used a Files API upload
+  cannot be followed after that file expires, so keep references under 20 MB
+  for long edit chains. One-shot runs are unchanged.
+
+### Lyria RealTime (retired)
+
+Google shut down Lyria RealTime and the Live Music API (`lyria-realtime-exp`)
+on 2026-12-15 ([Google's notice](https://aistudio.google.com/docs/realtime-music-generation)).
+`multix gemini music-live` is kept only so old scripts get a clear answer: it
+refuses before it reads a key or opens a connection, with `CONFIG_ERROR`
+(exit code 3 with `--json`; switch commands, retrying never helps). Use
+[`generate-music`](#music) instead: `--model lyria-4` (full song, paid
+tier), `--model lyria-3.5` (full song) or `--model lyria-3-clip-preview` (30 s
+clip). `lyria-realtime-exp` is no longer a verified model, and `multix models`
+never offers it as runnable.

@@ -32,6 +32,11 @@ export interface SaveOutputsOptions {
   logger: Logger;
   /** Appended to the partial-failure error, e.g. a resume command. */
   retryHint?: string;
+  /**
+   * false: log each download at debug level only, for a caller that renames the
+   * files afterwards (WebP finalize) and logs the delivered paths itself.
+   */
+  logSaved?: boolean;
   /** Injectable for tests; defaults to globalThis.fetch. */
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 }
@@ -105,7 +110,8 @@ export async function saveTaskOutputs(
         },
       });
       saved.push(dest);
-      opts.logger.success(`Saved ${dest}`);
+      if (opts.logSaved === false) opts.logger.debug(`Downloaded ${dest}`);
+      else opts.logger.success(`Saved ${dest}`);
     } catch (e) {
       failed.push(i + 1);
       const message =

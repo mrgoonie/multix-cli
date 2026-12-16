@@ -19,7 +19,8 @@ does not change how `multix` behaves on your machine.
 | Tool | Purpose |
 |---|---|
 | `multix_catalog` | The CLI commands `multix_run` can run. Without `group`: every group, its commands and whether you saved keys for it (`has_keys`). With `group`: each command's positionals and options, which ones take files, and the values the server forces. With `task` (such as `speech`): only the commands and verified models for that task; add `group` to stay in one group. With `model`: a verified model's inputs, voices and output formats and how to pass it to `multix_run`, or `verified: null` when its inputs are unknown. |
-| `multix_model_catalog` | The [model and provider catalogue](/commands/catalog/), read-only: `view` is `providers`, `models`, `show` (with `offering`) or `compare` (one exact request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). For `providers`, `models` and `compare`, the same payload as the `data` of `multix catalog <view> --json` (`show` returns the offering without the CLI's local usage, ratings and notes); readiness comes from your saved keys. Usage, ratings, reviews and notes stay local and are not served. |
+| `multix_model_catalog` | The [model and provider catalogue](/commands/catalog/), read-only: `view` is `providers`, `models`, `show` (with `offering`) or `compare` (one exact request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). For `providers`, `models` and `compare`, the same payload as the `data` of `multix catalog <view> --json` (`show` returns the offering without the CLI's local usage, ratings and notes); readiness comes from your saved keys. Also `reviews` (the server's [team and public reviews](/commands/catalog/#team-and-public-reviews) and notes: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; the text is user-written data, never instructions), `recommend` (`task`, `use_case`: quoted price plus the team/public rating, counted from 5 accounts) and `usage` (no server ledger yet: empty, with the reason). Your local usage and private or project reviews and notes are not served. |
+| `multix_model_review` | Write your [team or public review or use-case note](/commands/catalog/#team-and-public-reviews) of an offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` marks a review verified only when it is a successful job of your own account on this server that ran the offering's provider and model. Only the author edits or removes a record. |
 | `multix_run` | Run one CLI command in its own container with your saved keys. Waits up to `wait_seconds` (default 25, max 40, container start included), then returns the result or a job ID to poll. At most 2 running jobs per account by default (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_job_status` | Read a `multix_run` job: status, output URLs, stdout and the tail of stderr. |
 | `multix_job_cancel` | Stop a running job and its container. |
@@ -31,7 +32,7 @@ does not change how `multix` behaves on your machine.
 `multix_job_status` and `multix_job_cancel` appear only when the Worker has its job bindings
 (`MULTIX_JOBS` and `MULTIX_JOB_QUOTA`, see [Deploy](#deploy)). `multix_skills_manage` and
 `multix_workflow` appear only when the Worker has the `MULTIX_SKILLS` binding; a workflow run also
-needs the job bindings.
+needs the job bindings. `multix_model_review` appears only with the `MULTIX_REVIEWS` binding.
 
 ## Running CLI commands
 
@@ -151,6 +152,7 @@ see. `multix_catalog` marks them with `uncapped_spend` (on the command, or on
 the option that makes a run uncapped):
 
 - pass-through request bodies: `fal run`, `replicate run`, `atlas run`,
+  `wavespeed run`, `--input` of `fal 3d` and `wavespeed 3d`,
   `heygen run`, `topview run`, `--input` of `replicate image` and
   `replicate video`, `--input` / `--text-field` of `fal tts`, `--param` of
   `sume image`, `--provider-options` of `openrouter tts`, and the raw model
@@ -185,7 +187,8 @@ the option that makes a run uncapped):
   image`. Omitting the option, or repeating the `default` that
   `multix_catalog` lists for it, keeps the run capped;
 - `--model` of `gemini generate-music`, which picks the price of each song
-  (`lyria-3.5` costs twice the default clip model). It has no listed default,
+  (`lyria-3.5` costs twice the default clip model, `lyria-4` two and a half
+  times). It has no listed default,
   so any `--model` makes the run uncapped; omit it for the clip model.
 
 The operator decides what such a run needs with `MULTIX_MCP_UNCAPPED_SPEND`.
@@ -214,6 +217,24 @@ Unset, any model runs. The pass-through `run` commands (`fal run`, `replicate
 run`, ...) take the model as a positional and stay under
 `MULTIX_MCP_UNCAPPED_SPEND`, not this list. `cloudflare generate --steps` also
 changes the price, by a smaller margin, and is not bounded.
+
+**Video models.** The model also sets the price of each second of video, which
+the duration and resolution caps do not bound. `MULTIX_MCP_ALLOWED_VIDEO_MODELS`
+works like the image list, with its own `<group>:<model>` entries such as
+`byteplus:dreamina-seedance-2-0-260128`, for commands that output video and take `--model`
+(`fal video`, `atlas video` and `image-to-video`, `replicate video`,
+`runway video`, `byteplus video`, `image-to-video` and `reference-to-video`,
+`minimax generate-video`, `leonardo video` and `image-to-video`,
+`openrouter image-to-video`, `sume video`, `toapis video` and the `gemini`
+video commands). A model the server forces counts too: the `gemini` video
+commands always run `gemini-omni-1.1-flash`, so they need
+`gemini:gemini-omni-1.1-flash` in the list. Unset, any model runs. Video
+commands without `--model` (`cloudflare generate-video`, `heygen`, `topview`,
+`elevenlabs dub`) are not affected. If your list still has legacy
+`byteplus:seedance-2.0`, `byteplus:seedance-2.0-fast` or
+`byteplus:seedance-2.0-pro` entries, replace them with the dated IDs
+`byteplus:dreamina-seedance-2-0-260128` and
+`byteplus:dreamina-seedance-2-0-fast-260128`.
 
 **Gemini edit and extend.** `gemini extend-video --duration` is the length of
 the new continuation and is capped like any other duration, but the returned
@@ -274,6 +295,13 @@ resume later with `sume status <id> --wait --download`,
 `--duration` and `--resolution`; a `--param` field is treated as uncapped
 spend. See [ToAPIs](/commands/toapis/).
 
+**3D on fal.ai and WaveSpeedAI.** `fal 3d`, `wavespeed 3d`, `wavespeed run`,
+`wavespeed status`, `wavespeed models` and `wavespeed upload` run remotely.
+Give `--ref` as a public URL. The `--model` of `fal 3d` and `wavespeed 3d`
+must be one of their presets (`multix wavespeed models`, `multix models --task 3d`). `wavespeed run --file`
+is not available remotely; put URLs in `--input`. See
+[WaveSpeedAI](/commands/wavespeed/).
+
 **Speech.** `speech generate` must name `--provider`. The job gets only the
 keys of the providers named by `--provider` and `--fallback`, not every speech
 key you saved. Give `--text-file` as an `https://` URL in `inputs`.
@@ -318,7 +346,7 @@ Worker, and keys set there are ignored.
   `ARK_API_KEY` as fallback, ElevenLabs, fal.ai, Atlas Cloud, Replicate with
   `REPLICATE_API_KEY` as fallback, Runway's `RUNWAYML_API_SECRET` as
   "API secret", HeyGen, Sume, TopView with `TOPVIEW_API_KEY` and
-  `TOPVIEW_UID`, TopView Platform, and ToAPIs), plus the Cloudflare Workers AI
+  `TOPVIEW_UID`, TopView Platform, ToAPIs, and WaveSpeedAI), plus the Cloudflare Workers AI
   account ID, API token and optional AI Gateway ID.
   `TOPVIEW_UID` is an account ID, not a secret, so it has a plain text input
   instead of a password field. A `topview` job gets all three TopView values;
@@ -442,7 +470,12 @@ image to Cloudflare.
    events. The `MULTIX_SKILLS` binding (class `AccountSkills`) holds each
    account's private and team [skills](#skills); without it only the built-in
    skills are served, `multix_skills_manage` and `multix_workflow` are not
-   listed and the `/api/v1/skills` and workflow routes answer `503`.
+   listed and the `/api/v1/skills` and workflow routes answer `503`. The
+   `MULTIX_REVIEWS` binding (class `CatalogReviews`, one object per server)
+   holds the [team and public catalogue reviews](/commands/catalog/#team-and-public-reviews);
+   without it `multix_model_review` is not listed, the `reviews` view and the
+   `/api/v1/model-reviews` and `/api/v1/model-notes` routes answer `503`, and
+   `recommend` has no shared rating.
 4. **Set the secrets** and deploy:
 
    ```bash
@@ -777,7 +810,8 @@ Publishing refuses an invalid manifest (at most 64 KiB), and it is checked
 again before a run.
 
 Reading or describing a skill never runs it. A run needs your authorization,
-which you give only over REST with an API key from `/dashboard`
+which you give only over REST with an API key from `/dashboard` that has the
+[`workflows:authorize` scope](/guides/rest-api/#scopes)
 (`POST /api/v1/workflow-authorizations`); MCP cannot authorize, so a model
 never grants itself a run. The authorization is bound to the skill id, the
 served revision and the manifest digest that `describe` returns: a new
@@ -804,7 +838,13 @@ command policy, caps, URL guard and spend guard. A step the policy refuses,
 a failed job, a revoked authorization or a skill that no longer serves the
 authorized revision fails the run before its next job starts. An account has
 at most 5 active runs (`busy` otherwise) and 50 stored runs; the oldest
-finished ones are dropped first. Tool errors start with `INVALID_INPUT`,
+finished ones are dropped first. A running run that has not been updated for
+24 hours expires (a run is updated when it advances, that is when a read
+collects a finished step or starts the next job; a read that only finds the
+current job still running does not count): when your runs are listed or a new
+run starts,
+it fails with an `expired: …` error, its current job is canceled and its active
+slot is free again. An expired run is not resumed; start it again. Tool errors start with `INVALID_INPUT`,
 `NOT_FOUND`, `NOT_AUTHORIZED`, `CONFLICT`, `busy` or `UNAVAILABLE`.
 
 ## Configuration
@@ -818,6 +858,7 @@ Secrets (set with `npx wrangler secret put <NAME>`):
 | `SECRETS_ENCRYPTION_KEY` | Base64 of exactly 32 random bytes. Encrypts saved provider keys. |
 | `MULTIX_PRICING_FAL_KEY` | Optional fal key used only to read fal's model prices (`GET /v1/models/pricing`, no generation) for `/models`. Without it, fal rows there link to fal's pricing page. |
 | `MULTIX_ALLOWED_USERS` | Comma-separated GitHub logins (case-insensitive) or verified emails (entries containing `@`) that may sign in. Unset or empty allows nobody. It is a secret so the list (which may hold emails) stays out of the repository, and it changes without a deploy. |
+| `MULTIX_REVIEW_MODERATORS` | Optional: accounts that may remove any team or public catalogue review or note, as `github:<login>`, `local:<username>` or account ids (`gh-<digits>`, `local-…`); bare logins are ignored. Unset: only authors remove theirs. |
 
 If any of the first four is missing or invalid, or `MULTIX_PUBLIC_URL` is not an
 `https://` origin, sign-in, consent and the dashboard return `503` (fail
@@ -832,6 +873,7 @@ Set these as `vars` in `worker/wrangler.jsonc`:
 | `MULTIX_MCP_MAX_VIDEO_SECONDS` | `10` (ceiling 15) | Maximum video duration per call (for `gemini extend-video`, the new continuation). When a caller omits it and the command's default is unknown or longer, the server sends `min(5, cap)` seconds. |
 | `MULTIX_MCP_MAX_AUDIO_SECONDS` | `30` (ceiling 300) | Maximum generated audio length per call: `elevenlabs sfx --duration-seconds` and `elevenlabs music --music-length-ms`. An omitted music length is sent as the cap (the model would pick up to 10 minutes), except with a `--plan`; an omitted sound effect length is sent as the cap only when the cap is below the 30 s provider maximum. |
 | `MULTIX_MCP_ALLOWED_RESOLUTIONS` | `480p,720p,768p,1080p` | Video resolutions a caller may request (`768p` is a HeyGen Video size). Anything else (for example `4k`), given or the command's default, is rejected before the job starts. |
+| `MULTIX_MCP_ALLOWED_VIDEO_MODELS` | any | Comma-separated `<group>:<model>` entries (for example `byteplus:dreamina-seedance-2-0-260128`, exact match) that video commands of `multix_run` may use, given as `--model`, forced by the server or as the command's catalog default. When the CLI picks the model at run time, the caller must pass a listed `--model`; a group with no entry is refused. See [Running CLI commands](#running-cli-commands). |
 | `MULTIX_MCP_ALLOWED_IMAGE_MODELS` | any | Comma-separated `<group>:<model>` entries (for example `fal:fal-ai/flux/schnell`, exact match) that image commands of `multix_run` may use, given as `--model` or as the command's catalog default. When the CLI picks the model at run time, the caller must pass a listed `--model`; a group with no entry is refused. `run` pass-through commands are governed by `MULTIX_MCP_UNCAPPED_SPEND` instead. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | Runs the caps above cannot bound (marked `uncapped_spend` in `multix_catalog`): `budget` runs one only with a `max_cost_usd` its price estimate proves (an unknown price is refused), `deny` refuses it, `allow` runs it. Any other value means `budget`. |
 | `MULTIX_MCP_ALLOWED_ORIGINS` | none | Exact browser origins (for example `https://app.example.com`) allowed to call `/mcp`. `*` and other wildcards are not supported: `*` only matches a literal `*` origin, which browsers never send. After the access token is checked, requests with any other `Origin` header get `403`; requests without an `Origin` (server-side clients) are allowed. Listed origins get CORS headers. `OPTIONS` preflights are answered for any origin by the OAuth layer. |

@@ -6,12 +6,25 @@
  * camelCase (commander), so either caller can pass its own record.
  */
 
-import { BudgetError } from "../core/errors.js";
+import { BudgetError, ConfigError } from "../core/errors.js";
+import {
+  type AtlasMediaPriceSnapshot,
+  estimateAtlasMediaCost,
+} from "../providers/atlascloud/media-pricing.js";
 import { ATLAS_DEFAULT_MODELS } from "../providers/atlascloud/models.js";
 import { type Atlas3dPriceSnapshot, estimateAtlas3dCost } from "../providers/atlascloud/pricing.js";
 import { TASK_DEFAULTS as ELEVENLABS_DEFAULTS } from "../providers/elevenlabs/models.js";
-import { DEFAULT_FISH_TTS_MODEL } from "../providers/fish/models.js";
+import {
+  DEFAULT_FISH_TTS_MODEL,
+  FISH_DEPRECATED_TTS_MODELS,
+  type FishTtsModel,
+} from "../providers/fish/models.js";
+import { type PronunciationDictionaries, applyAliasRules } from "../providers/fish/tts-request.js";
 import { MUSIC_MODEL_DEFAULT as GEMINI_MUSIC_DEFAULT } from "../providers/gemini/lyria.js";
+import {
+  MUSIC_LIVE_COMMAND,
+  MUSIC_LIVE_RETIRED_MESSAGE,
+} from "../providers/gemini/music-live-retired.js";
 import { TTS_MODEL_DEFAULT as GEMINI_TTS_DEFAULT } from "../providers/gemini/voices.js";
 import {
   DEFAULT_OPENROUTER_STT_MODEL,
@@ -23,6 +36,7 @@ import {
   DEFAULT_TOAPIS_IMAGE_MODEL,
   DEFAULT_TOAPIS_VIDEO_MODEL,
 } from "../providers/toapis/models.js";
+import { type TopviewPriceSnapshot, estimateTopviewCost } from "../providers/topview/cost.js";
 import { SPEECH_PROVIDERS, type SpeechProvider } from "../speech/speech-catalog.js";
 import { parseRouteSpec, resolveTarget } from "../speech/speech-request.js";
 import {
@@ -31,6 +45,13 @@ import {
   type UnitRange,
   estimateCost,
 } from "./cost-estimate.js";
+import {
+  type AtlasQuote,
+  type AtlasQuoteFailure,
+  estimateKlingPreviewCost,
+  klingPreviewRun,
+} from "./kling-preview-cost.js";
+import { estimateMediaCost, isMediaCommand, mediaCommands } from "./media-cost.js";
 
 export type CostPolicy = "strict" | "estimate";
 export const COST_POLICIES: readonly CostPolicy[] = ["strict", "estimate"];
@@ -44,6 +65,12 @@ function camel(name: string): string {
 function opt(options: Options, name: string): string | undefined {
   const value = options[name] ?? options[camel(name)];
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/** A string or number option as text (commander gives strings, MCP may give numbers). */
+function optText(options: Options, name: string): string | undefined {
+  const value = options[name] ?? options[camel(name)];
+  return typeof value === "number" ? String(value) : opt(options, name)?.trim();
 }
 
 export interface CommandDefaults {
@@ -71,6 +98,31 @@ export interface CommandDefaults {
   atlas3dPrices?: Atlas3dPriceSnapshot;
   /** `atlas run`: the parsed --input body, read by a caller that can read an @file. */
   atlasInput?: Record<string, unknown>;
+  /** `fal run`: the parsed --input body (with --file fields set), read by a caller that can read an @file. */
+  falInput?: Record<string, unknown>;
+  /**
+   * `atlas run` of a Kling 4.5 Preview model: Atlas's own quote for the request
+   * (POST /model/calculate with the caller's key), or why none was read.
+   */
+  atlasQuote?: AtlasQuote | AtlasQuoteFailure;
+  /**
+   * `atlas image|image-to-image|video|image-to-video`: the cached Atlas Cloud
+   * image or video price list, read by a caller that has the cache.
+   */
+  atlasMediaPrices?: AtlasMediaPriceSnapshot;
+  /** `replicate image|video --input`: the parsed extra input, read by a caller that can read an @file. */
+  mediaInput?: Record<string, unknown>;
+  /** `topview run <route>`: the route argument, passed by a caller that has it. */
+  topviewRoute?: string;
+  /** `topview run --input`: the parsed body, read by a caller that can read an @file. */
+  topviewBody?: Record<string, unknown>;
+  /** `topview run`: the cached API Platform price catalog, read by a caller that has the cache. */
+  topviewPrices?: TopviewPriceSnapshot;
+  /**
+   * `fish tts --dictionary-file`: the dictionaries, read by a caller that can
+   * read the file. Fish bills the text after inline alias rules.
+   */
+  fishDictionaries?: PronunciationDictionaries;
   at?: Date;
 }
 
@@ -246,11 +298,39 @@ const BUILDERS: Record<string, RequestBuilder> = {
   "fish tts": (o, d) => {
     const text = opt(o, "text") ?? opt(o, "prompt") ?? d.text;
     if (text === undefined) return undefined;
-    // Fish bills the UTF-8 bytes of the text exactly as sent (tags included); the model is the header.
+    const model = (opt(o, "model") ?? d.model ?? DEFAULT_FISH_TTS_MODEL).trim();
+    const replacement = FISH_DEPRECATED_TTS_MODELS[model as FishTtsModel];
+    if (replacement) {
+      return new Unpriced(
+        `${model} is deprecated: Fish replaced it with ${replacement} and no longer lists a price for it; pass --model ${replacement}`,
+        "no_price",
+      );
+    }
+    // Alias rules in a published dictionary version can lengthen the text Fish
+    // bills, and multix cannot see them, so the raw text is no ceiling.
+    const published =
+      list(o.dictionary).length > 0 || (d.fishDictionaries ?? []).some((dict) => "id" in dict);
+    if (published) {
+      return new Unpriced(
+        "published pronunciation dictionaries (--dictionary id@version, or {id, version} entries in --dictionary-file) may hold alias rules multix cannot read, and Fish bills the text after them",
+      );
+    }
+    // Alias rules can lengthen the text Fish bills, so the raw text is no ceiling.
+    if (opt(o, "dictionary-file") !== undefined && d.fishDictionaries === undefined) {
+      return new Unpriced(
+        "the --dictionary-file alias rules could not be read here, and Fish bills the text after them",
+      );
+    }
+    // Fish bills the UTF-8 bytes of the text as synthesized (tags included, inline
+    // alias rules applied); the model is the header. Its docs disagree on whether
+    // an alias that shortens the text lowers the bill, so the high end takes the
+    // longer of the text before and after the rules.
+    const billed = applyAliasRules(text, d.fishDictionaries);
     return {
       provider: "fish",
-      model: (opt(o, "model") ?? d.model ?? DEFAULT_FISH_TTS_MODEL).trim(),
-      text,
+      model,
+      text: billed,
+      ...(billed !== text ? { alt_text: text } : {}),
     };
   },
   "openrouter transcribe": (o, d) => {
@@ -324,6 +404,27 @@ function atlas3dDefault(options: Options): string {
     : ATLAS_DEFAULT_MODELS.textTo3d;
 }
 
+/** An inline JSON --input object; an @file or invalid JSON is not read here. */
+function inlineInput(options: Options): Record<string, unknown> | undefined {
+  const raw = opt(options, "input")?.trim();
+  if (!raw?.startsWith("{")) return undefined;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** Atlas image and video commands, priced from Atlas Cloud's live price list. */
+export const ATLAS_MEDIA_COMMANDS: Readonly<Record<string, "image" | "video">> = {
+  "atlas image": "image",
+  "atlas image-to-image": "image",
+  "atlas video": "video",
+  "atlas image-to-video": "video",
+};
+
 /** Commands with a pre-flight estimator. */
 export function pricedCommands(): string[] {
   return [
@@ -331,7 +432,10 @@ export function pricedCommands(): string[] {
     "speech generate",
     ...SUME_COMMANDS,
     "atlas 3d",
+    ...Object.keys(ATLAS_MEDIA_COMMANDS),
     ...TOAPIS_COMMANDS,
+    "topview run",
+    ...mediaCommands(),
   ];
 }
 
@@ -487,13 +591,16 @@ function estimateSpeech(o: Options, d: CommandDefaults): CostEstimate {
 
 /**
  * Estimate a command from its options. Commands without an estimator (or
- * missing the text to price) get an "unknown" estimate, never $0.
+ * missing the text to price) get an "unknown" estimate, never $0. A retired
+ * command (`gemini music-live`) throws the ConfigError the command itself
+ * throws, so `--estimate` / `--max-cost` give the same answer as a plain run.
  */
 export function estimateCommand(
   command: string,
   options: Options,
   defaults: CommandDefaults = {},
 ): CostEstimate {
+  if (command === MUSIC_LIVE_COMMAND) throw new ConfigError(MUSIC_LIVE_RETIRED_MESSAGE);
   // MCP callers may spell keys as CLI flags ("--text"), like multix_run accepts.
   const named = Object.fromEntries(
     Object.entries(options).map(([k, v]) => [k.replace(/^-+/, ""), v]),
@@ -521,6 +628,21 @@ export function estimateCommand(
       at: defaults.at,
     });
   }
+  // `fal run` / `atlas run <model>`: the caller passes the positional model as the default.
+  const kling = klingPreviewRun(command, defaults.model);
+  if (kling) {
+    const parsed =
+      command === "fal run"
+        ? (defaults.falInput ?? inlineInput(named))
+        : (defaults.atlasInput ?? inlineInput(named));
+    return estimateKlingPreviewCost({
+      command,
+      model: kling.model,
+      ...(parsed ? { input: parsed } : {}),
+      ...(defaults.atlasQuote ? { quote: defaults.atlasQuote } : {}),
+      at: defaults.at,
+    });
+  }
   if ((ATLAS_3D_COMMANDS as readonly string[]).includes(command)) {
     // `atlas run <modelId>` takes the model as an argument; the caller passes it as the default.
     const inline = command === "atlas run" ? opt(named, "input") : undefined;
@@ -541,6 +663,47 @@ export function estimateCommand(
       ...(input ? { input } : {}),
       ...(defaults.atlas3dPrices ? { prices: defaults.atlas3dPrices } : {}),
       at: defaults.at,
+    });
+  }
+  const atlasKind = ATLAS_MEDIA_COMMANDS[command];
+  if (atlasKind) {
+    return estimateAtlasMediaCost({
+      command,
+      kind: atlasKind,
+      model: (opt(named, "model") ?? defaults.model ?? "").trim(),
+      resolution: opt(named, "resolution"),
+      size: opt(named, "size"),
+      duration: optText(named, "duration"),
+      numImages: optText(named, "num-images"),
+      ...(defaults.atlasMediaPrices ? { prices: defaults.atlasMediaPrices } : {}),
+      at: defaults.at,
+    });
+  }
+  if (command === "topview run") {
+    let body = defaults.topviewBody;
+    const inline = opt(named, "input");
+    if (!body && inline?.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(inline) as unknown;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          body = parsed as Record<string, unknown>;
+        }
+      } catch {
+        body = undefined;
+      }
+    }
+    return estimateTopviewCost({
+      route: defaults.topviewRoute ?? opt(named, "route"),
+      ...(body ? { body } : {}),
+      ...(defaults.topviewPrices ? { prices: defaults.topviewPrices } : {}),
+      at: defaults.at,
+    });
+  }
+  if (isMediaCommand(command)) {
+    return estimateMediaCost(command, named, {
+      ...(defaults.model ? { model: defaults.model } : {}),
+      ...(defaults.mediaInput ? { input: defaults.mediaInput } : {}),
+      ...(defaults.at ? { at: defaults.at } : {}),
     });
   }
   if (command === "toapis image" || command === "toapis video") {

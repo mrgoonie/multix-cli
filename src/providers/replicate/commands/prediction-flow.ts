@@ -115,8 +115,10 @@ export async function reportOutputs(
     output: opts.output,
     logger: opts.logger,
     retryHint: `Retry while the output URLs are live: multix replicate status ${prediction.id} --download (or print the URLs to fetch elsewhere: multix replicate status ${prediction.id})`,
+    logSaved: !opts.finalize,
   });
   const finals = opts.finalize ? opts.finalize(saved) : saved;
+  if (opts.finalize) for (const f of finals) opts.logger.success(`Saved ${f}`);
   console.log(`\nSaved ${finals.length} file(s) from prediction ${prediction.id}:`);
   for (const f of finals) console.log(`  ${f}`);
   return finals;

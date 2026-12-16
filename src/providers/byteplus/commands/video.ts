@@ -17,7 +17,7 @@ import {
   toTaskWaitError,
   waitForVideoTask,
 } from "../generators/video.js";
-import { BYTEPLUS_DEFAULTS } from "../models.js";
+import { BYTEPLUS_DEFAULTS, resolveBytePlusVideoModel } from "../models.js";
 
 export function registerBytePlusVideoCommand(parent: Command): void {
   parent
@@ -60,10 +60,12 @@ export function registerBytePlusVideoCommand(parent: Command): void {
         verbose?: boolean;
       }) => {
         const logger = createLogger({ verbose: opts.verbose ?? false });
+        const { model, deprecation } = resolveBytePlusVideoModel(opts.model);
+        if (deprecation) logger.warn(deprecation);
         const client = createBytePlusClient();
 
         const body = buildVideoTaskBody({
-          model: opts.model,
+          model,
           prompt: opts.prompt,
           resolution: opts.resolution,
           duration: Number.parseInt(opts.duration, 10),
@@ -74,9 +76,7 @@ export function registerBytePlusVideoCommand(parent: Command): void {
           cameraFixed: opts.cameraFixed,
         });
 
-        logger.info(
-          `Submitting Seedance task (${opts.model}, ${opts.resolution}, ${opts.duration}s)`,
-        );
+        logger.info(`Submitting Seedance task (${model}, ${opts.resolution}, ${opts.duration}s)`);
         const submitted = await submitVideoTask(client, body, logger);
         const taskId = submitted.id;
         logger.debug(`taskId: ${taskId}`);

@@ -25,9 +25,10 @@ import { type FileTarget, resolveInputs } from "./run-input-files.js";
 import {
   type OptionValues,
   applyCaps,
-  assertAllowedImageModel,
+  assertAllowedModels,
   uncappedReason,
 } from "./run-option-caps.js";
+import { type RunTarget, runTarget } from "./run-target.js";
 
 export type RunOptionValue = string | number | boolean | string[];
 
@@ -48,6 +49,8 @@ export interface PreparedRun {
   inputs: JobInputFile[];
   /** Why the operator caps cannot bound this run (see assertSpendGuard); undefined when they do. */
   uncappedSpend?: string;
+  /** Provider and model the request fixes (run-target.ts); recorded with the job. */
+  target?: RunTarget;
 }
 
 /** Longest single option or positional value. */
@@ -220,7 +223,7 @@ export function prepareRun(
   for (const [name, forced] of Object.entries(policy.forced ?? {})) values.set(name, [forced]);
   if (options.has(OUTPUT_DIR_OPTION)) values.set(OUTPUT_DIR_OPTION, [OUTPUT_DIR]);
   applyCaps(policy.caps, options, values, limits);
-  assertAllowedImageModel(path, group, options, values, limits);
+  assertAllowedModels(path, group, options, values, limits);
 
   for (const [name, option] of options) {
     if (option.required && !values.has(name)) {
@@ -242,6 +245,7 @@ export function prepareRun(
   }
   if (positionals.length > 0) argv.push("--", ...positionals);
   const uncappedSpend = uncappedReason(policy, options, values, limits);
+  const target = runTarget(group, options, values);
   return {
     command: path,
     group,
@@ -249,6 +253,7 @@ export function prepareRun(
     argv,
     inputs: resolved.files,
     ...(uncappedSpend ? { uncappedSpend } : {}),
+    ...(target ? { target } : {}),
   };
 }
 

@@ -75,7 +75,7 @@ multix atlas audio --audio meeting.mp3 [-m <model>] [--language en] [--output tr
 ## 3D
 
 ```bash
-multix atlas 3d "a low-poly treasure chest" [-m <model>] [--format GLB] [--seed <n>]
+multix atlas 3d "a low-poly treasure chest" [-m <model>] [--format glb] [--seed <n>]
 multix atlas 3d --ref object.png [-m <model>]
 ```
 
@@ -84,6 +84,14 @@ multix atlas 3d --ref object.png [-m <model>]
 `--ref`, model mặc định là `tencent/hunyuan3d-rapid/image-to-3d`
 (`ATLASCLOUD_IMAGE_TO_3D_MODEL`). Atlas Cloud phục vụ model 3D qua endpoint ảnh,
 và multix đọc đúng endpoint từ schema của từng model.
+
+`--format` được kiểm tra với danh sách định dạng trong schema của model trước khi
+gửi bất kỳ yêu cầu nào, và bạn có thể gõ chữ hoa hay chữ thường: multix gửi đúng
+cách viết của model (`glb` với Meshy và Hi3D, `GLB` với Hunyuan3D). Định dạng mà
+model không liệt kê sẽ báo lỗi kèm các giá trị hợp lệ. Payload `atlas run --input`
+cũng được kiểm tra như vậy nhưng được gửi nguyên văn, nên hãy dùng đúng cách viết
+trong schema. Với `--no-validate`, hoặc khi không tải được schema, multix không
+kiểm tra gì và gửi `--format` đúng như bạn gõ, nên hãy dùng cách viết của model.
 
 ### Giá 3D
 
@@ -110,14 +118,55 @@ multix catalog models --task 3d     # một mức giá cho mỗi cấu hình, k�
   nên mức cao chỉ là ước tính: `--max-cost` cần `--cost-policy estimate`. Model
   có một mức giá duy nhất mà Atlas không báo giá lại (Hi3D) có mức trần được
   chứng minh.
-- Sau một lần chạy thành công có chờ kết quả, `cost.actual_usd` là mức giá niêm
-  yết đó (`computed`, `actual_source: "list_price"`), vì Atlas không trả về chi
-  phí cho prediction. Điều này cần đúng một mức giá niêm yết cho thiết lập của
-  request; nếu không, và với lần submit `--async`, chi phí thực vẫn là `null`.
+- Prediction đã hoàn tất của mọi model Atlas (ảnh, video, âm thanh, 3D) báo số
+  tiền Atlas đã tính phí trong `data.price` (USD).
+  Lần chạy có chờ kết quả, và `multix atlas status <id>`, báo số đó là
+  `cost.actual_usd` (`settled`, `actual_source: "provider_reported"`;
+  `usage.sources.cost_usd` ghi `body.data.price`), và `multix history` hiển thị
+  nó. Một lần chạy 3D thường tốn gấp nhiều lần giá niêm yết theo đơn vị (một
+  lần chạy Meshy multi-image: `base_price` niêm yết $0.02, bị tính $0.66).
+- Khi prediction không báo giá, lần chạy thành công có chờ kết quả dùng mức giá
+  niêm yết (`computed`, `actual_source: "list_price"`). Điều này cần đúng một
+  mức giá niêm yết cho thiết lập của request; nếu không, và với lần submit
+  `--async`, chi phí thực của lần chạy đó vẫn là `null`. Lệnh `atlas status`
+  sau đó đọc prediction đã hoàn tất sẽ báo `data.price`, và `multix history`
+  chỉ tính nó một lần cho prediction đó.
   Lần chạy lỗi sau khi chỉ gửi request đọc (đọc schema) sẽ nói rõ là nó không
   submit công việc tính phí nào.
 - Khi không có bảng giá trong cache và không có mạng, hoặc bảng giá cũ hơn 7
   ngày, giá là `unknown` và `--max-cost` từ chối chạy.
+
+### Giá Kling 4.5 Preview
+
+Atlas cung cấp Kling 4.5 Preview (bản preview: input và giá có thể thay đổi) dưới
+các id `kwaivgi/kling-v4.5-preview/text-to-video`, `.../image-to-video` (`image`,
+`last_image` hoặc cả hai) và `.../draft-complete` (`draft_id` của một bản nháp
+480p, không quá 14 ngày). Chạy chúng bằng `atlas run`; các trường và giới hạn có
+trong `multix models --model kwaivgi/kling-v4.5-preview/text-to-video`.
+
+```bash
+multix atlas run kwaivgi/kling-v4.5-preview/text-to-video \
+  --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
+multix atlas run kwaivgi/kling-v4.5-preview/draft-complete --input '{"draft_id":"<prediction id>"}' --max-cost 2
+```
+
+- Bảng giá của Atlas ghi $0.06006 mỗi giây ở 480p và $0.22386 mỗi giây ở 1080p
+  (kiểm tra ngày 2026-12-16), tính theo `duration` được yêu cầu (mặc định 10 giây);
+  lần hoàn thiện bản nháp tính theo giá 1080p cho độ dài của bản nháp. Atlas báo
+  giá lại từng request khi submit, nên đây là ước tính.
+- Khi có `ATLASCLOUD_API_KEY`, `--estimate` và `--max-cost` hỏi
+  `POST /model/calculate` của Atlas giá của đúng request này (miễn phí, không tạo
+  task). Báo giá đó là giá Atlas công bố cho request này trên tài khoản của bạn,
+  đã gồm giảm giá, không phải cam kết về số tiền bị trừ cuối cùng. `--max-cost`
+  so sánh với báo giá này (báo giá mà Atlas đánh dấu là ước tính thì cần
+  `--cost-policy estimate`), và multix chỉ giữ nó trong ước tính và biên nhận của
+  lần chạy này.
+- Không có báo giá (không có key, `--dry-run`, hoặc báo giá lỗi) thì text-to-video
+  và image-to-video dùng giá niêm yết theo giây làm ước tính (`--max-cost` cần
+  `--cost-policy estimate`), còn lần hoàn thiện bản nháp là `unknown`, nên
+  `--max-cost` từ chối chạy.
+- Việc chuyển đổi một bản nháp 480p là request riêng, tính phí riêng; multix không
+  bao giờ tự submit nó.
 
 ## Mọi model: `run`
 
@@ -143,12 +192,18 @@ multix atlas status <predictionId> --download [--output <path>]
 `--async` chỉ in prediction id ra stdout để script có thể lấy giá trị này bằng
 `id=$(multix atlas video "waves" --async)`. Các dòng tiến trình và lệnh tiếp tục
 được in ra stderr. Khi việc chờ bị hết thời gian, dù trong lệnh tạo nội dung hay
-`status --wait`, thông báo lỗi kèm cùng lệnh tiếp tục đó, có cả `--output` nếu bạn
-đã truyền, để file được lưu vào đúng chỗ cũ. Nhấn Ctrl-C, gửi SIGTERM hoặc đóng
+`status --wait`, thông báo lỗi kèm cùng lệnh tiếp tục đó. Lệnh này giữ các cờ đầu ra
+bạn đã truyền (`--output`, `--image-format`, `--no-webp`, `--no-thumb`) để file được
+lưu vào đúng chỗ cũ với cùng định dạng, và chỉ thêm `--download` khi lần chạy đó vốn
+sẽ tải về: sau `--no-download`, hoặc với `status --wait` thuần, lệnh là
+`multix atlas status <id> --wait`. Nhấn Ctrl-C, gửi SIGTERM hoặc đóng
 terminal (SIGHUP) trong lúc lệnh đang chờ, dù trong lệnh tạo nội dung hay
 `status --wait`, sẽ dừng việc thăm dò và thoát với mã 130, 143 hoặc 129 sau khi in
 lệnh tiếp tục đó; prediction vẫn chạy và vẫn bị tính phí, nên hãy tiếp tục nó thay
-vì chạy lại lệnh. Với `--json`, envelope ghi id trong `provider_ids` và đặt lệnh
+vì chạy lại lệnh. Khi prediction đã xong và đang tải output (cả trong
+`status --download`), kể cả trước khi lượt tải đầu tiên phản hồi, tín hiệu cũng
+làm lệnh thoát như vậy: prediction đã xong và đã bị tính phí, nên lệnh tiếp tục sẽ
+tải output của nó, và lệnh xóa các file tải dở. Với `--json`, envelope ghi id trong `provider_ids` và đặt lệnh
 tiếp tục đầu tiên trong `next`. Tín hiệu đến khi yêu cầu submit còn đang gửi thì
 không thể biết Atlas Cloud đã nhận hay chưa, và id chưa có: envelope nói rõ điều
 này (`retryable: false`), nên hãy kiểm tra danh sách prediction trong Atlas Cloud

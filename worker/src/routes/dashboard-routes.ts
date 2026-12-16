@@ -19,6 +19,7 @@
 
 import { isProviderSecretName, isValidSecretValue } from "../accounts/account-store.js";
 import type { Account } from "../accounts/account-store.js";
+import { parseApiKeyScopes } from "../accounts/api-key-scopes.js";
 import { API_KEY_NAME_RE, ApiKeyStore, TooManyApiKeysError } from "../accounts/api-key-store.js";
 import { linkExpirySeconds, r2Prefix } from "../accounts/r2-settings.js";
 import {
@@ -40,9 +41,12 @@ import { startGithubSignIn } from "./github-sign-in-routes.js";
 import {
   LOCAL_LOGIN_PATH,
   SETUP_PATH,
+  SET_PASSWORD_PATH,
   finishLocalLogin,
+  finishSetPassword,
   finishSetup,
   showLocalLogin,
+  showSetPassword,
   showSetup,
 } from "./local-sign-in-routes.js";
 import { handleR2SettingsPost } from "./r2-settings-routes.js";
@@ -183,9 +187,11 @@ async function handlePost(
     }
     const name = String(form.get("name") ?? "").trim();
     if (!API_KEY_NAME_RE.test(name)) return redirect("/dashboard?notice=api-key-invalid-name");
+    const scopes = parseApiKeyScopes(form.getAll("scope"));
+    if (!scopes) return redirect("/dashboard?notice=api-key-invalid-scopes");
     try {
-      const { key } = await store.create(account.id, name);
-      logEvent("info", "api_key_created", { user: account.id });
+      const { key } = await store.create(account.id, name, scopes);
+      logEvent("info", "api_key_created", { user: account.id, scopes: scopes.join(",") });
       // Rendered in this response only: never stored, never put in a URL.
       return showDashboard(ctx, request, { name, key });
     } catch (error) {
@@ -230,11 +236,15 @@ export async function handleDashboard(
       return startGithubSignIn(ctx, returnTo ?? "/dashboard");
     }
     if (pathname === SETUP_PATH && ctx.localAuth) return showSetup(ctx, request);
+    if (pathname === SET_PASSWORD_PATH && ctx.localAuth) {
+      return showSetPassword(ctx, request, url.searchParams.get("token") ?? "");
+    }
     return text(404, "Not Found");
   }
   if (request.method === "POST") {
     if (ctx.localAuth && pathname === LOCAL_LOGIN_PATH) return finishLocalLogin(ctx, request);
     if (ctx.localAuth && pathname === SETUP_PATH) return finishSetup(ctx, request);
+    if (ctx.localAuth && pathname === SET_PASSWORD_PATH) return finishSetPassword(ctx, request);
     return handlePost(ctx, deps, request, pathname);
   }
   return text(405, "Method Not Allowed", { allow: "GET, POST" });

@@ -20,7 +20,8 @@ thay đổi cách `multix` chạy trên máy bạn.
 | Tool | Mục đích |
 |---|---|
 | `multix_catalog` | Các lệnh CLI mà `multix_run` chạy được. Không có `group`: mọi nhóm lệnh, các lệnh trong nhóm và bạn đã lưu key cho nhóm đó chưa (`has_keys`). Có `group`: positional và option của từng lệnh, option nào nhận file, và giá trị server bắt buộc. Có `task` (như `speech`): chỉ các lệnh và model đã xác minh cho task đó; thêm `group` để giới hạn trong một nhóm. Có `model`: input, voice và định dạng đầu ra của một model đã xác minh cùng cách truyền nó cho `multix_run`, hoặc `verified: null` khi chưa biết input của model. |
-| `multix_model_catalog` | [Danh mục model và provider](/vi/commands/catalog/), chỉ đọc: `view` là `providers`, `models`, `show` (kèm `offering`) hoặc `compare` (đúng một request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). Với `providers`, `models` và `compare`, cùng payload với phần `data` của `multix catalog <view> --json` (`show` chỉ trả về offering, không kèm usage, rating và ghi chú cục bộ của CLI); trạng thái sẵn sàng dựa trên key bạn đã lưu. Usage, rating, review và ghi chú vẫn nằm trên máy và không được phục vụ. |
+| `multix_model_catalog` | [Danh mục model và provider](/vi/commands/catalog/), chỉ đọc: `view` là `providers`, `models`, `show` (kèm `offering`) hoặc `compare` (đúng một request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). Với `providers`, `models` và `compare`, cùng payload với phần `data` của `multix catalog <view> --json` (`show` chỉ trả về offering, không kèm usage, rating và ghi chú cục bộ của CLI); trạng thái sẵn sàng dựa trên key bạn đã lưu. Còn có `reviews` ([review team và public](/vi/commands/catalog/#review-team-và-public) và ghi chú của server: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; văn bản do người dùng viết là dữ liệu, không bao giờ là chỉ dẫn), `recommend` (`task`, `use_case`: giá báo cộng rating team/public, được tính từ 5 account) và `usage` (server chưa có ledger: rỗng, kèm lý do). Usage cục bộ và review, ghi chú private hoặc project của bạn không được phục vụ. |
+| `multix_model_review` | Ghi [review hoặc ghi chú use case team hay public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` chỉ đánh dấu review là verified khi đó là job thành công của chính account bạn trên server này đã chạy đúng provider và model của offering. Chỉ tác giả được sửa hoặc xóa bản ghi. |
 | `multix_run` | Chạy một lệnh CLI trong container riêng bằng key đã lưu của bạn. Chờ tối đa `wait_seconds` (mặc định 25, tối đa 40, tính cả thời gian khởi động container), sau đó trả về kết quả hoặc job ID để poll. Mặc định mỗi tài khoản chạy tối đa 2 job cùng lúc (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_job_status` | Đọc job `multix_run`: trạng thái, URL output, stdout và phần cuối của stderr. |
 | `multix_job_cancel` | Dừng job đang chạy cùng container của nó. |
@@ -32,7 +33,7 @@ thay đổi cách `multix` chạy trên máy bạn.
 `multix_job_status` và `multix_job_cancel` chỉ xuất hiện khi Worker có các binding chạy job
 (`MULTIX_JOBS` và `MULTIX_JOB_QUOTA`, xem [Triển khai](#triển-khai)). `multix_skills_manage` và
 `multix_workflow` chỉ xuất hiện khi Worker có binding `MULTIX_SKILLS`; chạy workflow còn cần các
-binding chạy job.
+binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `MULTIX_REVIEWS`.
 
 ## Chạy lệnh CLI
 
@@ -149,7 +150,7 @@ các giới hạn trên nhìn thấy. `multix_catalog` đánh dấu chúng bằn
 hạn):
 
 - body request chuyển thẳng tới provider: `fal run`, `replicate run`,
-  `atlas run`, `heygen run`, `topview run`, `--input` của `replicate image`
+  `atlas run`, `wavespeed run`, `--input` của `fal 3d` và `wavespeed 3d`, `heygen run`, `topview run`, `--input` của `replicate image`
   và `replicate video`, `--input` / `--text-field` của `fal tts`,
   `--param` của `sume image`, `--provider-options` của `openrouter tts`, và
   `--flags` (cờ model thô) của `byteplus generate-3d`;
@@ -184,7 +185,8 @@ hạn):
   image`. Bỏ trống option, hoặc truyền đúng `default` mà `multix_catalog` liệt
   kê cho option đó, thì lần chạy vẫn được giới hạn;
 - `--model` của `gemini generate-music`, option quyết định giá mỗi bài
-  (`lyria-3.5` đắt gấp đôi model clip mặc định). Option này không có `default`
+  (`lyria-3.5` đắt gấp đôi model clip mặc định, `lyria-4` gấp hai lần rưỡi).
+  Option này không có `default`
   được liệt kê, nên mọi `--model` đều khiến lần chạy không được giới hạn; bỏ
   trống để dùng model clip.
 
@@ -215,6 +217,24 @@ trong danh sách, và group không có mục nào bị từ chối. Không đặ
 model qua positional và vẫn do `MULTIX_MCP_UNCAPPED_SPEND` quản lý, không phải
 danh sách này. `cloudflare generate --steps` cũng đổi giá, với biên độ nhỏ hơn,
 và không bị giới hạn.
+
+**Model video.** Model cũng quyết định giá mỗi giây video, điều mà giới hạn thời
+lượng và độ phân giải không chặn được. `MULTIX_MCP_ALLOWED_VIDEO_MODELS` hoạt
+động như danh sách model ảnh, với các mục `<group>:<model>` riêng như
+`byteplus:dreamina-seedance-2-0-260128`, cho các lệnh tạo video có `--model` (`fal video`,
+`atlas video` và `image-to-video`, `replicate video`, `runway video`,
+`byteplus video`, `image-to-video` và `reference-to-video`,
+`minimax generate-video`, `leonardo video` và `image-to-video`,
+`openrouter image-to-video`, `sume video`, `toapis video` và các lệnh video của
+`gemini`). Model do server ép buộc cũng được tính: các lệnh video của `gemini`
+luôn chạy `gemini-omni-1.1-flash`, nên cần có `gemini:gemini-omni-1.1-flash`
+trong danh sách. Không đặt thì mọi model đều chạy. Các lệnh video không có
+`--model` (`cloudflare generate-video`, `heygen`, `topview`, `elevenlabs dub`)
+không bị ảnh hưởng. Nếu danh sách của bạn còn các mục cũ
+`byteplus:seedance-2.0`, `byteplus:seedance-2.0-fast` hoặc
+`byteplus:seedance-2.0-pro`, hãy thay chúng bằng các ID có ngày
+`byteplus:dreamina-seedance-2-0-260128` và
+`byteplus:dreamina-seedance-2-0-fast-260128`.
 
 **Gemini edit và extend.** `gemini extend-video --duration` là độ dài của đoạn
 nối tiếp mới và bị giới hạn như mọi thời lượng khác, nhưng video trả về còn chứa
@@ -269,6 +289,14 @@ không chờ: đặt `"wait": true` trong `options`, hoặc tiếp tục sau b�
 `topview prediction <id> --wait --download`. Xem
 [Sume](/vi/commands/sume/) và [TopView](/vi/commands/topview/).
 
+**3D trên fal.ai và WaveSpeedAI.** `fal 3d`, `wavespeed 3d`, `wavespeed run`,
+`wavespeed status`, `wavespeed models` và `wavespeed upload` chạy được từ xa.
+Truyền `--ref` dưới dạng URL công khai. `--model` của `fal 3d` và
+`wavespeed 3d` phải là một preset của chúng (`multix wavespeed models`,
+`multix models --task 3d`).
+`wavespeed run --file` không dùng được từ xa; đưa URL vào `--input`. Xem
+[WaveSpeedAI](/vi/commands/wavespeed/).
+
 **ToAPIs.** `toapis image`, `toapis video`, `toapis upload`, `toapis status`,
 `toapis models` và `toapis quote` chạy được từ xa. Truyền `--image`,
 `--first-frame` và `--last-frame` dưới dạng URL công khai. Job giới hạn
@@ -318,7 +346,7 @@ bị bỏ qua.
   dự phòng, ElevenLabs, fal.ai, Atlas Cloud, Replicate với `REPLICATE_API_KEY`
   làm tên dự phòng, Runway với `RUNWAYML_API_SECRET` mang nhãn "API secret",
   HeyGen, Sume, TopView với `TOPVIEW_API_KEY` và `TOPVIEW_UID`, TopView
-  Platform, và ToAPIs), cùng account ID, API token và AI Gateway ID (tùy chọn) của
+  Platform, ToAPIs và WaveSpeedAI), cùng account ID, API token và AI Gateway ID (tùy chọn) của
   Cloudflare Workers AI. `TOPVIEW_UID` là account ID chứ không phải secret,
   nên được nhập bằng ô văn bản thường thay vì ô mật khẩu. Một job `topview`
   nhận cả ba giá trị TopView; các lệnh Legacy cần `TOPVIEW_API_KEY` và
@@ -443,7 +471,12 @@ Cloudflare.
    [skill](#skill) riêng tư và skill nhóm của từng tài khoản; thiếu binding
    này, server chỉ cung cấp skill dựng sẵn, `multix_skills_manage` và
    `multix_workflow` không được liệt kê, và các route `/api/v1/skills` cùng các
-   route workflow trả về `503`.
+   route workflow trả về `503`. Binding `MULTIX_REVIEWS` (class
+   `CatalogReviews`, một object cho mỗi server) giữ các
+   [review danh mục team và public](/vi/commands/catalog/#review-team-và-public);
+   thiếu binding này, `multix_model_review` không được liệt kê, view `reviews`
+   cùng các route `/api/v1/model-reviews` và `/api/v1/model-notes` trả về
+   `503`, và `recommend` không có rating chung.
 4. **Đặt secret** và triển khai:
 
    ```bash
@@ -784,7 +817,8 @@ Việc xuất bản từ chối manifest không hợp lệ (tối đa 64 KiB), v
 kiểm tra lại trước mỗi lần chạy.
 
 Đọc hay mô tả một skill không bao giờ chạy nó. Muốn chạy cần quyền do bạn cấp,
-và chỉ cấp được qua REST bằng API key từ `/dashboard`
+và chỉ cấp được qua REST bằng API key từ `/dashboard` có
+[scope `workflows:authorize`](/vi/guides/rest-api/#scope)
 (`POST /api/v1/workflow-authorizations`); MCP không cấp quyền được, nên model
 không bao giờ tự cho phép mình chạy. Quyền gắn với id của skill, revision đang
 phục vụ và digest của manifest mà `describe` trả về: revision mới, digest khác
@@ -812,6 +846,12 @@ chối, một job thất bại, một quyền bị thu hồi hoặc một skill 
 revision đã được cấp quyền đều làm lần chạy thất bại trước khi job tiếp theo
 khởi động. Mỗi tài khoản có tối đa 5 lần chạy đang hoạt động (nếu vượt thì
 `busy`) và 50 lần chạy được lưu; các lần chạy đã kết thúc cũ nhất bị xóa trước.
+Một lần chạy đang hoạt động không được cập nhật trong 24 giờ sẽ hết hạn (lần
+chạy chỉ được cập nhật khi nó tiến lên, tức là khi một lần đọc thu kết quả của
+bước đã xong hoặc khởi động job tiếp theo; một lần đọc chỉ thấy job hiện tại
+vẫn đang chạy thì không tính): khi danh sách lần chạy được đọc hoặc một lần chạy mới bắt đầu, nó thất
+bại với lỗi `expired: …`, job hiện tại của nó bị hủy và slot hoạt động được giải
+phóng. Lần chạy đã hết hạn không được tiếp tục; hãy bắt đầu lại.
 Lỗi của tool bắt đầu bằng `INVALID_INPUT`, `NOT_FOUND`, `NOT_AUTHORIZED`,
 `CONFLICT`, `busy` hoặc `UNAVAILABLE`.
 
@@ -826,6 +866,7 @@ Secret (đặt bằng `npx wrangler secret put <NAME>`):
 | `SECRETS_ENCRYPTION_KEY` | Base64 của đúng 32 byte ngẫu nhiên. Mã hóa provider key đã lưu. |
 | `MULTIX_PRICING_FAL_KEY` | Key fal tuỳ chọn, chỉ dùng để đọc giá model của fal (`GET /v1/models/pricing`, không sinh nội dung) cho `/models`. Không có key thì các dòng fal ở đó dẫn link tới trang giá của fal. |
 | `MULTIX_ALLOWED_USERS` | Login GitHub (không phân biệt hoa thường) hoặc email đã xác minh (mục có `@`) được phép đăng nhập, phân tách bằng dấu phẩy. Chưa đặt hoặc để trống thì không ai đăng nhập được. Đặt dưới dạng secret để danh sách (có thể chứa email) không nằm trong repository, và đổi được mà không cần deploy. |
+| `MULTIX_REVIEW_MODERATORS` | Tùy chọn: các account được xóa mọi review hoặc ghi chú danh mục team và public, dưới dạng `github:<login>`, `local:<username>` hoặc account id (`gh-<digits>`, `local-…`); login trần bị bỏ qua. Không đặt: chỉ tác giả xóa bản ghi của mình. |
 
 Nếu thiếu hoặc sai một trong bốn secret đầu, hoặc `MULTIX_PUBLIC_URL` không phải
 origin `https://`, đăng nhập, trang phê duyệt và dashboard trả về `503` (fail
@@ -840,6 +881,7 @@ closed). `http://localhost` được chấp nhận khi phát triển cục bộ.
 | `MULTIX_MCP_MAX_VIDEO_SECONDS` | `10` (tối đa 15) | Thời lượng video tối đa cho mỗi lần gọi (với `gemini extend-video` là đoạn nối tiếp mới). Khi caller bỏ qua thời lượng và mặc định của lệnh không rõ hoặc dài hơn, server gửi `min(5, giới hạn)` giây. |
 | `MULTIX_MCP_MAX_AUDIO_SECONDS` | `30` (tối đa 300) | Độ dài audio sinh ra tối đa cho mỗi lần gọi: `elevenlabs sfx --duration-seconds` và `elevenlabs music --music-length-ms`. Độ dài nhạc bị bỏ qua được gửi bằng giới hạn (nếu không model tự chọn tới 10 phút), trừ khi có `--plan`; độ dài hiệu ứng âm thanh bị bỏ qua chỉ được gửi bằng giới hạn khi giới hạn thấp hơn mức tối đa 30 giây của nhà cung cấp. |
 | `MULTIX_MCP_ALLOWED_RESOLUTIONS` | `480p,720p,768p,1080p` | Độ phân giải video caller được yêu cầu (`768p` là kích thước của HeyGen Video). Giá trị khác (ví dụ `4k`), do caller truyền hay là mặc định của lệnh, bị từ chối trước khi job bắt đầu. |
+| `MULTIX_MCP_ALLOWED_VIDEO_MODELS` | mọi model | Danh sách mục `<group>:<model>` (ví dụ `byteplus:dreamina-seedance-2-0-260128`, khớp chính xác, phân tách bằng dấu phẩy) mà các lệnh tạo video của `multix_run` được dùng, qua `--model`, model do server ép buộc hoặc mặc định của lệnh trong catalog. Khi CLI tự chọn model lúc chạy, caller phải truyền một `--model` có trong danh sách; group không có mục nào bị từ chối. Xem [Chạy lệnh CLI](#chạy-lệnh-cli). |
 | `MULTIX_MCP_ALLOWED_IMAGE_MODELS` | mọi model | Danh sách mục `<group>:<model>` (ví dụ `fal:fal-ai/flux/schnell`, khớp chính xác, phân tách bằng dấu phẩy) mà các lệnh tạo ảnh của `multix_run` được dùng, qua `--model` hoặc mặc định của lệnh trong catalog. Khi CLI tự chọn model lúc chạy, caller phải truyền một `--model` có trong danh sách; group không có mục nào bị từ chối. Các lệnh `run` chuyển thẳng do `MULTIX_MCP_UNCAPPED_SPEND` quản lý. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | Lần chạy mà các giới hạn trên không chặn được (đánh dấu `uncapped_spend` trong `multix_catalog`): `budget` chỉ chạy khi có `max_cost_usd` mà ước tính giá chứng minh được (giá không rõ thì bị từ chối), `deny` từ chối, `allow` cho chạy. Giá trị khác được hiểu là `budget`. |
 | `MULTIX_MCP_ALLOWED_ORIGINS` | không có | Origin trình duyệt chính xác (ví dụ `https://app.example.com`) được phép gọi `/mcp`. Không hỗ trợ `*` hay wildcard khác: `*` chỉ khớp origin `*` theo nghĩa đen, thứ trình duyệt không bao giờ gửi. Sau khi access token được kiểm tra, request có header `Origin` khác nhận `403`; request không có `Origin` (client phía server) được chấp nhận. Origin trong danh sách nhận header CORS. Preflight `OPTIONS` được lớp OAuth trả lời cho mọi origin. |

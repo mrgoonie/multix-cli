@@ -155,7 +155,7 @@ export const EN = {
   apiKeys: {
     heading: "API keys",
     intro: (origin: string) =>
-      `For the REST API (<a href="/api/docs">reference</a>, base URL <span class="mono">${escapeHtml(origin)}/api/v1</span>). A key acts as your account: it can change provider keys and storage and run jobs. Only a hash is stored. A revoked key can keep working for up to a minute.`,
+      `For the REST API (<a href="/api/docs">reference</a>, base URL <span class="mono">${escapeHtml(origin)}/api/v1</span>). A key acts as your account within the scopes you choose. Only a hash is stored. A revoked key can keep working for up to a minute.`,
     none: "No API keys yet.",
     created: (date: string) => `Created ${escapeHtml(date)}`,
     revoke: "Revoke",
@@ -167,6 +167,17 @@ export const EN = {
     newBody:
       "Copy it now. It is shown only once; if you lose it, revoke it and create another. Do not reload this page: that sends the form again and creates another key.",
     newLabel: "New API key",
+    scopes: "Scopes",
+    noScopes: "none",
+    scopesLegend: "Scopes of the new key (fixed once it is created)",
+    scopeHelp: {
+      account: "provider keys, storage and API keys",
+      jobs: "catalogs, model reviews, jobs and job events: spends provider credits",
+      skills: "author, publish and share skills",
+      workflows: "describe workflows, start, read and cancel runs, withdraw authorizations",
+      "workflows:authorize":
+        "authorize a skill workflow to spend through your keys; give it only to a key you use yourself",
+    },
   },
   clients: {
     heading: "Connected MCP clients",
@@ -335,6 +346,14 @@ export const EN = {
       "The username must be 3–32 lower-case letters, digits, dots, underscores or hyphens, starting with a letter or digit.",
     badPassword: "The password must be 12–256 characters.",
     passwordMismatch: "The passwords do not match.",
+    setPasswordTitle: "Set your password",
+    setPasswordBody:
+      "This link works once and expires 15 minutes after it was issued. Choose the username and password you will sign in with.",
+    setPasswordSubmit: "Save and sign in",
+    linkInvalidTitle: "Link not valid",
+    linkInvalid:
+      "This set-password link is not valid: it was already used, replaced by a newer one or has expired. Ask for a new link by repeating the owner claim.",
+    usernameTaken: "This username is already in use. Choose another one.",
   },
   messages: {
     back: "Back to the dashboard",
@@ -364,6 +383,7 @@ export const EN = {
     "api-key-not-found": "No API key was revoked: it was not found, it may already be gone.",
     "api-key-invalid-name": "API key not created: the name must be 1–64 printable characters.",
     "api-key-limit": "API key not created: revoke a key first, an account can hold at most 10.",
+    "api-key-invalid-scopes": "API key not created: choose at least one scope.",
     "r2-saved": "Output storage saved. Access was checked with a list, upload and delete.",
     "r2-removed": "Output storage removed.",
     "r2-invalid-account":

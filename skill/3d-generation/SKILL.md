@@ -1,6 +1,6 @@
 ---
 name: 3d-generation
-description: Generate 3D models with multix from reference images and a prompt on BytePlus Hyper3D / Hitem3d, or from text or an image through Atlas Cloud. Use when the user asks for a 3D model, mesh or asset from views or a description.
+description: Generate 3D models with multix through WaveSpeedAI Seed3D/Tripo/Hunyuan/Meshy, fal.ai Hi3D/Tripo/Hunyuan/Meshy, BytePlus and Atlas Cloud. Use when the user asks for a 3D model, mesh or asset from views or a description.
 version: 1.31.1 # x-release-please-version
 license: MIT
 metadata:
@@ -13,7 +13,19 @@ Check verified model capabilities before picking a model: `multix models --task 
 
 ## When to use
 
-- Generate 3D models (BytePlus Hyper3D / Hitem3d)
+- Generate 3D models through WaveSpeedAI, fal.ai, Atlas Cloud and BytePlus
+
+## One request shape: `multix generate 3d`
+
+`multix generate 3d` routes to the provider's own 3D command (`atlas 3d`, `byteplus generate-3d`, `fal 3d`, `wavespeed 3d`) with one set of flags: a prompt (text-to-3D) and/or `--image` (repeatable, image-to-3D views), `--model`, `--output`, `--async`, `--wait-timeout`. There is no fallback: name `--provider` or `--model <provider>:<id>`. `multix models --task 3d --live --json` lists every provider with its models under `providers[]`.
+
+```bash
+multix generate 3d "a wooden chest" --provider fal --model meshy/v7.1/text-to-3d --output chest.glb
+multix generate 3d --provider wavespeed --image front.png --image left.png --model tripo3d/h3.1/multiview-to-3d
+multix generate 3d --model byteplus:hitem3d-2-0-251223 --image object.png --async
+```
+
+The input shape is checked before any upload or request (`CONFIG_ERROR`, exit 3): fal and WaveSpeedAI run only their verified presets (others through `fal run` / `wavespeed run`), BytePlus only Hyper3D Gen2 and Hitem3d 2.0 (Hitem3d needs an image; at most 5 images). Provider-specific settings (`--input`, `--flags`, `--format`, `--seed`) are only on the provider commands below.
 
 ## BytePlus Hyper3D / Hitem3d
 
@@ -22,3 +34,37 @@ multix byteplus 3d --input-image ./front.png ./side.png --prompt "Generate from 
 ```
 
 The default model is set by `BYTEPLUS_3D_MODEL` (see the environment table in [../SKILL.md](../SKILL.md#environment-variables-selected)).
+
+## WaveSpeedAI
+
+Auth is `WAVESPEED_API_KEY`. Defaults: `bytedance/seed3d-2.0/image-to-3d` with `--ref`, `tripo3d/h3.1/text-to-3d` with a prompt only. `multix wavespeed models` lists the verified IDs and their input field.
+
+```bash
+multix wavespeed 3d --ref ./object.png                                          # Seed3D 2.0
+multix wavespeed 3d "a wooden chest" -m meshy/v7.1/text-to-3d
+multix wavespeed 3d --ref ./front.png --ref ./left.png -m tripo3d/h3.1/multiview-to-3d
+multix wavespeed 3d --ref ./object.png -m wavespeed-ai/hunyuan-3d-v3.1/image-to-3d-rapid --detach
+multix wavespeed status <predictionId> --wait                                  # resume; never resubmits
+multix wavespeed 3d --ref ./object.png --input '{"subdivision_level":"high"}'   # model-specific settings
+```
+
+- Image models take one `--ref`; Tripo multiview needs 2-4 (front, left, back, right order); Meshy multi-image takes 1-4. Text models take a prompt and no `--ref`. Shapes are checked before any upload or paid request.
+- Local images upload through a signed storage URL that never receives the API key; `https://` URLs pass through.
+- A submit with an unknown outcome is not retried (it may be billed): resume with `status` or check WaveSpeedAI's prediction history.
+
+## fal.ai
+
+Auth is `FAL_KEY`. `multix fal 3d` covers Tripo H3.1 (image, text, multiview), Hi3D v3.0 and v2.1, Hunyuan3D 3.1 Pro and Rapid, and Meshy v7/v7.1. Default: `tripo3d/h3.1/image-to-3d` with `--ref`, `tripo3d/h3.1/text-to-3d` without.
+
+```bash
+multix fal 3d --ref ./object.png -m hitem3d/hi3d/v3.0/image-to-3d --input '{"resolution":"2048quality"}'
+multix fal 3d --ref ./object.png -m hitem3d/hi3d/image-to-3d --input '{"model":"hitem3dv2.1","resolution":"1536pro"}'
+multix fal 3d --ref ./object.png -m fal-ai/hunyuan-3d/v3.1/pro/image-to-3d
+multix fal 3d --ref ./a.png --ref ./b.png -m meshy/v7.1/multi-image-to-3d --detach   # resume with fal status / fal result
+```
+
+Output follows each endpoint: Hunyuan3D 3.1 Rapid text-to-3D returns OBJ, Hi3D follows `export_format` (default GLB), Tripo returns GLB or FBX, Meshy and the other Hunyuan presets GLB. `multix models --model <id>` lists the formats.
+
+## Cost
+
+`--max-cost` refuses every 3D run with `BUDGET_UNPROVEN` before anything is sent, through `generate 3d` or directly, except Atlas Cloud with `--cost-policy estimate` (its listed price is an estimate). The fal, WaveSpeedAI and BytePlus commands have no pre-flight price: texture, geometry and PBR settings change the charge. A model page's list price is not the cost of one run. WaveSpeedAI reports no charge for a prediction (its result API has no cost field), so the printed JSON carries none; check billing in the WaveSpeedAI account.

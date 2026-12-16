@@ -121,7 +121,8 @@ export async function generateSeedream(
     fs.mkdirSync(path.dirname(filename), { recursive: true });
     await downloadFile(url, filename);
     saved.push({ path: filename, url, seed: item.seed });
-    logger?.success(`Saved ${filename}`);
+    // The command logs the delivered path after WebP finalize renames this file.
+    logger?.debug(`Downloaded ${filename}`);
   }
 
   return saved;

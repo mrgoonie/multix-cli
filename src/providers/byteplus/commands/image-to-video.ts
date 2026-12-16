@@ -18,7 +18,7 @@ import {
   toTaskWaitError,
   waitForVideoTask,
 } from "../generators/video.js";
-import { BYTEPLUS_DEFAULTS } from "../models.js";
+import { BYTEPLUS_DEFAULTS, resolveBytePlusVideoModel } from "../models.js";
 import type { ResolvedRef } from "../types.js";
 
 export function registerBytePlusImageToVideoCommand(parent: Command): void {
@@ -64,6 +64,8 @@ export function registerBytePlusImageToVideoCommand(parent: Command): void {
         },
       ) => {
         const logger = createLogger({ verbose: opts.verbose ?? false });
+        const { model, deprecation } = resolveBytePlusVideoModel(opts.model);
+        if (deprecation) logger.warn(deprecation);
         const client = createBytePlusClient();
 
         const first = await resolveImageInput(image, logger);
@@ -79,7 +81,7 @@ export function registerBytePlusImageToVideoCommand(parent: Command): void {
         }
 
         const body = buildVideoTaskBody({
-          model: opts.model,
+          model,
           prompt: opts.prompt,
           resolution: opts.resolution,
           duration: Number.parseInt(opts.duration, 10),
@@ -92,7 +94,7 @@ export function registerBytePlusImageToVideoCommand(parent: Command): void {
           references: refs,
         });
 
-        logger.info(`Submitting i2v task (${opts.model})`);
+        logger.info(`Submitting i2v task (${model})`);
         const submitted = await submitVideoTask(client, body, logger);
         const taskId = submitted.id;
 

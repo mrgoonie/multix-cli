@@ -134,7 +134,7 @@ describe("estimates", () => {
   });
 
   it("commands without an estimator are unknown, not free", () => {
-    const e = estimateCommand("openai generate", { prompt: "x" }, { at: AT });
+    const e = estimateCommand("acme generate", { prompt: "x" }, { at: AT });
     expect(e).toMatchObject({ status: "unknown", reason: "unsupported", high_usd: null });
     expect(estimateCommand("elevenlabs tts", {}, { at: AT })).toMatchObject({
       status: "unknown",
@@ -340,7 +340,7 @@ describe("openrouter estimates", () => {
 describe("spend guard", () => {
   const eleven = estimateCommand("elevenlabs tts", { text: "hello" }, { at: AT });
   const gemini = estimateCommand("gemini generate-speech", { text: "hello" }, { at: AT });
-  const none = estimateCommand("openai generate", { prompt: "x" }, { at: AT });
+  const none = estimateCommand("leonardo generate", { prompt: "x" }, { at: AT });
 
   it("passes a proven ceiling under the limit and refuses one over it", () => {
     expect(() => checkBudget(eleven, 1, "strict")).not.toThrow();

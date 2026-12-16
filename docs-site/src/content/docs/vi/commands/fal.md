@@ -127,6 +127,36 @@ Nếu không truyền `-m`, model mặc định phụ thuộc vào `--image-url`
 - Text-to-video: `fal-ai/kling-video/v1.6/standard/text-to-video` (ghi đè bằng `FAL_VIDEO_MODEL`).
 - Image-to-video (khi có `--image-url`): `fal-ai/kling-video/v1.6/standard/image-to-video` (ghi đè bằng `FAL_VIDEO_IMAGE_MODEL`).
 
+### Kling 4.5 Preview
+
+fal cung cấp Kling 4.5 Preview (bản preview: input và giá có thể thay đổi) qua ba
+endpoint. `fal video` gửi duration dạng chuỗi và không có resolution, nên hãy chạy
+chúng bằng `fal run` với đúng các trường của endpoint:
+
+```bash
+# 480p là Draft Mode: bản nháp rẻ hơn, trả về draft_id
+multix fal run kling/v4.5-preview/text-to-video \
+  --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
+multix fal run kling/v4.5-preview/image-to-video --file start_image_url=./frame.png \
+  --input '{"duration":5,"resolution":"1080p"}' --max-cost 1
+# Chuyển bản nháp lên 1080p trong vòng 14 ngày (request riêng, tính phí riêng)
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'
+```
+
+- Các trường: `prompt` (bắt buộc với text-to-video), `start_image_url` / `end_image_url`,
+  `duration` (số giây nguyên 3-45, mặc định 10), `resolution` (`480p` hoặc `1080p`,
+  mặc định `1080p`), `aspect_ratio` (text-to-video, mặc định `16:9`). Xem
+  `multix models --model kling/v4.5-preview/text-to-video`.
+- Giá (fal, kiểm tra ngày 2026-12-16): $0.049 mỗi giây ở 480p, $0.197 mỗi giây ở
+  1080p, và $0.197 mỗi giây của bản nháp khi chuyển đổi. Bản nháp 5 giây là
+  $0.245, video 1080p 5 giây là $0.985, và bản nháp 5 giây cộng lần chuyển đổi là $1.23.
+- `--estimate` và `--max-cost` tính giá các lần chạy này từ `--input` trước khi gửi:
+  duration đã đặt hoặc mặc định là mức trần đã chứng minh. Ước tính của bản nháp
+  480p ghi giá chuyển đổi như một khoản phí riêng; multix không bao giờ tự submit nó.
+- Lần chuyển đổi tính theo độ dài của bản nháp, điều mà `draft_id` không cho biết,
+  còn `duration: null` để model tự chọn độ dài từ prompt: cả hai đều có giá
+  `unknown`, nên `--max-cost` từ chối chạy.
+
 ## Giọng nói (text-to-speech)
 
 `fal tts` ánh xạ các flag có kiểu vào đúng schema input của từng model, rồi
@@ -181,7 +211,7 @@ các byte: WAV, MP3, Ogg/Opus, FLAC, M4A, AAC, WebM và AIFF được nhận ra 
 header, bất kể URL hay Content-Type ghi gì. Định dạng thô không có header
 (`pcm_*` → `.pcm`, `ulaw_8000` → `.ulaw`, `alaw_8000` → `.alaw`) được đặt tên
 theo định dạng đã yêu cầu. File rỗng, trang lỗi, WAV chỉ có header mà không có
-mẫu âm thanh, hoặc byte không đúng container fal khai báo sẽ bị từ chối và không để lại file nào. `fal result <model> <id>
+mẫu âm thanh, WAV bị cắt ngắn hơn số byte mẫu mà kích thước `data` và RIFF khai báo, hoặc byte không đúng container fal khai báo sẽ bị từ chối và không để lại file nào. `fal result <model> <id>
 --download` áp dụng cùng các kiểm tra cho job giọng nói; với định dạng thô hãy
 thêm `--format <fmt>` (`result_command` trong receipt của `--detach` đã có sẵn),
 nếu không thì không thể đặt tên cho các byte không có header.
@@ -226,3 +256,14 @@ cũng dùng được ở đây.
 - Trích xuất media ưu tiên các field kết quả đã biết (`images[].url`,
   `video.url`, `image.url`, `audio.url`) trước khi rơi về quét chung toàn bộ
   payload kết quả.
+
+## Tạo mô hình 3D
+
+`multix fal 3d` hỗ trợ Tripo H3.1, Hi3D v3.0/v2.1, Hunyuan 3.1 Pro/Rapid và Meshy v7/v7.1. Các tùy chọn resolution, texture, geometry, PBR truyền qua JSON trong `--input`.
+
+```bash
+multix fal 3d --ref ./object.png --model hitem3d/hi3d/v3.0/image-to-3d
+multix fal 3d --ref ./object.png --model meshy/v7.1/image-to-3d
+```
+
+Tham khảo [hướng dẫn tạo 3D qua các provider](/vi/commands/wavespeed/) và cách tiếp tục truy vấn job.

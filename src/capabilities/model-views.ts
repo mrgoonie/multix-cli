@@ -22,8 +22,13 @@ export interface ModelView {
   runner?: string;
   /** In the provider catalog now; null when the catalog was not read. */
   listed: boolean | null;
-  /** Provider-reported status, or "missing" for a verified model the catalog no longer lists. */
+  /**
+   * Provider-reported status; "missing" for a verified model a public catalog
+   * no longer lists, "not-listed-for-key" for one a per-key list omits.
+   */
   status?: string;
+  /** The provider labels the model a preview (inputs, prices and availability may change). */
+  preview?: boolean;
   voices?: number;
   pricing?: Record<string, string>;
   /** ISO date from the provider listing; absent when no catalog gave one. */
@@ -69,6 +74,17 @@ export function genericRunner(provider: string): string | undefined {
   )?.[0];
 }
 
+/** True when some command of `provider` runs `task` (with its own fixed model list). */
+function providerServesTask(provider: string, task: Task): boolean {
+  return Object.entries(COMMAND_CAPABILITIES).some(
+    ([command, cap]) => command.split(" ")[0] === provider && cap.tasks.includes(task),
+  );
+}
+
+function providerLabel(provider: string): string {
+  return provider.charAt(0).toUpperCase() + provider.slice(1);
+}
+
 export interface CatalogResult {
   source: DiscoverySource;
   models: DiscoveredModel[];
@@ -86,6 +102,9 @@ export function mergeModelViews(
   );
   const truncated = new Set(
     catalogs.filter((c) => c.source.truncated).map((c) => c.source.provider),
+  );
+  const perKey = new Set(
+    catalogs.filter((c) => c.source.scope === "key").map((c) => c.source.provider),
   );
   const views: ModelView[] = [];
   const seen = new Set<string>();
@@ -105,12 +124,18 @@ export function mergeModelViews(
       ...(found?.status
         ? { status: found.status }
         : listing && !found && !truncated.has(cap.provider)
-          ? {
-              status: "missing",
-              note: "not in the provider catalog: removed or renamed; do not run it until re-verified",
-            }
+          ? perKey.has(cap.provider)
+            ? {
+                status: "not-listed-for-key",
+                note: "not in this API key's model list: the key may lack access (some models need a paid tier); it is not known to be removed",
+              }
+            : {
+                status: "missing",
+                note: "not in the provider catalog: removed or renamed; do not run it until re-verified",
+              }
           : {}),
       ...(cap.deprecated ? { status: "deprecated" } : {}),
+      ...(cap.preview ? { preview: true } : {}),
       ...(found?.released_at
         ? { released_at: found.released_at, released_source: found.released_source }
         : {}),
@@ -120,7 +145,7 @@ export function mergeModelViews(
     for (const m of c.models) {
       if (seen.has(`${m.provider}\n${m.model}`)) continue;
       seen.add(`${m.provider}\n${m.model}`);
-      const command = catalogCommand(m.provider, task);
+      const command = m.command ?? catalogCommand(m.provider, task);
       const runner = command ? undefined : genericRunner(m.provider);
       views.push({
         provider: m.provider,
@@ -137,11 +162,15 @@ export function mergeModelViews(
         ...(m.released_at
           ? { released_at: m.released_at, released_source: m.released_source }
           : {}),
-        note: command
-          ? `unverified: ${command} passes the id through; check the model's inputs first`
-          : runner
-            ? `unverified: ${runner} passes any id, but its inputs are unknown to multix`
-            : `no multix command runs ${m.provider} ${task} models yet`,
+        note: m.command
+          ? `unverified: ${m.command} takes this id; multix has not checked the model's inputs`
+          : command
+            ? `unverified: ${command} passes the id through; check the model's inputs first`
+            : runner
+              ? `unverified: ${runner} passes any id, but its inputs are unknown to multix`
+              : providerServesTask(m.provider, task)
+                ? `no multix command runs this ${providerLabel(m.provider)} model`
+                : `no multix command runs ${m.provider} ${task} models yet`,
       });
     }
   }

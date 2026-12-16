@@ -1240,7 +1240,7 @@
         },
         {
           "command": "gemini generate-music",
-          "description": "Generate music with Google Lyria (30 s clip or full song)",
+          "description": "Generate music with Google Lyria (30 s clip, full song, or lyria-4 song or edit)",
           "positionals": [],
           "options": [
             {
@@ -1256,7 +1256,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Lyria model (lyria-3-clip-preview|lyria-3.5)",
+              "description": "Lyria model (lyria-3-clip-preview|lyria-3.5|lyria-4)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -1286,7 +1286,7 @@
             {
               "long": "--image",
               "flags": "--image <path>",
-              "description": "Reference image that steers the mood (repeatable, max 10)",
+              "description": "Reference image that steers the mood (lyria-3.x; repeatable, max 10)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -1297,13 +1297,43 @@
             {
               "long": "--output-format",
               "flags": "--output-format <fmt>",
-              "description": "Audio format (mp3|wav; wav needs lyria-3.5)",
+              "description": "Audio format (mp3|wav; wav needs lyria-3.5 or lyria-4)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false,
               "default": "mp3"
+            },
+            {
+              "long": "--audio",
+              "flags": "--audio <path>",
+              "description": "lyria-4: one instrumental MP3/WAV reference, 3 s to about 5 min, no vocals",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--audio-mode",
+              "flags": "--audio-mode <mode>",
+              "description": "How --audio is used (style|arrange): style = a new song in its style, arrange = build on the clip and keep its timeline",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--previous-interaction-id",
+              "flags": "--previous-interaction-id <id>",
+              "description": "lyria-4: edit this earlier lyria-4 song (describe the edit in --prompt; billed as a new song)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
             },
             {
               "long": "--output",
@@ -1314,6 +1344,93 @@
               "valueOptional": false,
               "variadic": false,
               "negatable": false
+            },
+            {
+              "long": "--no-wait",
+              "flags": "--no-wait",
+              "description": "Submit, print the interaction id and exit (resume with music-status)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "How long to wait for the song, in milliseconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "600000"
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "gemini music-status",
+          "description": "Get a Gemini Lyria music interaction's status; --wait/--download to resume it (GET only, no new song)",
+          "positionals": [
+            {
+              "name": "interactionId",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--wait",
+              "flags": "--wait",
+              "description": "Poll until the interaction reaches a terminal status",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--download",
+              "flags": "--download",
+              "description": "Wait for the song if needed, then save it",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Copy the saved audio to this path",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Polling timeout in milliseconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "600000"
             },
             {
               "long": "--verbose",
@@ -1330,204 +1447,9 @@
         },
         {
           "command": "gemini music-live",
-          "description": "Record instrumental music from Lyria RealTime (experimental, WebSocket) to a WAV file",
+          "description": "Retired: Lyria RealTime was shut down by Google on 2026-12-15; use gemini generate-music",
           "positionals": [],
-          "options": [
-            {
-              "long": "--prompt",
-              "flags": "--prompt <text>",
-              "description": "Weighted prompt text (repeatable)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false,
-              "default": []
-            },
-            {
-              "long": "--weight",
-              "flags": "--weight <n>",
-              "description": "Weight of the matching --prompt (repeatable, default 1.0)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false,
-              "default": []
-            },
-            {
-              "long": "--prompts-file",
-              "flags": "--prompts-file <path>",
-              "description": "JSON {prompts:[{text,weight}], config?, changes?:[{at,prompts?,config?}]}",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--model",
-              "flags": "--model <id>",
-              "description": "Model (lyria-realtime-exp)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--duration",
-              "flags": "--duration <seconds>",
-              "description": "Seconds of audio to record (1-600)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false,
-              "default": "30"
-            },
-            {
-              "long": "--bpm",
-              "flags": "--bpm <n>",
-              "description": "Beats per minute (60-200)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--density",
-              "flags": "--density <n>",
-              "description": "Density of notes (0-1)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--brightness",
-              "flags": "--brightness <n>",
-              "description": "Tonal brightness (0-1)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--guidance",
-              "flags": "--guidance <n>",
-              "description": "How strictly prompts are followed (0-6, default 4)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--temperature",
-              "flags": "--temperature <n>",
-              "description": "Randomness (0-3, default 1.1)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--top-k",
-              "flags": "--top-k <n>",
-              "description": "Top-k sampling (1-1000, default 40)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--seed",
-              "flags": "--seed <n>",
-              "description": "Seed (0-2147483647)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--scale",
-              "flags": "--scale <scale>",
-              "description": "Musical scale (C_MAJOR_A_MINOR, …)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--mode",
-              "flags": "--mode <mode>",
-              "description": "Generation mode (QUALITY|DIVERSITY|VOCALIZATION)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--mute-bass",
-              "flags": "--mute-bass",
-              "description": "Leave out the bass",
-              "required": false,
-              "takesValue": false,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--mute-drums",
-              "flags": "--mute-drums",
-              "description": "Leave out the drums",
-              "required": false,
-              "takesValue": false,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--only-bass-and-drums",
-              "flags": "--only-bass-and-drums",
-              "description": "Bass and drums only",
-              "required": false,
-              "takesValue": false,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--output",
-              "flags": "--output <path>",
-              "description": "Copy the WAV recording to this path",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
-            },
-            {
-              "long": "--verbose",
-              "flags": "-v, --verbose",
-              "description": "Verbose logging",
-              "required": false,
-              "takesValue": false,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false,
-              "short": "-v"
-            }
-          ]
+          "options": []
         }
       ]
     },
@@ -4395,7 +4317,7 @@
               "variadic": false,
               "negatable": false,
               "short": "-m",
-              "default": "seedance-2.0"
+              "default": "dreamina-seedance-2-0-260128"
             },
             {
               "long": "--resolution",
@@ -4566,7 +4488,7 @@
               "variadic": false,
               "negatable": false,
               "short": "-m",
-              "default": "seedance-2.0"
+              "default": "dreamina-seedance-2-0-260128"
             },
             {
               "long": "--resolution",
@@ -4773,7 +4695,7 @@
               "variadic": false,
               "negatable": false,
               "short": "-m",
-              "default": "seedance-2.0"
+              "default": "dreamina-seedance-2-0-260128"
             },
             {
               "long": "--resolution",
@@ -6777,6 +6699,104 @@
           ]
         },
         {
+          "command": "fal 3d",
+          "description": "3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1",
+          "positionals": [
+            {
+              "name": "prompt",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model preset; defaults to Tripo H3.1 image/text",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--ref",
+              "flags": "--ref <path|url>",
+              "description": "Reference image, repeat for multi-image models",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--input",
+              "flags": "--input <json>",
+              "description": "Additional model-specific input JSON or @file.json",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--detach",
+              "flags": "--detach",
+              "description": "Submit and print resumable receipt",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-download",
+              "flags": "--no-download",
+              "description": "Print result JSON instead of files",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--output-dir",
+              "flags": "--output-dir <dir>",
+              "description": "Destination directory",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Polling timeout in milliseconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "900000"
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
           "command": "fal image",
           "description": "Generate images from a text prompt via fal.ai (default: fal-ai/flux/schnell)",
           "positionals": [
@@ -7324,8 +7344,303 @@
       ]
     },
     {
+      "group": "wavespeed",
+      "description": "WaveSpeedAI API: models, 3D generation, upload and resumable jobs",
+      "commands": [
+        {
+          "command": "wavespeed models",
+          "description": "Curated WaveSpeedAI 3D model IDs",
+          "positionals": [],
+          "options": []
+        },
+        {
+          "command": "wavespeed run",
+          "description": "Run any WaveSpeedAI model by ID",
+          "positionals": [
+            {
+              "name": "model",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--input",
+              "flags": "--input <json>",
+              "description": "Input JSON or @file.json",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file",
+              "flags": "--file <field=path>",
+              "description": "Upload an image to field; field[]=path appends",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--detach",
+              "flags": "--detach",
+              "description": "Print accepted prediction ID and return",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-download",
+              "flags": "--no-download",
+              "description": "Print raw result instead of downloading",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--output-dir",
+              "flags": "--output-dir <dir>",
+              "description": "Output directory",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <file>",
+              "description": "File path for the output; with several, the mesh (rest go to the output dir)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Maximum polling duration (ms)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "900000"
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "wavespeed 3d",
+          "description": "Image/text/multi-image to 3D with Seed3D, Tripo, Hunyuan and Meshy",
+          "positionals": [
+            {
+              "name": "prompt",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model ID; image default Seed3D 2.0, text default Tripo H3.1",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--ref",
+              "flags": "--ref <path|url>",
+              "description": "Reference image; repeat for multi-view models",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--input",
+              "flags": "--input <json>",
+              "description": "Additional provider-specific JSON settings or @file.json",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--detach",
+              "flags": "--detach",
+              "description": "Print accepted prediction ID and return",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-download",
+              "flags": "--no-download",
+              "description": "Print raw result instead of downloading",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--output-dir",
+              "flags": "--output-dir <dir>",
+              "description": "Output directory",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <file>",
+              "description": "File path for the output; with several, the mesh (rest go to the output dir)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Maximum polling duration (ms)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "900000"
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "wavespeed status",
+          "description": "Inspect or resume a prediction without resubmission",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--wait",
+              "flags": "--wait",
+              "description": "Poll to terminal status",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-download",
+              "flags": "--no-download",
+              "description": "Print raw result",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--output-dir",
+              "flags": "--output-dir <dir>",
+              "description": "Output directory",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <file>",
+              "description": "File path for the output; with several, the mesh (rest go to the output dir)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Maximum polling duration (ms)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "900000"
+            }
+          ]
+        },
+        {
+          "command": "wavespeed upload",
+          "description": "Upload a local image and print its media URL",
+          "positionals": [
+            {
+              "name": "file",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": []
+        }
+      ]
+    },
+    {
       "group": "fish",
-      "description": "Fish Audio (native API): Drama 3 text-to-speech, voice design, cloning and voice models",
+      "description": "Fish Audio (native API): Drama 3 text-to-speech, voice design, cloning, voice models and pronunciation dictionaries",
       "commands": [
         {
           "command": "fish tts",
@@ -7375,7 +7690,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Fish TTS model, sent as the exact model header: drama-3, s2.1-pro, s2.1-pro-free, s2-pro, s1 (env FISH_TTS_MODEL)",
+              "description": "Fish TTS model, sent as the exact model header: drama-3, s3-pro, s3-pro-free, s2.1-pro, s2.1-pro-free, s2-pro, s1 (env FISH_TTS_MODEL)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -7536,7 +7851,7 @@
             {
               "long": "--dictionary-file",
               "flags": "--dictionary-file <path>",
-              "description": "Pronunciation dictionaries as JSON: inline [{\"items\":[{\"key\",\"value\",\"case_sensitive\"?}]}] or published [{\"id\",\"version\"}]",
+              "description": "Pronunciation dictionaries as JSON: inline [{\"items\":[{\"key\",\"value\",\"type\"?,\"case_sensitive\"?}]}] (type phoneme|alias) or published [{\"id\",\"version\"}]",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -7730,6 +8045,17 @@
               "negatable": false
             },
             {
+              "long": "--design-signature",
+              "flags": "--design-signature <sig>",
+              "description": "Signature Fish issued for a Voice Design candidate (voice_design_signatures); repeat once per sample, in order",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
               "long": "--description",
               "flags": "--description <text>",
               "description": "Voice description",
@@ -7884,6 +8210,164 @@
               "description": "Confirm the deletion",
               "required": false,
               "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries list",
+          "description": "List your team's pronunciation dictionaries, newest updated first",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--page-size",
+              "flags": "--page-size <n>",
+              "description": "Results per page, 1 to 100",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "30"
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "Cursor for the next page (from the previous page)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries get",
+          "description": "Show a dictionary, or one published version with its rules (--version-id)",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--version-id",
+              "flags": "--version-id <version-id>",
+              "description": "Show this published version and its rules",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries versions",
+          "description": "List a dictionary's published versions, newest first",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--page-size",
+              "flags": "--page-size <n>",
+              "description": "Results per page, 1 to 100",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "30"
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "Cursor for the next page (from the previous page)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries create",
+          "description": "Create an empty pronunciation dictionary (publish rules with `publish`)",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--name",
+              "flags": "--name <name>",
+              "description": "Display name, 1 to 128 characters",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--description",
+              "flags": "--description <text>",
+              "description": "Description, up to 1024 characters",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries publish",
+          "description": "Publish a new immutable version with the complete rule list; refused with a conflict if --expected-latest is stale",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--rules-file",
+              "flags": "--rules-file <path>",
+              "description": "JSON rules: [{\"key\",\"value\",\"type\"?: \"phoneme\"|\"alias\",\"case_sensitive\"?}] or {\"items\": [...]}; every rule the version should hold",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--expected-latest",
+              "flags": "--expected-latest <version-id>",
+              "description": "The latest version id you based the rules on (latest_version_id from `get`), or none for the first version",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--description",
+              "flags": "--description <text>",
+              "description": "Version note, up to 1024 characters",
+              "required": false,
+              "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false
@@ -8718,7 +9202,7 @@
             {
               "long": "--format",
               "flags": "--format <fmt>",
-              "description": "Mesh format, e.g. GLB, OBJ, FBX (model-dependent)",
+              "description": "Mesh format, e.g. glb, obj, fbx (model-dependent; matched to the model schema's spelling)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -14832,15 +15316,15 @@
     },
     {
       "group": "generate",
-      "description": "Generate an image or video, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
+      "description": "Generate an image, video or 3D model, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
       "commands": [
         {
           "command": "generate",
-          "description": "Generate an image or video, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
+          "description": "Generate an image, video or 3D model, lip-sync or upscale on any provider with one set of flags; refuses inputs the provider cannot take before any request",
           "positionals": [
             {
               "name": "task",
-              "description": "Task: image|video|lipsync|upscale",
+              "description": "Task: image|video|lipsync|upscale|3d",
               "required": true,
               "variadic": false
             },
@@ -14855,7 +15339,7 @@
             {
               "long": "--provider",
               "flags": "--provider <id>",
-              "description": "Provider (gemini|minimax|openai|openrouter|leonardo|byteplus|cloudflare|fal|atlas|replicate|runway|sume|topview|heygen)",
+              "description": "Provider (gemini|minimax|openai|openrouter|leonardo|byteplus|cloudflare|fal|atlas|replicate|runway|sume|topview|heygen|wavespeed)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -14875,7 +15359,7 @@
             {
               "long": "--image",
               "flags": "--image <path|url>",
-              "description": "Input image: image edit, first frame for video, subject for lipsync, source for upscale (repeatable)",
+              "description": "Input image: image edit, first frame for video, subject for lipsync, source for upscale, view of the object for 3d (repeatable)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16190,7 +16674,7 @@
             {
               "long": "--live",
               "flags": "--live",
-              "description": "Also list models the provider catalogs serve for --task now (cached), and for image, video, lipsync and upscale every multix generate provider's models",
+              "description": "Also list models the provider catalogs serve for --task now (cached; Gemini media models per GEMINI_API_KEY), and for image, video, lipsync, upscale and 3d every multix generate provider's models",
               "required": false,
               "takesValue": false,
               "valueOptional": false,
@@ -16887,7 +17371,7 @@
             {
               "long": "--scope",
               "flags": "--scope <scope>",
-              "description": "private (default, ~/.multix) or project (./.multix)",
+              "description": "private (default, ~/.multix) or project (./.multix); team and public reviews live on a multix server (MCP multix_model_review, REST /api/v1/model-reviews)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -17008,7 +17492,7 @@
             {
               "long": "--scope",
               "flags": "--scope <scope>",
-              "description": "private (default, ~/.multix) or project (./.multix)",
+              "description": "private (default, ~/.multix) or project (./.multix); team and public reviews live on a multix server (MCP multix_model_review, REST /api/v1/model-reviews)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -17096,7 +17580,7 @@
             {
               "long": "--scope",
               "flags": "--scope <scope>",
-              "description": "private (default) or project",
+              "description": "private (default) or project; team and public notes live on a multix server (MCP multix_model_review, REST /api/v1/model-notes)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

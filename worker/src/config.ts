@@ -23,6 +23,7 @@ import {
   PROVIDER_SECRET_NAMES,
   type ProviderKeys,
 } from "./provider-secret-names.js";
+import type { ReviewBookNamespace } from "./reviews/review-book.js";
 import type { AccountSkillsNamespace } from "./skills/account-skills.js";
 
 export interface RateLimiter {
@@ -45,6 +46,12 @@ export interface ServerSettings {
    * The model sets the price of each image.
    */
   MULTIX_MCP_ALLOWED_IMAGE_MODELS?: string;
+  /**
+   * Comma-separated `<group>:<model>` entries the video commands of
+   * multix_run may use (default: any model), e.g. `byteplus:dreamina-seedance-2-0-260128`.
+   * The model sets the price of each second of video.
+   */
+  MULTIX_MCP_ALLOWED_VIDEO_MODELS?: string;
   /** Comma-separated browser origins allowed to call /mcp. Requests with other Origins get 403. */
   MULTIX_MCP_ALLOWED_ORIGINS?: string;
   /**
@@ -116,6 +123,14 @@ export interface WorkerEnv extends ServerSettings {
   MULTIX_EVENTS?: AccountEventsNamespace;
   /** Durable Object namespace of AccountSkills (each account's versioned skills registry). */
   MULTIX_SKILLS?: AccountSkillsNamespace;
+  /** Durable Object namespace of CatalogReviews (the server's team and public catalogue reviews). */
+  MULTIX_REVIEWS?: ReviewBookNamespace;
+  /**
+   * Comma-separated `github:<login>`, `local:<username>` and/or account ids
+   * (`gh-<digits>`, `local-…`) that may delete any team or public review or
+   * note; bare logins are ignored (review-moderators.ts). Empty: only authors remove theirs.
+   */
+  MULTIX_REVIEW_MODERATORS?: string;
   /** Jobs one account may run at the same time (default 2, at most 50). */
   MULTIX_MAX_JOBS_PER_ACCOUNT?: string;
   /** Jobs the server may run at the same time (default 10, at most 1000; keep <= containers max_instances). */
@@ -136,6 +151,7 @@ export function serverSettings(env: ServerSettings): ServerSettings {
     MULTIX_MCP_MAX_AUDIO_SECONDS: env.MULTIX_MCP_MAX_AUDIO_SECONDS,
     MULTIX_MCP_ALLOWED_RESOLUTIONS: env.MULTIX_MCP_ALLOWED_RESOLUTIONS,
     MULTIX_MCP_ALLOWED_IMAGE_MODELS: env.MULTIX_MCP_ALLOWED_IMAGE_MODELS,
+    MULTIX_MCP_ALLOWED_VIDEO_MODELS: env.MULTIX_MCP_ALLOWED_VIDEO_MODELS,
     MULTIX_MCP_ALLOWED_ORIGINS: env.MULTIX_MCP_ALLOWED_ORIGINS,
     MULTIX_MCP_UNCAPPED_SPEND: env.MULTIX_MCP_UNCAPPED_SPEND,
   };
@@ -184,6 +200,8 @@ export interface Limits {
   allowedResolutions: string[];
   /** `<group>:<model>` entries image commands may use; empty means any model. */
   allowedImageModels: string[];
+  /** `<group>:<model>` entries video commands may use; empty means any model. */
+  allowedVideoModels: string[];
   /** What a run the caps cannot bound needs (see MULTIX_MCP_UNCAPPED_SPEND). */
   uncappedSpend: UncappedSpendMode;
 }
@@ -215,6 +233,7 @@ export function limitsFrom(env: Env): Limits {
     ),
     allowedResolutions: resolutions.length > 0 ? resolutions : RESOLUTIONS_DEFAULT,
     allowedImageModels: csv(env.MULTIX_MCP_ALLOWED_IMAGE_MODELS),
+    allowedVideoModels: csv(env.MULTIX_MCP_ALLOWED_VIDEO_MODELS),
     uncappedSpend: uncappedSpendMode(env.MULTIX_MCP_UNCAPPED_SPEND),
   };
 }

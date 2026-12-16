@@ -156,6 +156,7 @@ export class JobRunner {
         userId,
         command: prepared.command,
         createdAt: this.now(),
+        ...(prepared.target ?? {}),
       });
       view = await this.ctx.backend.start(jobId, spec, userId, prepared.command);
     } catch (error) {

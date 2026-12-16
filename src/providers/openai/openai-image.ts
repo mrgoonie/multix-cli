@@ -86,7 +86,8 @@ export function saveOpenAIImages(opts: {
     const dest = path.join(outDir, `openai-${opts.task}-${ts}-${i + 1}.${ext}`);
     fs.writeFileSync(dest, Buffer.from(b64, "base64"));
     saved.push(dest);
-    opts.logger?.success(`Saved: ${dest}`);
+    // The command logs the delivered path after WebP finalize renames this file.
+    opts.logger?.debug(`Downloaded: ${dest}`);
   }
   if (opts.output && saved[0]) {
     fs.mkdirSync(path.dirname(path.resolve(opts.output)), { recursive: true });

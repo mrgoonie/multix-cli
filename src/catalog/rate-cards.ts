@@ -10,6 +10,12 @@
  * https://www.atlascloud.ai/pricing/models (our_price, after Atlas's discount;
  * Atlas marks token-billed rows as estimates and bills the final tokens).
  *
+ * Kling 4.5 Preview (checked 2026-12-16): fal's pricingInfoOverride on each
+ * endpoint page; Atlas Cloud's price rows for the model (GET /pricing/models,
+ * the same figures as the model's README). Atlas flags these models
+ * requires_runtime_quote, so its cards are estimates: the price of one request
+ * is what Atlas's /model/calculate quotes for the account.
+ *
  * OpenRouter's models API lists video models with prompt/completion "0": that
  * is not a price, so OpenRouter video stays unpriced here.
  */
@@ -122,6 +128,98 @@ function kling4k(endpoint: string): RateCard {
   });
 }
 
+const KLING_PREVIEW_CHECKED = "2026-12-16";
+const KLING_PREVIEW_FAMILY = "kling-v4.5-preview";
+const ATLAS_KLING_PREVIEW_NOTE =
+  "Atlas price after its 30% discount, billed per second of the requested duration; Atlas quotes the final price of each request at submit time (requires_runtime_quote), and an account discount can lower it.";
+
+/** fal Kling 4.5 Preview: 480p (Draft Mode) and 1080p per second of output. */
+function klingPreviewFal(
+  operation: "text-to-video" | "image-to-video",
+  prices: { "480p": number; "1080p": number },
+): RateCard[] {
+  const endpoint = `kling/v4.5-preview/${operation}`;
+  return (["480p", "1080p"] as const).map((resolution) => ({
+    ...card({
+      id: `fal/kling-v4.5-preview-${operation}-${resolution}@api`,
+      provider: "fal",
+      models: [endpoint],
+      family: KLING_PREVIEW_FAMILY,
+      task: operation === "image-to-video" ? "image-to-video" : "video",
+      config: { resolution },
+      basis: "list",
+      components: perSecond(prices[resolution]),
+      source: falPage(endpoint),
+      ...(resolution === "480p"
+        ? {
+            notes:
+              "Draft Mode. Converting the draft to 1080p with kling/v4.5-preview/draft-to-video is a separate request, billed $0.197 per second of the draft.",
+          }
+        : {}),
+    }),
+    last_checked: KLING_PREVIEW_CHECKED,
+  }));
+}
+
+/** Atlas Cloud Kling 4.5 Preview: the per-resolution rows of its price list. */
+function klingPreviewAtlas(
+  operation: "text-to-video" | "image-to-video" | "draft-complete",
+  prices: Partial<Record<"480p" | "1080p", number>>,
+): RateCard[] {
+  const model = `kwaivgi/kling-v4.5-preview/${operation}`;
+  return Object.entries(prices).map(([resolution, usd]) => ({
+    ...card({
+      id: `atlas/kling-v4.5-preview-${operation}-${resolution}@api`,
+      provider: "atlas",
+      models: [model],
+      family: KLING_PREVIEW_FAMILY,
+      task:
+        operation === "image-to-video"
+          ? "image-to-video"
+          : operation === "draft-complete"
+            ? "video-edit"
+            : "video",
+      config: { resolution },
+      basis: "estimated",
+      components: perSecond(usd as number),
+      source: `https://www.atlascloud.ai/models/${model}`,
+      notes:
+        operation === "draft-complete"
+          ? `${ATLAS_KLING_PREVIEW_NOTE} Billed for the draft's duration, which the request does not state.`
+          : ATLAS_KLING_PREVIEW_NOTE,
+    }),
+    last_checked: KLING_PREVIEW_CHECKED,
+  }));
+}
+
+/** fal draft-to-video: 1080p per second of the draft being converted. */
+const KLING_PREVIEW_FAL_DRAFT: RateCard = {
+  ...card({
+    id: "fal/kling-v4.5-preview-draft-to-video-1080p@api",
+    provider: "fal",
+    models: ["kling/v4.5-preview/draft-to-video"],
+    family: KLING_PREVIEW_FAMILY,
+    task: "video-edit",
+    config: { resolution: "1080p" },
+    basis: "list",
+    components: perSecond(0.197),
+    source: falPage("kling/v4.5-preview/draft-to-video"),
+    notes:
+      "Billed per second of the draft being converted; the request names only the draft_id, so its length is the draft's.",
+  }),
+  last_checked: KLING_PREVIEW_CHECKED,
+};
+
+/** Kling 4.5 Preview cards, kept apart so the cost estimator can read them. */
+export const KLING_PREVIEW_RATE_CARDS: readonly RateCard[] = [
+  ...klingPreviewFal("text-to-video", { "480p": 0.049, "1080p": 0.197 }),
+  ...klingPreviewFal("image-to-video", { "480p": 0.049, "1080p": 0.197 }),
+  KLING_PREVIEW_FAL_DRAFT,
+  ...klingPreviewAtlas("text-to-video", { "480p": 0.06006, "1080p": 0.22386 }),
+  ...klingPreviewAtlas("image-to-video", { "480p": 0.06006, "1080p": 0.22386 }),
+  ...klingPreviewAtlas("draft-complete", { "1080p": 0.22386 }),
+];
+
 export const RATE_CARDS: readonly RateCard[] = [
   seedanceFal("480p", 0.0214),
   seedanceFal("720p", 0.0214),
@@ -151,6 +249,7 @@ export const RATE_CARDS: readonly RateCard[] = [
   }),
   kling4k("fal-ai/kling-video/v3/4k/text-to-video"),
   kling4k("fal-ai/kling-video/v3/4k/image-to-video"),
+  ...KLING_PREVIEW_RATE_CARDS,
 ];
 
 /**

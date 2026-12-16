@@ -24,6 +24,7 @@ import { ValidationError } from "../../core/errors.js";
 import { isGenerateTask } from "../generate/generate-adapters.js";
 import { type ProviderModels, generateProviderModels } from "../generate/generate-models.js";
 import { atlas3dCatalog } from "./atlas-3d-prices.js";
+import { discoverGeminiCatalog, geminiDiscoveryTasks } from "./gemini-model-discovery.js";
 import { discoverCatalog } from "./model-discovery-cache.js";
 import { groupKeyNames, groupReady } from "./provider-group-keys.js";
 
@@ -208,6 +209,10 @@ async function liveModels(
   const refresh = opts.refresh ?? false;
   const catalogs = await Promise.all([
     ...providers.map((p) => discoverCatalog(p, task, { refresh })),
+    // Gemini lists models per key (GEMINI_API_KEY); only documented media families count.
+    ...((!opts.provider || opts.provider === "gemini") && geminiDiscoveryTasks().includes(task)
+      ? [discoverGeminiCatalog(task, { refresh })]
+      : []),
     // Atlas Cloud publishes its 3D models with per-configuration prices.
     ...(task === "3d" && (!opts.provider || opts.provider === "atlas")
       ? [atlas3dCatalog({ refresh })]
@@ -390,7 +395,7 @@ export function registerModelsCommand(program: Command): void {
     .option("--model <id>", "Inspect one model: inputs, voices, formats, how to run it")
     .option(
       "--live",
-      "Also list models the provider catalogs serve for --task now (cached), and for image, video, lipsync and upscale every multix generate provider's models",
+      "Also list models the provider catalogs serve for --task now (cached; Gemini media models per GEMINI_API_KEY), and for image, video, lipsync, upscale and 3d every multix generate provider's models",
     )
     .option("--refresh", "With --live: refetch the catalogs instead of using the cache")
     .option(

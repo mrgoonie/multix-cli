@@ -3,7 +3,7 @@
  * caller passes `fetch` and the API key).
  *
  * POST /v1/tts returns the audio bytes. The model is chosen by the `model`
- * header: a missing or misspelled value is served and billed as s2.1-pro with
+ * header: a missing or misspelled value is served and billed as s3-pro with
  * a normal 200, and the response names no model, so the header is built only
  * from the allowlist and reported as sent, never as confirmed.
  *
@@ -29,7 +29,13 @@ import {
   readCappedBytes,
   readCappedText,
 } from "../../core/response-read.js";
-import { FISH_API_BASE, FISH_TTS_MODELS, type FishTtsModel, isFishTtsModel } from "./models.js";
+import {
+  FISH_API_BASE,
+  FISH_SERVER_DEFAULT_MODEL,
+  FISH_TTS_MODELS,
+  type FishTtsModel,
+  isFishTtsModel,
+} from "./models.js";
 import type { FishTtsBody } from "./tts-request.js";
 
 const ERROR_BODY_MAX = 64 * 1024;
@@ -215,7 +221,7 @@ export async function createFishSpeech(opts: FishSpeechOptions): Promise<FishSpe
   // Guard the header even for callers that skipped the CLI checks.
   if (!isFishTtsModel(opts.model)) {
     throw new ValidationError(
-      `Fish Audio TTS model must be one of ${FISH_TTS_MODELS.join(", ")} (got "${String(opts.model)}"); any other value is billed as s2.1-pro`,
+      `Fish Audio TTS model must be one of ${FISH_TTS_MODELS.join(", ")} (got "${String(opts.model)}"); any other value is billed as ${FISH_SERVER_DEFAULT_MODEL}`,
     );
   }
   const url = `${opts.baseUrl ?? FISH_API_BASE}/v1/tts`;
