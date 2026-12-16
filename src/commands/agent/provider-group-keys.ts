@@ -17,6 +17,7 @@ export const GROUP_KEY_ROWS: Readonly<Record<string, readonly (readonly string[]
   cloudflare: [["CLOUDFLARE_ACCOUNT_ID"], ["CLOUDFLARE_API_TOKEN"]],
   elevenlabs: [["ELEVENLABS_API_KEY"]],
   fal: [["FAL_KEY"]],
+  wavespeed: [["WAVESPEED_API_KEY"]],
   fish: [["FISH_API_KEY"]],
   atlas: [["ATLASCLOUD_API_KEY"]],
   replicate: [["REPLICATE_API_TOKEN", "REPLICATE_API_KEY"]],

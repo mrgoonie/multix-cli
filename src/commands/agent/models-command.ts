@@ -395,7 +395,7 @@ export function registerModelsCommand(program: Command): void {
     .option("--model <id>", "Inspect one model: inputs, voices, formats, how to run it")
     .option(
       "--live",
-      "Also list models the provider catalogs serve for --task now (cached; Gemini media models per GEMINI_API_KEY), and for image, video, lipsync and upscale every multix generate provider's models",
+      "Also list models the provider catalogs serve for --task now (cached; Gemini media models per GEMINI_API_KEY), and for image, video, lipsync, upscale and 3d every multix generate provider's models",
     )
     .option("--refresh", "With --live: refetch the catalogs instead of using the cache")
     .option(

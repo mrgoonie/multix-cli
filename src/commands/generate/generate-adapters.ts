@@ -10,8 +10,12 @@
  */
 
 import type { Task } from "../../capabilities/capability-types.js";
-import { ConfigError } from "../../core/errors.js";
+import { ConfigError, ValidationError } from "../../core/errors.js";
+import { ATLAS_DEFAULT_MODELS } from "../../providers/atlascloud/models.js";
 import {
+  BYTEPLUS_3D_MODELS,
+  BYTEPLUS_DEFAULTS,
+  DEFAULT_BYTEPLUS_3D_MODEL,
   DEFAULT_BYTEPLUS_IMAGE_MODEL,
   DEFAULT_BYTEPLUS_VIDEO_MODEL,
 } from "../../providers/byteplus/models.js";
@@ -19,6 +23,8 @@ import {
   CLOUDFLARE_IMAGE_MODEL,
   CLOUDFLARE_VIDEO_MODEL,
 } from "../../providers/cloudflare/model-ids.js";
+import { buildFal3dInput } from "../../providers/fal/commands/three-d.js";
+import { FAL_3D_PRESETS } from "../../providers/fal/three-d-models.js";
 import {
   GEMINI_IMAGE_MODELS,
   GEMINI_OMNI_MODEL_DEFAULT,
@@ -36,8 +42,14 @@ import {
   VIDEO_MODELS as RUNWAY_VIDEO_MODELS,
 } from "../../providers/runway/models.js";
 import { PLATFORM_ROUTES } from "../../providers/topview/models.js";
+import { buildWave3dInput } from "../../providers/wavespeed/commands/index.js";
+import {
+  WAVESPEED_3D_MODELS,
+  WAVESPEED_DEFAULT_3D_MODEL,
+  validateWaveModelId,
+} from "../../providers/wavespeed/models.js";
 
-export const GENERATE_TASKS = ["image", "video", "lipsync", "upscale"] as const;
+export const GENERATE_TASKS = ["image", "video", "lipsync", "upscale", "3d"] as const;
 export type GenerateTask = (typeof GENERATE_TASKS)[number];
 
 export function isGenerateTask(value: string): value is GenerateTask {
@@ -50,6 +62,7 @@ export const GENERATE_TASK_VARIANTS: Readonly<Record<GenerateTask, readonly Task
   video: ["video", "image-to-video"],
   lipsync: ["lipsync"],
   upscale: ["upscale"],
+  "3d": ["3d"],
 };
 
 export interface GenerateInput {
@@ -246,6 +259,37 @@ const ids = (list: Iterable<string>, tasks: Task[]): ModelEntry[] =>
   [...list].map((id) => ({ id, tasks }));
 
 const BASE: Field[] = ["prompt", "model", "output"];
+
+/** Inputs every 3D command takes: a prompt and/or reference images, waiting or not. */
+const THREE_D: Field[] = [...BASE, "images", "async", "waitTimeout"];
+
+/** A 3D request needs something to model: a description, views of the object, or both. */
+function needsSubject(label: string, input: GenerateInput): void {
+  needs(
+    label,
+    Boolean(input.prompt) || input.images.length > 0,
+    "a prompt (text-to-3D) or --image (image-to-3D)",
+  );
+}
+
+/**
+ * Run a provider's own 3D input check (the one its command runs before any
+ * upload) and report a refusal the way every adapter does.
+ */
+function shape(label: string, checkInput: () => unknown): void {
+  try {
+    checkInput();
+  } catch (error) {
+    if (error instanceof ValidationError) {
+      // The provider command's reference flag is --ref; here the same input is --image.
+      const message = error.message.replace(/--ref\b/g, "--image");
+      throw new ConfigError(
+        `${label}: ${message}. Pick another model or provider (multix models --task 3d --live)`,
+      );
+    }
+    throw error;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Providers
@@ -577,27 +621,37 @@ const leonardo: GenerateAdapter = {
 };
 
 const byteplus: GenerateAdapter = {
-  serves: { image: ["image", "image-edit"], video: ["video", "image-to-video"] },
+  serves: { image: ["image", "image-edit"], video: ["video", "image-to-video"], "3d": ["3d"] },
   defaultModel: (task) =>
-    task === "image" ? DEFAULT_BYTEPLUS_IMAGE_MODEL : DEFAULT_BYTEPLUS_VIDEO_MODEL,
-  staticModels: (task) =>
     task === "image"
-      ? [
-          {
-            id: DEFAULT_BYTEPLUS_IMAGE_MODEL,
-            label: "Seedream 4.0",
-            tasks: ["image", "image-edit"],
-          },
-        ]
-      : [
-          {
-            id: "seedance-2.0-fast",
-            label: "Seedance 2.0 Fast",
-            tasks: ["video", "image-to-video"],
-          },
-          { id: "seedance-2.0", label: "Seedance 2.0", tasks: ["video", "image-to-video"] },
-          { id: "seedance-2.0-pro", label: "Seedance 2.0 Pro", tasks: ["video", "image-to-video"] },
-        ],
+      ? DEFAULT_BYTEPLUS_IMAGE_MODEL
+      : task === "3d"
+        ? DEFAULT_BYTEPLUS_3D_MODEL
+        : DEFAULT_BYTEPLUS_VIDEO_MODEL,
+  staticModels: (task) =>
+    task === "3d"
+      ? BYTEPLUS_3D_MODELS.map((m) => ({ id: m.id, label: m.name, tasks: ["3d"] }))
+      : task === "image"
+        ? [
+            {
+              id: DEFAULT_BYTEPLUS_IMAGE_MODEL,
+              label: "Seedream 4.0",
+              tasks: ["image", "image-edit"],
+            },
+          ]
+        : [
+            {
+              id: "seedance-2.0-fast",
+              label: "Seedance 2.0 Fast",
+              tasks: ["video", "image-to-video"],
+            },
+            { id: "seedance-2.0", label: "Seedance 2.0", tasks: ["video", "image-to-video"] },
+            {
+              id: "seedance-2.0-pro",
+              label: "Seedance 2.0 Pro",
+              tasks: ["video", "image-to-video"],
+            },
+          ],
   plan(input) {
     if (input.task === "image") {
       const edit = input.images.length > 0;
@@ -620,6 +674,7 @@ const byteplus: GenerateAdapter = {
           }
         : { command: "byteplus generate", args: a.list, variant: "image", writesOutput: true };
     }
+    if (input.task === "3d") return byteplus3d(input);
     if (input.task !== "video") throw unsupported("byteplus", input.task);
     const fields: Field[] = [
       ...BASE,
@@ -656,6 +711,29 @@ const byteplus: GenerateAdapter = {
     };
   },
 };
+
+/** BytePlus 3D: Hyper3D takes a prompt and/or 1-5 images, Hitem3d images only. */
+function byteplus3d(input: GenerateInput): GeneratePlan {
+  const label = "byteplus 3d";
+  const a = check(input, label, THREE_D);
+  needsSubject(label, input);
+  atMost(label, "--image", input.images, 5);
+  // Without --model the command uses BYTEPLUS_3D_MODEL or its default.
+  const model = input.model ?? BYTEPLUS_DEFAULTS.threeDModel;
+  const spec = BYTEPLUS_3D_MODELS.find((m) => m.id === model);
+  if (!spec && input.model !== undefined) {
+    throw new ConfigError(
+      `${label} takes --model ${BYTEPLUS_3D_MODELS.map((m) => m.id).join(", ")}; run other ids with \`multix byteplus generate-3d\``,
+    );
+  }
+  if (spec?.family === "hitem3d")
+    needs(`${label} (${spec.name})`, input.images.length > 0, "--image");
+  a.opt("--prompt", input.prompt).opt("--model", input.model);
+  if (input.images.length > 0) a.list.push("--input-image", ...input.images);
+  a.bool("--async", input.async);
+  timeout(a, input).opt("--output", input.output);
+  return { command: "byteplus generate-3d", args: a.list, variant: "3d", writesOutput: true };
+}
 
 function fixedModel(label: string, model: string | undefined, only: string): void {
   if (model !== undefined && model !== only) {
@@ -709,18 +787,28 @@ const FAL_SIZES: Readonly<Record<string, string>> = {
   "3:4": "portrait_4_3",
 };
 
+const FAL_3D_IMAGE_MODEL = "tripo3d/h3.1/image-to-3d";
+const FAL_3D_TEXT_MODEL = "tripo3d/h3.1/text-to-3d";
+
 const fal: GenerateAdapter = {
-  serves: { image: ["image"], video: ["video", "image-to-video"] },
-  anyModel: () => true,
+  serves: { image: ["image"], video: ["video", "image-to-video"], "3d": ["3d"] },
+  // `fal 3d` runs only its verified presets; `fal run` takes any other id.
+  anyModel: (task) => task !== "3d",
   defaultModel: (task) =>
-    task === "image" ? "fal-ai/flux/schnell" : "fal-ai/kling-video/v1.6/standard/text-to-video",
-  staticModels: (task) =>
     task === "image"
-      ? [{ id: "fal-ai/flux/schnell", label: "FLUX.1 [schnell]", tasks: ["image"] }]
-      : [
-          { id: "fal-ai/kling-video/v1.6/standard/text-to-video", tasks: ["video"] },
-          { id: "fal-ai/kling-video/v1.6/standard/image-to-video", tasks: ["image-to-video"] },
-        ],
+      ? "fal-ai/flux/schnell"
+      : task === "3d"
+        ? FAL_3D_IMAGE_MODEL
+        : "fal-ai/kling-video/v1.6/standard/text-to-video",
+  staticModels: (task) =>
+    task === "3d"
+      ? FAL_3D_PRESETS.map((p) => ({ id: p.id, tasks: ["3d"] }))
+      : task === "image"
+        ? [{ id: "fal-ai/flux/schnell", label: "FLUX.1 [schnell]", tasks: ["image"] }]
+        : [
+            { id: "fal-ai/kling-video/v1.6/standard/text-to-video", tasks: ["video"] },
+            { id: "fal-ai/kling-video/v1.6/standard/image-to-video", tasks: ["image-to-video"] },
+          ],
   plan(input) {
     if (input.task === "image") {
       const a = check(input, "fal image (text-to-image)", [
@@ -743,6 +831,18 @@ const fal: GenerateAdapter = {
       timeout(a, input).opt("--output", input.output);
       return { command: "fal image", args: a.list, variant: "image", writesOutput: true };
     }
+    if (input.task === "3d") {
+      const label = "fal 3d";
+      const a = check(input, label, THREE_D);
+      needsSubject(label, input);
+      const model =
+        input.model ?? (input.images.length > 0 ? FAL_3D_IMAGE_MODEL : FAL_3D_TEXT_MODEL);
+      shape(label, () => buildFal3dInput(model, input.prompt, input.images));
+      a.pos(input.prompt).opt("--model", input.model).each("--ref", input.images);
+      a.bool("--detach", input.async);
+      timeout(a, input);
+      return { command: "fal 3d", args: a.list, variant: "3d", writesOutput: false };
+    }
     if (input.task !== "video") throw unsupported("fal", input.task);
     const label = "fal video";
     const a = check(input, label, [...BASE, "images", "duration", "aspectRatio", "waitTimeout"]);
@@ -761,22 +861,29 @@ const fal: GenerateAdapter = {
 };
 
 const atlas: GenerateAdapter = {
-  serves: { image: ["image", "image-edit"], video: ["video", "image-to-video"] },
+  serves: { image: ["image", "image-edit"], video: ["video", "image-to-video"], "3d": ["3d"] },
   anyModel: () => true,
   defaultModel: (task) =>
     task === "image"
       ? "black-forest-labs/flux-schnell"
-      : "bytedance/seedance-v1-pro-fast/text-to-video",
+      : task === "3d"
+        ? ATLAS_DEFAULT_MODELS.imageTo3d
+        : "bytedance/seedance-v1-pro-fast/text-to-video",
   staticModels: (task) =>
-    task === "image"
+    task === "3d"
       ? [
-          { id: "black-forest-labs/flux-schnell", tasks: ["image"] },
-          { id: "openai/gpt-image-1-mini/edit", tasks: ["image-edit"] },
+          { id: ATLAS_DEFAULT_MODELS.textTo3d, label: "Hunyuan 3D Rapid", tasks: ["3d"] },
+          { id: ATLAS_DEFAULT_MODELS.imageTo3d, label: "Hunyuan 3D Rapid", tasks: ["3d"] },
         ]
-      : [
-          { id: "bytedance/seedance-v1-pro-fast/text-to-video", tasks: ["video"] },
-          { id: "bytedance/seedance-v1-pro-fast/image-to-video", tasks: ["image-to-video"] },
-        ],
+      : task === "image"
+        ? [
+            { id: "black-forest-labs/flux-schnell", tasks: ["image"] },
+            { id: "openai/gpt-image-1-mini/edit", tasks: ["image-edit"] },
+          ]
+        : [
+            { id: "bytedance/seedance-v1-pro-fast/text-to-video", tasks: ["video"] },
+            { id: "bytedance/seedance-v1-pro-fast/image-to-video", tasks: ["image-to-video"] },
+          ],
   plan(input) {
     const common: Field[] = [...BASE, "resolution", "aspectRatio", "async", "waitTimeout"];
     const finish = (a: Args) => {
@@ -803,6 +910,16 @@ const atlas: GenerateAdapter = {
             writesOutput: true,
           }
         : { command: "atlas image", args: finish(a), variant: "image", writesOutput: true };
+    }
+    if (input.task === "3d") {
+      // The command checks the request against the model's published schema before submitting.
+      const label = "atlas 3d";
+      const a = check(input, label, THREE_D);
+      needsSubject(label, input);
+      a.pos(input.prompt).each("--ref", input.images).opt("--model", input.model);
+      a.bool("--async", input.async);
+      timeout(a, input).opt("--output", input.output);
+      return { command: "atlas 3d", args: a.list, variant: "3d", writesOutput: true };
     }
     if (input.task !== "video") throw unsupported("atlas", input.task);
     const i2v = input.images.length > 0;
@@ -944,6 +1061,32 @@ const runway: GenerateAdapter = {
       variant: input.images.length ? "image-to-video" : "video",
       writesOutput: true,
     };
+  },
+};
+
+const WAVESPEED_3D_TEXT_MODEL = "tripo3d/h3.1/text-to-3d";
+
+const wavespeed: GenerateAdapter = {
+  serves: { "3d": ["3d"] },
+  defaultModel: () => WAVESPEED_DEFAULT_3D_MODEL,
+  staticModels: () => WAVESPEED_3D_MODELS.map((m) => ({ id: m.id, tasks: ["3d"] })),
+  plan(input) {
+    if (input.task !== "3d") throw unsupported("wavespeed", input.task);
+    const label = "wavespeed 3d";
+    const a = check(input, label, THREE_D);
+    needsSubject(label, input);
+    const model =
+      input.model ??
+      (input.images.length > 0 ? WAVESPEED_DEFAULT_3D_MODEL : WAVESPEED_3D_TEXT_MODEL);
+    shape(label, () => {
+      validateWaveModelId(model);
+      buildWave3dInput(model, input.prompt, input.images);
+    });
+    a.pos(input.prompt).opt("--model", input.model).each("--ref", input.images);
+    a.bool("--detach", input.async);
+    timeout(a, input);
+    // Not --output: a model can return several files. copyOutput copies the mesh instead.
+    return { command: "wavespeed 3d", args: a.list, variant: "3d", writesOutput: false };
   },
 };
 
@@ -1158,9 +1301,17 @@ const topview: GenerateAdapter = {
   },
 };
 
+const TASK_VERBS: Readonly<Record<GenerateTask, string>> = {
+  image: "image",
+  video: "video",
+  lipsync: "lip-sync",
+  upscale: "upscale",
+  "3d": "generate 3D",
+};
+
 function unsupported(provider: string, task: GenerateTask): ConfigError {
   return new ConfigError(
-    `${provider} cannot ${task === "lipsync" ? "lip-sync" : task} through multix generate. Providers that can: ${providersFor(task).join(", ")}`,
+    `${provider} cannot ${TASK_VERBS[task]} through multix generate. Providers that can: ${providersFor(task).join(", ")}`,
   );
 }
 
@@ -1179,6 +1330,7 @@ export const GENERATE_ADAPTERS: Readonly<Record<string, GenerateAdapter>> = {
   sume,
   topview,
   heygen,
+  wavespeed,
 };
 
 export const GENERATE_PROVIDERS = Object.keys(GENERATE_ADAPTERS);

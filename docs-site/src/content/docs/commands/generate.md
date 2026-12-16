@@ -1,9 +1,9 @@
 ---
 title: Generate (all providers)
-description: Image, video, lip-sync and upscale on any provider with one set of flags, explicit routing, and inputs checked before any request.
+description: Image, video, lip-sync, upscale and 3D on any provider with one set of flags, explicit routing, and inputs checked before any request.
 ---
 
-`multix generate <task>` puts image, video, lip-sync and upscale on 14
+`multix generate <task>` puts image, video, lip-sync, upscale and 3D on 15
 providers behind one set of flags. It does not replace the provider commands;
 it maps your request onto the one that serves it and runs that command, so
 validation, `--estimate` / `--max-cost`, polling, downloads, history and the
@@ -12,11 +12,12 @@ its own key (see [Environment variables](/reference/environment/)).
 
 Tasks: `image` (text-to-image, or image edit with `--image`), `video`
 (text-to-video, or image-to-video with `--image` and optionally `--end-image`),
-`lipsync`, `upscale`.
+`lipsync`, `upscale`, `3d` (text-to-3D from a prompt, or image-to-3D from one or
+more `--image` views).
 
 Providers: `gemini`, `minimax`, `openai`, `openrouter`, `leonardo`,
 `byteplus`, `cloudflare`, `fal`, `atlas`, `replicate`, `runway`, `sume`,
-`topview`, `heygen`.
+`topview`, `heygen`, `wavespeed`.
 
 ## Find a model
 
@@ -47,8 +48,11 @@ Atlas Cloud, Replicate, Leonardo, Sume, TopView; cached like the other
 `--live` catalogs) and `static` otherwise. A list that needs a key, or a read
 that failed, falls back to the models multix knows, with the reason in
 `source.error`. `tasks` are the capability tasks a model serves (`image`,
-`image-edit`, `video`, `image-to-video`, `lipsync`, `upscale`). `any_model`
-means the command passes any provider model id through.
+`image-edit`, `video`, `image-to-video`, `lipsync`, `upscale`, `3d`).
+`any_model` means the command passes any provider model id through. For `3d`,
+Atlas Cloud's list is its live 3D model and price list; fal, WaveSpeedAI and
+BytePlus list the presets multix verified against each endpoint's schema, and
+only those run through `generate`.
 
 ## Run
 
@@ -59,13 +63,15 @@ multix generate video "waves at dusk" --model atlas:bytedance/seedance-v1-pro-fa
 multix generate video "slow pan" --provider byteplus --image a.png --end-image b.png --duration 5 --no-generate-audio
 multix generate lipsync --provider heygen --video in.mp4 --audio line.wav --output out.mp4
 multix generate upscale --provider leonardo --image <leonardo-image-id>
+multix generate 3d "a wooden chest" --provider fal --model meshy/v7.1/text-to-3d --output chest.glb
+multix generate 3d --provider wavespeed --image front.png --image left.png --model tripo3d/h3.1/multiview-to-3d
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--provider <id>` | Provider. Required unless `--model <provider>:<model>` names it. There is no automatic fallback. |
 | `--model <id>` | Model id, or `<provider>:<model>`. Defaults to the provider command's default. |
-| `--image <path\|url>` | Input image, repeatable: image edit, first frame, lip-sync subject, upscale source. |
+| `--image <path\|url>` | Input image, repeatable: image edit, first frame, lip-sync subject, upscale source, view of the object for 3D. |
 | `--end-image <path\|url>` | Last frame of an image-to-video run (needs `--image`). |
 | `--video`, `--audio` | Source video and audio track (lip-sync). |
 | `--aspect-ratio`, `--resolution`, `--duration`, `--num-images` | Mapped onto the provider's own flags and values. |
@@ -114,6 +120,26 @@ The envelope is the provider command's `multix.result/v1`, plus `route`:
 | image-to-video (`video --image`) | gemini, minimax, openrouter, leonardo, byteplus, fal, atlas, replicate, runway, sume, topview, heygen |
 | lipsync | heygen, sume |
 | upscale | leonardo (Leonardo image ids only) |
+| 3d | atlas, byteplus (Hyper3D Gen2, Hitem3d 2.0), fal, wavespeed (verified presets only) |
+
+### 3D
+
+`generate 3d` runs `atlas 3d`, `byteplus generate-3d`, `fal 3d` or
+`wavespeed 3d` and takes a prompt, `--image` (repeatable), `--model`,
+`--output`, `--async` and `--wait-timeout`. Before any upload or request it
+checks the shape the model takes: a text model needs a prompt and no image, an
+image model one image and no prompt, a multiview model 2-4 images (Tripo) or
+1-4 (Meshy), Hitem3d at least one image, BytePlus at most 5. On fal and
+WaveSpeedAI a model outside the verified presets is refused; use `fal run` or
+`wavespeed run` for it. Atlas Cloud checks the request against the model's
+published schema.
+
+None of these commands has a proven price: fal, WaveSpeedAI and BytePlus 3D are
+unpriced, and Atlas Cloud's list price is an estimate. `--max-cost` therefore
+refuses with `BUDGET_UNPROVEN` (exit 2) before anything is sent. Atlas Cloud
+passes it with `--cost-policy estimate`, and only for a model its 3D price list
+prices (`multix models --task 3d --live` shows which); an unlisted model is still
+refused.
 
 Run the provider command directly for anything outside this table (for
 example `fal run` with arbitrary inputs).

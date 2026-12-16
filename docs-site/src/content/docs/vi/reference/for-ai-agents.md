@@ -55,7 +55,7 @@ https://multix.zuey.me/llms.txt
    `MULTIX_MODELS_TTL` đổi thư mục và TTL tính bằng giây, tối đa 7 ngày). Khi offline, bản
    cache cũ (tối đa 7 ngày) được dùng; không có bản nào như vậy thì catalog là
    `unavailable` và không model nào được coi là có sẵn.
-   Với `image`, `video`, `lipsync` và `upscale`, `--live` còn thêm
+   Với `image`, `video`, `lipsync`, `upscale` và `3d`, `--live` còn thêm
    `providers`: mọi provider mà [`multix generate`](/vi/commands/generate/)
    có thể route task tới, kèm model của nó (live khi provider có catalog, nếu
    không thì static), `ready` và `command` để chạy.
@@ -364,6 +364,7 @@ offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
 | Voice workflow, dubbing hoặc audio generation | [ElevenLabs](/vi/commands/elevenlabs/) |
 | Speech qua API gốc của Fish Audio: Drama 3, hội thoại nhiều giọng, từ điển phát âm | [Fish Audio](/vi/commands/fish/) |
 | Bất kỳ model queue fal.ai, ảnh hoặc video | [fal.ai](/vi/commands/fal/) |
+| Tạo 3D bằng WaveSpeedAI Seed3D, Tripo, Hunyuan Rapid hoặc Meshy; hỗ trợ job bất đồng bộ | [WaveSpeedAI](/vi/commands/wavespeed/) |
 | Bất kỳ model Atlas Cloud nào, hoặc job ảnh/video/âm thanh/3D bất đồng bộ cần tiếp tục sau | [Atlas Cloud](/vi/commands/atlascloud/) |
 | Bất kỳ model Replicate, ảnh hoặc video; tiếp tục/hủy theo prediction ID | [Replicate](/vi/commands/replicate/) |
 | Video Runway Gen-4.5 / Gen-4 Turbo hoặc ảnh Gen-4; tiếp tục/hủy theo task ID | [Runway](/vi/commands/runway/) |

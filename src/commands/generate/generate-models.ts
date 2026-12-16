@@ -21,6 +21,7 @@ import { listingCatalog } from "../../providers/sume/node-catalog.js";
 import { createSumeCatalogClient } from "../../providers/sume/node-client.js";
 import { readPlatformCatalog } from "../../providers/topview/node-catalog-cache.js";
 import { topviewPlatformBaseUrl } from "../../providers/topview/node-client.js";
+import { atlas3dCatalog } from "../agent/atlas-3d-prices.js";
 import { cachedCatalog, discoverCatalog } from "../agent/model-discovery-cache.js";
 import { groupKeyNames, groupReady } from "../agent/provider-group-keys.js";
 import {
@@ -184,11 +185,15 @@ function liveLists(
         },
       ];
     }
-    case "atlas":
-      return each(
+    case "atlas": {
+      const lists = each(
         (t) => () => cachedCatalog("atlas", t, () => readAtlas(t), opts),
         ATLAS_CATEGORIES,
       );
+      // The 3D list (with prices) is the one `atlas 3d` is priced from.
+      if (!tasks.includes("3d")) return lists;
+      return [...lists, { task: "3d", read: () => atlas3dCatalog(opts) }];
+    }
     case "replicate": {
       const token = resolveReplicateToken()?.token;
       if (!token) return { error: "the collections API needs REPLICATE_API_TOKEN" };
@@ -232,6 +237,7 @@ async function sumeModels(
     video: "video",
     lipsync: "lipsync",
     upscale: undefined,
+    "3d": undefined,
   };
   const loaded = await listingCatalog(createSumeCatalogClient(), refresh);
   const models = loaded.catalog.models

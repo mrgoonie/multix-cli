@@ -54,7 +54,7 @@ https://multix.zuey.me/llms.txt
    the directory and TTL in seconds, up to 7 days). Offline, a stale copy up to 7 days
    old is used; with no such copy the catalog is `unavailable` and nothing is
    claimed available.
-   For `image`, `video`, `lipsync` and `upscale`, `--live` also adds
+   For `image`, `video`, `lipsync`, `upscale` and `3d`, `--live` also adds
    `providers`: every provider that [`multix generate`](/commands/generate/)
    can route the task to, with its models (live where the provider has a
    catalog, else static), `ready` and the `command` to run.
@@ -367,6 +367,7 @@ offerings before you run it; see [Catalogue](/commands/catalog/).
 | Voice workflows, dubbing, or generated audio | [ElevenLabs](/commands/elevenlabs/) |
 | Native Fish Audio speech: Drama 3, multi-speaker turns, pronunciation dictionaries | [Fish Audio](/commands/fish/) |
 | Any fal.ai queue model, image, or video | [fal.ai](/commands/fal/) |
+| WaveSpeedAI 3D models such as Seed3D, Tripo H3.1, Hunyuan Rapid or Meshy, including resumable async jobs | [WaveSpeedAI](/commands/wavespeed/) |
 | Any Atlas Cloud model, or a resumable async image/video/audio/3D job | [Atlas Cloud](/commands/atlascloud/) |
 | Any Replicate model, image, or video; resume/cancel by prediction ID | [Replicate](/commands/replicate/) |
 | Runway Gen-4.5 / Gen-4 Turbo video or Gen-4 images; resume/cancel by task ID | [Runway](/commands/runway/) |

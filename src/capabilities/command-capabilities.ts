@@ -89,6 +89,9 @@ export const COMMAND_CAPABILITIES: Readonly<Record<string, CommandCapability>> =
   "elevenlabs music": fixed(["music"], ["audio"]),
   "elevenlabs dub": fixed(["video-edit"], ["video", "audio"]),
   "elevenlabs isolate": fixed(["voice"], ["audio"]),
+  "fal 3d": fixed(["3d"], ["3d"]),
+  "wavespeed 3d": fixed(["3d"], ["3d"]),
+  "wavespeed run": catalog(["any"], [], "WaveSpeedAI model IDs; model-specific JSON"),
   "fal run": catalog(["any"], [], "any fal endpoint id; inputs and outputs depend on the endpoint"),
   "fal tts": catalog(
     ["speech"],
@@ -172,8 +175,8 @@ export const COMMAND_CAPABILITIES: Readonly<Record<string, CommandCapability>> =
   // Maps one request shape onto the provider command --provider names and runs it;
   // inputs that command cannot take are refused before any request.
   generate: catalog(
-    ["image", "image-edit", "video", "image-to-video", "lipsync", "upscale"],
-    ["image", "video"],
+    ["image", "image-edit", "video", "image-to-video", "lipsync", "upscale", "3d"],
+    ["image", "video", "3d"],
     "any model id the chosen provider's command takes (multix models --task <task> --live)",
   ),
   // Routes to the one provider --provider names and checks --model against
@@ -195,6 +198,9 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "history show",
   "history stats",
   "rerun",
+  "wavespeed models",
+  "wavespeed status",
+  "wavespeed upload",
   "catalog providers",
   "catalog models",
   "catalog show",

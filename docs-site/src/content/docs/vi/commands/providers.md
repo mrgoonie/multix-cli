@@ -17,6 +17,7 @@ description: Chọn tài liệu lệnh có đối chiếu source cho từng AI p
 | ElevenLabs | [Lệnh](/vi/commands/elevenlabs/) | Voice, speech, audio và dubbing | Dubbing có workflow job/status. |
 | Fish Audio | [Lệnh](/vi/commands/fish/) | TTS qua API gốc (mặc định Drama 3), hội thoại nhiều giọng, từ điển phát âm, voice model | Model là đúng giá trị header `model`; tách biệt với model `fish-audio/*` của OpenRouter và giá của chúng. |
 | fal.ai | [Lệnh](/vi/commands/fal/) | Bất kỳ model queue nào, cộng lệnh tiện lợi image/video | Status/result dùng app id của model (hai segment đầu path), không phải model id đầy đủ. |
+| WaveSpeedAI | [Lệnh](/vi/commands/wavespeed/) | Seed3D 2.0, Tripo H3.1, Hunyuan3D Rapid, Meshy và job tổng quát | Không gửi lại một lần submit tính phí có trạng thái không rõ; tiếp tục bằng `status`. |
 | Atlas Cloud | [Lệnh](/vi/commands/atlascloud/) | Mọi model: ảnh, chỉnh sửa ảnh, video, âm thanh và 3D | Đầu vào được kiểm tra theo schema của từng model; `--async` cùng `status --wait --download` để tiếp tục job. |
 | Replicate | [Lệnh](/vi/commands/replicate/) | Bất kỳ model nào qua API trực tiếp, cộng lệnh tiện lợi image/video | Model cộng đồng cần version; tiếp tục hoặc hủy job theo prediction ID. |
 | Runway | [Lệnh](/vi/commands/runway/) | Video Gen-4.5 / Gen-4 Turbo và ảnh Gen-4 | `video` chỉ in task ID trừ khi có `--wait`; tiếp tục bằng `status <id> --wait --download`. |
