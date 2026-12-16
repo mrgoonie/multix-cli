@@ -56,6 +56,12 @@ model is `google/gemini-3.8-flash-tts` (override with `--model` or
 `--text-file`, or `--turns-file`, a JSON array of
 `{"text", "voice"?, "instructions"?}` for multi-speaker models.
 
+OpenRouter takes turns for Gemini TTS and for Fish Audio models other than S1.
+Fish's native `<|speaker:N|>` tags are refused on OpenRouter, because its single
+`voice` cannot carry the `reference_id` array the tags index; use
+`--turns-file`, or [`multix fish tts`](/commands/fish/#multi-speaker-dialogue)
+for the native route. Turns for `fish-audio/s1` are refused too.
+
 ```bash
 multix openrouter tts --text "Xin chào" \
   --model google/gemini-3.8-flash-lite-tts --voice Kore --output hello.wav

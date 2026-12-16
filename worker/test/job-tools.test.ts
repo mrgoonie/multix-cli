@@ -538,6 +538,32 @@ describe("CLI runner tools", () => {
     expect(backend.specs.size).toBe(0);
   });
 
+  it("fish tts with a --dictionary-file input is refused under max_cost_usd: the aliases are not read here", async () => {
+    const backend = new FakeBackend(succeeded);
+    const jobs = jobsContext(backend);
+    const run = {
+      command: "fish tts",
+      options: { text: "50 km/h" },
+      inputs: { "dictionary-file": "https://example.com/dict.json" },
+    };
+    const refused = await callTool(env, "multix_run", { ...run, max_cost_usd: 5 }, { jobs });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toMatch(/^Refusing to run: cost of fish is unknown/);
+    expect(refused.content[0].text).toContain("--dictionary-file");
+    expect(refused.structuredContent?.error).toMatchObject({ code: "BUDGET_UNPROVEN" });
+    const priced = await callTool(
+      env,
+      "multix_run",
+      { command: "fish tts", options: { text: "50 km/h" }, estimate: true, max_cost_usd: 5 },
+      { jobs },
+    );
+    expect(priced.structuredContent).toMatchObject({
+      estimate: { status: "estimated", provider: "fish" },
+      budget: { ok: true },
+    });
+    expect(backend.specs.size).toBe(0);
+  });
+
   it("max_cost_usd with cost_policy estimate lets an estimated ceiling under the limit run", async () => {
     const backend = new FakeBackend(succeeded, 0);
     const jobs = jobsContext(backend);

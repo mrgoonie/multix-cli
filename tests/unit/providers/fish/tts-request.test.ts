@@ -9,6 +9,8 @@ import { ValidationError } from "../../../../src/core/errors.js";
 import { FISH_PUBLIC_VOICES } from "../../../../src/providers/fish/models.js";
 import {
   type FishTtsInput,
+  applyAliasRules,
+  dictionariesFromJson,
   parseDictionaryRef,
   planFishTts,
   resolveFishVoice,
@@ -34,6 +36,14 @@ describe("planFishTts", () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it("warns that s2.1-pro-free is deprecated in favour of s3-pro-free, and still sends it", () => {
+    const result = plan({ model: "s2.1-pro-free" });
+    expect(result.warnings.join("\n")).toMatch(
+      /s2\.1-pro-free is deprecated: Fish replaced it with s3-pro-free.*--model s3-pro-free/,
+    );
+    expect(plan({ model: "s3-pro-free" }).warnings).toEqual([]);
+  });
+
   it("uses a string reference_id for one voice and maps public names to ids", () => {
     expect(plan({ voices: ["Adrian"] }).body.reference_id).toBe(FISH_PUBLIC_VOICES.adrian);
     expect(plan({ voices: [VOICE_A] }).body.reference_id).toBe(VOICE_A);
@@ -56,6 +66,25 @@ describe("planFishTts", () => {
     expect(() =>
       plan({ text: "<|speaker:0|>Hi<|speaker:2|>Yo", voices: [VOICE_A, VOICE_B] }),
     ).toThrow(/speaker:2/);
+  });
+
+  it("accepts multi-speaker text on s3-pro and s3-pro-free", () => {
+    for (const model of ["s3-pro", "s3-pro-free"] as const) {
+      const result = plan({
+        model,
+        text: "<|speaker:0|>Hi.<|speaker:1|>Hello.",
+        voices: [VOICE_A, VOICE_B],
+      });
+      expect(result.body.reference_id).toEqual([VOICE_A, VOICE_B]);
+    }
+  });
+
+  it("refuses --latency low on s3-pro-free, which Fish does not offer it on", () => {
+    expect(() => plan({ model: "s3-pro-free", latency: "low" })).toThrow(
+      /not available on s3-pro-free/,
+    );
+    expect(plan({ model: "s3-pro-free", latency: "balanced" }).body.latency).toBe("balanced");
+    expect(plan({ model: "s3-pro", latency: "low" }).body.latency).toBe("low");
   });
 
   it("warns, without failing, on unbalanced phoneme tags and unused voices", () => {
@@ -157,8 +186,45 @@ describe("validateDictionaries", () => {
     [[{ items: [{ key: "a", value: "b", case_sensitive: "yes" }] }], /case_sensitive/],
     [[{ items: [{ key: "a", value: "b", note: "x" }] }], /unexpected field/],
     [[{ items: [{ key: "a".repeat(257), value: "b" }] }], /"key" must be 1 to 256/],
+    [[{ items: [{ key: "a", value: "b", type: "ipa" }] }], /"type" must be phoneme or alias/],
+    [[{ items: [{ key: " km", value: "b", type: "alias" }] }], /whitespace/],
+    [[{ items: [{ key: "km/h ", value: "b", type: "alias" }] }], /whitespace/],
+    [[{ items: [{ key: "a(b)", value: "b", type: "alias" }] }], /control characters, <, >/],
+    [[{ items: [{ key: "[x]", value: "b", type: "alias" }] }], /control characters, <, >/],
+    [[{ items: [{ key: "a<b", value: "b", type: "alias" }] }], /control characters, <, >/],
+    [[{ items: [{ key: "a\tb", value: "b", type: "alias" }] }], /control characters, <, >/],
+    [[{ items: [{ key: "a", value: "x <|speaker:0|>", type: "alias" }] }], /<\| or \|>/],
   ])("rejects %j", (value, message) => {
     expect(() => validateDictionaries(value)).toThrow(message);
+  });
+
+  it("keeps the rule type (phoneme or alias) and treats null as the phoneme default", () => {
+    const items = [
+      { key: "km/h", value: "kilometers per hour", type: "alias" },
+      { key: "SQL", value: "EH1 S K Y UW1 EH1 L", type: "phoneme", case_sensitive: true },
+      { key: "Kubernetes", value: "K UW2 B ER0 N EH1 T IY0 Z", type: null },
+    ];
+    expect(validateDictionaries([{ items }])).toEqual([
+      {
+        items: [
+          { key: "km/h", value: "kilometers per hour", type: "alias" },
+          { key: "SQL", value: "EH1 S K Y UW1 EH1 L", type: "phoneme", case_sensitive: true },
+          { key: "Kubernetes", value: "K UW2 B ER0 N EH1 T IY0 Z" },
+        ],
+      },
+    ]);
+    // A phoneme value may hold brackets; only alias keys are restricted.
+    expect(() =>
+      validateDictionaries([{ items: [{ key: "a(b)", value: "b", type: "phoneme" }] }]),
+    ).not.toThrow();
+  });
+
+  it("reads a dictionary file as a list, one object or a bare items array", () => {
+    const items = [{ key: "Nguyen", value: "win" }];
+    expect(dictionariesFromJson(items)).toEqual([{ items }]);
+    expect(dictionariesFromJson({ items })).toEqual([{ items }]);
+    expect(dictionariesFromJson([{ items }, { items }])).toEqual([{ items }, { items }]);
+    expect(dictionariesFromJson([{ id: "d", version: "v" }])).toEqual([{ id: "d", version: "v" }]);
   });
 
   it("parses id@version and refuses a missing version", () => {
@@ -186,5 +252,66 @@ describe("speaker helpers", () => {
     expect(resolveFishVoice(" delia ")).toBe(FISH_PUBLIC_VOICES.delia);
     expect(() => resolveFishVoice("https://fish.audio/m/x")).toThrow(/voice id/);
     expect(utf8Length("é")).toBe(2);
+  });
+});
+
+describe("applyAliasRules (the text Fish bills)", () => {
+  const dicts = (...items: Array<Record<string, unknown>>) => validateDictionaries([{ items }]);
+
+  it("leaves the text unchanged without alias rules, or with references only", () => {
+    expect(applyAliasRules("Kubernetes 1", dicts({ key: "Kubernetes", value: "K UW2" }))).toBe(
+      "Kubernetes 1",
+    );
+    expect(applyAliasRules("a", [{ id: "d", version: "v" }])).toBe("a");
+    expect(applyAliasRules("a")).toBe("a");
+  });
+
+  it("replaces alias keys case-insensitively unless case_sensitive is set", () => {
+    const d = dicts(
+      { key: "km/h", value: "kilometers per hour", type: "alias" },
+      { key: "Dr.", value: "Doctor", type: "alias", case_sensitive: true },
+    );
+    expect(applyAliasRules("50 KM/H, ask Dr. Lee and dr. Kim", d)).toBe(
+      "50 kilometers per hour, ask Doctor Lee and dr. Kim",
+    );
+  });
+
+  it("picks the earliest match, then the longest key, then the first rule; phoneme rules keep the key", () => {
+    const d = validateDictionaries([
+      {
+        items: [
+          { key: "SQL", value: "sequel", type: "alias" },
+          { key: "SQL Server", value: "EH1 S", type: "phoneme" },
+          { key: "QL", value: "never", type: "alias" },
+        ],
+      },
+      { items: [{ key: "sql", value: "ignored, the first rule wins", type: "alias" }] },
+    ]);
+    expect(applyAliasRules("SQL Server and SQL", d)).toBe("SQL Server and sequel");
+  });
+
+  it("does not match a replacement again", () => {
+    const d = dicts(
+      { key: "k8s", value: "Kubernetes k8s", type: "alias" },
+      { key: "Kubernetes", value: "K8", type: "alias" },
+    );
+    expect(applyAliasRules("k8s", d)).toBe("Kubernetes k8s");
+  });
+
+  it("bills the expanded text: billedUtf8Bytes follows the aliases, utf8Bytes the text as sent", () => {
+    const result = plan({
+      text: "Đi 50 km/h.",
+      dictionaries: dicts({ key: "km/h", value: "ki-lô-mét mỗi giờ", type: "alias" }),
+    });
+    expect(result.body.text).toBe("Đi 50 km/h.");
+    expect(result.billedText).toBe("Đi 50 ki-lô-mét mỗi giờ.");
+    expect(result.utf8Bytes).toBe(utf8Length("Đi 50 km/h."));
+    expect(result.billedUtf8Bytes).toBe(utf8Length("Đi 50 ki-lô-mét mỗi giờ."));
+  });
+
+  it("warns that published versions can hold alias rules the estimate cannot see", () => {
+    const result = plan({ dictionaries: [{ id: "dict_1", version: "ver_9" }] });
+    expect(result.billedUtf8Bytes).toBe(result.utf8Bytes);
+    expect(result.warnings.join("\n")).toMatch(/alias rules in a published dictionary version/);
   });
 });

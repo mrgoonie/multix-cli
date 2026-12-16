@@ -28,7 +28,7 @@ import {
   JobRunner,
   type JobToolsContext,
 } from "../jobs/job-runner.js";
-import { positionalModelDefaults } from "../jobs/job-tools.js";
+import { positionalModelDefaults, withInputNames } from "../jobs/job-tools.js";
 import { prepareRun } from "../jobs/run-argv-builder.js";
 import { assertSpendGuard } from "../jobs/run-option-caps.js";
 import { sanitizeText } from "../redaction.js";
@@ -601,9 +601,11 @@ export class WorkflowManager {
       }
       if (remaining !== undefined) {
         // The estimate cannot see an uncapped part, so only a proven ceiling counts then.
+        // Price with the step's file inputs named, so a file the estimate cannot
+        // read here (fish tts --dictionary-file) leaves the price unknown.
         const estimate = estimateCommand(
           prepared.command,
-          request.options ?? {},
+          withInputNames(request.options, request.inputs),
           positionalModelDefaults(prepared.command, request.args),
         );
         checkBudget(estimate, remaining, prepared.uncappedSpend ? "strict" : current.costPolicy);

@@ -30,8 +30,10 @@ voice and Fish chooses one.
 | Model | Notes |
 | --- | --- |
 | `drama-3` (default) | Multi-speaker capable. |
-| `s2.1-pro` | What Fish serves when the `model` header is missing or not an exact match. |
-| `s2.1-pro-free` | Listed at $0 by Fish. |
+| `s3-pro` | Fish's recommended model, and what Fish serves when the `model` header is missing or not an exact match. Multi-speaker capable. |
+| `s3-pro-free` | The same model, listed at $0 by Fish under fair-use limits; `--latency low` is not available on it. Multi-speaker capable. |
+| `s2.1-pro` | Multi-speaker capable. |
+| `s2.1-pro-free` | Deprecated: Fish replaced it with `s3-pro-free` and no longer lists a price for it, so its cost is unknown and `--max-cost` refuses it. multix still sends it and warns; use `s3-pro-free`. |
 | `s2-pro` | Multi-speaker capable. |
 | `s1` | One voice per request; no multi-speaker text. |
 
@@ -42,7 +44,7 @@ of the text as sent, tags included; see
 ### Why the model header is restricted
 
 Fish chooses the model from the exact HTTP `model` header, not the request
-body. A missing or misspelled header is served, and billed, as `s2.1-pro` with
+body. A missing or misspelled header is served, and billed, as `s3-pro` with
 a normal 200 response, and the audio response does not name the model that
 ran. So multix only sends values from the list above and rejects anything else
 before sending. The JSON result reports `model_header_sent` together with
@@ -77,7 +79,7 @@ produce a warning, because Fish may read them aloud.
 
 ## Multi-speaker dialogue
 
-`drama-3`, `s2.1-pro`, `s2.1-pro-free`, and `s2-pro` voice up to 10 speakers in
+`drama-3`, `s3-pro`, `s3-pro-free`, `s2.1-pro`, `s2.1-pro-free`, and `s2-pro` voice up to 10 speakers in
 one request. Tag each turn with `<|speaker:N|>` and pass one `--voice` per
 speaker, in index order (`--voice` for speaker 0 first):
 
@@ -100,6 +102,11 @@ build the tagged text; `--voice` is not allowed with it:
 multix fish tts --turns-file scene.json --output scene.mp3
 ```
 
+Each distinct voice gets the next speaker index in first-use order, so a voice
+that speaks again reuses its index. `multix openrouter tts` refuses
+`<|speaker:N|>` tags for `fish-audio/*` models: OpenRouter sends one `voice`, not
+the `reference_id` array the tags index. Use its own `--turns-file` there.
+
 ## Pronunciation dictionaries
 
 A request takes up to three dictionaries, in one of two forms that cannot be
@@ -109,13 +116,36 @@ mixed, because Fish rejects a request that combines them:
   must be the pinned version id copied from the Fish Audio web app; `latest`
   and display numbers such as `V1` are rejected.
 - Inline dictionaries: one `--dictionary-file` with JSON
-  `[{"items": [{"key", "value", "case_sensitive"?}]}]` (a bare items array is
-  read as one dictionary).
+  `[{"items": [{"key", "value", "type"?, "case_sensitive"?}]}]` (a bare items
+  array is read as one dictionary).
+
+Each rule has a `type`: `phoneme` (the default) speaks `value` as phonemes,
+and `alias` speaks `value` as plain text, for example `{"key": "km/h",
+"value": "kilometers per hour", "type": "alias"}`. Keys match as plain
+substrings, ignoring ASCII case unless `case_sensitive` is `true`.
 
 Keys and values must not contain `<|phoneme_start|>` or `<|phoneme_end|>`;
-Fish wraps values itself. Fish skips a published reference it cannot resolve
-and still returns audio, so multix warns that a 200 does not prove the
-dictionary was applied.
+Fish wraps values itself. An alias key cannot start or end with whitespace or
+contain control characters, `<`, `>`, `(`, `)`, `[`, or `]`, and an alias value
+cannot contain `<|` or `|>`. multix refuses these before sending.
+
+Fish bills the text after alias rules are applied, so an alias that expands a
+key costs more, and phoneme rules never change the price. Fish's docs disagree
+on whether an alias that shortens a key costs less, so the estimate's low end
+bills the text after the inline alias rules and its high end, which
+`--max-cost` checks, the longer of the text before and after them. The result's
+`billed_utf8_bytes_estimate` counts the text after them, matching rules the
+same way Fish documents them. Rules inside a published dictionary are not
+visible to multix, so with `--dictionary`, or `{id, version}` entries in a
+`--dictionary-file`, the price is unknown and `--max-cost` refuses the run with
+`BUDGET_UNPROVEN`; a warning says so. When the
+`--dictionary-file` cannot be read where the price is worked out, as on the
+remote MCP server, where it arrives as an input URL that only the job
+downloads, the price is unknown and `--max-cost` (`max_cost_usd`) refuses the
+run with `BUDGET_UNPROVEN` instead of pricing the text before the aliases.
+
+Fish skips a published reference it cannot resolve and still returns audio, so
+multix warns that a 200 does not prove the dictionary was applied.
 
 ## Results and failures
 
@@ -131,7 +161,7 @@ dictionary was applied.
   problem).
 - With `--json`, the result includes `model_requested`, `model_header_sent`,
   `model_confirmed_by_response`, `voices`, `speakers`, `input_chars`,
-  `input_utf8_bytes`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
+  `input_utf8_bytes`, `billed_utf8_bytes_estimate`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
   `duration_s`, `estimated_cost_usd`, `rate_id`, and `warnings`. The text is
   recorded only as its length and hash.
 
@@ -162,8 +192,11 @@ multix fish voice-design "Gravelly old sailor" --estimate          # $0.01, a pr
 | `--speed`, `--steps`, `--guidance`, `--instruct-guidance`, `--seed` | Generation controls, checked before sending |
 
 Each candidate in the `--json` result has `path`, `bytes`, `sha256`,
-`audio_kind`, `sample_rate_hz`, `duration_s` and `language`. To keep a
-candidate as a reusable voice, clone its saved file.
+`audio_kind`, `sample_rate_hz`, `duration_s`, `language` and
+`response_keys` (the field names Fish returned for that candidate, never their
+values). To keep a candidate as a reusable voice, clone its saved file. Fish's
+response schema does not list a signature, so a candidate usually has none; if
+one carries `signature`, pass it to `multix fish clone --design-signature`.
 
 ## Voice cloning
 
@@ -185,6 +218,13 @@ multix fish clone --title "Narrator" --sample a.wav --sample b.wav --transcript-
   with one line per sample. Without them Fish transcribes the samples itself.
 - `--tag` (repeatable), `--description`, and `--no-enhance` to skip Fish's
   noise removal.
+- `--design-signature <sig>`: one per sample, in order, sent as
+  `voice_design_signatures`. When every sample's signature verifies, Fish marks
+  the voice as made by Voice Design (`source=voice_design`); an invalid one
+  rejects the request. Fish's `/v1/voice-design` response schema does not list
+  a signature; if a `multix fish voice-design` candidate carries `signature`,
+  pass that value here. Fish's own CLI keeps one in its design receipt.
+  Without it, a designed candidate is cloned like any other recording.
 - The upload is sent once. If the connection breaks after Fish may have
   accepted it, the run ends with `UNKNOWN_REMOTE_STATE`: check
   `multix fish voices list` before sending it again, or you may get a second
@@ -202,6 +242,38 @@ multix fish voices list --page-size 50 --page 2
 multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
 ```
+
+## Pronunciation dictionary management
+
+`multix fish dictionaries` manages your team's published dictionaries through
+Fish's [pronunciation dictionary API](https://docs.fish.audio/developer-guide/core-features/fine-grained-control/pronunciation-dictionaries).
+Reads are free. A version holds the complete rule list and never changes: to
+change rules, publish a new version with every rule it should contain.
+
+```bash
+multix fish dictionaries list [--page-size 30] [--cursor <cursor>]
+multix fish dictionaries create --name "Product names" [--description <text>]
+multix fish dictionaries get <dictionary-id>                         # latest_version_id, rule count
+multix fish dictionaries get <dictionary-id> --version-id <version>  # one version with its rules
+multix fish dictionaries versions <dictionary-id>
+multix fish dictionaries publish <dictionary-id> --rules-file rules.json \
+  --expected-latest <latest_version_id>|none [--description <note>]
+```
+
+The rules file uses the same rule shape as `--dictionary-file`: a JSON array
+of `{"key", "value", "type"?, "case_sensitive"?}` or `{"items": [...]}`, 1 to
+5,000 rules with unique keys, checked before sending.
+
+`--expected-latest` is required: pass the `latest_version_id` your rules are
+based on, or `none` for the first version. If someone published another
+version in the meantime, Fish answers 409 and multix reports a conflict
+(`PROVIDER_REJECTED`, `http_status: 409`): nothing was published, and multix
+does not send it again. Read the new latest version with `get --version-id`,
+merge its rules into yours, and publish with that id. `create` and `publish`
+are sent once and never retried; a request cut off after Fish may have
+accepted it ends with `UNKNOWN_REMOTE_STATE`. A published version is used in
+speech as `multix fish tts --dictionary <dictionary-id>@<version-id>`;
+`publish` prints that reference.
 
 ## Native Fish Audio and OpenRouter
 

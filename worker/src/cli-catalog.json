@@ -7640,7 +7640,7 @@
     },
     {
       "group": "fish",
-      "description": "Fish Audio (native API): Drama 3 text-to-speech, voice design, cloning and voice models",
+      "description": "Fish Audio (native API): Drama 3 text-to-speech, voice design, cloning, voice models and pronunciation dictionaries",
       "commands": [
         {
           "command": "fish tts",
@@ -7690,7 +7690,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Fish TTS model, sent as the exact model header: drama-3, s2.1-pro, s2.1-pro-free, s2-pro, s1 (env FISH_TTS_MODEL)",
+              "description": "Fish TTS model, sent as the exact model header: drama-3, s3-pro, s3-pro-free, s2.1-pro, s2.1-pro-free, s2-pro, s1 (env FISH_TTS_MODEL)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -7851,7 +7851,7 @@
             {
               "long": "--dictionary-file",
               "flags": "--dictionary-file <path>",
-              "description": "Pronunciation dictionaries as JSON: inline [{\"items\":[{\"key\",\"value\",\"case_sensitive\"?}]}] or published [{\"id\",\"version\"}]",
+              "description": "Pronunciation dictionaries as JSON: inline [{\"items\":[{\"key\",\"value\",\"type\"?,\"case_sensitive\"?}]}] (type phoneme|alias) or published [{\"id\",\"version\"}]",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -8045,6 +8045,17 @@
               "negatable": false
             },
             {
+              "long": "--design-signature",
+              "flags": "--design-signature <sig>",
+              "description": "Signature Fish issued for a Voice Design candidate (voice_design_signatures); repeat once per sample, in order",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
               "long": "--description",
               "flags": "--description <text>",
               "description": "Voice description",
@@ -8199,6 +8210,164 @@
               "description": "Confirm the deletion",
               "required": false,
               "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries list",
+          "description": "List your team's pronunciation dictionaries, newest updated first",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--page-size",
+              "flags": "--page-size <n>",
+              "description": "Results per page, 1 to 100",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "30"
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "Cursor for the next page (from the previous page)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries get",
+          "description": "Show a dictionary, or one published version with its rules (--version-id)",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--version-id",
+              "flags": "--version-id <version-id>",
+              "description": "Show this published version and its rules",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries versions",
+          "description": "List a dictionary's published versions, newest first",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--page-size",
+              "flags": "--page-size <n>",
+              "description": "Results per page, 1 to 100",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "30"
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "Cursor for the next page (from the previous page)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries create",
+          "description": "Create an empty pronunciation dictionary (publish rules with `publish`)",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--name",
+              "flags": "--name <name>",
+              "description": "Display name, 1 to 128 characters",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--description",
+              "flags": "--description <text>",
+              "description": "Description, up to 1024 characters",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "fish dictionaries publish",
+          "description": "Publish a new immutable version with the complete rule list; refused with a conflict if --expected-latest is stale",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--rules-file",
+              "flags": "--rules-file <path>",
+              "description": "JSON rules: [{\"key\",\"value\",\"type\"?: \"phoneme\"|\"alias\",\"case_sensitive\"?}] or {\"items\": [...]}; every rule the version should hold",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--expected-latest",
+              "flags": "--expected-latest <version-id>",
+              "description": "The latest version id you based the rules on (latest_version_id from `get`), or none for the first version",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--description",
+              "flags": "--description <text>",
+              "description": "Version note, up to 1024 characters",
+              "required": false,
+              "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false

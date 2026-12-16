@@ -55,6 +55,13 @@ video hoàn tất.
 `--text-file`, hoặc `--turns-file`: một mảng JSON
 `{"text", "voice"?, "instructions"?}` cho model nhiều người nói.
 
+OpenRouter nhận các lượt thoại cho Gemini TTS và cho các model Fish Audio trừ
+S1. Tag `<|speaker:N|>` gốc của Fish bị từ chối trên OpenRouter, vì tham số
+`voice` duy nhất của nó không mang được mảng `reference_id` mà các tag trỏ tới;
+hãy dùng `--turns-file`, hoặc
+[`multix fish tts`](/vi/commands/fish/#hội-thoại-nhiều-giọng) cho route gốc.
+Lượt thoại cho `fish-audio/s1` cũng bị từ chối.
+
 ```bash
 multix openrouter tts --text "Xin chào" \
   --model google/gemini-3.8-flash-lite-tts --voice Kore --output hello.wav

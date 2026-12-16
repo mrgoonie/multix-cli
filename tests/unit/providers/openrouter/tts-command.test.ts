@@ -378,6 +378,36 @@ describe("openrouter tts", () => {
     });
   });
 
+  it("refuses Fish multi-speaker input OpenRouter cannot carry, before any request", async () => {
+    stubFetch(() => audio(MP3, "audio/mpeg"));
+    await expect(
+      run(
+        "tts",
+        "--model",
+        "fish-audio/drama-3",
+        "--text",
+        "<|speaker:0|>Chào anh.<|speaker:1|>Chào em.",
+      ),
+    ).rejects.toThrow(/native Fish Audio syntax.*multix fish tts/);
+    const file = path.join(tmp, "fish-turns.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        { text: "Chào anh.", voice: "a" },
+        { text: "Chào em.", voice: "b" },
+      ]),
+    );
+    await expect(
+      run("tts", "--model", "fish-audio/s1", "--turns-file", file, "--no-model-check"),
+    ).rejects.toThrow(/other than S1/);
+    // Tags inside a turn are refused too: the turn still carries one voice.
+    fs.writeFileSync(file, JSON.stringify([{ text: "<|speaker:1|>Hi", voice: "a" }]));
+    await expect(
+      run("tts", "--model", "fish-audio/drama-3", "--turns-file", file, "--no-model-check"),
+    ).rejects.toThrow(/native Fish Audio syntax/);
+    expect(calls).toHaveLength(0);
+  });
+
   it("validates flags before any request", async () => {
     stubFetch(() => audio(MP3, "audio/mpeg"));
     await expect(run("tts")).rejects.toThrow(/Provide the text/);

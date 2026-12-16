@@ -179,6 +179,32 @@ function utf8ByteCount(input: string | SpeechTurn[]): number {
 /** Fish Audio bills UTF-8 bytes, not characters, so its catalog price applies per byte. */
 const BILLS_UTF8_BYTES = /^fish-audio\//i;
 
+/** Fish's native multi-speaker tag; it needs a reference_id array OpenRouter cannot send. */
+const FISH_SPEAKER_TAG = /<\|speaker:\d+\|>/;
+/** OpenRouter documents multi-speaker turns for Fish Audio models other than S1. */
+const FISH_SINGLE_SPEAKER = /^fish-audio\/s1$/i;
+
+/**
+ * Refuse Fish multi-speaker input OpenRouter cannot carry, instead of sending
+ * it and getting one voice back: native `<|speaker:N|>` tags map to a
+ * `reference_id` array that OpenRouter's single `voice` has no room for, and
+ * OpenRouter's turns do not reach fish-audio/s1.
+ * Docs: https://openrouter.ai/docs/guides/overview/multimodal/tts#multi-speaker-input
+ */
+export function checkFishMultiSpeaker(model: string, input: string | SpeechTurn[]): void {
+  if (!BILLS_UTF8_BYTES.test(model)) return;
+  if (spokenText(input).some((text) => FISH_SPEAKER_TAG.test(text))) {
+    throw new ValidationError(
+      `<|speaker:N|> tags are native Fish Audio syntax: OpenRouter sends one voice, not the reference_id array the tags index, so ${model} would not switch voices. Use --turns-file with a voice per turn, or the native route: multix fish tts`,
+    );
+  }
+  if (Array.isArray(input) && FISH_SINGLE_SPEAKER.test(model)) {
+    throw new ValidationError(
+      `${model} speaks with one voice: OpenRouter's multi-speaker turns work on Fish Audio models other than S1. Use fish-audio/drama-3 or fish-audio/s2.1-pro`,
+    );
+  }
+}
+
 /** Families whose OpenRouter adapter rejects a request without a voice ("An explicit voice is required"). */
 const VOICE_REQUIRED = /^(google|elevenlabs)\//;
 
@@ -292,6 +318,7 @@ export async function runOpenRouterTts(
       `The text is ${chars} characters; at most ${MAX_TEXT_CHARS} are allowed per request`,
     );
   }
+  checkFishMultiSpeaker(model, input);
   const apiKey = requireOpenRouterKey();
   const headers = buildOpenRouterHeaders(apiKey);
 

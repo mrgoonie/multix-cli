@@ -648,6 +648,58 @@ describe("workflow runs", () => {
     expect(b2.started).toEqual([]);
   });
 
+  it("prices a step with its file inputs named, so an unread fish dictionary file is BUDGET_UNPROVEN", async () => {
+    const { registries, backend, manager } = setup();
+    const fish = {
+      version: 1,
+      inputs: {
+        text: { type: "string", required: true },
+        rules: { type: "url", required: true },
+      },
+      steps: [
+        {
+          id: "speak",
+          command: "fish tts",
+          options: { text: "{{inputs.text}}", model: "s3-pro" },
+          inputs: { "dictionary-file": "{{inputs.rules}}" },
+        },
+      ],
+    };
+    await publishWorkflow(registries, fish);
+    const text = "50 km/h";
+    const jobTools = await import("../src/jobs/job-tools.js");
+    // The same request without the file input is priced, well under the cap.
+    const plain = jobTools.costPreflight("fish tts", {
+      options: { text, model: "s3-pro" },
+      estimate: true,
+    }) as { estimate: { status: string } };
+    expect(plain.estimate.status).toBe("estimated");
+    // The workflow names the input the same way the runner's preflight does.
+    const unproven = (() => {
+      try {
+        jobTools.costPreflight("fish tts", {
+          options: { text, model: "s3-pro" },
+          inputs: { "dictionary-file": "https://media.example.com/rules.json" },
+          max_cost_usd: 5,
+        });
+      } catch (error) {
+        return error as { code?: string };
+      }
+      return undefined;
+    })();
+    expect(unproven?.code).toBe("BUDGET_UNPROVEN");
+
+    await authorize(manager(), URI, { max_cost_usd: 5 });
+    const run = await manager().start(URI, {
+      text,
+      rules: "https://media.example.com/rules.json",
+    });
+    expect(run).toMatchObject({ status: "failed", steps: [{ status: "failed" }] });
+    expect(run.error).toMatch(/Refusing to run: cost of fish s3-pro is unknown/);
+    expect(run.error).toMatch(/--dictionary-file alias rules could not be read/);
+    expect(backend.started).toEqual([]);
+  });
+
   it("waits for a free job slot instead of failing", async () => {
     const { registries, backend, quota, manager } = setup();
     await publishWorkflow(registries);

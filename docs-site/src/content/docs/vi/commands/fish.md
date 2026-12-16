@@ -30,8 +30,10 @@ không gửi voice nào và Fish tự chọn.
 | Model | Ghi chú |
 | --- | --- |
 | `drama-3` (mặc định) | Hỗ trợ nhiều giọng. |
-| `s2.1-pro` | Model Fish dùng khi header `model` bị thiếu hoặc không khớp chính xác. |
-| `s2.1-pro-free` | Fish niêm yết giá $0. |
+| `s3-pro` | Model Fish khuyên dùng, cũng là model Fish dùng khi header `model` bị thiếu hoặc không khớp chính xác. Hỗ trợ nhiều giọng. |
+| `s3-pro-free` | Cùng model đó, Fish niêm yết giá $0 trong giới hạn sử dụng hợp lý; không dùng được `--latency low`. Hỗ trợ nhiều giọng. |
+| `s2.1-pro` | Hỗ trợ nhiều giọng. |
+| `s2.1-pro-free` | Đã ngừng hỗ trợ: Fish thay nó bằng `s3-pro-free` và không còn niêm yết giá cho nó, nên chi phí là không xác định và `--max-cost` từ chối. multix vẫn gửi và cảnh báo; hãy dùng `s3-pro-free`. |
 | `s2-pro` | Hỗ trợ nhiều giọng. |
 | `s1` | Một voice mỗi request; không nhận văn bản nhiều giọng. |
 
@@ -43,7 +45,7 @@ byte UTF-8 của văn bản đúng như khi gửi, kể cả tag; xem
 
 Fish chọn model theo đúng giá trị header HTTP `model`, không theo body của
 request. Header bị thiếu hoặc viết sai vẫn được phục vụ, và tính phí, như
-`s2.1-pro` với response 200 bình thường, và response audio không ghi tên model
+`s3-pro` với response 200 bình thường, và response audio không ghi tên model
 đã chạy. Vì vậy multix chỉ gửi các giá trị trong danh sách trên và từ chối mọi
 giá trị khác trước khi gửi. Kết quả JSON ghi `model_header_sent` cùng
 `model_confirmed_by_response: false`: header là thứ multix đã gửi, không phải
@@ -77,7 +79,7 @@ cảnh báo, vì Fish có thể đọc chúng thành tiếng.
 
 ## Hội thoại nhiều giọng
 
-`drama-3`, `s2.1-pro`, `s2.1-pro-free` và `s2-pro` lồng tiếng tối đa 10 người
+`drama-3`, `s3-pro`, `s3-pro-free`, `s2.1-pro`, `s2.1-pro-free` và `s2-pro` lồng tiếng tối đa 10 người
 nói trong một request. Gắn `<|speaker:N|>` trước mỗi lượt và truyền một
 `--voice` cho mỗi người nói, theo thứ tự chỉ số (`--voice` của speaker 0 đứng
 đầu):
@@ -101,6 +103,12 @@ multix tự tạo văn bản đã gắn tag; khi đó không được dùng `--v
 multix fish tts --turns-file scene.json --output scene.mp3
 ```
 
+Mỗi voice khác nhau nhận chỉ số speaker tiếp theo theo thứ tự xuất hiện đầu
+tiên, nên voice nói lại sẽ dùng lại chỉ số của nó. `multix openrouter tts` từ
+chối tag `<|speaker:N|>` cho model `fish-audio/*`: OpenRouter chỉ gửi một
+`voice`, không phải mảng `reference_id` mà các tag trỏ tới. Ở đó hãy dùng
+`--turns-file` của chính nó.
+
 ## Từ điển phát âm
 
 Mỗi request nhận tối đa ba từ điển, theo một trong hai dạng không được trộn
@@ -110,13 +118,36 @@ lẫn, vì Fish từ chối request kết hợp cả hai:
   version id cố định sao chép từ web app Fish Audio; `latest` và số hiển thị
   như `V1` bị từ chối.
 - Từ điển inline: một `--dictionary-file` chứa JSON
-  `[{"items": [{"key", "value", "case_sensitive"?}]}]` (một mảng items đơn
-  được đọc như một từ điển).
+  `[{"items": [{"key", "value", "type"?, "case_sensitive"?}]}]` (một mảng
+  items đơn được đọc như một từ điển).
+
+Mỗi quy tắc có `type`: `phoneme` (mặc định) đọc `value` như phoneme, còn
+`alias` đọc `value` như văn bản thường, ví dụ `{"key": "km/h", "value":
+"ki-lô-mét mỗi giờ", "type": "alias"}`. Key được so khớp như chuỗi con thuần,
+bỏ qua hoa thường ASCII trừ khi `case_sensitive` là `true`.
 
 Key và value không được chứa `<|phoneme_start|>` hay `<|phoneme_end|>`; Fish
-tự bọc value. Fish bỏ qua tham chiếu đã xuất bản mà nó không tìm thấy và vẫn
-trả audio, nên multix cảnh báo rằng response 200 không chứng minh từ điển đã
-được áp dụng.
+tự bọc value. Key của alias không được bắt đầu hay kết thúc bằng khoảng trắng,
+không chứa ký tự điều khiển, `<`, `>`, `(`, `)`, `[` hay `]`, và value của
+alias không được chứa `<|` hay `|>`. multix từ chối các trường hợp này trước
+khi gửi.
+
+Fish tính phí trên văn bản sau khi áp dụng alias, nên alias làm key dài ra thì
+tốn hơn, còn quy tắc phoneme không bao giờ đổi giá. Tài liệu của Fish mâu thuẫn
+về việc alias làm key ngắn đi có rẻ hơn không, nên mức thấp của ước tính tính
+văn bản sau khi áp dụng alias inline, còn mức cao, mức mà `--max-cost` kiểm tra,
+tính văn bản dài hơn giữa trước và sau khi áp dụng. Trường
+`billed_utf8_bytes_estimate` của kết quả đếm văn bản sau khi áp dụng, so khớp
+quy tắc đúng như Fish mô tả. multix không thấy được quy tắc bên trong từ điển
+đã xuất bản, nên với `--dictionary`, hoặc mục `{id, version}` trong
+`--dictionary-file`, giá là không xác định và `--max-cost` từ chối chạy với
+`BUDGET_UNPROVEN`; có cảnh báo về điều đó. Khi không đọc được `--dictionary-file` ở nơi tính
+giá, như trên MCP server từ xa, nơi file đến dưới dạng URL input mà chỉ job mới
+tải về, giá là không xác định và `--max-cost` (`max_cost_usd`) từ chối chạy với
+`BUDGET_UNPROVEN` thay vì tính giá văn bản trước khi áp dụng alias.
+
+Fish bỏ qua tham chiếu đã xuất bản mà nó không tìm thấy và vẫn trả audio, nên
+multix cảnh báo rằng response 200 không chứng minh từ điển đã được áp dụng.
 
 ## Kết quả và lỗi
 
@@ -131,7 +162,7 @@ trả audio, nên multix cảnh báo rằng response 200 không chứng minh t�
   (kích thước giữ chỗ của WAV phát trực tuyến không bị coi là vấn đề).
 - Với `--json`, kết quả gồm `model_requested`, `model_header_sent`,
   `model_confirmed_by_response`, `voices`, `speakers`, `input_chars`,
-  `input_utf8_bytes`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
+  `input_utf8_bytes`, `billed_utf8_bytes_estimate`, `text_sha256`, `bytes`, `sha256`, `sample_rate_hz`,
   `duration_s`, `estimated_cost_usd`, `rate_id` và `warnings`. Văn bản chỉ
   được ghi dưới dạng độ dài và hash.
 
@@ -162,8 +193,12 @@ multix fish voice-design "Gravelly old sailor" --estimate          # $0.01, mứ
 | `--speed`, `--steps`, `--guidance`, `--instruct-guidance`, `--seed` | Tham số sinh, được kiểm tra trước khi gửi |
 
 Mỗi ứng viên trong kết quả `--json` có `path`, `bytes`, `sha256`,
-`audio_kind`, `sample_rate_hz`, `duration_s` và `language`. Muốn giữ
-một ứng viên làm giọng dùng lại, hãy clone file đã lưu của nó.
+`audio_kind`, `sample_rate_hz`, `duration_s`, `language` và `response_keys`
+(tên các trường Fish trả về cho ứng viên đó, không bao giờ kèm giá trị). Muốn
+giữ một ứng viên làm giọng dùng lại, hãy clone file đã lưu của nó. Schema
+response của Fish không có trường chữ ký, nên ứng viên thường không có; nếu
+một ứng viên có `signature`, hãy truyền nó cho
+`multix fish clone --design-signature`.
 
 ## Clone giọng
 
@@ -186,6 +221,14 @@ multix fish clone --title "Narrator" --sample a.wav --sample b.wav --transcript-
   dạng lời trong mẫu.
 - `--tag` (lặp lại được), `--description`, và `--no-enhance` để bỏ bước khử
   nhiễu của Fish.
+- `--design-signature <sig>`: mỗi mẫu một chữ ký, theo thứ tự, gửi dưới dạng
+  `voice_design_signatures`. Khi chữ ký của mọi mẫu đều hợp lệ, Fish đánh dấu
+  giọng là tạo bằng Voice Design (`source=voice_design`); một chữ ký sai sẽ
+  khiến request bị từ chối. Schema response của `/v1/voice-design` không có
+  trường chữ ký; nếu một ứng viên của `multix fish voice-design` có
+  `signature`, hãy truyền giá trị đó vào đây. CLI riêng của Fish lưu chữ ký
+  trong biên nhận thiết kế. Không có chữ ký, ứng viên đã thiết kế được clone
+  như mọi bản ghi âm khác.
 - Upload chỉ gửi một lần. Nếu kết nối đứt sau khi Fish có thể đã nhận, lệnh
   kết thúc với `UNKNOWN_REMOTE_STATE`: kiểm tra `multix fish voices list`
   trước khi gửi lại, nếu không có thể tạo ra giọng thứ hai.
@@ -202,6 +245,39 @@ multix fish voices list --page-size 50 --page 2
 multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
 ```
+
+## Quản lý từ điển phát âm
+
+`multix fish dictionaries` quản lý các từ điển đã xuất bản của team bạn qua
+[API từ điển phát âm](https://docs.fish.audio/developer-guide/core-features/fine-grained-control/pronunciation-dictionaries)
+của Fish. Các lệnh đọc là miễn phí. Mỗi version chứa toàn bộ danh sách quy tắc
+và không bao giờ thay đổi: muốn đổi quy tắc, hãy xuất bản version mới chứa mọi
+quy tắc cần có.
+
+```bash
+multix fish dictionaries list [--page-size 30] [--cursor <cursor>]
+multix fish dictionaries create --name "Product names" [--description <text>]
+multix fish dictionaries get <dictionary-id>                         # latest_version_id, số quy tắc
+multix fish dictionaries get <dictionary-id> --version-id <version>  # một version kèm quy tắc
+multix fish dictionaries versions <dictionary-id>
+multix fish dictionaries publish <dictionary-id> --rules-file rules.json \
+  --expected-latest <latest_version_id>|none [--description <note>]
+```
+
+File quy tắc dùng cùng dạng quy tắc với `--dictionary-file`: một mảng JSON
+`{"key", "value", "type"?, "case_sensitive"?}` hoặc `{"items": [...]}`, từ 1
+đến 5.000 quy tắc với key không trùng nhau, được kiểm tra trước khi gửi.
+
+`--expected-latest` là bắt buộc: truyền `latest_version_id` mà các quy tắc của
+bạn dựa trên, hoặc `none` cho version đầu tiên. Nếu trong lúc đó có người xuất
+bản version khác, Fish trả 409 và multix báo xung đột (`PROVIDER_REJECTED`,
+`http_status: 409`): không có gì được xuất bản, và multix không gửi lại. Hãy
+đọc version mới nhất bằng `get --version-id`, gộp quy tắc của nó với quy tắc
+của bạn, rồi xuất bản với id đó. `create` và `publish` chỉ gửi một lần, không
+bao giờ thử lại; request bị cắt sau khi Fish có thể đã nhận kết thúc với
+`UNKNOWN_REMOTE_STATE`. Dùng version đã xuất bản khi đọc bằng
+`multix fish tts --dictionary <dictionary-id>@<version-id>`; `publish` in ra
+tham chiếu đó.
 
 ## Fish Audio gốc và OpenRouter
 

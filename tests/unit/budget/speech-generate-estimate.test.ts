@@ -1,5 +1,10 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { runtimeDefaults } from "../../../src/agent/cost-preflight.js";
 import { checkBudget, estimateCommand, pricedCommands } from "../../../src/budget/command-cost.js";
+import { resolveRate } from "../../../src/budget/pricing-catalog.js";
 import { SPEECH_ADAPTERS } from "../../../src/commands/speech/speech-adapters.js";
 import { BudgetError } from "../../../src/core/errors.js";
 
@@ -162,8 +167,123 @@ describe("fish tts estimates", () => {
   it("follows --model, the caller's default model and text read from a file", () => {
     const s2 = estimateCommand("fish tts", { text: TEXT, model: "s2.1-pro" }, { at: PROMO });
     expect(s2.expected_usd).toBeCloseTo((bytes * 15) / 1_000_000, 12);
-    const free = estimateCommand("fish tts", {}, { at: PROMO, text: TEXT, model: "s2.1-pro-free" });
+    const free = estimateCommand("fish tts", {}, { at: PROMO, text: TEXT, model: "s3-pro-free" });
     expect(free).toMatchObject({ status: "estimated", expected_usd: 0 });
+  });
+
+  it("does not price the deprecated s2.1-pro-free at $0: Fish no longer lists it", () => {
+    const old = estimateCommand("fish tts", { text: TEXT, model: "s2.1-pro-free" }, { at: LIST });
+    expect(old).toMatchObject({ status: "unknown", reason: "no_price", high_usd: null });
+    expect(old.detail).toMatch(/deprecated: Fish replaced it with s3-pro-free/);
+    expect(() => checkBudget(old, 1, "strict")).toThrow(
+      expect.objectContaining({ code: "BUDGET_UNPROVEN" }),
+    );
+    // speech generate prices Fish through the catalog, which has no entry for it either.
+    expect(resolveRate("fish", "s2.1-pro-free", LIST)).toMatchObject({
+      ok: false,
+      reason: "no_price",
+    });
+  });
+
+  it("prices s3-pro at USD 15 and s3-pro-free at USD 0 per million UTF-8 bytes", () => {
+    const s3 = estimateCommand("fish tts", { text: TEXT, model: "s3-pro" }, { at: LIST });
+    expect(s3).toMatchObject({ status: "estimated", model: "s3-pro" });
+    expect(s3.expected_usd).toBeCloseTo((bytes * 15) / 1_000_000, 12);
+    const free = estimateCommand("fish tts", { text: TEXT, model: "s3-pro-free" }, { at: LIST });
+    expect(free).toMatchObject({ status: "estimated", expected_usd: 0 });
+  });
+
+  it("prices the text after inline alias rules from a dictionary file read by the caller", () => {
+    const fishDictionaries = [
+      { items: [{ key: "km/h", value: "kilometers per hour", type: "alias" as const }] },
+    ];
+    const plain = estimateCommand("fish tts", { text: "50 km/h" }, { at: LIST });
+    const aliased = estimateCommand(
+      "fish tts",
+      { text: "50 km/h", dictionaryFile: "dict.json" },
+      { at: LIST, fishDictionaries },
+    );
+    expect(plain.expected_usd).toBeCloseTo((7 * 50) / 1_000_000, 12);
+    expect(aliased.expected_usd).toBeCloseTo((22 * 50) / 1_000_000, 12);
+  });
+
+  it("prices a shortening alias from the aliased bytes up to the raw bytes, as Fish's docs disagree", () => {
+    const fishDictionaries = [
+      { items: [{ key: "kilometers per hour", value: "km/h", type: "alias" as const }] },
+    ];
+    const text = "50 kilometers per hour";
+    const est = estimateCommand(
+      "fish tts",
+      { text, dictionaryFile: "dict.json" },
+      { at: LIST, fishDictionaries },
+    );
+    expect(est).toMatchObject({ status: "estimated", upper_bound: "proven" });
+    expect(est.units.utf8_bytes).toEqual({ low: 7, expected: 7, high: 22 });
+    expect(est.low_usd).toBeCloseTo((7 * 50) / 1_000_000, 12);
+    expect(est.high_usd).toBeCloseTo((22 * 50) / 1_000_000, 12);
+    expect(est.assumptions.join("\n")).toMatch(/high end bills the longer reading/);
+    // An expanding alias keeps one reading: the aliased text is the longer.
+    const longer = estimateCommand(
+      "fish tts",
+      { text: "50 km/h", dictionaryFile: "dict.json" },
+      {
+        at: LIST,
+        fishDictionaries: [
+          { items: [{ key: "km/h", value: "kilometers per hour", type: "alias" as const }] },
+        ],
+      },
+    );
+    expect(longer.units.utf8_bytes).toEqual({ low: 22, expected: 22, high: 22 });
+  });
+
+  it("is unknown with published dictionaries, whose alias rules multix cannot read", () => {
+    for (const [options, defaults] of [
+      [{ text: "50 km/h", dictionary: ["dict_1@ver_9"] }, {}],
+      [{ text: "50 km/h", dictionary: "dict_1@ver_9" }, {}],
+      [
+        { text: "50 km/h", dictionaryFile: "refs.json" },
+        { fishDictionaries: [{ id: "dict_1", version: "ver_9" }] },
+      ],
+    ] as const) {
+      const est = estimateCommand("fish tts", options, { at: LIST, ...defaults });
+      expect(est).toMatchObject({ status: "unknown", reason: "missing_input" });
+      expect(est.detail).toMatch(/published pronunciation dictionaries/);
+      expect(() => checkBudget(est, 1, "strict")).toThrow(
+        expect.objectContaining({ code: "BUDGET_UNPROVEN" }),
+      );
+    }
+  });
+
+  it("is unknown when a --dictionary-file is named but its rules were not read, so --max-cost fails closed", () => {
+    const unread = estimateCommand(
+      "fish tts",
+      { text: "50 km/h", "dictionary-file": "dict.json" },
+      { at: LIST },
+    );
+    expect(unread).toMatchObject({ status: "unknown", reason: "missing_input" });
+    expect(unread.detail).toMatch(/--dictionary-file alias rules could not be read/);
+    expect(() => checkBudget(unread, 1, "strict")).toThrow(
+      expect.objectContaining({ code: "BUDGET_UNPROVEN" }),
+    );
+  });
+
+  it("reads a --dictionary-file in the CLI preflight; an invalid file is left out", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "multix-fish-dict-"));
+    try {
+      const good = path.join(dir, "good.json");
+      const items = [{ key: "km/h", value: "kilometers per hour", type: "alias" }];
+      fs.writeFileSync(good, JSON.stringify(items));
+      expect(runtimeDefaults("fish tts", { text: "x", dictionaryFile: good })).toMatchObject({
+        fishDictionaries: [{ items }],
+      });
+      const bad = path.join(dir, "bad.json");
+      fs.writeFileSync(bad, "{");
+      expect(
+        runtimeDefaults("fish tts", { text: "x", dictionaryFile: bad }).fishDictionaries,
+      ).toBeUndefined();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("is unknown for a model with no price, so --max-cost fails closed instead of pricing it at $0", () => {

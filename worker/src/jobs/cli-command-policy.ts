@@ -290,6 +290,7 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   },
   "fish voice-design": { caps: { count: ["count"] } },
   "fish clone": { fileOptions: { sample: "file", "transcript-file": "file" } },
+  "fish dictionaries publish": { fileOptions: { "rules-file": "file" } },
   "leonardo generate": {
     caps: { count: ["num"] },
     // --quality defaults to HIGH, the dearest tier, so it is not listed.

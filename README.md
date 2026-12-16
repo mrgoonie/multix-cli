@@ -153,7 +153,7 @@ Set at least one provider key. Add to `.env` in your project root or `~/.multix/
 | `BYTEPLUS_API_KEY` | For BytePlus | [BytePlus](https://console.byteplus.com/auth/api-keys) |
 | `ELEVENLABS_API_KEY` | For ElevenLabs | [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) |
 | `FISH_API_KEY` | For Fish Audio | [Fish Audio](https://fish.audio/app/api-keys/) (native API; separate from OpenRouter's `fish-audio/*` models) |
-| `FISH_TTS_MODEL` | No | Default `multix fish tts` / `speech generate --provider fish` model, sent as the exact `model` header: `drama-3` (default), `s2.1-pro`, `s2.1-pro-free`, `s2-pro`, `s1` |
+| `FISH_TTS_MODEL` | No | Default `multix fish tts` / `speech generate --provider fish` model, sent as the exact `model` header: `drama-3` (default), `s3-pro`, `s3-pro-free`, `s2.1-pro`, `s2.1-pro-free` (deprecated, replaced by `s3-pro-free`; unpriced), `s2-pro`, `s1` |
 | `FAL_KEY` | For fal.ai | [fal.ai](https://fal.ai/dashboard/keys) |
 | `FAL_BASE_URL` | No | Override fal queue base (default `https://queue.fal.run`) |
 | `FAL_IMAGE_MODEL` | No | Default fal image model (default `fal-ai/flux/schnell`) |
@@ -377,7 +377,8 @@ multix openrouter video-status <jobId> [--download] [--output <path>] [-v]
 # List available video models
 multix openrouter video-models
 
-# Text-to-speech (POST /api/v1/audio/speech); input: --text | --text-file | --turns-file (multi-speaker JSON)
+# Text-to-speech (POST /api/v1/audio/speech); input: --text | --text-file | --turns-file (multi-speaker JSON:
+# Gemini TTS, Fish Audio except s1). Native Fish <|speaker:N|> tags are refused here; use --turns-file or `multix fish tts`
 multix openrouter tts --text "Xin chào" [--model google/gemini-3.8-flash-tts] --voice Kore [--instructions <text>] [--format auto|mp3|pcm|wav] [--speed <n>] [--zdr] [--cost-wait 20] [--output <path>] [-v]
 
 # List speech models (live catalog) or one model's voices; read a generation's cost later
@@ -644,7 +645,7 @@ Native [Fish Audio](https://fish.audio) API (`FISH_API_KEY`). Drama 3 by default
 
 ```bash
 # Text-to-speech; input: --text (alias --prompt) | --text-file | --turns-file (multi-speaker JSON)
-multix fish tts --text "Welcome to multix." [--model drama-3|s2.1-pro|s2.1-pro-free|s2-pro|s1] [--voice <voice-id>|adrian|delia|sheila] \
+multix fish tts --text "Welcome to multix." [--model drama-3|s3-pro|s3-pro-free|s2.1-pro|s2.1-pro-free|s2-pro|s1] [--voice <voice-id>|adrian|delia|sheila] \
   [--format mp3|wav|pcm|opus] [--sample-rate <hz>] [--mp3-bitrate 64|128|192] [--opus-bitrate <bps>] \
   [--temperature <0-1>] [--top-p <0-1>] [--speed <0.5-2>] [--volume <db>] [--no-normalize-loudness] \
   [--chunk-length <100-300>] [--no-normalize] [--language <bcp47>] [--latency low|normal|balanced] \
@@ -659,18 +660,24 @@ multix fish voice-design "A calm Vietnamese narrator" [--count 2] [--language vi
 
 # Voice clone from samples (private by default; --consent required; sent once)
 multix fish clone --title "My narrator" --sample take1.wav [--sample take2.wav] [--transcript <text> ...] --consent
+# --design-signature <sig> (one per sample) sends voice_design_signatures; if a voice-design candidate carries `signature`, pass it here
 
 # Voice models (free reads): your own, or the public library; delete needs --yes
 multix fish voices list [--public] [--title <text>] [--language <code>] [--page-size 20] [--page 1]
 multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
+
+# Pronunciation dictionaries (free reads); publish sends the complete rule list as a new immutable version
+multix fish dictionaries list|create --name <name>|get <id> [--version-id <v>]|versions <id>
+multix fish dictionaries publish <id> --rules-file rules.json --expected-latest <latest_version_id>|none
 ```
 
 **Notes:**
-- Fish picks the model from the exact `model` HTTP header and serves a missing or misspelled header as `s2.1-pro` with a normal 200; the audio response does not name the model. multix only sends the allowlisted values above and reports `model_header_sent` with `model_confirmed_by_response: false`. `--dry-run` shows the `model` header value (other header values stay hidden).
-- Billed per UTF-8 byte of the text as sent, tags included; `--estimate` and `--max-cost` work, including for `--text-file` and `--turns-file`. Prices: [pricing catalog](https://multix.zuey.me/reference/for-ai-agents/#pricing-catalog).
+- Fish picks the model from the exact `model` HTTP header and serves a missing or misspelled header as `s3-pro` with a normal 200; the audio response does not name the model. multix only sends the allowlisted values above and reports `model_header_sent` with `model_confirmed_by_response: false`. `--dry-run` shows the `model` header value (other header values stay hidden).
+- Billed per UTF-8 byte of the text as synthesized, tags included and inline alias rules applied; `--estimate` and `--max-cost` work, including for `--text-file` and `--turns-file`. Prices: [pricing catalog](https://multix.zuey.me/reference/for-ai-agents/#pricing-catalog).
 - Direction tags (`[whispering]`) and phoneme tags are sent unchanged. Fish documents phonemes for English (Arpabet), Chinese (pinyin) and Japanese (romaji) only.
-- Pronunciation dictionaries: up to 3, either all `--dictionary id@version` (a pinned version id, not `latest` or `V1`) or one inline `--dictionary-file`, never mixed; no phoneme markers in keys or values. Fish silently skips a reference it cannot resolve, so multix warns.
+- Pronunciation dictionaries: up to 3, either all `--dictionary id@version` (a pinned version id, not `latest` or `V1`) or one inline `--dictionary-file`, never mixed; no phoneme markers in keys or values. A rule's `type` is `phoneme` (default) or `alias` (spoken as plain text, e.g. `km/h` → `kilometers per hour`); Fish bills the text after aliases, so the estimate applies inline aliases (`billed_utf8_bytes_estimate`) and warns that a published version's aliases are not visible. Fish silently skips a reference it cannot resolve, so multix warns.
+- `fish dictionaries publish` needs `--expected-latest`: a stale value makes Fish answer 409, reported as a conflict (`PROVIDER_REJECTED`, `http_status: 409`); nothing is published and multix never re-sends it. Read the new latest version, merge, and publish again.
 - The paid POST is never retried; a cut-off request ends with `UNKNOWN_REMOTE_STATE`. The audio is checked (container signature, sample rate, duration, SHA-256); a 200 whose body is not the requested audio fails, after saving the bytes for inspection (unless Fish labelled them JSON or HTML).
 - Native Fish and OpenRouter's `fish-audio/*` models are separate routes with separate prices; multix never falls back between them. Full reference: [Fish Audio commands](https://multix.zuey.me/commands/fish/).
 

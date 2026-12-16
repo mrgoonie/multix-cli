@@ -238,7 +238,7 @@ unverified, or last checked more than 120 days ago resolves to `unknown`.
 Within 24 hours of a price change the high end uses the higher price; a price
 that ends within 24 hours with no known next price is `unknown`.
 
-Prices as checked on 2026-10-26, ElevenLabs Sound Effects, Music and Speech to Text on 2026-11-12 (`--estimate` shows the rate in force):
+Prices as checked on 2026-10-26, ElevenLabs Sound Effects, Music and Speech to Text on 2026-11-12, Fish S3 Pro on 2026-12-16 (`--estimate` shows the rate in force):
 
 | Rate id | Models | Price (USD) |
 | --- | --- | --- |
@@ -252,8 +252,10 @@ Prices as checked on 2026-10-26, ElevenLabs Sound Effects, Music and Speech to T
 | `elevenlabs/sound-effects@api` | `eleven_text_to_sound_v2` (`elevenlabs sfx` only) | $0.12 / minute of sound |
 | `elevenlabs/music@api` | `music_v1`, `music_v2`, `music_v2_5` (`elevenlabs music` only) | $0.15 / minute of music |
 | `elevenlabs/scribe@api` | `scribe_v3`, `scribe_v2`, `scribe_v2_medical` (`elevenlabs transcribe` only) | $0.20 / hour of input audio |
+| `fish/s3-pro@api` | `s3-pro` | $15 / 1M UTF-8 bytes |
+| `fish/s3-pro-free@api` | `s3-pro-free` | $0 (the free model's limits are not modelled) |
 | `fish/s2-pro@api` | `s2.1-pro`, `s2-pro` | $15 / 1M UTF-8 bytes |
-| `fish/s2.1-pro-free@api` | `s2.1-pro-free` | $0 (the free model's limits are not modelled) |
+| (no entry) | `s2.1-pro-free` | Unknown: deprecated, replaced by `s3-pro-free`; Fish no longer lists a price for it |
 | `fish/s1@api` | `s1` | $15 / 1M UTF-8 bytes |
 | `fish/drama-3@api` | `drama-3` | $10 / 1M UTF-8 bytes (promotion until 2026-11-12T17:00Z), then $50 |
 

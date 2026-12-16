@@ -165,6 +165,17 @@ describe("fish tts", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("sends the S3 Pro headers and names s3-pro as what Fish bills a misspelt header as", async () => {
+    stubFetch(() => audio());
+    await run("tts", "--text", "Hi", "--model", "s3-pro");
+    await run("tts", "--text", "Hi", "--model", "s3-pro-free");
+    expect(calls.map((c) => c.headers.get("model"))).toEqual(["s3-pro", "s3-pro-free"]);
+    await expect(run("tts", "--text", "Hi", "--model", "s3pro")).rejects.toThrow(
+      /bills any other value as s3-pro\)/,
+    );
+    expect(calls).toHaveLength(2);
+  });
+
   it("prints the saved path in text mode and copies to --output", async () => {
     stubFetch(() => audio());
     const target = path.join(tmp, "copy", "line.mp3");
@@ -193,6 +204,26 @@ describe("fish tts", () => {
       reference_id: [FISH_PUBLIC_VOICES.delia, VOICE_B],
     });
     expect(jsonResult()).toMatchObject({ speakers: 2, turns: 3 });
+  });
+
+  it("sends the Drama 3 scene fixture as one tagged text with a reference_id array", async () => {
+    stubFetch(() => audio());
+    const fixtures = path.join(import.meta.dirname, "fixtures");
+    const turns = path.join(fixtures, "drama3-scene-vi.turns.json");
+    const expected = JSON.parse(
+      fs.readFileSync(path.join(fixtures, "drama3-scene-vi.body.json"), "utf8"),
+    );
+    runState.json = true;
+    await run("tts", "--turns-file", turns);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.headers.get("model")).toBe("drama-3");
+    expect(calls[0]?.body).toEqual(expected);
+    expect(jsonResult()).toMatchObject({
+      speakers: 3,
+      turns: 5,
+      voices: expected.reference_id,
+      input_utf8_bytes: new TextEncoder().encode(expected.text).byteLength,
+    });
   });
 
   it("reads --text-file without a BOM and sends options and inline dictionaries", async () => {
@@ -233,6 +264,24 @@ describe("fish tts", () => {
     expect(jsonResult()).toMatchObject({
       format: "pcm",
       duration_s: 0.1,
+      pronunciation_dictionaries: 1,
+    });
+  });
+
+  it("sends alias rules as written and prices the text Fish bills after them", async () => {
+    stubFetch(() => audio());
+    const dict = path.join(tmp, "alias.json");
+    const items = [{ key: "km/h", value: "kilometers per hour", type: "alias" }];
+    fs.writeFileSync(dict, JSON.stringify({ items }));
+    runState.json = true;
+    await run("tts", "--text", "50 km/h", "--dictionary-file", dict);
+    expect(calls[0]?.body).toMatchObject({
+      text: "50 km/h",
+      pronunciation_dictionary: [{ items }],
+    });
+    expect(jsonResult()).toMatchObject({
+      input_utf8_bytes: 7,
+      billed_utf8_bytes_estimate: 22,
       pronunciation_dictionaries: 1,
     });
   });

@@ -228,7 +228,7 @@ const SOURCES: readonly ProviderSource[] = [
     group: "fish",
     name: "Fish Audio",
     slug: "fish",
-    models: [DEFAULT_FISH_TTS_MODEL, listed(FISH_TTS_MODELS, "s2.1-pro", "FISH_TTS_MODELS")],
+    models: [DEFAULT_FISH_TTS_MODEL, listed(FISH_TTS_MODELS, "s3-pro", "FISH_TTS_MODELS")],
   },
   {
     group: "fal",

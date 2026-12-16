@@ -71,6 +71,8 @@ export function costPreflight(
     options?: Record<string, unknown>;
     /** Positionals: `fal run` / `atlas run` take the model id first. */
     args?: readonly string[];
+    /** File options given as URLs; the container downloads them, so the price never reads them. */
+    inputs?: Record<string, unknown>;
     estimate?: boolean;
     max_cost_usd?: number;
     cost_policy?: string;
@@ -79,7 +81,7 @@ export function costPreflight(
   if (!args.estimate && args.max_cost_usd === undefined) return undefined;
   const estimate = estimateCommand(
     command,
-    args.options ?? {},
+    withInputNames(args.options, args.inputs),
     positionalModelDefaults(command, args.args),
   );
   let budget: Record<string, unknown> | undefined;
@@ -101,6 +103,23 @@ export function costPreflight(
   }
   if (!args.estimate) return undefined;
   return { estimate_only: true, command, estimate, ...(budget ? { budget } : {}) };
+}
+
+/**
+ * The options the CLI will see once the container has downloaded `inputs`.
+ * The estimator learns that a file option is set (so it can refuse to price
+ * what it cannot read, such as `fish tts --dictionary-file`), never its content.
+ */
+export function withInputNames(
+  options: Record<string, unknown> | undefined,
+  inputs: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...options };
+  for (const name of Object.keys(inputs ?? {})) {
+    const key = name.replace(/^-+/, "");
+    if (/^[a-z][a-z0-9-]*$/.test(key) && merged[key] === undefined) merged[key] = "(input file)";
+  }
+  return merged;
 }
 
 /** How multix_run treats a run the caps cannot bound (multix_catalog marks them `uncapped_spend`). */

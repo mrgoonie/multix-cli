@@ -238,7 +238,7 @@ chưa xác minh, hoặc được kiểm tra lần cuối hơn 120 ngày trước
 `unknown`. Trong vòng 24 giờ quanh một lần đổi giá, mức cao dùng giá cao hơn; giá kết thúc
 trong vòng 24 giờ mà chưa biết giá tiếp theo sẽ là `unknown`.
 
-Giá được kiểm tra ngày 2026-10-26, riêng Sound Effects, Music và Speech to Text của ElevenLabs ngày 2026-11-12 (`--estimate` hiển thị giá đang áp dụng):
+Giá được kiểm tra ngày 2026-10-26, riêng Sound Effects, Music và Speech to Text của ElevenLabs ngày 2026-11-12, Fish S3 Pro ngày 2026-12-16 (`--estimate` hiển thị giá đang áp dụng):
 
 | Rate id | Model | Giá (USD) |
 | --- | --- | --- |
@@ -252,8 +252,10 @@ Giá được kiểm tra ngày 2026-10-26, riêng Sound Effects, Music và Speec
 | `elevenlabs/sound-effects@api` | `eleven_text_to_sound_v2` (chỉ `elevenlabs sfx`) | $0,12 / phút âm thanh |
 | `elevenlabs/music@api` | `music_v1`, `music_v2`, `music_v2_5` (chỉ `elevenlabs music`) | $0,15 / phút nhạc |
 | `elevenlabs/scribe@api` | `scribe_v3`, `scribe_v2`, `scribe_v2_medical` (chỉ `elevenlabs transcribe`) | $0,20 / giờ âm thanh đầu vào |
+| `fish/s3-pro@api` | `s3-pro` | $15 / 1 triệu byte UTF-8 |
+| `fish/s3-pro-free@api` | `s3-pro-free` | $0 (giới hạn của model miễn phí không được mô hình hóa) |
 | `fish/s2-pro@api` | `s2.1-pro`, `s2-pro` | $15 / 1 triệu byte UTF-8 |
-| `fish/s2.1-pro-free@api` | `s2.1-pro-free` | $0 (giới hạn của model miễn phí không được mô hình hóa) |
+| (không có mục) | `s2.1-pro-free` | Không xác định: đã ngừng hỗ trợ, thay bằng `s3-pro-free`; Fish không còn niêm yết giá cho nó |
 | `fish/s1@api` | `s1` | $15 / 1 triệu byte UTF-8 |
 | `fish/drama-3@api` | `drama-3` | $10 / 1 triệu byte UTF-8 (khuyến mãi đến 2026-11-12T17:00Z), sau đó $50 |
 

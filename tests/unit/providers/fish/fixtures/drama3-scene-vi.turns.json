@@ -1,0 +1,10 @@
+[
+  { "text": "[giọng kể chậm, trầm] Con tàu đã im lặng suốt ba ngày.", "voice": "delia" },
+  { "text": "[mệt mỏi nhưng bình tĩnh] Báo cáo tình hình.", "voice": "adrian" },
+  {
+    "text": "[nói nhanh, lo lắng] Dạ, thưa thuyền trưởng, lò phản ứng… không ổn lắm.",
+    "voice": "sheila"
+  },
+  { "text": "[rất khẽ] Không ổn là thế nào?", "voice": "adrian" },
+  { "text": "Nó sắp <emphasis>nổ</emphasis> rồi.", "voice": "sheila" }
+]
