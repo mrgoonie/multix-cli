@@ -12,7 +12,7 @@ import type { RunToolFn } from "../jobs/job-tools.js";
 import { toolInput } from "../jobs/tool-input-schema.js";
 import { type WorkflowContext, WorkflowError, WorkflowManager } from "./workflow-manager.js";
 import { MAX_WORKFLOW_INPUTS, WORKFLOW_FILE } from "./workflow-manifest.js";
-import { MAX_ACTIVE_RUNS } from "./workflow-store.js";
+import { MAX_ACTIVE_RUNS, RUN_IDLE_EXPIRY_MS } from "./workflow-store.js";
 
 const ACTIONS = ["describe", "run", "status", "cancel", "list"] as const;
 
@@ -42,7 +42,7 @@ export function registerWorkflowTool(server: McpServer, ctx: WorkflowContext, ru
     "multix_workflow",
     {
       title: "multix skill workflows",
-      description: `Run a skill's workflow: the fixed multix CLI steps in its ${WORKFLOW_FILE}, each one a multix_run job with your saved keys, under the same caps and cost checks. describe (uri): the steps, inputs, revision and digest, and whether you authorized them. A run needs your authorization for exactly that revision and digest, which only you can give over REST (POST /api/v1/workflow-authorizations with a /dashboard API key that has the workflows:authorize scope); this tool cannot authorize, and a new revision needs a new authorization. run (uri, inputs): start a run and its first step. status (run_id): the run advances when read: it collects the finished step's outputs and starts the next step; poll until succeeded, failed or canceled. cancel (run_id) stops the run and its current job. list: your runs and authorizations. At most ${MAX_ACTIVE_RUNS} active runs.`,
+      description: `Run a skill's workflow: the fixed multix CLI steps in its ${WORKFLOW_FILE}, each one a multix_run job with your saved keys, under the same caps and cost checks. describe (uri): the steps, inputs, revision and digest, and whether you authorized them. A run needs your authorization for exactly that revision and digest, which only you can give over REST (POST /api/v1/workflow-authorizations with a /dashboard API key that has the workflows:authorize scope); this tool cannot authorize, and a new revision needs a new authorization. run (uri, inputs): start a run and its first step. status (run_id): the run advances when read: it collects the finished step's outputs and starts the next step; poll until succeeded, failed or canceled. cancel (run_id) stops the run and its current job. list: your runs and authorizations. At most ${MAX_ACTIVE_RUNS} active runs; a run that has not advanced for ${RUN_IDLE_EXPIRY_MS / 3_600_000} hours expires (fails) when runs are listed or a new one starts.`,
       inputSchema: toolInput({
         action: z.enum(ACTIONS),
         uri: z

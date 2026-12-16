@@ -21,6 +21,7 @@ import {
 import {
   MAX_ACTIVE_RUNS,
   MAX_STORED_RUNS,
+  RUN_IDLE_EXPIRY_MS,
   type WorkflowRun,
 } from "../src/skills/workflow-store.js";
 import { fakeKv } from "./fake-kv.js";
@@ -665,6 +666,54 @@ describe("workflow runs", () => {
     await expect(manager(OTHER).status(runs[0]?.run_id as string)).rejects.toMatchObject({
       reason: "not_found",
     });
+  });
+
+  it("expires runs nobody advanced for a day, freeing their slots and stopping their jobs", async () => {
+    const { registries, backend, jobs } = setup();
+    const at = (now: number) =>
+      new WorkflowManager({ userId: OWNER, registries, jobs, limits, now: () => now });
+    const t0 = Date.now();
+    await publishWorkflow(registries);
+    await authorize(at(t0), URI);
+    const runs = [];
+    for (let i = 0; i < MAX_ACTIVE_RUNS; i++) {
+      runs.push(await at(t0).start(URI, { subject: "x", style: "ink" }));
+    }
+    const firstJobs = [...backend.started];
+    // Reading a run advances it: its first step finished, so the second one starts.
+    const read = await at(t0 + RUN_IDLE_EXPIRY_MS / 2).status(runs[0]?.run_id as string);
+    expect(read.current_step).toBe("restyle");
+
+    const almost = at(t0 + RUN_IDLE_EXPIRY_MS - 1);
+    await expect(almost.start(URI, { subject: "x" })).rejects.toMatchObject({ reason: "busy" });
+    expect((await almost.list()).runs.every((r) => r.status === "running")).toBe(true);
+    expect(backend.canceled).toEqual([]);
+
+    const later = at(t0 + RUN_IDLE_EXPIRY_MS + 1);
+    const listed = await later.list();
+    const statuses = Object.fromEntries(listed.runs.map((r) => [r.run_id, r.status]));
+    expect(statuses[runs[0]?.run_id as string]).toBe("running");
+    for (const run of runs.slice(1)) expect(statuses[run.run_id]).toBe("failed");
+    expect(backend.canceled.sort()).toEqual(firstJobs.slice(1).sort());
+
+    const expired = await later.status(runs[1]?.run_id as string);
+    expect(expired).toMatchObject({ status: "failed", steps: [{ status: "canceled" }, {}] });
+    expect(expired.error).toMatch(/^expired: the run did not advance for 24 hours/);
+    expect(expired).not.toHaveProperty("next");
+    const fresh = await later.start(URI, { subject: "y" });
+    expect(fresh.status).toBe("running");
+  });
+
+  it("expires idle runs when a new run starts, without listing first", async () => {
+    const { registries, jobs } = setup();
+    const at = (now: number) =>
+      new WorkflowManager({ userId: OWNER, registries, jobs, limits, now: () => now });
+    const t0 = Date.now();
+    await publishWorkflow(registries);
+    await authorize(at(t0), URI);
+    for (let i = 0; i < MAX_ACTIVE_RUNS; i++) await at(t0).start(URI, { subject: "x" });
+    const started = await at(t0 + RUN_IDLE_EXPIRY_MS + 1).start(URI, { subject: "y" });
+    expect(started.status).toBe("running");
   });
 
   it("runs a team skill for a grantee under the grantee's own authorization", async () => {

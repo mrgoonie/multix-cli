@@ -1119,7 +1119,8 @@ instance runs at `https://multix.zuey.me/mcp` (invited GitHub accounts only).
   key that has the `workflows:authorize` scope
   (`/api/v1/workflow-authorizations`, optional `max_cost_usd` for the whole
   run); MCP cannot authorize. Each step is a normal job under the same caps and
-  checks, and a run advances when it is read. See
+  checks, and a run advances when it is read; one nobody reads for 24 hours
+  expires and frees its active slot. See
   [Skill workflows](https://multix.zuey.me/guides/mcp-server/#skill-workflows).
 - Auth: OAuth 2.1 (dynamic client registration, PKCE) with GitHub sign-in.
   Only GitHub logins or verified emails in the `MULTIX_ALLOWED_USERS` secret

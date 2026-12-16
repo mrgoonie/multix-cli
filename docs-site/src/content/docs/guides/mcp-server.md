@@ -806,7 +806,10 @@ command policy, caps, URL guard and spend guard. A step the policy refuses,
 a failed job, a revoked authorization or a skill that no longer serves the
 authorized revision fails the run before its next job starts. An account has
 at most 5 active runs (`busy` otherwise) and 50 stored runs; the oldest
-finished ones are dropped first. Tool errors start with `INVALID_INPUT`,
+finished ones are dropped first. A running run that has not advanced for 24
+hours (nobody read it) expires: when your runs are listed or a new run starts,
+it fails with an `expired: …` error, its current job is canceled and its active
+slot is free again. An expired run is not resumed; start it again. Tool errors start with `INVALID_INPUT`,
 `NOT_FOUND`, `NOT_AUTHORIZED`, `CONFLICT`, `busy` or `UNAVAILABLE`.
 
 ## Configuration
