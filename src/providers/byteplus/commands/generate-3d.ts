@@ -6,6 +6,7 @@
 
 import path from "node:path";
 import type { Command } from "commander";
+import { ValidationError } from "../../../core/errors.js";
 import { resolveImageInput } from "../../../core/image-input.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
@@ -61,14 +62,14 @@ export function registerBytePlusGenerate3DCommand(parent: Command): void {
 
         const images = opts.inputImage ?? [];
         if (images.length > 5) {
-          logger.error("BytePlus 3D supports at most 5 reference images.");
-          process.exit(1);
+          throw new ValidationError("BytePlus 3D supports at most 5 reference images.");
         }
         const imageInputs = await Promise.all(images.map((src) => resolveImageInput(src, logger)));
 
         if (!opts.prompt && imageInputs.length === 0) {
-          logger.error("Provide --prompt and/or --input-image to describe the 3D content.");
-          process.exit(1);
+          throw new ValidationError(
+            "Provide --prompt and/or --input-image to describe the 3D content.",
+          );
         }
 
         const body = buildThreeDTaskBody({
