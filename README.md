@@ -4,7 +4,7 @@ AI multimodal CLI — generate images/video/speech/music, analyze and transcribe
 
 ![Isometric technical illustration of multix media workflows](docs-site/public/images/multix-isometric-banner.png)
 
-Supports **OpenAI** (image, image edits, TTS, STT, optional Codex image driver), **Gemini** (analyze, transcribe, generate, Omni Flash video generation and editing, Flash TTS, Lyria music), **MiniMax** (image, video, speech, music), **OpenRouter** (image generation, image-to-video, TTS, STT), **Leonardo.Ai** (image, video, upscale), **BytePlus** (Seedream image, Seedance video, Hyper3D / Hitem3d 3D), **Cloudflare** (Workers AI image and speech; AI Gateway-routed Replicate video), **ElevenLabs** (TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment), **Fish Audio** (native Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design, voice cloning, voice models), **fal.ai** (generic model runner, image, video, text-to-speech via the fal queue API), and **Atlas Cloud** (any model: image, image edit, video, audio, 3D, with resumable async predictions), **Replicate** (generic model runner, image, video, async prediction status/cancel via the direct Replicate API), **Runway** (Gen-4.5 and Gen-4 Turbo video, Gen-4 images, resumable task status/cancel), **HeyGen** (v3 Video Agent prompt-to-video, scripted avatar videos, video translation, lipsync, TTS), **Sume** (any image or video model in Sume's catalog, including lip-sync and captions, on one key, with resumable or cancellable jobs), **TopView** (Legacy API product marketing videos, talking and product avatars, product shots; API Platform models such as Seedance, Wan and GPT Image 2), **ToAPIs** (reseller: Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux and more on one key).
+Supports **OpenAI** (image, image edits, TTS, STT, optional Codex image driver), **Gemini** (analyze, transcribe, generate, Omni Flash video generation and editing, Flash TTS, Lyria music), **MiniMax** (image, video, speech, music), **OpenRouter** (image generation, image-to-video, TTS, STT), **Leonardo.Ai** (image, video, upscale), **BytePlus** (Seedream image, Seedance video, Hyper3D / Hitem3d 3D), **Cloudflare** (Workers AI image and speech; AI Gateway-routed Replicate video), **ElevenLabs** (TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment), **Fish Audio** (native Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design, voice cloning, voice models), **fal.ai** (generic model runner, image, video, text-to-speech via the fal queue API), and **Atlas Cloud** (any model: image, image edit, video, audio, 3D, with resumable async predictions), **Replicate** (generic model runner, image, video, async prediction status/cancel via the direct Replicate API), **Runway** (Gen-4.5 and Gen-4 Turbo video, Gen-4 images, resumable task status/cancel), **HeyGen** (v3 Video Agent prompt-to-video, scripted avatar videos, video translation, lipsync, TTS), **Sume** (any image or video model in Sume's catalog, including lip-sync and captions, on one key, with resumable or cancellable jobs), **TopView** (Legacy API product marketing videos, talking and product avatars, product shots; API Platform models such as Seedance, Wan and GPT Image 2), **ToAPIs** (reseller: Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux and more on one key), **WaveSpeedAI** (Seed3D 2.0, Tripo H3.1, Hunyuan3D and Meshy 3D, plus any model by ID, with resumable predictions).
 
 ## Documentation
 
@@ -193,6 +193,8 @@ Set at least one provider key. Add to `.env` in your project root or `~/.multix/
 | `SUME_IMAGE_MODEL` / `SUME_VIDEO_MODEL` | No | Default `multix sume image` / `video` model. No built-in default: pass `-m` or set these (`multix sume models` lists IDs) |
 | `TOPVIEW_API_KEY` / `TOPVIEW_UID` | For TopView Legacy API | Both from [TopView API Settings](https://www.topview.ai/api-settings); billed in plan credits |
 | `TOPVIEW_PLATFORM_API_KEY` | For TopView API Platform | [TopView API Platform](https://platform.topview.ai); separate USD balance, not interchangeable with the Legacy key |
+| `WAVESPEED_API_KEY` | For WaveSpeedAI | [WaveSpeedAI access keys](https://wavespeed.ai/accesskey) |
+| `WAVESPEED_BASE_URL` | No | Override WaveSpeedAI API root (default `https://api.wavespeed.ai/api/v3`) |
 | `TOAPIS_API_KEY` | For ToAPIs | [ToAPIs dashboard](https://toapis.com/dashboard/tokens) (reseller, USD balance) |
 | `TOAPIS_BASE_URL` | No | Override ToAPIs API root (default `https://toapis.com`) |
 | `TOAPIS_IMAGE_MODEL` / `TOAPIS_VIDEO_MODEL` | No | Default `multix toapis image` / `video` model (default `doubao-seedream-4-5` / `seedance-2-fast`) |
@@ -924,6 +926,31 @@ multix toapis upload <file>                                   # prints a public 
 - `--estimate` / `--max-cost` use recorded ToAPIs list prices; the receipt records the settled `billing.cost_usd`. There is no balance command.
 - Full reference: [ToAPIs commands](https://multix.zuey.me/commands/toapis/).
 
+### `multix wavespeed`
+
+[WaveSpeedAI](https://wavespeed.ai) (`WAVESPEED_API_KEY`) runs asynchronous predictions on one key. `wavespeed 3d` covers Seed3D 2.0, Tripo H3.1 (image, text and 2-4 view multiview), Hunyuan3D 3.1 Rapid and Meshy v7/v7.1; `wavespeed run` takes any model ID with its own JSON input.
+
+```bash
+multix wavespeed models                                                    # curated 3D model IDs
+multix wavespeed 3d --ref ./object.png                                     # Seed3D 2.0 (default with --ref)
+multix wavespeed 3d "a wooden chest"                                       # Tripo H3.1 text-to-3D (default without --ref)
+multix wavespeed 3d --ref ./front.png --ref ./left.png -m tripo3d/h3.1/multiview-to-3d --detach
+multix wavespeed status <predictionId> --wait                             # resume without resubmitting
+multix wavespeed run bytedance/seed3d-2.0/image-to-3d --file image=./object.png --input '{"subdivision_level":"high"}'
+multix wavespeed upload ./object.png                                       # prints a media URL
+```
+
+- Local images are uploaded through WaveSpeedAI's two-step upload: the API key only requests a signed storage URL, and the bytes go to that URL without the key.
+- A submit whose outcome is unknown (dropped connection, 5xx) is never retried, since the job may already be billed; check your WaveSpeedAI prediction history or resume with `status`.
+- The JSON printed after a download carries `provider_reported_price` only when WaveSpeedAI reports one; a model page's list price is not the charge for a given run.
+
+For typed 3D on fal.ai (Tripo H3.1, Hi3D v3.0/v2.1, Hunyuan3D 3.1 Pro/Rapid, Meshy v7/v7.1) use `multix fal 3d`:
+
+```bash
+multix fal 3d --ref ./object.png -m hitem3d/hi3d/v3.0/image-to-3d --input '{"resolution":"2048quality"}'
+multix fal 3d --ref ./object.png -m fal-ai/hunyuan-3d/v3.1/pro/image-to-3d
+```
+
 ### `multix speech`
 
 One text-to-speech interface over Gemini, OpenAI, ElevenLabs, MiniMax, Atlas Cloud, Fish Audio, OpenRouter and fal.ai. The provider commands above are unchanged; `speech` adds one set of flags, checks the request against the chosen model's documented capabilities before calling it, and never switches provider on its own.
@@ -1283,19 +1310,3 @@ npm test
 ## License
 
 MIT — see [LICENSE](LICENSE).
-
-### WaveSpeedAI and fal.ai 3D generation
-
-Set `WAVESPEED_API_KEY` or `FAL_KEY` and run `multix check`. The WaveSpeedAI client supports asynchronous prediction jobs, local image/media uploads, downloading model assets and resuming without resubmitting.
-
-```bash
-multix wavespeed models
-multix wavespeed 3d --ref ./object.png --model bytedance/seed3d-2.0/image-to-3d
-multix wavespeed 3d "a wooden chest" --model tripo3d/h3.1/text-to-3d
-multix wavespeed 3d --ref ./front.png --ref ./side.png --model tripo3d/h3.1/multiview-to-3d --detach
-multix wavespeed status PREDICTION_ID --wait
-multix fal 3d --ref ./object.png --model hitem3d/hi3d/v3.0/image-to-3d
-multix fal 3d --ref ./object.png --model fal-ai/hunyuan-3d/v3.1/pro/image-to-3d
-```
-
-See [WaveSpeedAI 3D docs](docs-site/src/content/docs/commands/wavespeed.md) for model-specific inputs and safe retries. A catalog unit price is not necessarily the final charge for a textured 3D model.

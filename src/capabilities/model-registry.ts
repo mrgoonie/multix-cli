@@ -348,7 +348,7 @@ function atlasKlingPreview(
   };
 }
 
-const THREE_D_VERIFIED_DATE = "2026-11-12";
+const THREE_D_VERIFIED_DATE = "2026-12-16";
 const WAVE_3D_CAPABILITIES: readonly ModelCapability[] = WAVESPEED_3D_MODELS.map((spec) => ({
   provider: "wavespeed",
   model: spec.id,
@@ -383,7 +383,7 @@ const FAL_3D_CAPABILITIES: readonly ModelCapability[] = FAL_3D_PRESETS.map((spec
       : {
           [spec.field]: { type: spec.field === "image_urls" ? "array" : "string", required: true },
         },
-  outputs: [{ field: "model_mesh", modality: "3d", formats: ["glb", "fbx", "obj", "stl", "usdz"] }],
+  outputs: [{ field: spec.output, modality: "3d", formats: [...spec.formats] }],
   async: true,
   source: { url: falSchema(spec.id), verified_at: THREE_D_VERIFIED_DATE },
 }));

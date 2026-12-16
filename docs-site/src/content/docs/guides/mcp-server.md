@@ -152,6 +152,7 @@ see. `multix_catalog` marks them with `uncapped_spend` (on the command, or on
 the option that makes a run uncapped):
 
 - pass-through request bodies: `fal run`, `replicate run`, `atlas run`,
+  `wavespeed run`, `--input` of `fal 3d` and `wavespeed 3d`,
   `heygen run`, `topview run`, `--input` of `replicate image` and
   `replicate video`, `--input` / `--text-field` of `fal tts`, `--param` of
   `sume image`, `--provider-options` of `openrouter tts`, and the raw model
@@ -290,6 +291,13 @@ resume later with `sume status <id> --wait --download`,
 `--duration` and `--resolution`; a `--param` field is treated as uncapped
 spend. See [ToAPIs](/commands/toapis/).
 
+**3D on fal.ai and WaveSpeedAI.** `fal 3d`, `wavespeed 3d`, `wavespeed run`,
+`wavespeed status`, `wavespeed models` and `wavespeed upload` run remotely.
+Give `--ref` as a public URL. The `--model` of `fal 3d` and `wavespeed 3d`
+must be one of their presets (`multix wavespeed models`, `multix models --task 3d`). `wavespeed run --file`
+is not available remotely; put URLs in `--input`. See
+[WaveSpeedAI](/commands/wavespeed/).
+
 **Speech.** `speech generate` must name `--provider`. The job gets only the
 keys of the providers named by `--provider` and `--fallback`, not every speech
 key you saved. Give `--text-file` as an `https://` URL in `inputs`.
@@ -334,7 +342,7 @@ Worker, and keys set there are ignored.
   `ARK_API_KEY` as fallback, ElevenLabs, fal.ai, Atlas Cloud, Replicate with
   `REPLICATE_API_KEY` as fallback, Runway's `RUNWAYML_API_SECRET` as
   "API secret", HeyGen, Sume, TopView with `TOPVIEW_API_KEY` and
-  `TOPVIEW_UID`, TopView Platform, and ToAPIs), plus the Cloudflare Workers AI
+  `TOPVIEW_UID`, TopView Platform, ToAPIs, and WaveSpeedAI), plus the Cloudflare Workers AI
   account ID, API token and optional AI Gateway ID.
   `TOPVIEW_UID` is an account ID, not a secret, so it has a plain text input
   instead of a password field. A `topview` job gets all three TopView values;

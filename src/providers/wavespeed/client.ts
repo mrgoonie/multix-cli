@@ -1,4 +1,8 @@
-import { resolveProviderBaseUrl, resolveRoutedKey } from "../../core/env-loader.js";
+/**
+ * Runtime-neutral WaveSpeedAI REST client: no node:* imports and no env, fs or
+ * logger access (the command layer resolves the key and base URL). It never
+ * retries a paid POST submission.
+ */
 import {
   ConfigError,
   HttpError,
@@ -6,7 +10,6 @@ import {
   ProviderError,
   ProviderJobFailedError,
 } from "../../core/errors.js";
-/** Runtime-neutral WaveSpeedAI REST client; never retries paid POST submissions. */
 import { fetchJson } from "../../core/fetch-json.js";
 import { checkUrlSafety } from "../../core/url-safety.js";
 import { WAVESPEED_ROUTING, validateWaveModelId } from "./models.js";
@@ -149,13 +152,16 @@ export class WaveSpeedClient {
     if (url.protocol !== "https:" || url.username || url.password)
       throw new ProviderError("Untrusted WaveSpeedAI upload ticket", "wavespeed");
     checkUrlSafety(url.toString(), { provider: "wavespeed", action: "upload to" });
+    const method = (ticket.upload.method ?? "PUT").toUpperCase();
+    if (method !== "PUT" && method !== "POST")
+      throw new ProviderError("Untrusted WaveSpeedAI upload method", "wavespeed");
     const headers = Object.fromEntries(
       Object.entries(ticket.upload.headers ?? {}).filter(
         ([name]) => name.toLowerCase() !== "authorization",
       ),
     );
     const response = await this.fetcher(url, {
-      method: ticket.upload.method ?? "PUT",
+      method,
       headers,
       body,
       redirect: "manual",
@@ -171,15 +177,6 @@ export class WaveSpeedClient {
     checkUrlSafety(ticket.download_url, { provider: "wavespeed", action: "fetch" });
     return ticket.download_url;
   }
-}
-
-export function createWaveSpeedClient(): WaveSpeedClient {
-  const key = resolveRoutedKey(WAVESPEED_ROUTING);
-  if (!key)
-    throw new ConfigError(
-      "WAVESPEED_API_KEY is not set. Get one at https://wavespeed.ai/accesskey",
-    );
-  return new WaveSpeedClient(key, resolveProviderBaseUrl(WAVESPEED_ROUTING));
 }
 
 export function waveOutputUrls(result: WavePrediction): string[] {

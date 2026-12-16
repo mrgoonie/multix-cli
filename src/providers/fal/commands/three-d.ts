@@ -5,6 +5,8 @@ import { ProviderError, ValidationError } from "../../../core/errors.js";
 import { parseJsonInput } from "../../../core/json-input.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
+import { checkUrlSafety } from "../../../core/url-safety.js";
+import { parseWaitTimeoutMs } from "../../../core/wait-timeout.js";
 import { createFalClient, requireFalKey } from "../client.js";
 import { inspectLocalMedia, uploadLocalFile } from "../local-files.js";
 import { buildReceipt, persistReceipt } from "../request-receipt.js";
@@ -67,11 +69,15 @@ export function registerFal3dCommand(parent: Command): void {
         const model =
           opts.model ?? (opts.ref.length ? "tripo3d/h3.1/image-to-3d" : "tripo3d/h3.1/text-to-3d");
         buildFal3dInput(model, prompt, opts.ref); // reject invalid shape before upload/billing
+        const waitTimeoutMs = parseWaitTimeoutMs(opts.waitTimeout);
         const logger = createLogger({ verbose: !!opts.verbose, stderr: true });
         const extra = opts.input ? parseJsonInput(opts.input) : {};
         const refs = await Promise.all(
           opts.ref.map(async (ref) => {
-            if (ref.startsWith("https://")) return ref;
+            if (ref.startsWith("https://")) {
+              checkUrlSafety(ref, { provider: "fal", action: "fetch" });
+              return ref;
+            }
             if (ref.includes("://"))
               throw new ValidationError("Use a local file or https:// image URL");
             const file = await inspectLocalMedia(ref);
@@ -101,7 +107,7 @@ export function registerFal3dCommand(parent: Command): void {
           model,
           input,
           logger,
-          waitTimeoutMs: Number(opts.waitTimeout),
+          waitTimeoutMs,
           download: opts.download,
         });
         if (opts.download === false) {

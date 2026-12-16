@@ -19,7 +19,7 @@ hero:
 ## Một CLI cho workflow media thực tế
 
 `multix` hỗ trợ OpenAI, Gemini, MiniMax, OpenRouter, Leonardo, BytePlus,
-Cloudflare, ElevenLabs, fal.ai, Replicate, Runway, HeyGen, Sume, TopView và ToAPIs mà không biến
+Cloudflare, ElevenLabs, fal.ai, Replicate, Runway, HeyGen, Sume, TopView, ToAPIs và WaveSpeedAI mà không biến
 credential provider thành framework phức tạp.
 
 ```bash

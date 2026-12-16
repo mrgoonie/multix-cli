@@ -36,6 +36,33 @@ multix wavespeed status PREDICTION_ID --wait
 
 Không tự động gọi lại POST khi không biết tác vụ đã được nhận hay chưa, để tránh bị tính tiền hai lần. Có thể tiếp tục truy vấn bằng `status`.
 
+## Tùy chọn
+
+| Cờ | Dùng với | Ý nghĩa |
+|---|---|---|
+| `-m, --model <id>` | `3d` | ID preset. Mặc định: Seed3D 2.0 khi có `--ref`, Tripo H3.1 text-to-3D khi không có |
+| `--ref <path\|url>` | `3d` | Ảnh tham chiếu; lặp lại cho model nhiều góc nhìn. Tệp cục bộ được tải lên trước |
+| `--input <json\|@file>` | `3d`, `run` | Trường bổ sung của model, gửi nguyên văn |
+| `--file <field=path>` | `run` | Tải tệp cục bộ vào một trường; `field[]=path` nối vào mảng |
+| `--detach` | `3d`, `run` | In ID prediction đã được nhận rồi thoát |
+| `--no-download` | `3d`, `run`, `status` | In JSON prediction gốc thay vì lưu tệp |
+| `--output <file>` / `--output-dir <dir>` | `3d`, `run`, `status` | Nơi lưu; `--output` chỉ dùng khi có đúng một tệp kết quả |
+| `--wait-timeout <ms>` | `3d`, `run`, `status` | Giới hạn thời gian polling (mặc định 900000); phải là số nguyên dương |
+
+Hình dạng input được kiểm tra trước mọi lần tải lên hay request tính phí: model ảnh nhận một
+`--ref` và không nhận prompt, model văn bản nhận prompt và không nhận `--ref`.
+`enable_base64_output` bị từ chối trừ khi có `--no-download`, vì output base64 không để lại
+tệp nào để tải sau khi lần chạy đã bị tính tiền.
+
+Tệp cục bộ được tải lên qua URL lưu trữ có chữ ký; URL đó không bao giờ nhận API key của WaveSpeedAI.
+
+## Tải lên và chạy model bất kỳ
+
+```sh
+multix wavespeed upload ./object.png        # in ra {"url": ...}
+multix wavespeed run tripo3d/h3.1/image-to-3d --input '{"image":"https://example.com/a.png","texture_quality":"detailed"}'
+```
+
 ## Các model qua fal.ai
 
 ```sh

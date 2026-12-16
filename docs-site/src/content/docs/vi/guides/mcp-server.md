@@ -150,7 +150,7 @@ các giới hạn trên nhìn thấy. `multix_catalog` đánh dấu chúng bằn
 hạn):
 
 - body request chuyển thẳng tới provider: `fal run`, `replicate run`,
-  `atlas run`, `heygen run`, `topview run`, `--input` của `replicate image`
+  `atlas run`, `wavespeed run`, `--input` của `fal 3d` và `wavespeed 3d`, `heygen run`, `topview run`, `--input` của `replicate image`
   và `replicate video`, `--input` / `--text-field` của `fal tts`,
   `--param` của `sume image`, `--provider-options` của `openrouter tts`, và
   `--flags` (cờ model thô) của `byteplus generate-3d`;
@@ -285,6 +285,14 @@ không chờ: đặt `"wait": true` trong `options`, hoặc tiếp tục sau b�
 `topview prediction <id> --wait --download`. Xem
 [Sume](/vi/commands/sume/) và [TopView](/vi/commands/topview/).
 
+**3D trên fal.ai và WaveSpeedAI.** `fal 3d`, `wavespeed 3d`, `wavespeed run`,
+`wavespeed status`, `wavespeed models` và `wavespeed upload` chạy được từ xa.
+Truyền `--ref` dưới dạng URL công khai. `--model` của `fal 3d` và
+`wavespeed 3d` phải là một preset của chúng (`multix wavespeed models`,
+`multix models --task 3d`).
+`wavespeed run --file` không dùng được từ xa; đưa URL vào `--input`. Xem
+[WaveSpeedAI](/vi/commands/wavespeed/).
+
 **ToAPIs.** `toapis image`, `toapis video`, `toapis upload`, `toapis status`,
 `toapis models` và `toapis quote` chạy được từ xa. Truyền `--image`,
 `--first-frame` và `--last-frame` dưới dạng URL công khai. Job giới hạn
@@ -334,7 +342,7 @@ bị bỏ qua.
   dự phòng, ElevenLabs, fal.ai, Atlas Cloud, Replicate với `REPLICATE_API_KEY`
   làm tên dự phòng, Runway với `RUNWAYML_API_SECRET` mang nhãn "API secret",
   HeyGen, Sume, TopView với `TOPVIEW_API_KEY` và `TOPVIEW_UID`, TopView
-  Platform, và ToAPIs), cùng account ID, API token và AI Gateway ID (tùy chọn) của
+  Platform, ToAPIs và WaveSpeedAI), cùng account ID, API token và AI Gateway ID (tùy chọn) của
   Cloudflare Workers AI. `TOPVIEW_UID` là account ID chứ không phải secret,
   nên được nhập bằng ô văn bản thường thay vì ô mật khẩu. Một job `topview`
   nhận cả ba giá trị TopView; các lệnh Legacy cần `TOPVIEW_API_KEY` và

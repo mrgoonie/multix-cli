@@ -1,6 +1,6 @@
 ---
 name: multix
-description: AI multimodal CLI (multix) — generate and edit images, generate, edit and extend video, text-to-speech, speech-to-text, voice cloning, music and sound effects, multi-character dialogue audio, 3D models, media analysis and document-to-Markdown conversion, ffmpeg/ImageMagick media optimization, offline media QA receipts, and self-update. Use whenever the user wants to create, edit, or transform images/video/audio/3D/documents from a CLI or the multix remote MCP server, or mentions any of OpenAI, Codex image driver, Gemini, Nano Banana, Gemini Omni, Veo, Lyria, OpenRouter, MiniMax, Hailuo, Leonardo, BytePlus, Seedream, Seedance, Hyper3D, Kling, Flux, Cloudflare Workers AI, AI Gateway, fal.ai, Atlas Cloud, Replicate, Runway, Gen-4.5, HeyGen, avatar video, lipsync, dubbing, Sume, TopView, ToAPIs, product marketing video, product avatar, product photos, ElevenLabs, Fish Audio, Drama 3, i2i, i2v, text-to-video, TTS, STT, transcription, updating/upgrading multix, or batch media optimization.
+description: AI multimodal CLI (multix) — generate and edit images, generate, edit and extend video, text-to-speech, speech-to-text, voice cloning, music and sound effects, multi-character dialogue audio, 3D models, media analysis and document-to-Markdown conversion, ffmpeg/ImageMagick media optimization, offline media QA receipts, and self-update. Use whenever the user wants to create, edit, or transform images/video/audio/3D/documents from a CLI or the multix remote MCP server, or mentions any of OpenAI, Codex image driver, Gemini, Nano Banana, Gemini Omni, Veo, Lyria, OpenRouter, MiniMax, Hailuo, Leonardo, BytePlus, Seedream, Seedance, Hyper3D, Kling, Flux, Cloudflare Workers AI, AI Gateway, fal.ai, Atlas Cloud, Replicate, Runway, Gen-4.5, HeyGen, avatar video, lipsync, dubbing, Sume, TopView, ToAPIs, WaveSpeedAI, product marketing video, product avatar, product photos, ElevenLabs, Fish Audio, Drama 3, i2i, i2v, text-to-video, TTS, STT, transcription, updating/upgrading multix, or batch media optimization.
 version: 1.30.2 # x-release-please-version
 license: MIT
 metadata:
@@ -62,7 +62,7 @@ This file covers what every task shares: the protocol above, setup, keys, output
 | `speech-production` | [speech-production/SKILL.md](speech-production/SKILL.md) | `multix speech`, provider TTS, Fish Audio, voice cloning, STT/transcription, music and SFX, `multix scene` dialogue |
 | `media-qa` | [media-qa/SKILL.md](media-qa/SKILL.md) | Optimize/convert/split/batch media; offline inspect, verify, frames and sha256-bound QA receipts |
 | `document-conversion` | [document-conversion/SKILL.md](document-conversion/SKILL.md) | Documents to Markdown; Gemini analyze/transcribe/extract on media and docs |
-| `3d-generation` | [3d-generation/SKILL.md](3d-generation/SKILL.md) | 3D models from images or a prompt (BytePlus Hyper3D / Hitem3d) |
+| `3d-generation` | [3d-generation/SKILL.md](3d-generation/SKILL.md) | 3D models from images or a prompt: WaveSpeedAI (Seed3D, Tripo, Hunyuan3D, Meshy), fal.ai `fal 3d`, Atlas Cloud, BytePlus Hyper3D / Hitem3d |
 
 ## When to use
 
@@ -106,6 +106,7 @@ TOPVIEW_API_KEY       # TopView Legacy API (plan credits), with TOPVIEW_UID; htt
 TOPVIEW_UID           # TopView account id sent with TOPVIEW_API_KEY
 TOPVIEW_PLATFORM_API_KEY # TopView API Platform (separate USD balance); https://platform.topview.ai
 TOAPIS_API_KEY        # ToAPIs reseller (image/video from many vendors, USD balance); https://toapis.com/dashboard/tokens
+WAVESPEED_API_KEY     # WaveSpeedAI (Seed3D/Tripo/Hunyuan/Meshy 3D, any model by ID); https://wavespeed.ai/accesskey
 CLOUDFLARE_ACCOUNT_ID # Cloudflare Workers AI / AI Gateway account
 CLOUDFLARE_API_TOKEN  # Cloudflare Workers AI / AI Gateway token
 # Video additionally requires CLOUDFLARE_AI_GATEWAY_ID and REPLICATE_API_TOKEN.
@@ -271,6 +272,7 @@ Task-specific model defaults are listed in each task skill.
 | `RUNWAY_VIDEO_MODEL` / `RUNWAY_IMAGE_MODEL` | Runway default models (default `gen4.5`, `gen4_image`) |
 | `SUME_BASE_URL` | Override Sume API root (default `https://api.sume.com`) |
 | `SUME_IMAGE_MODEL` / `SUME_VIDEO_MODEL` | Sume default models; no built-in default, so without these or `-m` the command refuses |
+| `WAVESPEED_BASE_URL` | Override WaveSpeedAI API root (default `https://api.wavespeed.ai/api/v3`) |
 | `TOAPIS_BASE_URL` | Override ToAPIs API root (default `https://toapis.com`) |
 | `TOAPIS_IMAGE_MODEL` / `TOAPIS_VIDEO_MODEL` | ToAPIs default models (default `doubao-seedream-4-5`, `seedance-2-fast`) |
 | `TOPVIEW_BASE_URL` / `TOPVIEW_PLATFORM_BASE_URL` | Override TopView Legacy API root (default `https://api.topview.ai`) / API Platform root (default `https://platform-backend.topview.ai`) |

@@ -46,6 +46,31 @@ A failed submit with uncertain status is **not retried automatically** because t
 
 Prices shown on model pages are not necessarily the final billed cost. Do not assume a catalog unit price equals one generation.
 
+## Options
+
+| Flag | Applies to | Meaning |
+|---|---|---|
+| `-m, --model <id>` | `3d` | Preset ID. Default: Seed3D 2.0 with `--ref`, Tripo H3.1 text-to-3D without |
+| `--ref <path\|url>` | `3d` | Reference image; repeat for multi-view models. Local files are uploaded first |
+| `--input <json\|@file>` | `3d`, `run` | Extra model fields, sent as-is |
+| `--file <field=path>` | `run` | Upload a local file into a field; `field[]=path` appends to an array |
+| `--detach` | `3d`, `run` | Print the accepted prediction ID and return |
+| `--no-download` | `3d`, `run`, `status` | Print the raw prediction JSON instead of saving files |
+| `--output <file>` / `--output-dir <dir>` | `3d`, `run`, `status` | Where to save; `--output` needs exactly one output file |
+| `--wait-timeout <ms>` | `3d`, `run`, `status` | Polling limit (default 900000); must be a positive whole number |
+
+Shapes are checked before any upload or paid request: an image model takes one
+`--ref` and no prompt, a text model a prompt and no `--ref`. `enable_base64_output`
+is refused unless you pass `--no-download`, because base64 outputs leave nothing
+to download after the run is billed.
+
+## Upload and any model
+
+```sh
+multix wavespeed upload ./object.png        # prints {"url": ...}
+multix wavespeed run tripo3d/h3.1/image-to-3d --input '{"image":"https://example.com/a.png","texture_quality":"detailed"}'
+```
+
 ## fal.ai alternatives
 
 The existing fal client now also has a typed 3D command:

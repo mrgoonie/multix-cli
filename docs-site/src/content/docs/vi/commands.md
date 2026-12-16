@@ -26,6 +26,7 @@ description: Chọn nhóm lệnh multix phù hợp với workflow media của b�
 | [Sume](/vi/commands/sume/) | Ảnh và video (gồm lip-sync và phụ đề) từ catalog model của Sume với một key, ước tính chi phí trước khi chạy, cùng status/cancel job. |
 | [TopView](/vi/commands/topview/) | Video marketing sản phẩm, avatar nói, avatar cầm sản phẩm và ảnh sản phẩm (Legacy API), cùng các model của API Platform như Seedance, Wan và GPT Image 2. |
 | [Generate](/vi/commands/generate/) | Ảnh, video, lip-sync và upscale trên 14 provider với một bộ flag, routing tường minh và kiểm tra input trước mọi request. |
+| [WaveSpeedAI](/vi/commands/wavespeed/) | Model 3D với Seed3D 2.0, Tripo H3.1, Hunyuan3D và Meshy, chạy model bất kỳ theo ID, tải tệp lên và prediction tiếp tục được. |
 | [ToAPIs](/vi/commands/toapis/) | Model ảnh và video của nhiều nhà cung cấp (Seedance, Veo, Kling, Wan, gpt-image, ảnh Gemini, Seedream, Flux) bằng một key qua bên bán lại ToAPIs, kèm báo giá và status tác vụ. |
 | [Speech](/vi/commands/speech/) | Text-to-speech trên Gemini, OpenAI, ElevenLabs, MiniMax, Atlas Cloud hoặc Fish Audio với một bộ flag, kiểm tra khả năng của model và fallback phải tự bật. |
 | [Scene](/vi/commands/scene/) | Audio hội thoại nhiều nhân vật: voice profile, take được cache theo từng câu, duyệt take và xuất stem. |

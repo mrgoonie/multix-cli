@@ -2,20 +2,43 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Command } from "commander";
-import { ProviderError, ValidationError } from "../../../core/errors.js";
+import { resolveProviderBaseUrl, resolveRoutedKey } from "../../../core/env-loader.js";
+import { ConfigError, ProviderError, ValidationError } from "../../../core/errors.js";
 import { downloadToFile } from "../../../core/http-client.js";
 import { parseJsonInput } from "../../../core/json-input.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { checkUrlSafety } from "../../../core/url-safety.js";
+import { parseWaitTimeoutMs } from "../../../core/wait-timeout.js";
 import { inspectLocalMedia } from "../../fal/local-files.js";
+import { type WavePrediction, WaveSpeedClient, waveOutputUrls } from "../client.js";
 import {
-  type WavePrediction,
-  type WaveSpeedClient,
-  createWaveSpeedClient,
-  waveOutputUrls,
-} from "../client.js";
-import { WAVESPEED_3D_MODELS, WAVESPEED_DEFAULT_3D_MODEL, wave3dModel } from "../models.js";
+  WAVESPEED_3D_MODELS,
+  WAVESPEED_DEFAULT_3D_MODEL,
+  WAVESPEED_ROUTING,
+  wave3dModel,
+} from "../models.js";
+
+/** Resolve the key and base URL here so the client itself stays runtime-neutral. */
+export function createWaveSpeedClient(): WaveSpeedClient {
+  const key = resolveRoutedKey(WAVESPEED_ROUTING);
+  if (!key)
+    throw new ConfigError(
+      "WAVESPEED_API_KEY is not set. Get one at https://wavespeed.ai/accesskey",
+    );
+  return new WaveSpeedClient(key, resolveProviderBaseUrl(WAVESPEED_ROUTING));
+}
+
+/**
+ * Refuse inputs that would make a paid job's outputs undownloadable: base64
+ * outputs are not URLs, so the run would be billed and then fail to save.
+ */
+function assertDownloadableInput(input: Record<string, unknown>, download: boolean): void {
+  if (download && input.enable_base64_output === true)
+    throw new ValidationError(
+      "enable_base64_output returns no downloadable URL; drop it or pass --no-download",
+    );
+}
 
 const collect = (v: string, previous: string[]) => [...previous, v];
 interface Flags {
@@ -166,7 +189,7 @@ async function generate(
     const result =
       submitted.status === "completed"
         ? submitted
-        : await client.wait(submitted.id, { timeoutMs: Number(flags.waitTimeout) });
+        : await client.wait(submitted.id, { timeoutMs: parseWaitTimeoutMs(flags.waitTimeout) });
     await printOrDownload(result, flags);
   } catch (error) {
     logger.error(
@@ -203,7 +226,9 @@ export function registerWaveSpeedCommands(root: Command): void {
       .option("--file <field=path>", "Upload an image to field; field[]=path appends", collect, []),
   ).action(async (model: string, flags: Flags) => {
     if (!flags.input && !flags.file.length) throw new ValidationError("Provide --input or --file");
+    parseWaitTimeoutMs(flags.waitTimeout);
     const input = flags.input ? parseJsonInput(flags.input) : {};
+    assertDownloadableInput(input, flags.download);
     const client = createWaveSpeedClient();
     await applyFileFlags(client, input, flags.file);
     await generate(client, model, input, flags);
@@ -220,7 +245,9 @@ export function registerWaveSpeedCommands(root: Command): void {
     const model =
       flags.model ?? (flags.ref.length ? WAVESPEED_DEFAULT_3D_MODEL : "tripo3d/h3.1/text-to-3d");
     buildWave3dInput(model, prompt, flags.ref); // preflight before any billable upload
+    parseWaitTimeoutMs(flags.waitTimeout);
     const extra = flags.input ? parseJsonInput(flags.input) : {};
+    assertDownloadableInput(extra, flags.download);
     const client = createWaveSpeedClient();
     const refs = await Promise.all(flags.ref.map((input) => uploadMedia(client, input)));
     await generate(client, model, buildWave3dInput(model, prompt, refs, extra), flags);
@@ -235,10 +262,9 @@ export function registerWaveSpeedCommands(root: Command): void {
     .option("--output <file>", "Exact file path for one output")
     .option("--wait-timeout <ms>", "Maximum polling duration (ms)", "900000")
     .action(async (id: string, flags: Flags) => {
+      const timeoutMs = parseWaitTimeoutMs(flags.waitTimeout);
       const client = createWaveSpeedClient();
-      const result = flags.wait
-        ? await client.wait(id, { timeoutMs: Number(flags.waitTimeout) })
-        : await client.result(id);
+      const result = flags.wait ? await client.wait(id, { timeoutMs }) : await client.result(id);
       if (flags.wait && result.status === "completed") await printOrDownload(result, flags);
       else console.log(JSON.stringify(result, null, 2));
     });

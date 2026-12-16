@@ -1,4 +1,6 @@
-/** WaveSpeedAI 3D endpoints verified against each provider's model API page. */
+/** WaveSpeedAI 3D endpoints verified against each model page's request schema. */
+import { ValidationError } from "../../core/errors.js";
+
 export const WAVESPEED_ROUTING = {
   name: "WAVESPEED_BASE_URL",
   defaultUrl: "https://api.wavespeed.ai/api/v3",
@@ -40,7 +42,7 @@ export const WAVESPEED_3D_MODELS: readonly Wave3DModel[] = [
     mode: "multi-image",
     field: "images",
     maxImages: 4,
-    source: "https://wavespeed.ai/tripo-3d-studio",
+    source: "https://wavespeed.ai/models/tripo3d/h3.1/multiview-to-3d",
   },
   {
     id: "wavespeed-ai/hunyuan-3d-v3.1/image-to-3d-rapid",
@@ -93,7 +95,7 @@ export function validateWaveModelId(id: string): string {
     !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*(\/[a-zA-Z0-9][a-zA-Z0-9_.-]*){1,5}$/.test(id) ||
     id.split("/").some((part) => part === "." || part === "..")
   ) {
-    throw new Error("Invalid WaveSpeedAI model ID");
+    throw new ValidationError("Invalid WaveSpeedAI model ID");
   }
   return id;
 }

@@ -23,20 +23,36 @@ multix byteplus 3d --input-image ./front.png ./side.png --prompt "Generate from 
 
 The default model is set by `BYTEPLUS_3D_MODEL` (see the environment table in [../SKILL.md](../SKILL.md#environment-variables-selected)).
 
-## WaveSpeedAI và fal.ai (3D)
+## WaveSpeedAI
 
-Thiết lập `WAVESPEED_API_KEY` hoặc `FAL_KEY` rồi chạy `multix check`. Chọn model theo tác vụ với `multix models --task 3d --ready`.
+Auth is `WAVESPEED_API_KEY`. Defaults: `bytedance/seed3d-2.0/image-to-3d` with `--ref`, `tripo3d/h3.1/text-to-3d` with a prompt only. `multix wavespeed models` lists the verified IDs and their input field.
 
 ```bash
-multix wavespeed models
-multix wavespeed 3d --ref ./object.png --model bytedance/seed3d-2.0/image-to-3d
-multix wavespeed 3d --ref ./front.png --ref ./side.png --model tripo3d/h3.1/multiview-to-3d
-multix wavespeed 3d --ref ./object.png --model meshy/v7.1/image-to-3d --detach
-multix wavespeed status PREDICTION_ID --wait
-multix fal 3d --ref ./object.png --model hitem3d/hi3d/v3.0/image-to-3d --input '{"resolution":"2048quality"}'
-multix fal 3d --ref ./object.png --model fal-ai/hunyuan-3d/v3.1/pro/image-to-3d
+multix wavespeed 3d --ref ./object.png                                          # Seed3D 2.0
+multix wavespeed 3d "a wooden chest" -m meshy/v7.1/text-to-3d
+multix wavespeed 3d --ref ./front.png --ref ./left.png -m tripo3d/h3.1/multiview-to-3d
+multix wavespeed 3d --ref ./object.png -m wavespeed-ai/hunyuan-3d-v3.1/image-to-3d-rapid --detach
+multix wavespeed status <predictionId> --wait                                  # resume; never resubmits
+multix wavespeed 3d --ref ./object.png --input '{"subdivision_level":"high"}'   # model-specific settings
 ```
 
-Tripo multiview cần 2–4 ảnh (mặt trước trước); Meshy multi-image cho phép 1–4 ảnh. Hi3D v2.1 được chọn bằng `--model hitem3d/hi3d/image-to-3d --input '{"model":"hitem3dv2.1","resolution":"1536pro"}'`. Các tùy chọn PBR/texture/geometry truyền qua JSON `--input` theo schema của model.
+- Image models take one `--ref`; Tripo multiview needs 2-4 (front, left, back, right order); Meshy multi-image takes 1-4. Text models take a prompt and no `--ref`. Shapes are checked before any upload or paid request.
+- Local images upload through a signed storage URL that never receives the API key; `https://` URLs pass through.
+- A submit with an unknown outcome is not retried (it may be billed): resume with `status` or check WaveSpeedAI's prediction history.
 
-Không tự động gọi lại POST tạo job có tính phí khi phản hồi không rõ trạng thái; tiếp tục bằng `wavespeed status` hoặc `fal status`/`fal result`. Giá theo đơn vị không được coi là giá phải trả cuối cùng cho mỗi lượt.
+## fal.ai
+
+Auth is `FAL_KEY`. `multix fal 3d` covers Tripo H3.1 (image, text, multiview), Hi3D v3.0 and v2.1, Hunyuan3D 3.1 Pro and Rapid, and Meshy v7/v7.1. Default: `tripo3d/h3.1/image-to-3d` with `--ref`, `tripo3d/h3.1/text-to-3d` without.
+
+```bash
+multix fal 3d --ref ./object.png -m hitem3d/hi3d/v3.0/image-to-3d --input '{"resolution":"2048quality"}'
+multix fal 3d --ref ./object.png -m hitem3d/hi3d/image-to-3d --input '{"model":"hitem3dv2.1","resolution":"1536pro"}'
+multix fal 3d --ref ./object.png -m fal-ai/hunyuan-3d/v3.1/pro/image-to-3d
+multix fal 3d --ref ./a.png --ref ./b.png -m meshy/v7.1/multi-image-to-3d --detach   # resume with fal status / fal result
+```
+
+Output follows each endpoint: Hunyuan3D 3.1 Rapid text-to-3D returns OBJ, Hi3D follows `export_format` (default GLB), Tripo returns GLB or FBX, Meshy and the other Hunyuan presets GLB. `multix models --model <id>` lists the formats.
+
+## Cost
+
+Neither command has a pre-flight price: texture, geometry and PBR settings change the charge. A model page's list price is not the cost of one run; use the provider-reported figure when one is printed.
