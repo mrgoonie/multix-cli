@@ -609,19 +609,8 @@ export const PRICING_CATALOG: PriceEntry[] = [
     verified: true,
     notes: "Billed once per successful POST /v1/voice-design, however many candidates it returns.",
   },
-  {
-    id: "fish/s2.1-pro-free@api",
-    provider: "fish",
-    models: ["s2.1-pro-free"],
-    tier: "api-usage",
-    currency: "USD",
-    region: "global",
-    // Listed at $0 on the pricing page; the free model's limits are not modelled.
-    windows: [{ components: [perM("utf8_bytes", 0)] }],
-    last_checked: "2026-10-27",
-    source: FISH_PRICING,
-    verified: true,
-  },
+  // s2.1-pro-free has no entry: Fish's pricing page no longer lists it and its
+  // deprecations page names s3-pro-free as the replacement, so it stays unknown.
   {
     id: "fish/s1@api",
     provider: "fish",

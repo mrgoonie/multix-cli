@@ -9,6 +9,7 @@
 
 import { ValidationError } from "../../core/errors.js";
 import {
+  FISH_DEPRECATED_TTS_MODELS,
   FISH_LATENCIES,
   FISH_MAX_SPEAKERS,
   FISH_MAX_TEXT_BYTES,
@@ -367,6 +368,12 @@ export function planFishTts(input: FishTtsInput): FishTtsPlan {
   if (utf8Bytes > FISH_MAX_TEXT_BYTES) {
     throw new ValidationError(
       `The text is ${utf8Bytes} UTF-8 bytes; multix sends at most ${FISH_MAX_TEXT_BYTES} per request (split it)`,
+    );
+  }
+  const replacement = FISH_DEPRECATED_TTS_MODELS[model];
+  if (replacement) {
+    warnings.push(
+      `${model} is deprecated: Fish replaced it with ${replacement} and no longer lists a price for it, so the cost is unknown; use --model ${replacement}`,
     );
   }
   const starts = text.split(PHONEME_START).length - 1;

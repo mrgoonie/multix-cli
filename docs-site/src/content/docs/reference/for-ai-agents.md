@@ -255,7 +255,7 @@ Prices as checked on 2026-10-26, ElevenLabs Sound Effects, Music and Speech to T
 | `fish/s3-pro@api` | `s3-pro` | $15 / 1M UTF-8 bytes |
 | `fish/s3-pro-free@api` | `s3-pro-free` | $0 (the free model's limits are not modelled) |
 | `fish/s2-pro@api` | `s2.1-pro`, `s2-pro` | $15 / 1M UTF-8 bytes |
-| `fish/s2.1-pro-free@api` | `s2.1-pro-free` | $0 (the free model's limits are not modelled) |
+| (no entry) | `s2.1-pro-free` | Unknown: deprecated, replaced by `s3-pro-free`; Fish no longer lists a price for it |
 | `fish/s1@api` | `s1` | $15 / 1M UTF-8 bytes |
 | `fish/drama-3@api` | `drama-3` | $10 / 1M UTF-8 bytes (promotion until 2026-11-12T17:00Z), then $50 |
 

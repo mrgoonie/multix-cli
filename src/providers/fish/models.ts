@@ -25,6 +25,15 @@ export const FISH_TTS_MODELS = [
 ] as const;
 export type FishTtsModel = (typeof FISH_TTS_MODELS)[number];
 
+/**
+ * Models Fish has deprecated, with the model it names as the replacement. The
+ * header is still sent as given, but Fish no longer publishes a price for them.
+ * Docs: https://docs.fish.audio/developer-guide/models-pricing/deprecations
+ */
+export const FISH_DEPRECATED_TTS_MODELS: Readonly<Partial<Record<FishTtsModel, FishTtsModel>>> = {
+  "s2.1-pro-free": "s3-pro-free",
+};
+
 export const DEFAULT_FISH_TTS_MODEL: FishTtsModel = "drama-3";
 export const FISH_TTS_MODEL_ENV = "FISH_TTS_MODEL";
 

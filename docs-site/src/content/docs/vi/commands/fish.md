@@ -33,7 +33,7 @@ không gửi voice nào và Fish tự chọn.
 | `s3-pro` | Model Fish khuyên dùng, cũng là model Fish dùng khi header `model` bị thiếu hoặc không khớp chính xác. Hỗ trợ nhiều giọng. |
 | `s3-pro-free` | Cùng model đó, Fish niêm yết giá $0 trong giới hạn sử dụng hợp lý; không dùng được `--latency low`. Hỗ trợ nhiều giọng. |
 | `s2.1-pro` | Hỗ trợ nhiều giọng. |
-| `s2.1-pro-free` | Bản miễn phí của `s2.1-pro`. |
+| `s2.1-pro-free` | Đã ngừng hỗ trợ: Fish thay nó bằng `s3-pro-free` và không còn niêm yết giá cho nó, nên chi phí là không xác định và `--max-cost` từ chối. multix vẫn gửi và cảnh báo; hãy dùng `s3-pro-free`. |
 | `s2-pro` | Hỗ trợ nhiều giọng. |
 | `s1` | Một voice mỗi request; không nhận văn bản nhiều giọng. |
 

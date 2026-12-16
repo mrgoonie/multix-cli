@@ -33,7 +33,7 @@ voice and Fish chooses one.
 | `s3-pro` | Fish's recommended model, and what Fish serves when the `model` header is missing or not an exact match. Multi-speaker capable. |
 | `s3-pro-free` | The same model, listed at $0 by Fish under fair-use limits; `--latency low` is not available on it. Multi-speaker capable. |
 | `s2.1-pro` | Multi-speaker capable. |
-| `s2.1-pro-free` | Free tier of `s2.1-pro`. |
+| `s2.1-pro-free` | Deprecated: Fish replaced it with `s3-pro-free` and no longer lists a price for it, so its cost is unknown and `--max-cost` refuses it. multix still sends it and warns; use `s3-pro-free`. |
 | `s2-pro` | Multi-speaker capable. |
 | `s1` | One voice per request; no multi-speaker text. |
 

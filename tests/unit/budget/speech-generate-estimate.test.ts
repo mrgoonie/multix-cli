@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runtimeDefaults } from "../../../src/agent/cost-preflight.js";
 import { checkBudget, estimateCommand, pricedCommands } from "../../../src/budget/command-cost.js";
+import { resolveRate } from "../../../src/budget/pricing-catalog.js";
 import { SPEECH_ADAPTERS } from "../../../src/commands/speech/speech-adapters.js";
 import { BudgetError } from "../../../src/core/errors.js";
 
@@ -166,8 +167,22 @@ describe("fish tts estimates", () => {
   it("follows --model, the caller's default model and text read from a file", () => {
     const s2 = estimateCommand("fish tts", { text: TEXT, model: "s2.1-pro" }, { at: PROMO });
     expect(s2.expected_usd).toBeCloseTo((bytes * 15) / 1_000_000, 12);
-    const free = estimateCommand("fish tts", {}, { at: PROMO, text: TEXT, model: "s2.1-pro-free" });
+    const free = estimateCommand("fish tts", {}, { at: PROMO, text: TEXT, model: "s3-pro-free" });
     expect(free).toMatchObject({ status: "estimated", expected_usd: 0 });
+  });
+
+  it("does not price the deprecated s2.1-pro-free at $0: Fish no longer lists it", () => {
+    const old = estimateCommand("fish tts", { text: TEXT, model: "s2.1-pro-free" }, { at: LIST });
+    expect(old).toMatchObject({ status: "unknown", reason: "no_price", high_usd: null });
+    expect(old.detail).toMatch(/deprecated: Fish replaced it with s3-pro-free/);
+    expect(() => checkBudget(old, 1, "strict")).toThrow(
+      expect.objectContaining({ code: "BUDGET_UNPROVEN" }),
+    );
+    // speech generate prices Fish through the catalog, which has no entry for it either.
+    expect(resolveRate("fish", "s2.1-pro-free", LIST)).toMatchObject({
+      ok: false,
+      reason: "no_price",
+    });
   });
 
   it("prices s3-pro at USD 15 and s3-pro-free at USD 0 per million UTF-8 bytes", () => {

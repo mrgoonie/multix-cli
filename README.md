@@ -153,7 +153,7 @@ Set at least one provider key. Add to `.env` in your project root or `~/.multix/
 | `BYTEPLUS_API_KEY` | For BytePlus | [BytePlus](https://console.byteplus.com/auth/api-keys) |
 | `ELEVENLABS_API_KEY` | For ElevenLabs | [ElevenLabs](https://elevenlabs.io/app/settings/api-keys) |
 | `FISH_API_KEY` | For Fish Audio | [Fish Audio](https://fish.audio/app/api-keys/) (native API; separate from OpenRouter's `fish-audio/*` models) |
-| `FISH_TTS_MODEL` | No | Default `multix fish tts` / `speech generate --provider fish` model, sent as the exact `model` header: `drama-3` (default), `s3-pro`, `s3-pro-free`, `s2.1-pro`, `s2.1-pro-free`, `s2-pro`, `s1` |
+| `FISH_TTS_MODEL` | No | Default `multix fish tts` / `speech generate --provider fish` model, sent as the exact `model` header: `drama-3` (default), `s3-pro`, `s3-pro-free`, `s2.1-pro`, `s2.1-pro-free` (deprecated, replaced by `s3-pro-free`; unpriced), `s2-pro`, `s1` |
 | `FAL_KEY` | For fal.ai | [fal.ai](https://fal.ai/dashboard/keys) |
 | `FAL_BASE_URL` | No | Override fal queue base (default `https://queue.fal.run`) |
 | `FAL_IMAGE_MODEL` | No | Default fal image model (default `fal-ai/flux/schnell`) |

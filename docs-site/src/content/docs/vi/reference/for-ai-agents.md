@@ -255,7 +255,7 @@ Giá được kiểm tra ngày 2026-10-26, riêng Sound Effects, Music và Speec
 | `fish/s3-pro@api` | `s3-pro` | $15 / 1 triệu byte UTF-8 |
 | `fish/s3-pro-free@api` | `s3-pro-free` | $0 (giới hạn của model miễn phí không được mô hình hóa) |
 | `fish/s2-pro@api` | `s2.1-pro`, `s2-pro` | $15 / 1 triệu byte UTF-8 |
-| `fish/s2.1-pro-free@api` | `s2.1-pro-free` | $0 (giới hạn của model miễn phí không được mô hình hóa) |
+| (không có mục) | `s2.1-pro-free` | Không xác định: đã ngừng hỗ trợ, thay bằng `s3-pro-free`; Fish không còn niêm yết giá cho nó |
 | `fish/s1@api` | `s1` | $15 / 1 triệu byte UTF-8 |
 | `fish/drama-3@api` | `drama-3` | $10 / 1 triệu byte UTF-8 (khuyến mãi đến 2026-11-12T17:00Z), sau đó $50 |
 

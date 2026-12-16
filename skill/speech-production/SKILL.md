@@ -76,7 +76,7 @@ multix elevenlabs models   # live capabilities per model
 
 ```bash
 # Fish Audio native (default drama-3; FISH_TTS_MODEL). Model = exact `model` header, allowlist only:
-# drama-3, s3-pro, s3-pro-free, s2.1-pro, s2.1-pro-free, s2-pro, s1. Fish serves a missing/misspelled header as s3-pro with a 200 and
+# drama-3, s3-pro, s3-pro-free, s2.1-pro, s2.1-pro-free (deprecated -> s3-pro-free; unpriced), s2-pro, s1. Fish serves a missing/misspelled header as s3-pro with a 200 and
 # the audio does not name the model: result has model_header_sent + model_confirmed_by_response: false.
 # Billed per UTF-8 byte (tags included). Never retried: UNKNOWN_REMOTE_STATE = check fish.audio usage before resending.
 # Audio is checked (signature, sample rate, duration, sha256). Tags like [whispering] and phoneme tags are sent unchanged;

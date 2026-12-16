@@ -14,7 +14,11 @@ import {
 import { ATLAS_DEFAULT_MODELS } from "../providers/atlascloud/models.js";
 import { type Atlas3dPriceSnapshot, estimateAtlas3dCost } from "../providers/atlascloud/pricing.js";
 import { TASK_DEFAULTS as ELEVENLABS_DEFAULTS } from "../providers/elevenlabs/models.js";
-import { DEFAULT_FISH_TTS_MODEL } from "../providers/fish/models.js";
+import {
+  DEFAULT_FISH_TTS_MODEL,
+  FISH_DEPRECATED_TTS_MODELS,
+  type FishTtsModel,
+} from "../providers/fish/models.js";
 import { type PronunciationDictionaries, applyAliasRules } from "../providers/fish/tts-request.js";
 import { MUSIC_MODEL_DEFAULT as GEMINI_MUSIC_DEFAULT } from "../providers/gemini/lyria.js";
 import {
@@ -294,6 +298,14 @@ const BUILDERS: Record<string, RequestBuilder> = {
   "fish tts": (o, d) => {
     const text = opt(o, "text") ?? opt(o, "prompt") ?? d.text;
     if (text === undefined) return undefined;
+    const model = (opt(o, "model") ?? d.model ?? DEFAULT_FISH_TTS_MODEL).trim();
+    const replacement = FISH_DEPRECATED_TTS_MODELS[model as FishTtsModel];
+    if (replacement) {
+      return new Unpriced(
+        `${model} is deprecated: Fish replaced it with ${replacement} and no longer lists a price for it; pass --model ${replacement}`,
+        "no_price",
+      );
+    }
     // Alias rules can lengthen the text Fish bills, so the raw text is no ceiling.
     if (opt(o, "dictionary-file") !== undefined && d.fishDictionaries === undefined) {
       return new Unpriced(
@@ -304,7 +316,7 @@ const BUILDERS: Record<string, RequestBuilder> = {
     // alias rules applied); the model is the header.
     return {
       provider: "fish",
-      model: (opt(o, "model") ?? d.model ?? DEFAULT_FISH_TTS_MODEL).trim(),
+      model,
       text: applyAliasRules(text, d.fishDictionaries),
     };
   },

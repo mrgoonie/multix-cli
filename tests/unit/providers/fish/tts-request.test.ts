@@ -36,6 +36,14 @@ describe("planFishTts", () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it("warns that s2.1-pro-free is deprecated in favour of s3-pro-free, and still sends it", () => {
+    const result = plan({ model: "s2.1-pro-free" });
+    expect(result.warnings.join("\n")).toMatch(
+      /s2\.1-pro-free is deprecated: Fish replaced it with s3-pro-free.*--model s3-pro-free/,
+    );
+    expect(plan({ model: "s3-pro-free" }).warnings).toEqual([]);
+  });
+
   it("uses a string reference_id for one voice and maps public names to ids", () => {
     expect(plan({ voices: ["Adrian"] }).body.reference_id).toBe(FISH_PUBLIC_VOICES.adrian);
     expect(plan({ voices: [VOICE_A] }).body.reference_id).toBe(VOICE_A);
