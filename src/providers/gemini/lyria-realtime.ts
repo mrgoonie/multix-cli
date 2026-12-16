@@ -17,10 +17,16 @@
  * or restarted on its own: a dropped connection ends the recording with what
  * arrived, so nothing is generated (or billed) twice.
  *
+ * Auth: the key travels in the `x-goog-api-key` handshake header, never in
+ * the URL, so proxies and access logs that record request lines never see it.
+ * The factory must send the headers it is given; a runtime whose WebSocket
+ * cannot set handshake headers (a browser) cannot run this session with an
+ * API key and must not fall back to `?key=` (use an ephemeral token there).
+ *
  * Reference: https://ai.google.dev/gemini-api/docs/realtime-music-generation
  */
 
-import { ProviderError, ValidationError } from "../../core/errors.js";
+import { HttpError, ProviderError, ValidationError } from "../../core/errors.js";
 
 export const LYRIA_REALTIME_MODEL = "lyria-realtime-exp";
 export const LYRIA_REALTIME_URL =
@@ -260,7 +266,28 @@ export interface WebSocketLike {
   ): void;
 }
 
-export type WebSocketFactory = (url: string) => WebSocketLike;
+/**
+ * Opens a socket to `url` with these handshake headers. It must send every
+ * header (the API key is one of them) and never move one into the URL.
+ */
+export type WebSocketFactory = (url: string, headers: Record<string, string>) => WebSocketLike;
+
+/**
+ * A close before any audio, as an HttpError the key pool and the error
+ * envelope understand: quota → 429 (the pool moves to the next key), bad key
+ * or permission → 401, `1008 … not found` (unknown model) → 404. Anything
+ * else stays a ProviderError. `detail` is already scrubbed of the key.
+ */
+export function classifyEarlyClose(code: number, detail: string): Error {
+  const message = `Lyria RealTime closed the session (code ${code})${detail ? `: ${detail}` : ""}`;
+  let status: number | undefined;
+  if (/RESOURCE_EXHAUSTED|quota|rate.?limit/i.test(detail)) status = 429;
+  else if (/api.?key|PERMISSION_DENIED|permission|UNAUTHENTICATED|unauthori[sz]ed/i.test(detail))
+    status = 401;
+  else if (code === 1008 && /not.?found/i.test(detail)) status = 404;
+  if (status === undefined) return new ProviderError(message, "gemini");
+  return new HttpError(status, message, LYRIA_REALTIME_URL);
+}
 
 export interface SessionEvents {
   /** Raw 16-bit little-endian PCM, 48 kHz stereo; never more than the plan asks for. */
@@ -355,10 +382,9 @@ export class LyriaRealtimeSession {
     return new Promise<SessionResult>((resolve, reject) => {
       this.resolveFn = resolve;
       this.rejectFn = reject;
-      const url = `${LYRIA_REALTIME_URL}?key=${encodeURIComponent(this.opts.apiKey)}`;
       let ws: WebSocketLike;
       try {
-        ws = this.opts.createWebSocket(url);
+        ws = this.opts.createWebSocket(LYRIA_REALTIME_URL, { "x-goog-api-key": this.opts.apiKey });
       } catch (e) {
         this.fail(
           new ProviderError(`Could not open the Lyria RealTime socket: ${this.scrub(e)}`, "gemini"),
@@ -392,14 +418,10 @@ export class LyriaRealtimeSession {
       ws.addEventListener("close", (event) => {
         if (this.settled) return;
         const code = event?.code ?? 0;
-        const reason = event?.reason ? `: ${this.scrub(event.reason)}` : "";
+        const detail = event?.reason ? this.scrub(event.reason) : "";
+        const reason = detail ? `: ${detail}` : "";
         if (this.bytes === 0) {
-          this.fail(
-            new ProviderError(
-              `Lyria RealTime closed the session (code ${code})${reason}`,
-              "gemini",
-            ),
-          );
+          this.fail(classifyEarlyClose(code, detail));
         } else {
           this.debug(`server closed the session (code ${code})${reason}`);
           this.finish("closed");
@@ -555,7 +577,7 @@ export class LyriaRealtimeSession {
     this.rejectFn?.(error);
   }
 
-  /** Error text from the socket layer may echo the URL, which carries the key. */
+  /** Error text from the socket layer must never carry the key, whatever echoes it. */
   private scrub(value: unknown): string {
     const text = value instanceof Error ? value.message : String(value);
     const key = this.opts.apiKey;

@@ -261,4 +261,8 @@ multix gemini music-live --prompts-file session.json --duration 120 --output liv
 - Đầu ra chỉ có nhạc không lời. Google chưa công bố giá cho Lyria RealTime, nên
   `--estimate` báo không rõ giá và `--max-cost` từ chối chạy. `--dry-run` in các
   message của phiên mà không kết nối.
+- API key được gửi trong header bắt tay `x-goog-api-key`, không bao giờ nằm
+  trong URL WebSocket. Phiên bị đóng trước khi có âm thanh được báo là lỗi giới
+  hạn (hết quota, thử key `GEMINI_API_KEY_<n>` kế tiếp), lỗi xác thực (key sai
+  hoặc thiếu quyền) hoặc lỗi không tìm thấy (model không tồn tại).
 - Remote MCP server không chạy `music-live`.

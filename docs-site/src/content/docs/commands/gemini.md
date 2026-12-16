@@ -262,4 +262,8 @@ multix gemini music-live --prompts-file session.json --duration 120 --output liv
 - The output is instrumental only. Google publishes no price for Lyria
   RealTime yet, so `--estimate` reports it as unknown and `--max-cost` refuses
   it. `--dry-run` prints the session messages without connecting.
+- The API key is sent in the `x-goog-api-key` handshake header, never in the
+  WebSocket URL. A session that closes before any audio is reported as a rate
+  limit (quota, the next `GEMINI_API_KEY_<n>` key is tried), an auth error (bad
+  key or permission) or a not-found error (unknown model).
 - The remote MCP server does not run `music-live`.

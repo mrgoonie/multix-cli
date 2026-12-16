@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { run } from "../../../../src/agent/run-state.js";
-import { ValidationError } from "../../../../src/core/errors.js";
+import { HttpError, ProviderError, ValidationError } from "../../../../src/core/errors.js";
 import { _resetOutputDir } from "../../../../src/core/output-dir.js";
 import { planFromFlags } from "../../../../src/providers/gemini/commands/music-live.js";
 import {
@@ -19,11 +19,13 @@ import {
 } from "../../../../src/providers/gemini/generators/music-live.js";
 import { _resetGeminiKeyCooldowns } from "../../../../src/providers/gemini/key-pool.js";
 import {
+  LYRIA_REALTIME_URL,
   LyriaRealtimeSession,
   REALTIME_BYTES_PER_SECOND,
   type SessionPlan,
   type WebSocketLike,
   checkChunkMime,
+  classifyEarlyClose,
   parsePromptsFile,
   validateMusicConfig,
   validateSessionPlan,
@@ -38,7 +40,10 @@ class FakeSocket implements WebSocketLike {
   closed: { code?: number; reason?: string } | undefined;
   private listeners: Record<string, Listener[]> = {};
 
-  constructor(readonly url: string) {}
+  constructor(
+    readonly url: string,
+    readonly headers: Record<string, string> = {},
+  ) {}
 
   send(data: string): void {
     this.sent.push(JSON.parse(data));
@@ -108,8 +113,8 @@ function session(p: SessionPlan, apiKey = "rt-key/0001") {
   const s = new LyriaRealtimeSession({
     apiKey,
     plan: p,
-    createWebSocket: (url) => {
-      socket = new FakeSocket(url);
+    createWebSocket: (url, headers) => {
+      socket = new FakeSocket(url, headers);
       return socket;
     },
     setTimer: timers.setTimer,
@@ -184,7 +189,11 @@ describe("LyriaRealtimeSession", () => {
   it("sets up, sends prompts, config with a context reset, then PLAY", async () => {
     const t = session(plan({ config: { bpm: 90, density: 0.5 } }));
     const ws = t.ws();
-    expect(ws.url).toContain("BidiGenerateMusic?key=rt-key%2F0001");
+    // The key goes in the handshake header only: never in the request line.
+    expect(ws.url).toBe(LYRIA_REALTIME_URL);
+    expect(ws.url).not.toContain("key=");
+    expect(ws.url).not.toContain("rt-key");
+    expect(ws.headers).toEqual({ "x-goog-api-key": "rt-key/0001" });
     ws.open();
     expect(ws.sent).toEqual([{ setup: { model: "models/lyria-realtime-exp" } }]);
     ws.message({ setupComplete: {} });
@@ -326,6 +335,29 @@ describe("LyriaRealtimeSession", () => {
     );
   });
 
+  it("classifies a close before any audio: quota 429, key or permission 401, unknown model 404", async () => {
+    const closeWith = async (code: number, reason: string) => {
+      const t = session(plan());
+      t.ws().open();
+      t.ws().emit("close", { code, reason });
+      return (await t.promise.catch((e: Error) => e)) as Error;
+    };
+    const quota = await closeWith(1011, "RESOURCE_EXHAUSTED: quota exceeded");
+    expect(quota).toBeInstanceOf(HttpError);
+    expect((quota as HttpError).status).toBe(429);
+    const key = await closeWith(1007, "API key not valid. Please pass a valid API key.");
+    expect((key as HttpError).status).toBe(401);
+    const perm = await closeWith(1008, "PERMISSION_DENIED");
+    expect((perm as HttpError).status).toBe(401);
+    const model = await closeWith(1008, "models/lyria-realtime-exp is not found");
+    expect((model as HttpError).status).toBe(404);
+    expect((model as HttpError).url).toBe(LYRIA_REALTIME_URL);
+    const other = await closeWith(1011, "internal");
+    expect(other).toBeInstanceOf(ProviderError);
+    expect(other).not.toBeInstanceOf(HttpError);
+    expect(classifyEarlyClose(1000, "")).toBeInstanceOf(ProviderError);
+  });
+
   it("times out a setup that never answers, and ends an idle stream with what it has", async () => {
     const setup = session(plan());
     setup.ws().open();
@@ -428,8 +460,8 @@ describe("recordGeminiMusicLive", () => {
   function server(chunks: number, bytes: number, closeAfter = false) {
     const sockets: FakeSocket[] = [];
     let sent = 0;
-    const factory = (url: string) => {
-      const ws = new FakeSocket(url);
+    const factory = (url: string, headers: Record<string, string>) => {
+      const ws = new FakeSocket(url, headers);
       sockets.push(ws);
       const origSend = ws.send.bind(ws);
       ws.send = (data: string) => {
@@ -467,7 +499,8 @@ describe("recordGeminiMusicLive", () => {
       signals: [],
     });
     expect(result).toMatchObject({ reason: "complete", seconds: 1, output });
-    expect(sockets[0]?.url).toContain("key=live-key-0001");
+    expect(sockets[0]?.url).toBe(LYRIA_REALTIME_URL);
+    expect(sockets[0]?.headers).toEqual({ "x-goog-api-key": "live-key-0001" });
     const buf = fs.readFileSync(result.generatedAudio);
     expect(buf.length).toBe(44 + ONE_SECOND);
     expect(buf.readUInt32LE(40)).toBe(ONE_SECOND);
@@ -484,6 +517,32 @@ describe("recordGeminiMusicLive", () => {
     expect(result).toMatchObject({ reason: "closed", seconds: 0.5 });
     const buf = fs.readFileSync(result.generatedAudio);
     expect(buf.readUInt32LE(40)).toBe(ONE_SECOND / 2);
+  });
+
+  it("moves to the next key when the first key's quota closes the session", async () => {
+    process.env.GEMINI_API_KEY_2 = "live-key-0002";
+    const { factory: good, sockets } = server(4, ONE_SECOND / 4);
+    const seen: Record<string, string>[] = [];
+    const factory = (url: string, headers: Record<string, string>) => {
+      seen.push(headers);
+      if (headers["x-goog-api-key"] === "live-key-0001") {
+        const ws = new FakeSocket(url, headers);
+        setTimeout(() => {
+          ws.open();
+          ws.emit("close", { code: 1011, reason: "RESOURCE_EXHAUSTED" });
+        }, 0);
+        return ws;
+      }
+      return good(url, headers);
+    };
+    const result = await recordGeminiMusicLive({
+      plan: plan({ durationSeconds: 1 }),
+      createWebSocket: factory,
+      signals: [],
+    });
+    expect(result.reason).toBe("complete");
+    expect(seen.map((h) => h["x-goog-api-key"])).toEqual(["live-key-0001", "live-key-0002"]);
+    expect(sockets[0]?.url).not.toContain("key=");
   });
 
   it("removes the empty file when the session fails before any audio", async () => {

@@ -83,18 +83,27 @@ export class StreamingWavWriter {
   }
 }
 
-/** The runtime's WebSocket (Node 22+, Deno, Bun); Node 20 has none without a flag. */
+/**
+ * The runtime's WebSocket (Node 22+); Node 20 has none without a flag. Node's
+ * global WebSocket is undici's, which takes handshake headers as
+ * `new WebSocket(url, { headers })`, so the API key never enters the URL.
+ */
 export function nodeWebSocketFactory(): WebSocketFactory {
   const Ctor = (
-    globalThis as { WebSocket?: new (url: string) => WebSocketLike & { binaryType: string } }
+    globalThis as {
+      WebSocket?: new (
+        url: string,
+        init: { headers: Record<string, string> },
+      ) => WebSocketLike & { binaryType: string };
+    }
   ).WebSocket;
   if (typeof Ctor !== "function") {
     throw new ConfigError(
       "gemini music-live needs a runtime with a global WebSocket (Node.js 22 or newer)",
     );
   }
-  return (url) => {
-    const ws = new Ctor(url);
+  return (url, headers) => {
+    const ws = new Ctor(url, { headers });
     ws.binaryType = "arraybuffer";
     return ws;
   };
