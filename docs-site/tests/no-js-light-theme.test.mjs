@@ -47,6 +47,14 @@ test("the expanded no-JS block holds every light declaration of tokens.css and c
   assert.equal(inBlock.size, new Set(expected).size);
 });
 
+test("tokens.css's system-preference light theme equals its light rule", () => {
+  // tokens.css is embedded verbatim in the worker, so its own no-JS copy stays hand-written.
+  const media = tokensCss.search(/@media\s*\(prefers-color-scheme:\s*light\)\s*\{/);
+  assert.ok(media >= 0, "tokens.css lost its prefers-color-scheme: light block");
+  const copy = ruleDeclarations(blockAfter(tokensCss, media), ":root:not([data-theme])");
+  assert.deepEqual(copy, ruleDeclarations(tokensCss, LIGHT_SELECTOR));
+});
+
 test("a changed light token reaches the no-JS block", () => {
   const changed = tokensCss.replace(
     /(:root\[data-theme="light"\]\s*\{[^}]*--mx-bg:)[^;]+/,
