@@ -141,9 +141,31 @@ export class AccountStore {
       id,
       githubId: 0,
       login: username,
-      emails: [],
+      emails: existing?.emails ?? [],
       createdAt: existing?.createdAt ?? now,
       lastLoginAt: now,
+    };
+    await this.put(account);
+    return account;
+  }
+
+  /**
+   * Create the local owner account named by a server-side bootstrap claim
+   * (api/bootstrap-claim.ts). It has no password yet, so it cannot sign in
+   * until a local credential points at it.
+   */
+  async createClaimedOwner(
+    id: string,
+    email: string | undefined,
+    now = Date.now(),
+  ): Promise<Account> {
+    const account: Account = {
+      id,
+      githubId: 0,
+      login: "owner",
+      emails: email ? [email] : [],
+      createdAt: now,
+      lastLoginAt: 0,
     };
     await this.put(account);
     return account;

@@ -3,6 +3,8 @@
  * /dashboard (`Authorization: Bearer mxk_…`).
  *
  *   GET    /api/v1/openapi.json                public: OpenAPI 3.1 document
+ *   POST   /api/v1/bootstrap/claim             one-time owner claim with MULTIX_BOOTSTRAP_TOKEN
+ *                                              (self-hosted with local sign-in only; bootstrap-claim.ts)
  *   GET    /api/v1/me                          the calling account
  *   GET    /api/v1/provider-keys               which provider keys are set (never values)
  *   PATCH  /api/v1/provider-keys               set and remove several keys at once
@@ -73,6 +75,7 @@ import {
   revokeApiKey,
 } from "./account-api-handlers.js";
 import { ApiError, apiError, errorResponse } from "./api-http.js";
+import { BOOTSTRAP_CLAIM_PATH, handleBootstrapClaim } from "./bootstrap-claim.js";
 import {
   createSubscription,
   deleteSubscription,
@@ -290,6 +293,14 @@ export async function handleApi(
       return apiError(405, "method_not_allowed", "Method not allowed", { allow: "GET" });
     }
     return json(200, openApiDocument(app.origin), { "access-control-allow-origin": "*" });
+  }
+  // Authenticated with the bootstrap token, not an API key.
+  if (url.pathname === BOOTSTRAP_CLAIM_PATH) {
+    try {
+      return await handleBootstrapClaim(app, request);
+    } catch (error) {
+      return errorResponse(error, "bootstrap", []);
+    }
   }
   let routeName = "unknown";
   let secrets: string[] = [];

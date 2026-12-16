@@ -131,6 +131,48 @@ and the token is void. The username is 3 to 32 lower-case letters, digits,
 collected centrally, set `MULTIX_BOOTSTRAP_TOKEN` from your secret store so the
 token never reaches a log.
 
+### Claim the owner from a server
+
+A deployment platform can complete the bootstrap from its own backend instead
+of the form, so no person ever sees the token. Set `MULTIX_BOOTSTRAP_TOKEN`
+(32+ characters, from your secret store) together with `MULTIX_LOCAL_AUTH=true`,
+then call once, right after the first deploy:
+
+```bash
+curl -X POST "$MULTIX_PUBLIC_URL/api/v1/bootstrap/claim" \
+  -H "Authorization: Bearer $MULTIX_BOOTSTRAP_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{"owner_email":"owner@example.com","owner_external_id":"workspace-owner-42"}'
+```
+
+Send `owner_email`, `owner_external_id` or both (an email of at most 254
+characters, an id of 1 to 256 printable characters without spaces). The
+response is `200`:
+
+```json
+{
+  "account_id": "local-…",
+  "owner_email": "owner@example.com",
+  "owner_external_id": "workspace-owner-42",
+  "claimed_at": "2026-12-16T09:30:00.000Z"
+}
+```
+
+- The first claim creates the owner's local account and closes setup: from
+  then on `/dashboard/setup` answers `404` and the token no longer opens it.
+- The token then only replays the claim. The same owner (the same email,
+  compared lower-case, and the same external id) gets the same response, so
+  retries are safe; any other owner gets `409` with code `already_claimed`, as
+  does a server whose admin was created in `/dashboard/setup`.
+- A missing or wrong token gets `401`. Failed attempts count against the
+  per-IP sign-in limit (`MULTIX_AUTH_RATE_LIMIT`) and get `429` once it is
+  used up. The token, the email and the external id are never logged.
+- Without `MULTIX_BOOTSTRAP_TOKEN`, or with `MULTIX_LOCAL_AUTH` unset, the route
+  answers `404`. A token the server generated and printed is not accepted, and
+  the hosted Cloudflare deployment has no such route.
+- The claim sets no password, so the owner account cannot sign in with a
+  username and password; nobody else can create the admin either.
+
 The admin is the only local account. Other people sign in with GitHub: set
 `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` (callback
 `<origin>/oauth/github/callback`) and list them in `MULTIX_ALLOWED_USERS`. With
@@ -221,7 +263,7 @@ Sign-in:
 
 | Variable | Effect |
 |---|---|
-| `MULTIX_BOOTSTRAP_TOKEN` | Optional bootstrap token (32+ characters). Without it a token is generated and printed at each start until the admin exists. |
+| `MULTIX_BOOTSTRAP_TOKEN` | Optional bootstrap token (32+ characters). Without it a token is generated and printed at each start until the admin exists. When set, it also enables the one-time [owner claim](#claim-the-owner-from-a-server) at `POST /api/v1/bootstrap/claim`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Optional GitHub sign-in. |
 | `MULTIX_ALLOWED_USERS` | GitHub logins or verified emails allowed to sign in with GitHub. Empty allows no GitHub account. |
 

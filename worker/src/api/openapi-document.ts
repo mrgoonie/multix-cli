@@ -447,6 +447,47 @@ function buildDocument(origin: string): Json {
           },
         },
       },
+      "/bootstrap/claim": {
+        post: {
+          summary: "Claim the server's owner (once)",
+          description:
+            "Self-hosted servers only: the route exists while MULTIX_LOCAL_AUTH is true and MULTIX_BOOTSTRAP_TOKEN (32+ characters) is set, and answers 404 otherwise. Authenticate with `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>`, not an API key. The first claim creates the owner's local account and closes the one-time setup, so the token no longer opens /dashboard/setup. Afterwards the same owner (same owner_email and owner_external_id) gets the same response; any other owner, or a server whose admin was created in /dashboard/setup, gets 409 already_claimed. Failed attempts are rate limited per client IP.",
+          operationId: "claimBootstrapOwner",
+          security: [{ bootstrapToken: [] }],
+          requestBody: jsonBody(
+            {
+              type: "object",
+              minProperties: 1,
+              properties: {
+                owner_email: { type: "string", format: "email", maxLength: 254 },
+                owner_external_id: { type: "string", minLength: 1, maxLength: 256 },
+              },
+            },
+            { owner_email: "owner@example.com", owner_external_id: "workspace-owner-42" },
+          ),
+          responses: {
+            ...ok(
+              "The owner account (the same on every repeat by the same owner)",
+              ref("BootstrapClaim"),
+            ),
+            "400": { $ref: "#/components/responses/BadRequest" },
+            "401": {
+              description: "Missing or wrong bootstrap token",
+              content: { "application/json": { schema: ref("Error") } },
+            },
+            "404": {
+              description: "Owner claim is not enabled on this server",
+              content: { "application/json": { schema: ref("Error") } },
+            },
+            "409": {
+              description: "Another owner already claimed the server (code already_claimed)",
+              content: { "application/json": { schema: ref("Error") } },
+            },
+            "429": { $ref: "#/components/responses/RateLimited" },
+            ...BODY_ERRORS,
+          },
+        },
+      },
       "/events": {
         get: {
           summary: "Event catalog",
@@ -1061,6 +1102,11 @@ function buildDocument(origin: string): Json {
           scheme: "bearer",
           description: "An API key from /dashboard (`mxk_…`).",
         },
+        bootstrapToken: {
+          type: "http",
+          scheme: "bearer",
+          description: "The server's MULTIX_BOOTSTRAP_TOKEN; used only by POST /bootstrap/claim.",
+        },
       },
       responses: {
         BadRequest: {
@@ -1117,6 +1163,16 @@ function buildDocument(origin: string): Json {
               type: "object",
               properties: { code: { type: "string" }, message: { type: "string" } },
             },
+          },
+        },
+        BootstrapClaim: {
+          type: "object",
+          required: ["account_id", "owner_email", "owner_external_id", "claimed_at"],
+          properties: {
+            account_id: { type: "string", description: "The owner's account id (`local-…`)" },
+            owner_email: { type: ["string", "null"], description: "Lower-cased" },
+            owner_external_id: { type: ["string", "null"] },
+            claimed_at: { type: "string", format: "date-time" },
           },
         },
         Me: {

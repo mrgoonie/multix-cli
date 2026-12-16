@@ -12,8 +12,10 @@
  *   base64url). The account itself is a normal `account:<id>` record with id
  *   `local-<random>`, so provider keys, R2, API keys and sign-out work as for
  *   GitHub accounts. Deleting this entry locks the account out.
- * - `local-setup`: `{ doneAt, accountId }`, written once the bootstrap admin
- *   exists; from then on /dashboard/setup answers 404.
+ * - `local-setup`: `{ doneAt, accountId, owner? }`, written once the bootstrap
+ *   admin exists; from then on /dashboard/setup answers 404. `owner`
+ *   (`{ email?, externalId? }`) is set when the owner was claimed through
+ *   POST /api/v1/bootstrap/claim (api/bootstrap-claim.ts) instead of the form.
  * - `local-setup-token`: `{ hash }`, base64url SHA-256 of a bootstrap token
  *   the Node server generates at boot (storeBootstrapTokenHash). Deleted when
  *   setup completes. MULTIX_BOOTSTRAP_TOKEN is accepted as well.
@@ -56,9 +58,18 @@ export interface LocalCredential {
   createdAt: number;
 }
 
+/** The owner named by a server-side claim (api/bootstrap-claim.ts). */
+export interface ClaimedOwner {
+  /** Lower-case. */
+  email?: string;
+  externalId?: string;
+}
+
 export interface SetupRecord {
   doneAt: number;
   accountId: string;
+  /** Set only when the bootstrap was completed by POST /api/v1/bootstrap/claim. */
+  owner?: ClaimedOwner;
 }
 
 export function localAuthEnabled(env: Pick<WorkerEnv, "MULTIX_LOCAL_AUTH">): boolean {
@@ -167,14 +178,36 @@ export async function isBootstrapDone(kv: KVNamespace): Promise<boolean> {
   return (await kv.get(SETUP_KEY, "text")) !== null;
 }
 
+/** The bootstrap record, or null while setup is still open. */
+export function readSetupRecord(kv: KVNamespace): Promise<SetupRecord | null> {
+  return kv.get<SetupRecord>(SETUP_KEY, { type: "json" });
+}
+
 export async function markBootstrapDone(
   kv: KVNamespace,
   accountId: string,
   now = Date.now(),
-): Promise<void> {
-  const record: SetupRecord = { doneAt: now, accountId };
+  owner?: ClaimedOwner,
+): Promise<SetupRecord> {
+  const record: SetupRecord = owner
+    ? { doneAt: now, accountId, owner }
+    : { doneAt: now, accountId };
   await kv.put(SETUP_KEY, JSON.stringify(record));
   await kv.delete(SETUP_TOKEN_KEY);
+  return record;
+}
+
+/**
+ * The operator-supplied MULTIX_BOOTSTRAP_TOKEN when local sign-in is on and
+ * the token is long enough, else undefined. Only this token (never one the
+ * server generated and printed) authenticates POST /api/v1/bootstrap/claim.
+ */
+export function configuredBootstrapToken(
+  env: Pick<WorkerEnv, "MULTIX_LOCAL_AUTH" | "MULTIX_BOOTSTRAP_TOKEN">,
+): string | undefined {
+  if (!localAuthEnabled(env)) return undefined;
+  const configured = env.MULTIX_BOOTSTRAP_TOKEN?.trim() ?? "";
+  return configured.length >= MIN_BOOTSTRAP_TOKEN_LENGTH ? configured : undefined;
 }
 
 async function sha256Base64Url(value: string): Promise<string> {
