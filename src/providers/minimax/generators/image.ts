@@ -78,7 +78,8 @@ export async function generateMinimaxImage(opts: {
       const dest = path.join(outDir, fname);
       fs.writeFileSync(dest, bytes);
       savedFiles.push(dest);
-      logger?.success(`Saved: ${dest}`);
+      // The command logs the delivered path after WebP finalize renames this file.
+      logger?.debug(`Downloaded: ${dest}`);
     } catch (e) {
       throw new ProviderError(
         `Failed to download image: ${e instanceof Error ? e.message : String(e)}`,
