@@ -91,6 +91,11 @@ multix fish tts --turns-file scene.json   # [{"text": "...", "voice": "<voice-id
 multix fish voices list [--public] [--language vi] [--title <text>]   # free; your voices by default
 multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
+# Manage published dictionaries (free reads). publish = complete rule list as a new immutable version;
+# --expected-latest <latest_version_id>|none is required; a stale one is a 409 conflict, never re-sent: get, merge, publish again.
+multix fish dictionaries create --name "Product names" --json            # id
+multix fish dictionaries get <id> [--version-id <v>] --json               # latest_version_id / rules
+multix fish dictionaries publish <id> --rules-file rules.json --expected-latest none --json   # tts_reference id@version
 # Voice design: header model: voice-design-1, $0.01 per successful request (any --count 1-4), never retried; saves WAV candidates
 multix fish voice-design "A calm Vietnamese narrator" --count 3 --language vi --json   # candidates[].path
 # candidates[].response_keys = field names Fish returned (names only); candidates[].signature appears only when Fish sent one (not in its schema)

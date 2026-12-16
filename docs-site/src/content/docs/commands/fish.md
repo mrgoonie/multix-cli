@@ -239,6 +239,38 @@ multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
 ```
 
+## Pronunciation dictionary management
+
+`multix fish dictionaries` manages your team's published dictionaries through
+Fish's [pronunciation dictionary API](https://docs.fish.audio/developer-guide/core-features/fine-grained-control/pronunciation-dictionaries).
+Reads are free. A version holds the complete rule list and never changes: to
+change rules, publish a new version with every rule it should contain.
+
+```bash
+multix fish dictionaries list [--page-size 30] [--cursor <cursor>]
+multix fish dictionaries create --name "Product names" [--description <text>]
+multix fish dictionaries get <dictionary-id>                         # latest_version_id, rule count
+multix fish dictionaries get <dictionary-id> --version-id <version>  # one version with its rules
+multix fish dictionaries versions <dictionary-id>
+multix fish dictionaries publish <dictionary-id> --rules-file rules.json \
+  --expected-latest <latest_version_id>|none [--description <note>]
+```
+
+The rules file uses the same rule shape as `--dictionary-file`: a JSON array
+of `{"key", "value", "type"?, "case_sensitive"?}` or `{"items": [...]}`, 1 to
+5,000 rules with unique keys, checked before sending.
+
+`--expected-latest` is required: pass the `latest_version_id` your rules are
+based on, or `none` for the first version. If someone published another
+version in the meantime, Fish answers 409 and multix reports a conflict
+(`PROVIDER_REJECTED`, `http_status: 409`): nothing was published, and multix
+does not send it again. Read the new latest version with `get --version-id`,
+merge its rules into yours, and publish with that id. `create` and `publish`
+are sent once and never retried; a request cut off after Fish may have
+accepted it ends with `UNKNOWN_REMOTE_STATE`. A published version is used in
+speech as `multix fish tts --dictionary <dictionary-id>@<version-id>`;
+`publish` prints that reference.
+
 ## Native Fish Audio and OpenRouter
 
 `multix fish tts` and OpenRouter's `fish-audio/*` models

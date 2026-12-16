@@ -242,6 +242,39 @@ multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
 ```
 
+## Quản lý từ điển phát âm
+
+`multix fish dictionaries` quản lý các từ điển đã xuất bản của team bạn qua
+[API từ điển phát âm](https://docs.fish.audio/developer-guide/core-features/fine-grained-control/pronunciation-dictionaries)
+của Fish. Các lệnh đọc là miễn phí. Mỗi version chứa toàn bộ danh sách quy tắc
+và không bao giờ thay đổi: muốn đổi quy tắc, hãy xuất bản version mới chứa mọi
+quy tắc cần có.
+
+```bash
+multix fish dictionaries list [--page-size 30] [--cursor <cursor>]
+multix fish dictionaries create --name "Product names" [--description <text>]
+multix fish dictionaries get <dictionary-id>                         # latest_version_id, số quy tắc
+multix fish dictionaries get <dictionary-id> --version-id <version>  # một version kèm quy tắc
+multix fish dictionaries versions <dictionary-id>
+multix fish dictionaries publish <dictionary-id> --rules-file rules.json \
+  --expected-latest <latest_version_id>|none [--description <note>]
+```
+
+File quy tắc dùng cùng dạng quy tắc với `--dictionary-file`: một mảng JSON
+`{"key", "value", "type"?, "case_sensitive"?}` hoặc `{"items": [...]}`, từ 1
+đến 5.000 quy tắc với key không trùng nhau, được kiểm tra trước khi gửi.
+
+`--expected-latest` là bắt buộc: truyền `latest_version_id` mà các quy tắc của
+bạn dựa trên, hoặc `none` cho version đầu tiên. Nếu trong lúc đó có người xuất
+bản version khác, Fish trả 409 và multix báo xung đột (`PROVIDER_REJECTED`,
+`http_status: 409`): không có gì được xuất bản, và multix không gửi lại. Hãy
+đọc version mới nhất bằng `get --version-id`, gộp quy tắc của nó với quy tắc
+của bạn, rồi xuất bản với id đó. `create` và `publish` chỉ gửi một lần, không
+bao giờ thử lại; request bị cắt sau khi Fish có thể đã nhận kết thúc với
+`UNKNOWN_REMOTE_STATE`. Dùng version đã xuất bản khi đọc bằng
+`multix fish tts --dictionary <dictionary-id>@<version-id>`; `publish` in ra
+tham chiếu đó.
+
 ## Fish Audio gốc và OpenRouter
 
 `multix fish tts` và các model `fish-audio/*` của OpenRouter

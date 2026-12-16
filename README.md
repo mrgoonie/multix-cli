@@ -666,6 +666,10 @@ multix fish clone --title "My narrator" --sample take1.wav [--sample take2.wav] 
 multix fish voices list [--public] [--title <text>] [--language <code>] [--page-size 20] [--page 1]
 multix fish voices get <voice-id>
 multix fish voices delete <voice-id> --yes
+
+# Pronunciation dictionaries (free reads); publish sends the complete rule list as a new immutable version
+multix fish dictionaries list|create --name <name>|get <id> [--version-id <v>]|versions <id>
+multix fish dictionaries publish <id> --rules-file rules.json --expected-latest <latest_version_id>|none
 ```
 
 **Notes:**
@@ -673,6 +677,7 @@ multix fish voices delete <voice-id> --yes
 - Billed per UTF-8 byte of the text as synthesized, tags included and inline alias rules applied; `--estimate` and `--max-cost` work, including for `--text-file` and `--turns-file`. Prices: [pricing catalog](https://multix.zuey.me/reference/for-ai-agents/#pricing-catalog).
 - Direction tags (`[whispering]`) and phoneme tags are sent unchanged. Fish documents phonemes for English (Arpabet), Chinese (pinyin) and Japanese (romaji) only.
 - Pronunciation dictionaries: up to 3, either all `--dictionary id@version` (a pinned version id, not `latest` or `V1`) or one inline `--dictionary-file`, never mixed; no phoneme markers in keys or values. A rule's `type` is `phoneme` (default) or `alias` (spoken as plain text, e.g. `km/h` → `kilometers per hour`); Fish bills the text after aliases, so the estimate applies inline aliases (`billed_utf8_bytes_estimate`) and warns that a published version's aliases are not visible. Fish silently skips a reference it cannot resolve, so multix warns.
+- `fish dictionaries publish` needs `--expected-latest`: a stale value makes Fish answer 409, reported as a conflict (`PROVIDER_REJECTED`, `http_status: 409`); nothing is published and multix never re-sends it. Read the new latest version, merge, and publish again.
 - The paid POST is never retried; a cut-off request ends with `UNKNOWN_REMOTE_STATE`. The audio is checked (container signature, sample rate, duration, SHA-256); a 200 whose body is not the requested audio fails, after saving the bytes for inspection (unless Fish labelled them JSON or HTML).
 - Native Fish and OpenRouter's `fish-audio/*` models are separate routes with separate prices; multix never falls back between them. Full reference: [Fish Audio commands](https://multix.zuey.me/commands/fish/).
 
