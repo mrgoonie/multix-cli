@@ -8,7 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
-import { ValidationError } from "../../../core/errors.js";
+import { HttpError, ValidationError } from "../../../core/errors.js";
+import { httpErrorFromResponse } from "../../../core/fetch-json.js";
 import { fetchWithValidatedRedirects } from "../../../core/http-client.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
@@ -149,9 +150,9 @@ export async function downloadDub(url: string, apiKey: string, dest: string): Pr
     headers: { "xi-api-key": apiKey },
     signal: AbortSignal.timeout(600_000),
   });
-  if (!res.ok || !res.body) {
-    throw new Error(`Failed to download dub: HTTP ${res.status}`);
-  }
+  // A 429 or 5xx keeps its status and Retry-After, so it classifies as retryable.
+  if (!res.ok) throw await httpErrorFromResponse(res, url);
+  if (!res.body) throw new HttpError(0, "Response body is null", url);
   const arr = new Uint8Array(await res.arrayBuffer());
   fs.writeFileSync(dest, arr);
 }

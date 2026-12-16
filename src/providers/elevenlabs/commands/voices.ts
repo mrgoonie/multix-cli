@@ -127,6 +127,10 @@ export function registerVoicesCommand(parent: Command): void {
         payload,
         apiKey,
       );
+      // The API-returned ID goes into a file name: check all before writing any.
+      for (const p of data.previews) {
+        pathId("generated_voice_id", "voice ID", p.generated_voice_id);
+      }
       logger.success(`${data.previews.length} previews generated`);
       data.previews.forEach((p, i) => {
         const bytes = Buffer.from(p.audio_base_64, "base64");

@@ -10,7 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ValidationError } from "../../../../src/core/errors.js";
+import { classifyError } from "../../../../src/core/error-classify.js";
+import { HttpError, ValidationError } from "../../../../src/core/errors.js";
 import { _resetOutputDir } from "../../../../src/core/output-dir.js";
 import { registerElevenLabsCommands } from "../../../../src/providers/elevenlabs/commands/index.js";
 import { pathId } from "../../../../src/providers/elevenlabs/path-id.js";
@@ -137,6 +138,45 @@ describe("elevenlabs commands refuse unsafe path IDs before any request", () => 
     expect(requests.map((r) => r.method)).toEqual(["POST"]);
     expect(filesUnder(tmp)).toEqual([]);
   });
+
+  it.each(BAD)(
+    "voices design refuses a path-unsafe generated_voice_id %j before any write",
+    async (bad) => {
+      const audio = Buffer.from([1, 2, 3]).toString("base64");
+      stubFetch(() =>
+        json({
+          previews: [
+            { generated_voice_id: "okPreview1", audio_base_64: audio },
+            { generated_voice_id: bad, audio_base_64: audio },
+          ],
+        }),
+      );
+      await expect(run("voices", "design", "--description", "calm", "--auto-text")).rejects.toThrow(
+        /generated_voice_id must be an ElevenLabs voice ID/,
+      );
+      expect(filesUnder(tmp)).toEqual([]);
+    },
+  );
+});
+
+describe("dub-status --download errors", () => {
+  it("a 429 on the audio download is RATE_LIMITED with retry_after_s", async () => {
+    stubFetch((url) =>
+      url.includes("/audio/")
+        ? new Response("slow down", { status: 429, headers: { "retry-after": "9" } })
+        : json({ status: "dubbed", target_languages: ["es"] }),
+    );
+    const err = await run("dub-status", "dub_123", "--download", "es").then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(HttpError);
+    expect((err as HttpError).status).toBe(429);
+    const info = classifyError(err);
+    expect(info.code).toBe("RATE_LIMITED");
+    expect(info.retry_after_s).toBe(9);
+    expect(filesUnder(tmp)).toEqual([]);
+  });
 });
 
 describe("valid IDs still reach the intended endpoint", () => {
@@ -162,5 +202,17 @@ describe("valid IDs still reach the intended endpoint", () => {
       "/v1/dubbing/dub_123/audio/es",
     ]);
     expect(filesUnder(tmp)).toEqual([path.join(outDir, "elevenlabs_dub_dub_123_es.mp4")]);
+  });
+
+  it("voices design saves previews named with valid generated_voice_ids", async () => {
+    const audio = Buffer.from([1, 2, 3]).toString("base64");
+    stubFetch(() =>
+      json({ previews: [{ generated_voice_id: "gen_Voice-1", audio_base_64: audio }] }),
+    );
+    await run("voices", "design", "--description", "calm", "--auto-text");
+    const files = filesUnder(tmp);
+    expect(files).toHaveLength(1);
+    expect(path.dirname(files[0] ?? "")).toBe(outDir);
+    expect(path.basename(files[0] ?? "")).toContain("design_1_gen_Voice-1");
   });
 });
