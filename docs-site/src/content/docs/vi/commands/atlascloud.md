@@ -87,7 +87,7 @@ và multix đọc đúng endpoint từ schema của từng model.
 
 `--format` được kiểm tra với danh sách định dạng trong schema của model trước khi
 gửi bất kỳ yêu cầu nào, và bạn có thể gõ chữ hoa hay chữ thường: multix gửi đúng
-cách viết của model (`glb` với Meshy và Hi3D, `GLB` với Hunyuan3D). Định dạng mà
+cách viết của model (`glb` với Hi3D, `GLB` với Hunyuan3D). Định dạng mà
 model không liệt kê sẽ báo lỗi kèm các giá trị hợp lệ. Payload `atlas run --input`
 cũng được kiểm tra như vậy nhưng được gửi nguyên văn, nên hãy dùng đúng cách viết
 trong schema. Với `--no-validate`, hoặc khi không tải được schema, multix không
@@ -103,9 +103,9 @@ trong danh sách model của Atlas không phải là giá một lần chạy 3D,
 không dùng nó.
 
 ```bash
-multix atlas 3d --ref chair.png -m meshy-v7/image-to-3d --estimate          # $0.66, thiết lập mặc định của model
+multix atlas 3d --ref chair.png -m tripo-h3.1/image-to-3d --estimate        # $0.22, thiết lập mặc định của model
 multix atlas 3d --ref chair.png -m hi3d/v3.0-master/image-to-3d --max-cost 6  # $5.185, mức trần được chứng minh
-multix atlas run meshy-v7/image-to-3d --input '{"image_url":"https://...","should_texture":false}' --estimate
+multix atlas run tripo-h3.1/image-to-3d --input '{"image_url":"https://...","texture":false}' --estimate  # $0.11-$0.385
 multix models --task 3d --live      # mọi model 3D của Atlas kèm khoảng giá
 multix catalog models --task 3d     # một mức giá cho mỗi cấu hình, kèm nguồn và ngày kiểm tra
 ```
@@ -124,7 +124,8 @@ multix catalog models --task 3d     # một mức giá cho mỗi cấu hình, k�
   `cost.actual_usd` (`settled`, `actual_source: "provider_reported"`;
   `usage.sources.cost_usd` ghi `body.data.price`), và `multix history` hiển thị
   nó. Một lần chạy 3D thường tốn gấp nhiều lần giá niêm yết theo đơn vị (một
-  lần chạy Meshy multi-image: `base_price` niêm yết $0.02, bị tính $0.66).
+  lần chạy Meshy multi-image, trước khi Atlas gỡ Meshy: `base_price` niêm yết
+  $0.02, bị tính $0.66).
 - Khi prediction không báo giá, lần chạy thành công có chờ kết quả dùng mức giá
   niêm yết (`computed`, `actual_source: "list_price"`). Điều này cần đúng một
   mức giá niêm yết cho thiết lập của request; nếu không, và với lần submit

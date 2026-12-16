@@ -87,7 +87,7 @@ endpoint, and multix reads the right endpoint from each model's schema.
 
 `--format` is checked against the formats the model's schema lists before
 anything is submitted, and you can type it in any letter case: multix sends the
-model's own spelling (`glb` for Meshy and Hi3D, `GLB` for Hunyuan3D). A format
+model's own spelling (`glb` for Hi3D, `GLB` for Hunyuan3D). A format
 the model does not list fails with the valid values. `atlas run --input` payloads
 are checked the same way but sent exactly as written, so use the schema's
 spelling there. With `--no-validate`, or when the schema cannot be loaded,
@@ -103,9 +103,9 @@ from Atlas Cloud's public price list (the data behind
 use it.
 
 ```bash
-multix atlas 3d --ref chair.png -m meshy-v7/image-to-3d --estimate          # $0.66, the model's default settings
+multix atlas 3d --ref chair.png -m tripo-h3.1/image-to-3d --estimate        # $0.22, the model's default settings
 multix atlas 3d --ref chair.png -m hi3d/v3.0-master/image-to-3d --max-cost 6  # $5.185, a proven cap
-multix atlas run meshy-v7/image-to-3d --input '{"image_url":"https://...","should_texture":false}' --estimate
+multix atlas run tripo-h3.1/image-to-3d --input '{"image_url":"https://...","texture":false}' --estimate  # $0.11-$0.385
 multix models --task 3d --live      # every Atlas 3D model with its price range
 multix catalog models --task 3d     # one price per configuration, with source and date
 ```
@@ -123,7 +123,8 @@ multix catalog models --task 3d     # one price per configuration, with source a
   `cost.actual_usd` (`settled`, `actual_source: "provider_reported"`;
   `usage.sources.cost_usd` names `body.data.price`), and `multix history` shows
   it. A 3D run often costs many times the per-unit list price (a Meshy
-  multi-image run: list `base_price` $0.02, charged $0.66).
+  multi-image run, before Atlas removed Meshy: list `base_price` $0.02,
+  charged $0.66).
 - When the prediction reports no price, a successful run that waited for its
   result falls back to the list price (`computed`, `actual_source:
   "list_price"`). This needs one listed price for exactly the request's
