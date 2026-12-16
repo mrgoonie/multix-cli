@@ -25,7 +25,9 @@ multix elevenlabs voice-changer --input source.wav --voice <voiceId> --output ch
 ```
 
 `tts` returns audio synchronously. Clone input is local audio and should total
-one to three minutes.
+one to three minutes. A voice ID passed to `voices get`, `voices delete`, `tts`
+or `voice-changer` must be letters, digits, `_` or `-`; anything else is
+refused before a request.
 
 ## TTS models and options
 
@@ -126,4 +128,7 @@ multix elevenlabs dub --input video.mp4 --target-lang es --async
 multix elevenlabs dub-status <dubbingId> --download es --output video-es.mp4
 ```
 
-Alternatively, `dub --download` waits for the job before downloading.
+Alternatively, `dub --download` waits for the job before downloading. The
+dubbing ID, `--target-lang` and the `--download` language must be letters,
+digits, `_` or `-`, because they go into the request path and the default file
+name; anything else is refused before any upload, request or file write.

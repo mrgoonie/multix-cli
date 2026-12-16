@@ -9,6 +9,7 @@ import { ValidationError } from "../../../core/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { apiPostBinary, readFileAsBlob, requireElevenLabsKey, saveBytes } from "../client.js";
 import { ELEVENLABS_OUTPUT_FORMATS, TASK_DEFAULTS, extFromFormat } from "../models.js";
+import { pathId } from "../path-id.js";
 
 export function registerVoiceChangerCommand(parent: Command): void {
   parent
@@ -30,6 +31,12 @@ export function registerVoiceChangerCommand(parent: Command): void {
     .option("-v, --verbose", "Verbose logging")
     .action(async (opts) => {
       const logger = createLogger({ verbose: opts.verbose ?? false });
+      const voice = pathId(
+        "--voice",
+        "voice ID",
+        opts.voice,
+        "List voices with: multix elevenlabs voices list",
+      );
       const apiKey = requireElevenLabsKey();
 
       const form = new FormData();
@@ -46,7 +53,7 @@ export function registerVoiceChangerCommand(parent: Command): void {
       if (opts.removeBackgroundNoise) form.append("remove_background_noise", "true");
 
       logger.debug(`Voice changer voice=${opts.voice} input=${opts.input}`);
-      const bytes = await apiPostBinary(`speech-to-speech/${opts.voice}`, form, apiKey, {
+      const bytes = await apiPostBinary(`speech-to-speech/${voice}`, form, apiKey, {
         query: { output_format: opts.format },
         timeoutMs: 300_000,
       });

@@ -7,6 +7,7 @@ import { ValidationError } from "../../../core/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { apiDelete, apiGet, apiPostJson, requireElevenLabsKey, saveBytes } from "../client.js";
 import { TASK_DEFAULTS, extFromFormat } from "../models.js";
+import { pathId } from "../path-id.js";
 
 interface VoicesListResp {
   voices: Array<{
@@ -38,6 +39,8 @@ interface VoicePreviewsResp {
   text?: string;
 }
 
+const LIST_HINT = "List voices with: multix elevenlabs voices list";
+
 export function registerVoicesCommand(parent: Command): void {
   const voices = parent.command("voices").description("Voice library: list, get, search, design");
 
@@ -64,8 +67,9 @@ export function registerVoicesCommand(parent: Command): void {
     .command("get <voiceId>")
     .description("Get a voice's metadata")
     .action(async (voiceId: string) => {
+      const id = pathId("voiceId", "voice ID", voiceId, LIST_HINT);
       const apiKey = requireElevenLabsKey();
-      const data = await apiGet<unknown>(`voices/${voiceId}`, apiKey);
+      const data = await apiGet<unknown>(`voices/${id}`, apiKey);
       console.log(JSON.stringify(data, null, 2));
     });
 
@@ -123,6 +127,10 @@ export function registerVoicesCommand(parent: Command): void {
         payload,
         apiKey,
       );
+      // The API-returned ID goes into a file name: check all before writing any.
+      for (const p of data.previews) {
+        pathId("generated_voice_id", "voice ID", p.generated_voice_id);
+      }
       logger.success(`${data.previews.length} previews generated`);
       data.previews.forEach((p, i) => {
         const bytes = Buffer.from(p.audio_base_64, "base64");
@@ -168,8 +176,9 @@ export function registerVoicesCommand(parent: Command): void {
     .command("delete <voiceId>")
     .description("Delete a voice from your library")
     .action(async (voiceId: string) => {
+      const id = pathId("voiceId", "voice ID", voiceId, LIST_HINT);
       const apiKey = requireElevenLabsKey();
-      await apiDelete(`voices/${voiceId}`, apiKey);
+      await apiDelete(`voices/${id}`, apiKey);
       console.log(`Deleted: ${voiceId}`);
     });
 }

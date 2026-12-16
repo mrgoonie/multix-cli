@@ -8,7 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
-import { ValidationError } from "../../../core/errors.js";
+import { HttpError, ValidationError } from "../../../core/errors.js";
+import { httpErrorFromResponse } from "../../../core/fetch-json.js";
 import { fetchWithValidatedRedirects } from "../../../core/http-client.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
@@ -20,6 +21,7 @@ import {
   requireElevenLabsKey,
 } from "../client.js";
 import { ELEVENLABS_BASE_URL } from "../models.js";
+import { pathId } from "../path-id.js";
 
 interface DubStartResp {
   dubbing_id: string;
@@ -56,6 +58,8 @@ export function registerDubCommand(parent: Command): void {
     .option("-v, --verbose", "Verbose logging")
     .action(async (opts) => {
       const logger = createLogger({ verbose: opts.verbose ?? false });
+      // The target language goes into the download path and file name.
+      const lang = pathId("--target-lang", "language code", opts.targetLang);
       const apiKey = requireElevenLabsKey();
       if (!opts.input && !opts.sourceUrl) {
         throw new ValidationError("Provide --input <path> or --source-url <url>");
@@ -86,8 +90,10 @@ export function registerDubCommand(parent: Command): void {
         return;
       }
 
+      // The API's id goes into URL paths and the file name too, so it meets the same rule.
+      const dubbingId = pathId("dubbing_id (API response)", "dubbing ID", String(start.dubbing_id));
       const final = await pollUntil<DubStatusResp>(
-        () => apiGet<DubStatusResp>(`dubbing/${start.dubbing_id}`, apiKey),
+        () => apiGet<DubStatusResp>(`dubbing/${dubbingId}`, apiKey),
         (s) => s.status === "dubbed",
         (s) => s.status === "failed",
         {
@@ -102,8 +108,8 @@ export function registerDubCommand(parent: Command): void {
       if (opts.download) {
         const dest = opts.output
           ? path.resolve(opts.output)
-          : path.join(getOutputDir(), `elevenlabs_dub_${start.dubbing_id}_${opts.targetLang}.mp4`);
-        const url = `${ELEVENLABS_BASE_URL}/dubbing/${start.dubbing_id}/audio/${opts.targetLang}`;
+          : path.join(getOutputDir(), `elevenlabs_dub_${dubbingId}_${lang}.mp4`);
+        const url = `${ELEVENLABS_BASE_URL}/dubbing/${dubbingId}/audio/${lang}`;
         await downloadDub(url, apiKey, dest);
         logger.success(`Saved: ${dest}`);
         console.log(`\nDubbed file: ${dest}`);
@@ -117,15 +123,20 @@ export function registerDubCommand(parent: Command): void {
     .description("Check dubbing status / list available languages")
     .option("--download <lang>", "Download dubbed file for a language code")
     .option("--output <path>", "Output path")
-    .action(async (dubbingId: string, opts) => {
+    .action(async (rawId: string, opts) => {
+      const dubbingId = pathId("dubbingId", "dubbing ID", rawId);
+      const lang =
+        opts.download === undefined
+          ? undefined
+          : pathId("--download", "language code", opts.download);
       const apiKey = requireElevenLabsKey();
       const status = await apiGet<DubStatusResp>(`dubbing/${dubbingId}`, apiKey);
       console.log(JSON.stringify(status, null, 2));
-      if (opts.download) {
+      if (lang) {
         const dest = opts.output
           ? path.resolve(opts.output)
-          : path.join(getOutputDir(), `elevenlabs_dub_${dubbingId}_${opts.download}.mp4`);
-        const url = `${ELEVENLABS_BASE_URL}/dubbing/${dubbingId}/audio/${opts.download}`;
+          : path.join(getOutputDir(), `elevenlabs_dub_${dubbingId}_${lang}.mp4`);
+        const url = `${ELEVENLABS_BASE_URL}/dubbing/${dubbingId}/audio/${lang}`;
         await downloadDub(url, apiKey, dest);
         console.log(`Saved: ${dest}`);
       }
@@ -139,9 +150,9 @@ export async function downloadDub(url: string, apiKey: string, dest: string): Pr
     headers: { "xi-api-key": apiKey },
     signal: AbortSignal.timeout(600_000),
   });
-  if (!res.ok || !res.body) {
-    throw new Error(`Failed to download dub: HTTP ${res.status}`);
-  }
+  // A 429 or 5xx keeps its status and Retry-After, so it classifies as retryable.
+  if (!res.ok) throw await httpErrorFromResponse(res, url);
+  if (!res.body) throw new HttpError(0, "Response body is null", url);
   const arr = new Uint8Array(await res.arrayBuffer());
   fs.writeFileSync(dest, arr);
 }

@@ -8,6 +8,7 @@ import path from "node:path";
 import { resolveKey } from "../../core/env-loader.js";
 import { ConfigError, HttpError, ProviderError, ValidationError } from "../../core/errors.js";
 import { toFetchError } from "../../core/fetch-error.js";
+import { parseRetryAfter } from "../../core/fetch-json.js";
 import { httpJson } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
 import { getOutputDir } from "../../core/output-dir.js";
@@ -29,6 +30,16 @@ export function requireElevenLabsKey(): string {
 
 function authHeaders(apiKey: string, extra?: Record<string, string>): Record<string, string> {
   return { "xi-api-key": apiKey, ...(extra ?? {}) };
+}
+
+/** HttpError for a non-2xx response; keeps Retry-After so rate limits report retry_after_s. */
+function responseError(res: Response, text: string, url: string): HttpError {
+  return new HttpError(
+    res.status,
+    text.slice(0, 500),
+    url,
+    parseRetryAfter(res.headers.get("retry-after")),
+  );
 }
 
 /** GET JSON. */
@@ -82,7 +93,7 @@ export async function apiDelete(endpoint: string, apiKey: string): Promise<void>
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new HttpError(res.status, text.slice(0, 500), url);
+    throw responseError(res, text, url);
   }
 }
 
@@ -138,7 +149,7 @@ export async function apiPostBinaryWithHeaders(
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new HttpError(res.status, text.slice(0, 500), url.toString());
+    throw responseError(res, text, url.toString());
   }
 
   return { bytes: Buffer.from(await res.arrayBuffer()), headers: res.headers };
@@ -168,7 +179,7 @@ export async function apiPostMultipart<T>(
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new HttpError(res.status, text.slice(0, 500), url);
+    throw responseError(res, text, url);
   }
   return res.json() as Promise<T>;
 }
