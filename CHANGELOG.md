@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.31.0](https://github.com/mrgoonie/multix-cli/compare/v1.30.2...v1.31.0) (2026-12-16)
+
+
+### Added
+
+* **atlas:** price 3D runs from Atlas Cloud's live price list ([#601](https://github.com/mrgoonie/multix-cli/issues/601)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **catalog:** list each provider's key env names in catalog providers ([#572](https://github.com/mrgoonie/multix-cli/issues/572)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **elevenlabs:** pre-flight estimate for sfx and music ([#599](https://github.com/mrgoonie/multix-cli/issues/599)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **elevenlabs:** pre-flight estimate for transcribe ([#608](https://github.com/mrgoonie/multix-cli/issues/608)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **generate:** add cross-provider generate command and live model list per task ([#579](https://github.com/mrgoonie/multix-cli/issues/579)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **mcp:** add a local child-process job executor for self-hosted servers ([#553](https://github.com/mrgoonie/multix-cli/issues/553)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **mcp:** S3-compatible output storage with presigned link lifetime ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **server:** portable self-hosted multix-server for MCP, dashboard and REST API ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **server:** pull the Kubernetes job image with named image pull secrets ([#569](https://github.com/mrgoonie/multix-cli/issues/569)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **server:** run multix jobs in the self-hosted server ([#559](https://github.com/mrgoonie/multix-cli/issues/559)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **server:** run self-hosted jobs as Kubernetes Jobs ([#564](https://github.com/mrgoonie/multix-cli/issues/564)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **server:** support imagePullSecrets for the Kubernetes Job executor's job image ([#568](https://github.com/mrgoonie/multix-cli/issues/568)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+
+
+### Fixed
+
+* **elevenlabs:** default transcribe to scribe_v2 and list current Scribe models ([#609](https://github.com/mrgoonie/multix-cli/issues/609)) ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **mcp:** harden custom storage endpoint requests ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **server:** fail closed when the job CLI's Node ignores the egress proxy ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **server:** send self-hosted job CLI traffic through a public-only egress proxy ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **server:** serialize Durable Object turns and pin the request origin ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+* **worker:** bump zod to 4.6.7 for GHSA-mrhx-c7xc-m3w5 ([1fc6e9d](https://github.com/mrgoonie/multix-cli/commit/1fc6e9dbf4b789c95cb8900d5f0d05939850eee4))
+
+
+### Documentation
+
+* **readme:** add demo screenshots ([#650](https://github.com/mrgoonie/multix-cli/issues/650)) ([035da62](https://github.com/mrgoonie/multix-cli/commit/035da6284cd26fef670404f0a5bb2e0d949ed9da))
+
 ## [1.30.2](https://github.com/mrgoonie/multix-cli/compare/v1.30.1...v1.30.2) (2026-11-19)
 
 
