@@ -60,6 +60,18 @@ describe("offerings", () => {
     });
   });
 
+  it("names a command that exists for rate-card image-to-video models without a registry entry", () => {
+    // fal has no image-to-video command; these models run through `fal run`.
+    expect(byId("fal:fal-ai/kling-video/v3/pro/image-to-video")).toMatchObject({
+      tasks: ["image-to-video"],
+      command: "fal run",
+      verified_capability: false,
+    });
+    expect(offerings.filter((o) => o.command === "fal image-to-video").map((o) => o.id)).toEqual(
+      [],
+    );
+  });
+
   it("marks an offering with a verified capability but no price as no_price, with no rates", () => {
     const o = byId("fal:elevenlabs/tts/eleven-v4");
     expect(o).toMatchObject({ verified_capability: true, price_status: "no_price", rates: [] });
