@@ -4317,7 +4317,7 @@
               "variadic": false,
               "negatable": false,
               "short": "-m",
-              "default": "seedance-2.0"
+              "default": "dreamina-seedance-2-0-260128"
             },
             {
               "long": "--resolution",
@@ -4488,7 +4488,7 @@
               "variadic": false,
               "negatable": false,
               "short": "-m",
-              "default": "seedance-2.0"
+              "default": "dreamina-seedance-2-0-260128"
             },
             {
               "long": "--resolution",
@@ -4695,7 +4695,7 @@
               "variadic": false,
               "negatable": false,
               "short": "-m",
-              "default": "seedance-2.0"
+              "default": "dreamina-seedance-2-0-260128"
             },
             {
               "long": "--resolution",

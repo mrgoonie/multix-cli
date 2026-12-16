@@ -204,7 +204,7 @@ const SOURCES: readonly ProviderSource[] = [
     slug: "byteplus",
     models: [
       DEFAULT_BYTEPLUS_IMAGE_MODEL,
-      listed(ids(BYTEPLUS_VIDEO_MODELS), "seedance-2.0", "BYTEPLUS_VIDEO_MODELS"),
+      listed(ids(BYTEPLUS_VIDEO_MODELS), "dreamina-seedance-2-0-260128", "BYTEPLUS_VIDEO_MODELS"),
       listed(ids(BYTEPLUS_3D_MODELS), "hyper3d-gen2-260112", "BYTEPLUS_3D_MODELS"),
     ],
   },

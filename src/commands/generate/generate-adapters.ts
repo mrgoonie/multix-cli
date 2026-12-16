@@ -15,6 +15,7 @@ import { ATLAS_DEFAULT_MODELS } from "../../providers/atlascloud/models.js";
 import {
   BYTEPLUS_3D_MODELS,
   BYTEPLUS_DEFAULTS,
+  BYTEPLUS_VIDEO_MODELS,
   DEFAULT_BYTEPLUS_3D_MODEL,
   DEFAULT_BYTEPLUS_IMAGE_MODEL,
   DEFAULT_BYTEPLUS_VIDEO_MODEL,
@@ -639,19 +640,11 @@ const byteplus: GenerateAdapter = {
               tasks: ["image", "image-edit"],
             },
           ]
-        : [
-            {
-              id: "seedance-2.0-fast",
-              label: "Seedance 2.0 Fast",
-              tasks: ["video", "image-to-video"],
-            },
-            { id: "seedance-2.0", label: "Seedance 2.0", tasks: ["video", "image-to-video"] },
-            {
-              id: "seedance-2.0-pro",
-              label: "Seedance 2.0 Pro",
-              tasks: ["video", "image-to-video"],
-            },
-          ],
+        : BYTEPLUS_VIDEO_MODELS.map((m) => ({
+            id: m.id,
+            label: m.name,
+            tasks: ["video", "image-to-video"],
+          })),
   plan(input) {
     if (input.task === "image") {
       const edit = input.images.length > 0;
