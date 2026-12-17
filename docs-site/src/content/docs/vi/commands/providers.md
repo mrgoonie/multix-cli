@@ -26,6 +26,7 @@ description: Chọn tài liệu lệnh có đối chiếu source cho từng AI p
 | TopView | [Lệnh](/vi/commands/topview/) | Video marketing sản phẩm, avatar nói và avatar cầm sản phẩm, ảnh sản phẩm; các model của API Platform | Hai API với key và số dư riêng (Legacy tính credit, Platform tính USD); không có endpoint hủy, nên task đã gửi sẽ bị tính phí. |
 | ToAPIs | [Lệnh](/vi/commands/toapis/) | Model ảnh và video của nhiều nhà cung cấp bằng một key | Là bên bán lại, không phải nhà phát triển model; kết quả hết hạn sau 30 ngày nên được tải về ngay. |
 | IteraCompute | [Lệnh](/vi/commands/iteracompute/) | Tạo và chỉnh sửa ảnh trả theo lượng dùng từ nhiều nhà cung cấp bằng một key | Cổng API hỗ trợ báo giá trực tiếp `POST /v1/images/price-estimate` và khám phá `GET /v1/models` không cần key. |
+| Meta | [Lệnh](/vi/commands/meta/) | Tạo và chỉnh sửa ảnh Muse Image 2, video có âm thanh Muse Video 2, chuyển giọng nói thành văn bản Muse Voice Transcribe, phân đoạn SAM 3.1 | Chính là nhà phát triển model; danh sách `GET /v1/models` theo key được dùng cho `multix models --live`. Muse Video 2 không dùng được qua API từ Illinois hoặc Texas. |
 
 Chạy `multix <provider> --help` và `--help` của từng subcommand trước khi tự
 động hóa. Đó là nguồn chuẩn cho option và default hiện tại.

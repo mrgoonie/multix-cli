@@ -44,7 +44,12 @@ https://multix.zuey.me/llms.txt
    without a key the Gemini source is `unavailable` and verified Gemini models
    stay `listed: null`. A discovered Gemini id that a gemini command accepts
    (for example `gemini-2.5-flash-image` with `gemini generate`) names that
-   `command`; other ids say no multix command runs them. Each model is
+   `command`; other ids say no multix command runs them. With
+   `META_API_KEY`, it also reads Meta's keyed `GET /v1/models` list, cached
+   per key the same way: Muse Image, Muse Video and Muse Voice Transcribe
+   models, and SAM under task `analysis`, each with the `multix meta` command
+   that runs it, so a new Muse or SAM version shows up without a multix
+   release. Each model is
    marked `verified` or not, with `listed`
    (`true`/`false`, or `null` when the catalog could not be read in full) and status
    `missing` for a verified model a public catalog no longer lists (removed or
@@ -377,6 +382,7 @@ offerings before you run it; see [Catalogue](/commands/catalog/).
 | Product marketing video from a URL or materials, talking or product avatars, product shots; TopView API Platform models | [TopView](/commands/topview/) |
 | Image or video from many vendors (Seedance, Veo, Kling, Gemini image, Seedream) on one reseller key; price quote; resume by task ID | [ToAPIs](/commands/toapis/) |
 | Pay-as-you-go image generation and editing (GPT-Image, Gemini Nano Banana, Qwen Image, MiniMax H3) on one gateway key with live pre-flight price estimates | [IteraCompute](/commands/iteracompute/) |
+| Muse Image 2 images or edits, Muse Video 2 video with sound, Muse Voice Transcribe speech-to-text (with diarization), or Segment Anything (SAM 3.1) boxes and masks on one Meta key; resume a video by ID | [Meta](/commands/meta/) |
 | Convert a document or optimize media locally | [Media and documents](/commands/media-and-documents/) |
 | Self-update the CLI | [Command overview](/commands/#self-update) |
 

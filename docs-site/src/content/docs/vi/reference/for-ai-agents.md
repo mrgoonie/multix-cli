@@ -45,6 +45,11 @@ https://multix.zuey.me/llms.txt
    các model Gemini đã xác minh giữ `listed: null`. Một id Gemini được phát hiện
    mà lệnh gemini nhận (ví dụ `gemini-2.5-flash-image` với `gemini generate`)
    ghi rõ `command` đó; các id khác ghi là chưa có lệnh multix nào chạy được.
+   Khi có `META_API_KEY`, lệnh cũng đọc danh sách `GET /v1/models` theo key
+   của Meta, được cache theo từng key theo cùng cách: các model Muse Image,
+   Muse Video và Muse Voice Transcribe, và SAM trong task `analysis`, mỗi model
+   kèm lệnh `multix meta` chạy nó, nên phiên bản Muse hoặc SAM mới xuất hiện mà
+   không cần bản phát hành multix mới.
    Mỗi model được đánh dấu `verified` hay
    không, kèm `listed` (`true`/`false`, hoặc `null` khi không đọc được toàn bộ catalog)
    và trạng thái `missing` cho model đã xác minh mà catalog công khai không còn
@@ -374,6 +379,7 @@ offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
 | Video marketing sản phẩm từ URL hoặc tư liệu, avatar nói hoặc avatar cầm sản phẩm, ảnh sản phẩm; các model của TopView API Platform | [TopView](/vi/commands/topview/) |
 | Ảnh hoặc video của nhiều nhà cung cấp (Seedance, Veo, Kling, ảnh Gemini, Seedream) bằng một key của bên bán lại; báo giá; tiếp tục theo task ID | [ToAPIs](/vi/commands/toapis/) |
 | Tạo và chỉnh sửa ảnh trả theo lượng dùng (GPT-Image, Gemini Nano Banana, Qwen Image, MiniMax H3) bằng một key cổng API kèm báo giá trước khi chạy | [IteraCompute](/vi/commands/iteracompute/) |
+| Ảnh hoặc chỉnh sửa ảnh Muse Image 2, video có âm thanh Muse Video 2, chuyển giọng nói thành văn bản Muse Voice Transcribe (có tách người nói), hoặc hộp và mask Segment Anything (SAM 3.1) bằng một key Meta; tiếp tục video theo ID | [Meta](/vi/commands/meta/) |
 | Convert tài liệu hoặc tối ưu media local | [Media và tài liệu](/vi/commands/media-and-documents/) |
 | Tự cập nhật CLI | [Tổng quan lệnh](/vi/commands/#tự-cập-nhật) |
 

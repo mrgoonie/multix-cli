@@ -63,9 +63,11 @@ describe("image format preflight", () => {
         "runway image",
         "iteracompute image",
         "iteracompute edit",
+        "meta image",
+        "meta edit",
       ]),
     );
-    expect(targets).toHaveLength(22);
+    expect(targets).toHaveLength(24);
   });
 
   it.each(targets.map((t) => [t.path.join(" "), t] as const))(

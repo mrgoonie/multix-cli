@@ -159,7 +159,7 @@ const SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
  * function that removes the directory now and unregisters the handlers.
  * Removal never throws: a leftover temp file must not hide finished results.
  */
-function trackTempDir(dir: string): () => void {
+export function trackTempDir(dir: string): () => void {
   let done = false;
   const remove = () => {
     try {

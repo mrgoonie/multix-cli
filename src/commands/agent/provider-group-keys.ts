@@ -29,6 +29,7 @@ export const GROUP_KEY_ROWS: Readonly<Record<string, readonly (readonly string[]
   topview: [["TOPVIEW_API_KEY", "TOPVIEW_PLATFORM_API_KEY"]],
   toapis: [["TOAPIS_API_KEY"]],
   iteracompute: [["ITERACOMPUTE_API_KEY"]],
+  meta: [["META_API_KEY"]],
   // `multix speech` routes to one provider; any one of their keys makes it usable.
   speech: [
     [

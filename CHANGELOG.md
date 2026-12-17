@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.34.0-beta](https://github.com/mrgoonie/multix-cli/compare/v1.33.0...v1.34.0-beta) (2026-12-17)
+
+
+### Added
+
+* **meta:** add Meta Model API provider (Muse Image 2, Muse Video 2, Muse Voice Transcribe, SAM 3.1) with live model catalogue ([59bd870](https://github.com/mrgoonie/multix-cli/commit/59bd87096963fe6474e5ab886e587cf3765f3994))
+* **meta:** add Meta Model API provider with live model catalogue ([e1d406c](https://github.com/mrgoonie/multix-cli/commit/e1d406c4dfb22e0f2a60824cf583863789d8c7c0)), closes [#685](https://github.com/mrgoonie/multix-cli/issues/685)
+
+
+### Fixed
+
+* **meta:** keep paid segmentation results and clean up transcribe temp audio ([88e5e88](https://github.com/mrgoonie/multix-cli/commit/88e5e88b57705dc039b402c3f6a1c37dd0f78f10)), closes [#685](https://github.com/mrgoonie/multix-cli/issues/685)
+
+
+### Documentation
+
+* **meta:** document the Meta provider, keys and live model list ([ad14747](https://github.com/mrgoonie/multix-cli/commit/ad1474719da4177c970598b3e702388e3b1553d2)), closes [#685](https://github.com/mrgoonie/multix-cli/issues/685)
+
 ## [1.33.0](https://github.com/mrgoonie/multix-cli/compare/v1.32.0...v1.33.0) (2026-12-17)
 
 

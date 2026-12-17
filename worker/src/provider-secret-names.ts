@@ -44,6 +44,7 @@ const CLI_KEY_NAMES = [
   "TOPVIEW_PLATFORM_API_KEY",
   "TOAPIS_API_KEY",
   "ITERACOMPUTE_API_KEY",
+  "META_API_KEY",
 ] as const;
 
 const CLOUDFLARE_NAMES = [
@@ -119,6 +120,11 @@ export const CLI_PROVIDER_KEY_GROUPS: readonly ProviderKeyGroup[] = [
     provider: "IteraCompute",
     link: "https://iteracompute.com/console/api-keys",
     names: ["ITERACOMPUTE_API_KEY"],
+  },
+  {
+    provider: "Meta",
+    link: "https://dev.meta.ai/",
+    names: ["META_API_KEY"],
   },
 ];
 

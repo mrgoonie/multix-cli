@@ -34,6 +34,8 @@ concurrency:
 jobs:
   image:
     name: Build ${{ matrix.name }}
+    # Release PRs are validated and merged by the release workflows themselves.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

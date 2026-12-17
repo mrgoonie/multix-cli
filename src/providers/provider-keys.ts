@@ -11,6 +11,7 @@ import { FAL_ROUTING } from "./fal/models.js";
 import { HEYGEN_ROUTING } from "./heygen/models.js";
 import { ITERACOMPUTE_DASHBOARD_LINK, ITERACOMPUTE_ROUTING } from "./iteracompute/models.js";
 import { LEONARDO_ROUTING } from "./leonardo/models.js";
+import { META_DASHBOARD_LINK, META_ROUTING } from "./meta/models.js";
 import { REPLICATE_ROUTING } from "./replicate/models.js";
 import { RUNWAY_DASHBOARD_LINK, RUNWAY_ROUTING } from "./runway/models.js";
 import { SUME_DASHBOARD_LINK, SUME_ROUTING } from "./sume/models.js";
@@ -155,5 +156,11 @@ export const PROVIDER_KEYS: readonly ProviderEntry[] = [
     ...keyNames(ITERACOMPUTE_ROUTING),
     optional: true,
     link: ITERACOMPUTE_DASHBOARD_LINK,
+  },
+  {
+    name: "Meta",
+    ...keyNames(META_ROUTING),
+    optional: true,
+    link: META_DASHBOARD_LINK,
   },
 ];

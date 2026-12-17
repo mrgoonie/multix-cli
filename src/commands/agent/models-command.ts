@@ -25,6 +25,7 @@ import { isGenerateTask } from "../generate/generate-adapters.js";
 import { type ProviderModels, generateProviderModels } from "../generate/generate-models.js";
 import { atlas3dCatalog } from "./atlas-3d-prices.js";
 import { discoverGeminiCatalog, geminiDiscoveryTasks } from "./gemini-model-discovery.js";
+import { META_DISCOVERY_TASKS, discoverMetaCatalog } from "./meta-model-discovery.js";
 import { discoverCatalog } from "./model-discovery-cache.js";
 import { groupKeyNames, groupReady } from "./provider-group-keys.js";
 
@@ -213,6 +214,10 @@ async function liveModels(
     ...((!opts.provider || opts.provider === "gemini") && geminiDiscoveryTasks().includes(task)
       ? [discoverGeminiCatalog(task, { refresh })]
       : []),
+    // Meta lists the models one key can call (META_API_KEY); Muse and SAM families only.
+    ...((!opts.provider || opts.provider === "meta") && META_DISCOVERY_TASKS.includes(task)
+      ? [discoverMetaCatalog(task, { refresh })]
+      : []),
     // Atlas Cloud publishes its 3D models with per-configuration prices.
     ...(task === "3d" && (!opts.provider || opts.provider === "atlas")
       ? [atlas3dCatalog({ refresh })]
@@ -400,7 +405,7 @@ export function registerModelsCommand(program: Command): void {
     .option("--refresh", "With --live: refetch the catalogs instead of using the cache")
     .option(
       "--sort <field>",
-      "With --live: released = newest first by the date the provider catalog lists (fal, openrouter); models without a date come last",
+      "With --live: released = newest first by the date the provider catalog lists (fal, openrouter, meta); models without a date come last",
     )
     .action(async (opts: ModelsFlags) => {
       if (opts.task && !isTask(opts.task)) {

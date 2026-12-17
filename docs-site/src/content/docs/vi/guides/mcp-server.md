@@ -309,6 +309,15 @@ chi phí không giới hạn. Xem [ToAPIs](/vi/commands/toapis/).
 `--count` và `--area`; một trường `--param` được tính là chi phí không giới
 hạn. Xem [IteraCompute](/vi/commands/iteracompute/).
 
+**Meta.** `meta image`, `meta edit`, `meta video`, `meta status`,
+`meta transcribe`, `meta segment` và `meta models` chạy được từ xa. Truyền
+`--image`, `--ref-image`, `--ref-video`, `--ref-audio`, `--previous-video`,
+`--input` và `--video` dưới dạng URL `https://` trong `inputs`. Job giới hạn
+`--count` cho ảnh, `--duration` và `--resolution` cho video (khi bỏ trống
+resolution, job điền một giá trị được phép). `--ref-video`, `--previous-video`
+và `meta segment --video` được tính là chi phí không giới hạn, vì Meta tính
+phí theo độ dài hoặc số khung hình của video đầu vào. Xem [Meta](/vi/commands/meta/).
+
 **Speech.** `speech generate` phải nêu `--provider`. Job chỉ nhận key của các
 provider được nêu trong `--provider` và `--fallback`, không phải mọi key speech
 bạn đã lưu. Truyền `--text-file` dưới dạng URL `https://` trong `inputs`.
@@ -352,7 +361,7 @@ bị bỏ qua.
   dự phòng, ElevenLabs, fal.ai, Atlas Cloud, Replicate với `REPLICATE_API_KEY`
   làm tên dự phòng, Runway với `RUNWAYML_API_SECRET` mang nhãn "API secret",
   HeyGen, Sume, TopView với `TOPVIEW_API_KEY` và `TOPVIEW_UID`, TopView
-  Platform, ToAPIs, WaveSpeedAI và IteraCompute), cùng account ID, API token và AI Gateway ID (tùy chọn) của
+  Platform, ToAPIs, WaveSpeedAI, IteraCompute và Meta), cùng account ID, API token và AI Gateway ID (tùy chọn) của
   Cloudflare Workers AI. `TOPVIEW_UID` là account ID chứ không phải secret,
   nên được nhập bằng ô văn bản thường thay vì ô mật khẩu. Một job `topview`
   nhận cả ba giá trị TopView; các lệnh Legacy cần `TOPVIEW_API_KEY` và
