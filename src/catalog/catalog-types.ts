@@ -8,6 +8,7 @@
 
 import type { PriceComponent, PriceEntry, PriceMeter } from "../budget/pricing-catalog.js";
 import type { ReleaseSource, Task } from "../capabilities/capability-types.js";
+import type { OpenRouterFallback } from "./openrouter-fallback.js";
 
 export const CATALOG_SCHEMA = "multix.catalog/v1";
 
@@ -97,6 +98,13 @@ export interface Offering {
   released_source?: ReleaseSource;
   /** Overall price state: priced (a current rate), or the first problem found. */
   price_status: "priced" | RateProblem;
+  /**
+   * OpenRouter's price for the same model, set only when no rate is in force
+   * and exactly one OpenRouter model matches (src/catalog/openrouter-fallback.ts).
+   * Display only: `price_status` stays as it is, and budgets, receipts and
+   * `compare` never use it.
+   */
+  openrouter_fallback?: OpenRouterFallback;
 }
 
 export interface ProviderView {

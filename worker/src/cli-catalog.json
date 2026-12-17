@@ -18319,6 +18319,16 @@
               "variadic": false,
               "negatable": false,
               "default": "id"
+            },
+            {
+              "long": "--no-price-fallback",
+              "flags": "--no-price-fallback",
+              "description": "Do not add OpenRouter's price where an offering's own price is unknown (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
             }
           ]
         },
@@ -18333,7 +18343,18 @@
               "variadic": false
             }
           ],
-          "options": []
+          "options": [
+            {
+              "long": "--no-price-fallback",
+              "flags": "--no-price-fallback",
+              "description": "Do not add OpenRouter's price when the offering's own price is unknown (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            }
+          ]
         },
         {
           "command": "catalog compare",

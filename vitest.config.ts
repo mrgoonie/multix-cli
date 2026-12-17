@@ -18,6 +18,9 @@ export default defineConfig({
       MULTIX_DISABLE_HOME_ENV: "1",
       // Never write the real run ledger (~/.multix/history.jsonl) from tests.
       MULTIX_HISTORY: "0",
+      // `catalog models|show` would read OpenRouter for its price fallback; tests that
+      // exercise it turn it on with a pre-written cache or an injected fetch.
+      MULTIX_OPENROUTER_FALLBACK: "off",
     },
   },
 });

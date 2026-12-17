@@ -3,7 +3,8 @@
  * provider catalogue (`multix catalog --json`), read-only. Offerings, prices
  * per configuration with source and check date, and configuration-aware
  * comparisons come from the same runtime-neutral code the CLI runs
- * (src/catalog). Readiness reflects the caller's saved keys, never values.
+ * (src/catalog). The models and show views add OpenRouter's price where an
+ * offering's own price is unknown (`openrouter_fallback`, display only). Readiness reflects the caller's saved keys, never values.
  *
  * Server-only views (SERVER_VIEWS): `reviews` (team and public reviews and
  * notes of this server), `recommend` (the CLI's ranking with the shared
@@ -16,6 +17,7 @@ import {
   CATALOG_VIEWS,
   type CatalogQuery,
   catalogQuery,
+  catalogQueryWithFallback,
 } from "../../../src/catalog/catalog-query.js";
 import { ValidationError } from "../../../src/core/errors.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
@@ -29,6 +31,7 @@ import {
 } from "../reviews/shared-review-service.js";
 import { hasGroupKeys } from "./catalog-view.js";
 import { GROUP_KEYS } from "./cli-command-policy.js";
+import { openRouterPrices } from "./openrouter-prices.js";
 import { liveReleaseLookup } from "./release-dates.js";
 
 export const SERVER_VIEWS = ["reviews", "recommend", "usage"] as const;
@@ -69,5 +72,12 @@ export async function modelCatalogPayloadAsync(
     );
   }
   const releases = query.sort === "released" ? await liveReleaseLookup(fetchFn) : undefined;
-  return catalogQuery(query as CatalogQuery, ready, Object.keys(GROUP_KEYS), releases);
+  // models and show add OpenRouter's price where an offering's own price is unknown.
+  return catalogQueryWithFallback(
+    query as CatalogQuery,
+    ready,
+    Object.keys(GROUP_KEYS),
+    () => openRouterPrices(fetchFn),
+    releases,
+  );
 }

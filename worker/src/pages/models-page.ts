@@ -92,7 +92,7 @@ export function modelsPage(data: ModelsData, prefs: Preferences = DEFAULT_PREFER
     )
       .map(([k, v]) => option(k, v))
       .join("")}</select></label>
-<label>${escapeHtml(m.priceLabel)} <select id="mx-pstat">${option("", m.anyPrice)}${option("verified", m.priceVerified)}${option("listed", m.priceListed)}${option("unknown", m.priceUnknown)}</select></label>
+<label>${escapeHtml(m.priceLabel)} <select id="mx-pstat">${option("", m.anyPrice)}${option("verified", m.priceVerified)}${option("listed", m.priceListed)}${option("openrouter", m.priceOpenRouter)}${option("unknown", m.priceUnknown)}</select></label>
 <label>${escapeHtml(m.unitLabel)} <select id="mx-unit">${option("", m.anyUnit)}</select></label>
 <label>${escapeHtml(m.usdLabel)} <input type="number" id="mx-pmin" min="0" step="any" placeholder="min" aria-label="${escapeHtml(m.usdLabel)} min">–<input type="number" id="mx-pmax" min="0" step="any" placeholder="max" aria-label="${escapeHtml(m.usdLabel)} max"></label>
 <label>${escapeHtml(m.releasedLabel)} ${escapeHtml(m.from)} <input type="date" id="mx-dfrom"> ${escapeHtml(m.to)} <input type="date" id="mx-dto"></label>

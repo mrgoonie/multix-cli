@@ -722,8 +722,13 @@ describe("REST API model catalogue", () => {
     );
     expect(seedance?.total_usd).toBeCloseTo(4.6224, 4);
 
+    // Every row is priced, so the OpenRouter fallback is not needed and not read.
     const models = await body(await api(browser, key, "/model-catalog?task=video&priced=true"));
     expect(models.offerings.length).toBeGreaterThan(0);
+    expect(models.price_fallback).toBeUndefined();
+    // Rows without a price ask OpenRouter (offline in tests) and say it was unavailable.
+    const meta = await body(await api(browser, key, "/model-catalog?provider=meta"));
+    expect(meta.price_fallback).toMatchObject({ provider: "openrouter", state: "unavailable" });
     expect((await api(browser, key, "/model-catalog?duration_s=abc&view=compare")).status).toBe(
       400,
     );
