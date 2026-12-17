@@ -43,9 +43,12 @@ File `pcm` và `ulaw` không có header. Kết quả ghi lại sample rate
 (`sample_rate_hz`, lấy từ `X-Sample-Rate` của VieNeu) và `encoding` (16-bit
 little-endian mono, hoặc G.711 mu-law mono) mà trình phát cần để đọc chúng.
 
-v4 đọc được năm thẻ cảm xúc nội dòng: `[cười]`, `[thở dài]`, `[hắng giọng]`,
-`[ừm]` (hoặc `[uhm]`, `[um]`) và `[shh]`. Mọi `[thẻ]` khác bị xóa khỏi văn bản,
-nên multix cảnh báo khi văn bản có thẻ như vậy. v4 không có kiểu đọc: các
+v4 đọc được năm thẻ cảm xúc nội dòng: `[cười]` (hoặc `[chuckle]`, `[cuoi]`),
+`[thở dài]` (`[sigh]`, `[tho dai]`), `[hắng giọng]` (`[clear throat]`,
+`[hang giong]`), `[ừm]` (`[uhm]`, `[um]`) và `[shh]`. Một con số trong ngoặc
+vuông là khoảng nghỉ tối đa 10 giây: `[0.5]`, `[2]`, `[1,5]`, `[1.5s]`,
+`[2 giây]`. Mọi `[thẻ]` khác bị v4 xóa khỏi văn bản, nên multix cảnh báo khi
+văn bản có thẻ như vậy. v4 không có kiểu đọc: các
 trường `emotion` và `instructions` cũ không có tác dụng, và multix không gửi
 chúng.
 
@@ -75,9 +78,9 @@ mp3, wav hay opus nối lại sẽ không thành một file phát được.
 ## Văn bản dài: job bất đồng bộ
 
 ```bash
-multix vieneu tts --text-file article.txt --voice "Ngọc Lan" --async --wait --output article.wav
+multix vieneu tts --text-file article.txt --voice "Ngọc Lan" --async --wait --output article
 multix vieneu tts --text-file chapter.txt --voice ngoc-lan --async
-multix vieneu job status <jobId> --wait --output chapter.wav
+multix vieneu job status <jobId> --wait --output chapter
 multix vieneu job status <jobId1> <jobId2> <jobId3>
 ```
 
@@ -88,7 +91,9 @@ một lần chạy sau. `--wait` hỏi trạng thái đến khi job xong hoặc 
 trong cache, VieNeu trả `completed` ngay (vẫn tính phí) và âm thanh được tải
 về không cần hỏi lại. Route job không cho chọn định dạng, nên `--format` và `--sample-rate` bị
 từ chối khi dùng `--async`; âm thanh được lưu theo định dạng VieNeu trả về
-(kiểm tra từ byte). URL tải có chữ ký không bao giờ được in ra.
+(kiểm tra từ byte), và `--output` nhận đuôi của định dạng đó: `--output article`
+thành `article.wav` với job WAV, còn `--output` có đuôi khác sẽ được đổi tên kèm
+cảnh báo. URL tải có chữ ký không bao giờ được in ra.
 
 `job status` nhận tối đa 50 id. Nhiều id được hỏi bằng một request gộp; id
 không tồn tại hoặc thuộc tài khoản khác được liệt kê là missing.
@@ -98,12 +103,13 @@ không tồn tại hoặc thuộc tài khoản khác được liệt kê là mis
 VieNeu tính phí job khi tạo, trước khi trả lời. Mỗi lần gửi `--async` mang một
 `Idempotency-Key`, và mọi lần thử lại gửi cùng key với cùng body. Kết nối bị
 reset, timeout, trang lỗi 5xx của edge, `409 IDEMPOTENCY_IN_FLIGHT` (chờ theo
-`Retry-After`) và rate limit ngắn được thử lại vài lần; khi đó VieNeu trả về
-job đầu tiên thay vì tính phí lần nữa. `422 IDEMPOTENCY_KEY_REUSED` và các lỗi
+`Retry-After`), rate limit ngắn và câu trả lời thành công nhưng không đọc được
+đều được thử lại vài lần; khi đó VieNeu trả về job đầu tiên thay vì tính phí
+lần nữa. `422 IDEMPOTENCY_KEY_REUSED` và các lỗi
 4xx khác không được thử lại.
 
-Nếu hết lượt thử mà chưa có câu trả lời rõ ràng, lệnh báo
-`UNKNOWN_REMOTE_STATE` kèm key. Gửi lại cùng văn bản và tùy chọn với
+Nếu hết lượt thử mà chưa có câu trả lời rõ ràng, hoặc một lần thử sau lần
+không rõ bị lỗi, lệnh báo `UNKNOWN_REMOTE_STATE` kèm key. Gửi lại cùng văn bản và tùy chọn với
 `--idempotency-key <key>` trong vòng 24 giờ để lấy lại job đó mà không bị tính
 phí lần hai.
 

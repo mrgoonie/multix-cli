@@ -235,10 +235,18 @@ export async function listVieneuVoices(
   opts: VieneuClientOptions & { engine?: string },
 ): Promise<VieneuVoice[]> {
   const engine = opts.engine ?? "v4";
-  const body = await getJson<{ voices?: unknown }>(
+  const body = await getJson<{ voices?: unknown; error?: unknown }>(
     opts,
     `/voices?engine=${encodeURIComponent(engine)}`,
   );
+  if (typeof body.error === "string" && body.error !== "") {
+    // VieNeu answers 200 with an empty list and `error` when its catalogue is unavailable.
+    throw new HttpError(
+      503,
+      `VieNeu could not list voices: ${body.error.slice(0, 200)}; retry shortly`,
+      `${base(opts)}/voices`,
+    );
+  }
   if (!Array.isArray(body.voices)) {
     throw new ProviderError("VieNeu GET /voices returned no voices array", "vieneu");
   }
@@ -713,35 +721,42 @@ export async function submitVieneuJob(
     if (response) {
       if (response.ok) {
         const text = await readCappedText(response, JSON_BODY_MAX);
-        let parsed: unknown;
+        let job: VieneuJob | undefined;
         try {
-          parsed = JSON.parse(text);
+          job = toVieneuJob(JSON.parse(text));
         } catch {
-          throw vieneuUnknownState("async TTS", "the job answer is not JSON");
+          // Created and charged, but the answer was lost: ask again under the same key.
+          ambiguous = "the job answer could not be read";
         }
-        return {
-          job: toVieneuJob(parsed),
-          idempotency_key: opts.idempotencyKey,
-          replayed: response.headers.get("idempotent-replayed") === "true",
-          attempts: attempt,
-          ...vieneuBilling(response.headers),
-        };
-      }
-      const text = await readCappedText(response, ERROR_BODY_MAX);
-      const parsed = parseVieneuError(text);
-      const status = response.status;
-      const error = vieneuHttpError(status, text, response.headers, url);
-      const edge = status >= 500 && !parsed.json;
-      if (status === 409 || status === 503 || status === 429 || status === 502 || edge) {
-        if (edge || status === 502) ambiguous = `HTTP ${status}`;
-        if (status === 409) ambiguous = "the first attempt is still in flight";
-        retryAfterMs = error.retryAfterMs;
-        lastCause = error;
-        // A rate limit that lifts later than we wait is the caller's to retry.
-        if (status === 429 && (retryAfterMs ?? 0) > maxDelay) throw error;
+        if (job) {
+          return {
+            job,
+            idempotency_key: opts.idempotencyKey,
+            replayed: response.headers.get("idempotent-replayed") === "true",
+            attempts: attempt,
+            ...vieneuBilling(response.headers),
+          };
+        }
       } else {
-        // VieNeu's own answer: nothing was created, or (422) the key is spent on another body.
-        throw error;
+        const text = await readCappedText(response, ERROR_BODY_MAX);
+        const status = response.status;
+        const error = vieneuHttpError(status, text, response.headers, url);
+        lastCause = error;
+        retryAfterMs = error.retryAfterMs;
+        if (status >= 500 || status === 409) {
+          // Resending under the same key is always safe, so every 5xx is retried.
+          if (status !== 503) {
+            ambiguous = status === 409 ? "the first attempt is still in flight" : `HTTP ${status}`;
+          }
+        } else if (status === 429 && (retryAfterMs ?? 0) <= maxDelay) {
+          // A short rate limit: nothing was created by this attempt.
+        } else if (ambiguous) {
+          // An earlier attempt may have created the job; this answer does not say otherwise.
+          throw unknownJob(opts.idempotencyKey, `${ambiguous}, then HTTP ${status}`, error);
+        } else {
+          // VieNeu's own answer: nothing was created, or (422) the key is spent on another body.
+          throw error;
+        }
       }
     }
     if (attempt < maxAttempts) {
@@ -750,15 +765,24 @@ export async function submitVieneuJob(
     }
   }
   if (ambiguous) {
-    throw new MultixError(
-      `VieNeu async TTS submission did not get a clear answer after ${maxAttempts} attempts (${ambiguous}). The job may exist and be charged. Resubmit the SAME text and options with --idempotency-key ${opts.idempotencyKey} (within 24 h): VieNeu then returns that job instead of charging again.`,
-      UNKNOWN_REMOTE_STATE,
-      lastCause === undefined ? undefined : { cause: lastCause },
+    throw unknownJob(
+      opts.idempotencyKey,
+      `no clear answer after ${maxAttempts} attempts: ${ambiguous}`,
+      lastCause,
     );
   }
   throw lastCause instanceof Error
     ? lastCause
     : new ProviderError("VieNeu async TTS submission failed", "vieneu");
+}
+
+/** The job may exist and be charged: name the key that recovers it without a second charge. */
+function unknownJob(key: string, reason: string, cause?: unknown): MultixError {
+  return new MultixError(
+    `VieNeu async TTS submission is in an unknown state (${reason}). The job may exist and be charged. Resubmit the SAME text and options with --idempotency-key ${key} (within 24 h): VieNeu then returns that job instead of charging again.`,
+    UNKNOWN_REMOTE_STATE,
+    cause === undefined ? undefined : { cause },
+  );
 }
 
 /** GET /tts/{jobId}. */

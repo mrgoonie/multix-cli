@@ -163,6 +163,55 @@ describe("submitVieneuJob", () => {
     expect((error as Error).message).not.toContain(KEY);
   });
 
+  it("asks again under the same key when a 2xx answer is lost or unreadable", async () => {
+    const { fetch, calls } = fakeFetch([
+      new Response("not json", { status: 201 }),
+      json(201, { jobId: "job-5", status: "queued" }, { "idempotent-replayed": "true" }),
+    ]);
+    const result = await submitVieneuJob({
+      apiKey: KEY,
+      fetch,
+      body: JOB_BODY,
+      idempotencyKey: IDEM,
+      sleep: noSleep,
+    });
+    expect(calls.map((c) => c.headers.get("idempotency-key"))).toEqual([IDEM, IDEM]);
+    expect(result).toMatchObject({ replayed: true, job: { jobId: "job-5" } });
+  });
+
+  it("retries a JSON 5xx under the same key and keeps the key after a later 4xx", async () => {
+    const { fetch, calls } = fakeFetch([
+      json(500, { statusCode: 500, message: "boom" }),
+      json(400, { statusCode: 400, message: "Unknown voice", code: "VOICE_NOT_FOUND" }),
+    ]);
+    const error = await submitVieneuJob({
+      apiKey: KEY,
+      fetch,
+      body: JOB_BODY,
+      idempotencyKey: IDEM,
+      sleep: noSleep,
+    }).catch((e: unknown) => e);
+    expect(calls).toHaveLength(2);
+    expect((error as MultixError).code).toBe("UNKNOWN_REMOTE_STATE");
+    expect((error as Error).message).toContain(`--idempotency-key ${IDEM}`);
+  });
+
+  it("names the key when a long rate limit follows an ambiguous attempt", async () => {
+    const { fetch } = fakeFetch([
+      netError("ECONNRESET"),
+      json(429, { statusCode: 429, message: "cap" }, { "retry-after": "3600" }),
+    ]);
+    const error = await submitVieneuJob({
+      apiKey: KEY,
+      fetch,
+      body: JOB_BODY,
+      idempotencyKey: IDEM,
+      sleep: noSleep,
+    }).catch((e: unknown) => e);
+    expect((error as MultixError).code).toBe("UNKNOWN_REMOTE_STATE");
+    expect((error as Error).message).toContain(IDEM);
+  });
+
   it("does not call a refused connection ambiguous (nothing reached VieNeu)", async () => {
     const { fetch } = fakeFetch([netError("ECONNREFUSED"), netError("ECONNREFUSED")]);
     const error = await submitVieneuJob({
@@ -406,6 +455,15 @@ describe("voices and jobs", () => {
     expect(voices).toEqual([
       expect.objectContaining({ id: "ngoc-lan", region: "south", engine: "v4", kind: "catalog" }),
     ]);
+  });
+
+  it("treats a voices answer with an error field as a retryable failure", async () => {
+    const { fetch } = fakeFetch([
+      json(200, { voices: [], count: 0, error: "Could not fetch voices" }),
+    ]);
+    const error = (await listVieneuVoices({ fetch }).catch((e: unknown) => e)) as HttpError;
+    expect(error).toBeInstanceOf(HttpError);
+    expect(error.status).toBe(503);
   });
 
   it("polls several jobs in one batch request", async () => {

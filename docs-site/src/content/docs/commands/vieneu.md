@@ -44,9 +44,11 @@ fails with the bytes kept for inspection.
 (`sample_rate_hz`, from VieNeu's `X-Sample-Rate`) and `encoding` (16-bit
 little-endian mono, or G.711 mu-law mono), which a player needs to read them.
 
-v4 renders five inline cue tags: `[cười]`, `[thở dài]`, `[hắng giọng]`, `[ừm]`
-(also `[uhm]`, `[um]`) and `[shh]`. It deletes any other `[tag]` from the text,
-so multix warns when the text has one. v4 has no reading styles: the old
+v4 renders five inline cue tags: `[cười]` (also `[chuckle]`, `[cuoi]`),
+`[thở dài]` (`[sigh]`, `[tho dai]`), `[hắng giọng]` (`[clear throat]`,
+`[hang giong]`), `[ừm]` (`[uhm]`, `[um]`) and `[shh]`. A number in brackets is a
+pause of up to 10 seconds: `[0.5]`, `[2]`, `[1,5]`, `[1.5s]`, `[2 giây]`. v4
+deletes any other `[tag]` from the text, so multix warns when the text has one. v4 has no reading styles: the old
 `emotion` and `instructions` fields do nothing there, and multix does not send
 them.
 
@@ -76,9 +78,9 @@ streamed mp3, wav or opus chunks would not join into one playable file.
 ## Long text: async jobs
 
 ```bash
-multix vieneu tts --text-file article.txt --voice "Ngọc Lan" --async --wait --output article.wav
+multix vieneu tts --text-file article.txt --voice "Ngọc Lan" --async --wait --output article
 multix vieneu tts --text-file chapter.txt --voice ngoc-lan --async
-multix vieneu job status <jobId> --wait --output chapter.wav
+multix vieneu job status <jobId> --wait --output chapter
 multix vieneu job status <jobId1> <jobId2> <jobId3>
 ```
 
@@ -89,8 +91,10 @@ the same or a later shell. `--wait` polls until the job completes or fails
 audio is already cached, VieNeu answers `completed` at once (still billed) and
 the audio is downloaded without polling. The job route has no format choice, so `--format`
 and `--sample-rate` are refused with `--async`; the audio is saved in the
-format VieNeu returns (checked from its bytes). The signed download URL is
-never printed.
+format VieNeu returns (checked from its bytes), and `--output` gets that
+format's extension: `--output article` becomes `article.wav` for a WAV job, and
+an `--output` with another extension is renamed with a warning. The signed
+download URL is never printed.
 
 `job status` takes up to 50 job ids. Several ids are polled with one batch
 request; ids that are unknown or belong to another account are listed as
@@ -102,11 +106,12 @@ VieNeu charges a job when it is created, before it answers. Each `--async`
 submission carries one `Idempotency-Key`, and every retry sends the same key
 with the same body. Connection resets, timeouts, edge 5xx pages,
 `409 IDEMPOTENCY_IN_FLIGHT` (waiting for `Retry-After`) and short rate limits
-are retried a few times; VieNeu then returns the first job instead of charging
-again. `422 IDEMPOTENCY_KEY_REUSED` and other 4xx answers are not retried.
+are retried a few times, and so is a success answer that could not be read;
+VieNeu then returns the first job instead of charging again.
+`422 IDEMPOTENCY_KEY_REUSED` and other 4xx answers are not retried.
 
-If the retries run out without a clear answer, the run fails with
-`UNKNOWN_REMOTE_STATE` and names the key. Resubmit the same text and options
+If the retries run out without a clear answer, or an attempt after an unclear
+one fails, the run fails with `UNKNOWN_REMOTE_STATE` and names the key. Resubmit the same text and options
 with `--idempotency-key <key>` within 24 hours to get that job back without a
 second charge.
 

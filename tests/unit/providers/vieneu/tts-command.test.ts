@@ -197,9 +197,16 @@ describe("vieneu tts (sync)", () => {
 
   it("warns about cue tags v4 deletes and v3 voice ids", async () => {
     stubFetch(() => new Response(MP3, { headers: { "content-type": "audio/mpeg" } }));
-    await run("tts", "--text", "Xin chào [cười] [whisper] bạn", "--voice", "vieneu-old");
+    await run(
+      "tts",
+      "--text",
+      "Xin chào [cười] [0.5] [1,5] [2 giây] [sigh] [clear throat] [whisper] bạn",
+      "--voice",
+      "vieneu-old",
+    );
     expect(allText()).toContain("[whisper]");
     expect(allText()).toContain("cannot voice: [whisper] (");
+    expect(allText()).not.toMatch(/cannot voice: [^(]*\[(0\.5|sigh|2 giây)\]/);
     expect(allText()).toContain("retired v3 id");
   });
 
@@ -271,6 +278,21 @@ describe("vieneu tts --async and job status", () => {
     });
     expect(fs.existsSync(result.path)).toBe(true);
     expect(allText()).not.toContain("SIGNED_SECRET");
+  });
+
+  it("saves --output under the extension of the audio the job returned", async () => {
+    stubFetch((url) =>
+      url.startsWith("https://api.vieneu.io")
+        ? json({ jobId: "job-6", status: "completed", audioUrl: SIGNED }, 201)
+        : new Response(MP3, { headers: { "content-type": "audio/mpeg" } }),
+    );
+    runState.json = true;
+    await run("tts", "--text", TEXT, "--async", "--output", path.join(tmp, "article.wav"));
+    const result = jsonResult();
+    expect(result.format).toBe("mp3");
+    expect(result.output).toBe(path.join(tmp, "article.mp3"));
+    expect(fs.existsSync(path.join(tmp, "article.wav"))).toBe(false);
+    expect(result.warnings.join(" ")).toContain("article.mp3");
   });
 
   it("returns the job id and a resume command when not waiting", async () => {

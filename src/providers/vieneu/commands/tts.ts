@@ -167,7 +167,7 @@ export function planVieneuTts(opts: VieneuTtsOptions): VieneuTtsPlan {
   const unknownTags = unsupportedCueTags(text);
   if (unknownTags.length > 0) {
     warnings.push(
-      `VieNeu v4 deletes cue tags it cannot voice: ${unknownTags.slice(0, 5).join(", ")} (it renders ${VIENEU_V4_CUE_TAGS.map((t) => `[${t}]`).join(", ")})`,
+      `VieNeu v4 deletes cue tags it cannot voice: ${unknownTags.slice(0, 5).join(", ")} (it renders ${VIENEU_V4_CUE_TAGS.map((t) => `[${t}]`).join(", ")} and pauses such as [0.5])`,
     );
   }
   if (voice?.startsWith("vieneu-")) {
@@ -367,6 +367,7 @@ function fromJob(result: VieneuTtsResult, job: VieneuJobResult): VieneuTtsResult
     sha256: job.sha256,
     duration_s: job.duration_s,
     resume: job.resume,
+    warnings: [...result.warnings, ...job.warnings],
     path: job.path,
     output: job.output,
   };
@@ -411,7 +412,9 @@ async function runAsync(
     plan.wait && first.status !== "completed" && first.status !== "failed"
       ? await waitForJob(client, first.jobId, plan.waitTimeoutMs, logger, output)
       : first;
-  return fromJob(result, await settleJob(job, output));
+  const settled = await settleJob(job, output);
+  for (const w of settled.warnings) logger.warn(w);
+  return fromJob(result, settled);
 }
 
 export async function runVieneuTts(

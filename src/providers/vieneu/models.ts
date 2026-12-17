@@ -46,8 +46,24 @@ export const VIENEU_MAX_CHARS = 50_000;
 /** GET /v1/tts?ids= takes at most this many ids. */
 export const VIENEU_MAX_BATCH_IDS = 50;
 
-/** Inline cue tags v4 renders; it deletes every other [tag] from the text. */
-export const VIENEU_V4_CUE_TAGS = ["cười", "thở dài", "hắng giọng", "ừm", "uhm", "um", "shh"];
+/** Inline cue tags v4 renders (GET /v1/emotion-tags?engine=v4); it deletes every other [tag]. */
+export const VIENEU_V4_CUE_TAGS = ["cười", "thở dài", "hắng giọng", "ừm", "shh"];
+/** Spellings v4 accepts for the same cues. */
+export const VIENEU_V4_CUE_ALIASES = [
+  "chuckle",
+  "cuoi",
+  "sigh",
+  "tho dai",
+  "clear throat",
+  "hang giong",
+  "uhm",
+  "um",
+];
+/** A pause tag: [0.5], [2], [1,5], [1.5s], [2 giây], up to 10 seconds (since 2026-11-05). */
+export function isVieneuPauseTag(tag: string): boolean {
+  const m = /^(\d+(?:[.,]\d+)?)\s*(?:s|giây)?$/u.exec(tag.trim());
+  return m !== null && Number((m[1] ?? "").replace(",", ".")) <= 10;
+}
 
 /** Container each format comes back in, as sniffed from its first bytes (raw formats have none). */
 export const VIENEU_CONTAINER: Record<VieneuFormat, "mp3" | "wav" | "ogg" | null> = {

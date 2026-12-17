@@ -12,10 +12,12 @@ import {
   VIENEU_SPEED_MIN,
   VIENEU_STREAM_FORMATS,
   VIENEU_STREAM_MODES,
+  VIENEU_V4_CUE_ALIASES,
   VIENEU_V4_CUE_TAGS,
   type VieneuFormat,
   type VieneuMode,
   type VieneuStreamMode,
+  isVieneuPauseTag,
 } from "../models.js";
 
 /**
@@ -105,13 +107,15 @@ export function parseSpeed(value: string | undefined): number | undefined {
   return speed;
 }
 
-/** [tags] v4 cannot voice: it deletes them from the text rather than reading them. */
+/** [tags] v4 cannot voice (not a cue, alias or pause of at most 10 s): it deletes them. */
 export function unsupportedCueTags(text: string): string[] {
-  const known = new Set(VIENEU_V4_CUE_TAGS.map((t) => t.normalize("NFC").toLowerCase()));
+  const known = new Set(
+    [...VIENEU_V4_CUE_TAGS, ...VIENEU_V4_CUE_ALIASES].map((t) => t.normalize("NFC").toLowerCase()),
+  );
   const found = new Set<string>();
   for (const match of text.matchAll(/\[([^\]\n]{1,40})\]/g)) {
     const tag = (match[1] ?? "").trim().normalize("NFC").toLowerCase();
-    if (!known.has(tag)) found.add(`[${match[1]}]`);
+    if (!known.has(tag) && !isVieneuPauseTag(tag)) found.add(`[${match[1]}]`);
   }
   return [...found];
 }

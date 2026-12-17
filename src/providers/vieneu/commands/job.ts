@@ -5,6 +5,7 @@
  * VieNeu; the wait still backs off and honours Retry-After.
  */
 
+import path from "node:path";
 import type { Command } from "commander";
 import { run } from "../../../agent/run-state.js";
 import { pollUntil } from "../../../core/async-poll.js";
@@ -19,7 +20,13 @@ import {
   getVieneuJobs,
 } from "../cloud-client.js";
 import { VIENEU_JOB_TERMINAL, VIENEU_MAX_BATCH_IDS } from "../models.js";
-import { copyToOutput, downloadJobAudio, durationOf, sha256File } from "./audio-output.js";
+import {
+  copyToOutput,
+  downloadJobAudio,
+  durationOf,
+  extensionOf,
+  sha256File,
+} from "./audio-output.js";
 import { parseVieneuMode } from "./options.js";
 
 export const DEFAULT_JOB_WAIT_MS = 1_800_000;
@@ -43,6 +50,7 @@ export interface VieneuJobResult {
   path: string | null;
   output: string | null;
   resume: string | null;
+  warnings: string[];
 }
 
 export function resumeCommand(jobId: string, output?: string): string {
@@ -76,6 +84,7 @@ export async function settleJob(job: VieneuJob, output?: string): Promise<Vieneu
     path: null,
     output: null,
     resume: job.status === "completed" ? null : resumeCommand(job.jobId, output),
+    warnings: [],
   };
   if (job.status !== "completed" || !job.audioUrl) return base;
   let audio: Awaited<ReturnType<typeof downloadJobAudio>>;
@@ -87,6 +96,22 @@ export async function settleJob(job: VieneuJob, output?: string): Promise<Vieneu
     }
     throw error;
   }
+  // The job route picks the format, so --output takes the extension of the audio it returned.
+  const ext = extensionOf(audio.path);
+  const warnings: string[] = [];
+  let target = output;
+  if (output) {
+    const given = extensionOf(output);
+    const fits = given === ext || (ext === "ogg" && given === "opus");
+    if (!fits) {
+      target = given ? `${output.slice(0, -given.length - 1)}.${ext}` : `${output}.${ext}`;
+      if (given) {
+        warnings.push(
+          `VieNeu returned ${audio.format}, so --output was saved as ${path.basename(target)} instead of ${path.basename(output)}`,
+        );
+      }
+    }
+  }
   return {
     ...base,
     format: audio.format,
@@ -96,7 +121,8 @@ export async function settleJob(job: VieneuJob, output?: string): Promise<Vieneu
     sha256: sha256File(audio.path),
     duration_s: job.duration ?? durationOf(audio.path, audio.format, audio.bytes, null),
     path: audio.path,
-    output: copyToOutput(audio.path, output),
+    output: copyToOutput(audio.path, target),
+    warnings,
   };
 }
 
@@ -209,6 +235,7 @@ export function registerVieneuJobCommand(parent: Command): void {
           const where = r.path ? ` -> ${r.path}` : r.resume ? ` (resume: ${r.resume})` : "";
           console.log(`${r.job_id}  ${r.status}${where}`);
           if (r.output) logger.success(`Copied to: ${r.output}`);
+          for (const w of r.warnings) logger.warn(w);
         }
         for (const f of failed) logger.warn(`failed ${f}`);
         for (const m of missing) logger.warn(`not found (unknown id or another account): ${m}`);

@@ -79,13 +79,13 @@ multix elevenlabs models   # live capabilities per model
 multix vieneu voices list --search "ngoc" --json          # v4 ids (ngoc-lan) + region/gender/kind; clones with VIENEU_API_KEY
 multix vieneu tts --text "Xin chào" --voice "Ngọc Lan" --output out.mp3    # mp3|wav|opus|pcm|ulaw; never retried
 multix vieneu tts --text "Xin chào" --voice ngoc-lan --stream --output live.pcm   # pcm/ulaw only; SSE kept only after speech.audio.done
-multix vieneu tts --text-file long.txt --voice ngoc-lan --async [--wait] --json  # job id + resume command; no --format
+multix vieneu tts --text-file long.txt --voice ngoc-lan --async [--wait] --json  # job id + resume command; no --format; --output gets the job's extension
 multix vieneu job status <jobId...> [--wait] [--output f.wav]   # resume later; several ids = one batch poll
 multix vieneu status --json                                    # engines, multipliers, token balance (not billed)
 ```
 
 - Hosted v4 only (`--mode cloud`); v3/self-hosted voice ids (`vieneu-…`) are not v4 voices (400). `clone_…` voices work on every route; clones are made in the VieNeu web Studio, not the API.
-- v4 cue tags: `[cười] [thở dài] [hắng giọng] [ừm] [shh]`; other `[tags]` are deleted (warned). No emotion/instructions on v4.
+- v4 cue tags: `[cười] [thở dài] [hắng giọng] [ừm] [shh]` (aliases `[chuckle] [sigh] [clear throat] [uhm]`…), pauses `[0.5]`/`[2 giây]` (≤10 s); other `[tags]` are deleted (warned). No emotion/instructions on v4.
 - Async submits carry one `Idempotency-Key`, reused on every retry; on `UNKNOWN_REMOTE_STATE` resubmit the same text/options with `--idempotency-key <key>` (24 h) instead of a new request.
 - Billed in plan tokens per character, no USD price: `--estimate` is `unknown`, `--max-cost` refuses; the result reports VieNeu's `tokens_charged`.
 
