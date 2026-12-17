@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.35.1-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.35.1-beta...v1.35.1-beta.1) (2026-12-17)
+
+
+### Fixed
+
+* **docs-site:** credit author as [@zueydotme](https://github.com/zueydotme) on X ([#704](https://github.com/mrgoonie/multix-cli/issues/704)) ([b7d8d55](https://github.com/mrgoonie/multix-cli/commit/b7d8d55280d0d8f4f479daf4bfdaa6abc6b43cbf)), closes [#700](https://github.com/mrgoonie/multix-cli/issues/700)
+
 ## [1.35.1-beta](https://github.com/mrgoonie/multix-cli/compare/v1.35.0...v1.35.1-beta) (2026-12-17)
 
 
