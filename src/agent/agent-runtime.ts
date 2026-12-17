@@ -60,6 +60,7 @@ const TOOLING_GROUPS = [
   "check",
   "update",
   "catalog",
+  "presets",
 ];
 /** Commands that are themselves agent tooling or setup: not recorded in history. */
 const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b`);
@@ -465,6 +466,7 @@ export function finalizeRun(input: FinalizeInput): number {
       command: run.command,
       ...(run.group ? { provider: run.group } : {}),
       ...(run.route ? { route: { ...run.route, args: redactArgv(run.route.args) } } : {}),
+      ...(run.preset ? { preset: run.preset } : {}),
       ...(model ? { model } : {}),
       model_requested: modelRequested ?? null,
       model_resolved: modelResolved,

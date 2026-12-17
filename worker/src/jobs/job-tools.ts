@@ -19,6 +19,7 @@ import { USAGE_GROUPS } from "../../../src/catalog/catalog-types.js";
 import { MIN_SHARED_RATINGS, SHARED_SCOPES } from "../../../src/catalog/shared-reviews.js";
 import { BudgetError } from "../../../src/core/errors.js";
 import type { Limits } from "../config.js";
+import { type PresetStore, presetSummary, withPresetModel } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import type { ReviewsContext } from "../reviews/shared-review-service.js";
 import { MAX_PAGE } from "../reviews/shared-review-service.js";
@@ -137,6 +138,7 @@ export function registerJobTools(
   jobs: JobToolsContext | undefined,
   reviews: ReviewsContext | undefined,
   runTool: RunToolFn,
+  presets?: PresetStore,
 ): void {
   server.registerTool(
     "multix_catalog",
@@ -234,7 +236,7 @@ export function registerJobTools(
     "multix_run",
     {
       title: "Run a multix CLI command",
-      description: `Run one multix CLI command in an isolated container with your saved keys. command: e.g. "gemini generate". options: by long name without dashes ({"prompt": "...", "num-images": 2, "no-webp": true}). args: positionals in order. inputs: https URLs for file options or positionals (downloaded for the CLI). Output files go to your R2 bucket (configure it in /dashboard) and come back as URLs. Waits up to wait_seconds (max ${MAX_WAIT_SECONDS}, container start included); if still running, poll multix_job_status. At most ${jobs.caps.perAccount} running jobs per account. Caps: ${limits.maxOutputs} outputs, ${limits.maxVideoSeconds} s video, ${limits.maxAudioSeconds} s audio, resolutions ${limits.allowedResolutions.join("/")}${limits.allowedImageModels.length ? `, image models ${limits.allowedImageModels.join(", ")}` : ""}${limits.allowedVideoModels.length ? `, video models ${limits.allowedVideoModels.join(", ")}` : ""}. ${UNCAPPED_SPEND_NOTE[limits.uncappedSpend]}`,
+      description: `Run one multix CLI command in an isolated container with your saved keys. command: e.g. "gemini generate". options: by long name without dashes ({"prompt": "...", "num-images": 2, "no-webp": true}). args: positionals in order. inputs: https URLs for file options or positionals (downloaded for the CLI). A command that takes --model run without options.model uses your default model preset's model for its task (multix_presets; preset picks another or "none"); the result's preset field says which. Output files go to your R2 bucket (configure it in /dashboard) and come back as URLs. Waits up to wait_seconds (max ${MAX_WAIT_SECONDS}, container start included); if still running, poll multix_job_status. At most ${jobs.caps.perAccount} running jobs per account. Caps: ${limits.maxOutputs} outputs, ${limits.maxVideoSeconds} s video, ${limits.maxAudioSeconds} s audio, resolutions ${limits.allowedResolutions.join("/")}${limits.allowedImageModels.length ? `, image models ${limits.allowedImageModels.join(", ")}` : ""}${limits.allowedVideoModels.length ? `, video models ${limits.allowedVideoModels.join(", ")}` : ""}. ${UNCAPPED_SPEND_NOTE[limits.uncappedSpend]}`,
       inputSchema: toolInput({
         command: z.string().min(1).max(100).describe("Command path from multix_catalog"),
         args: z.array(z.string()).max(20).optional(),
@@ -256,13 +258,23 @@ export function registerJobTools(
           .describe(
             "With max_cost_usd: strict (proven ceiling only, default) or estimate (accept the estimated high end)",
           ),
+        preset: z
+          .string()
+          .max(64)
+          .optional()
+          .describe(
+            'Model preset (multix_presets) to take the model from when options.model is not given; default: your default preset; "none": no preset',
+          ),
       }),
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
     async (args) => {
       const fields = { command: args.command.slice(0, 100) };
       return runTool("multix_run", fields, async () => {
-        const prepared = prepareRun(args, limits);
+        // The preset's model goes through the same caps, guard and pre-flight as a given one.
+        const { request, preset } = await withPresetModel(args, presets, args.preset);
+        const run = { ...args, ...request };
+        const prepared = prepareRun(run, limits);
         // An estimate-only call starts nothing, so the guard does not apply to it.
         if (!args.estimate) {
           assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, args.max_cost_usd);
@@ -270,10 +282,13 @@ export function registerJobTools(
         // The estimate cannot see the uncapped part, so only a proven ceiling counts.
         const preflight = costPreflight(
           prepared.command,
-          prepared.uncappedSpend ? { ...args, cost_policy: "strict" } : args,
+          prepared.uncappedSpend ? { ...run, cost_policy: "strict" } : run,
         );
-        if (preflight) return preflight;
-        return runner.run(prepared, args.wait_seconds ?? DEFAULT_WAIT_SECONDS);
+        if (preflight) return { ...preflight, ...presetSummary(preset) };
+        return {
+          ...(await runner.run(prepared, args.wait_seconds ?? DEFAULT_WAIT_SECONDS)),
+          ...presetSummary(preset),
+        };
       });
     },
   );

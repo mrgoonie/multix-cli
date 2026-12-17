@@ -9,7 +9,7 @@ import type { CostReceipt } from "../budget/cost-receipt.js";
 import type { ErrorInfo } from "../core/error-classify.js";
 import type { DryRunRequest } from "./fetch-telemetry.js";
 import type { OutputFile, OutputWarning } from "./output-file-inspect.js";
-import type { JobIdentity, RunRoute, UsageSummary } from "./run-state.js";
+import type { JobIdentity, RunPreset, RunRoute, UsageSummary } from "./run-state.js";
 
 export const ENVELOPE_SCHEMA = "multix.result/v1";
 
@@ -20,6 +20,8 @@ export interface ResultEnvelope {
   provider?: string;
   /** Set when a façade (`multix generate`) chose the provider command that ran. */
   route?: RunRoute;
+  /** Set when no model was given and a model preset supplied it. */
+  preset?: RunPreset;
   /** Same as model_requested; kept for readers written before it existed. */
   model?: string;
   /** Model the run asked the provider for (request body or path, else --model); null when none. */

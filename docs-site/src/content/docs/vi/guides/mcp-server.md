@@ -25,11 +25,12 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_run` | Chạy một lệnh CLI trong container riêng bằng key đã lưu của bạn. Chờ tối đa `wait_seconds` (mặc định 25, tối đa 40, tính cả thời gian khởi động container), sau đó trả về kết quả hoặc job ID để poll. Mặc định mỗi tài khoản chạy tối đa 2 job cùng lúc (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_job_status` | Đọc job `multix_run`: trạng thái, URL output, stdout và phần cuối của stderr. |
 | `multix_job_cancel` | Dừng job đang chạy cùng container của nó. |
+| `multix_presets` | Các [preset model](/vi/guides/model-presets/) của bạn trên server này: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` dùng model của preset mặc định khi lệnh nhận `--model` mà bạn không truyền. |
 | `multix_skills` | Đọc (chỉ đọc) [danh mục skill](#skill): `search` để tìm skill, `get` để lấy mục của một skill, `read` để đọc một file văn bản của skill. |
 | `multix_skills_manage` | [Tự tạo skill của bạn](#tự-tạo-skill-của-bạn): bản nháp, xuất bản, revision, cài đặt và chia sẻ trong nhóm. Tool này không bao giờ chạy skill. |
 | `multix_workflow` | [Workflow của skill](#workflow-của-skill): `describe`, `run`, `status`, `cancel` và `list` các lần chạy `multix.workflow.json` của một skill. Tool này không thể cấp quyền cho workflow. |
 
-`multix_catalog`, `multix_model_catalog` và `multix_skills` luôn được liệt kê. `multix_run`,
+`multix_catalog`, `multix_model_catalog`, `multix_skills` và `multix_presets` luôn được liệt kê. `multix_run`,
 `multix_job_status` và `multix_job_cancel` chỉ xuất hiện khi Worker có các binding chạy job
 (`MULTIX_JOBS` và `MULTIX_JOB_QUOTA`, xem [Triển khai](#triển-khai)). `multix_skills_manage` và
 `multix_workflow` chỉ xuất hiện khi Worker có binding `MULTIX_SKILLS`; chạy workflow còn cần các
@@ -61,6 +62,11 @@ binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `M
   hoặc `"estimate"` (chấp nhận mức cao ước tính). Xem
   [Chi phí](/vi/reference/for-ai-agents/#chi-phí-ước-tính-giới-hạn-chi-tiêu-và-biên-nhận)
   để biết lệnh nào có bảng giá.
+- `preset`: [preset model](/vi/guides/model-presets/) dùng để lấy model khi
+  không có `options.model` (mặc định: preset mặc định của bạn; `"none"`: không
+  dùng preset). Khi đó kết quả có trường `preset` (`name`, `task`, `model`).
+  Model của preset vẫn qua cùng giới hạn model, spend guard và bước kiểm tra
+  chi phí trước như model bạn tự truyền.
 
 Gọi `multix_catalog` kèm group để xem chính xác lệnh nhận option nào và option
 nào là file. Ví dụ một lệnh gọi:
