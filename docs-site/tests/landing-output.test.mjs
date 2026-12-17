@@ -108,7 +108,7 @@ test("install code is plain text and the footer matches the docs", () => {
   for (const html of Object.values(pages)) {
     assert.match(html, /<pre id="mx-install-code"><code>npm install -g @mrgoonie\/multix/);
     assert.match(html, /AgentKit\.best/);
-    assert.match(html, /@goon_nguyen \(X\)/);
+    assert.match(html, /@zueydotme \(X\)/);
   }
   assert.match(pages.en, /Made with.*AgentKit\.best/);
 });
