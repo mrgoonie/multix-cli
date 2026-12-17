@@ -41,7 +41,7 @@ test("build includes Vietnamese, structured data, the required footer, and the b
 
   assert.match(english, /"@type":"WebSite"/);
   assert.match(english, /Made with.*AgentKit\.best/);
-  assert.match(english, /@goon_nguyen \(X\)/);
+  assert.match(english, /@zueydotme \(X\)/);
   assert.match(vietnamese, /lang="vi"/);
   assert.match(vietnameseMarkdown, /^---\ntitle: Cài đặt và cấu hình/m);
   // The landing page replaced the splash banner; it remains the social preview image.
