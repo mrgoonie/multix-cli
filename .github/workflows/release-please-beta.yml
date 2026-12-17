@@ -76,6 +76,7 @@ jobs:
       - name: Validate beta release PR
         if: ${{ steps.release-pr.outputs.number != '' }}
         run: |
+          node -e 'const v = require("./package.json").version; if (!v.includes("-beta")) { console.error(`refusing beta release of non-beta version ${v}`); process.exit(1); }'
           npm ci
           npm run lint
           npm run typecheck

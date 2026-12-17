@@ -45,6 +45,7 @@ describe("release workflows", () => {
     expect(beta).toContain("manifest-file: .release-please-manifest-beta.json");
     expect(beta).not.toContain("manifest-file: .release-please-manifest.json");
     expect(stable.match(/refusing stable release of prerelease version/g)).toHaveLength(2);
+    expect(beta).toContain("refusing beta release of non-beta version");
 
     const stableManifest = JSON.parse(fs.readFileSync(".release-please-manifest.json", "utf8"));
     const betaManifest = JSON.parse(fs.readFileSync(".release-please-manifest-beta.json", "utf8"));
