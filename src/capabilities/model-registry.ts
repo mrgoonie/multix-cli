@@ -139,7 +139,7 @@ function iteraGptImage(model: string, name: string): ModelCapability {
     provider: "iteracompute",
     model,
     name,
-    tasks: ["image", "image-edit"],
+    tasks: ["image"],
     command: "iteracompute image",
     example: `multix iteracompute image "Studio product photo of ceramic pour-over dripper" -m ${model} --size 1024x1024`,
     inputs: {
@@ -165,7 +165,7 @@ function iteraMinimaxImage(model: string, name: string): ModelCapability {
     provider: "iteracompute",
     model,
     name,
-    tasks: ["image", "image-edit"],
+    tasks: ["image"],
     command: "iteracompute image",
     example: `multix iteracompute image "Warm editorial portrait in soft window light" -m ${model} --area 1K --aspect-ratio 1:1`,
     inputs: {
@@ -524,7 +524,7 @@ export const MODEL_CAPABILITIES: readonly ModelCapability[] = [
     provider: "iteracompute",
     model: "qwen/qwen-image-3.0-pro",
     name: "Qwen Image 3.0 Pro (IteraCompute)",
-    tasks: ["image", "image-edit"],
+    tasks: ["image"],
     command: "iteracompute image",
     example:
       'multix iteracompute image "Minimalist poster with crisp typography" -m qwen/qwen-image-3.0-pro --size 1024x1024',

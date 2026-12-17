@@ -142,3 +142,7 @@ multix iteracompute image "a fox in snow" --size 1024x1024 --max-cost 5.00 --cos
 - Khi thiếu `ITERACOMPUTE_API_KEY`, khi chạy `--dry-run`, hoặc khi gọi ước tính
   bị lỗi, multix báo `status: "unknown"` (không bao giờ báo `$0`) và chặn an
   toàn khi có `--max-cost`.
+- Lệnh `edit` luôn được định giá `status: "unknown"`. Endpoint ước tính không
+  nhận ảnh nguồn hay mask, nên báo giá bỏ qua token ảnh đầu vào mà các model như
+  GPT-Image 2.6 và MiniMax H3 tính phí. multix ghi báo giá đó trong `detail` của
+  ước tính như mức tối thiểu, và `--max-cost` từ chối lệnh edit.

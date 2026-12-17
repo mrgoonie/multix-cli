@@ -241,7 +241,7 @@ export async function saveIteraComputeImages(opts: {
         );
       }
       if (bytes.length > maxBytes) {
-        throw new DownloadTooLargeError(maxBytes, "https://api.iteracompute.com/v1/images");
+        throw new DownloadTooLargeError(maxBytes, `${iteracomputeBaseUrlFromEnv()}/images`);
       }
       const mime = sniffImageMime(bytes);
       if (!mime) {

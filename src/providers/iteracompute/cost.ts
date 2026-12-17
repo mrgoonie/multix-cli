@@ -185,6 +185,17 @@ export function estimateIteraComputeCost(input: IteraComputeEstimateInput): Cost
   }
 
   const rounded = round(parsed.usd);
+  // The quote endpoint takes no source images or mask, so for an edit it omits
+  // the input-image tokens some models bill. It is a floor, not a ceiling: fail
+  // closed so --max-cost never accepts an edit on it.
+  if (input.operation === "edit") {
+    return unknownEstimate(
+      model,
+      at,
+      "no_price",
+      `IteraCompute price-estimate covers image output only ($${rounded} for n=${count}); it does not price input or mask image tokens, so an edit costs at least that and has no known ceiling`,
+    );
+  }
   const kindLabel =
     parsed.kind === "reservation"
       ? "total balance reservation across all requested images"

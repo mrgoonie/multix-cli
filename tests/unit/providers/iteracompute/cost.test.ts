@@ -103,6 +103,27 @@ describe("IteraCompute cost estimation", () => {
     expect(() => checkBudget(mismatched, 10, "estimate")).toThrow();
   });
 
+  it("treats an edit quote as a floor, so --max-cost refuses the edit", () => {
+    const edit = estimateIteraComputeCost({
+      operation: "edit",
+      model: "openai/gpt-image-2.6-sunburst",
+      options: { count: "2" },
+      quote: {
+        fetched_at: "2026-12-16T00:00:00Z",
+        source: "https://api.iteracompute.com/v1/images/price-estimate",
+        operation: "edit",
+        response: { reservation_cost_usd: "3.9486", n: 2, currency: "USD" },
+      },
+      at,
+    });
+    expect(edit.status).toBe("unknown");
+    expect(edit.reason).toBe("no_price");
+    expect(edit.high_usd).toBeNull();
+    expect(edit.detail).toContain("$3.9486");
+    expect(edit.detail).toContain("input or mask image tokens");
+    expect(() => checkBudget(edit, 100, "estimate")).toThrow(/unknown/);
+  });
+
   it("returns unknown (never $0) when quote is absent, errored, non-USD or invalid", () => {
     const noQuote = estimateIteraComputeCost({
       operation: "generation",

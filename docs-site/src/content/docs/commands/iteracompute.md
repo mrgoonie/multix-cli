@@ -141,3 +141,7 @@ multix iteracompute image "a fox in snow" --size 1024x1024 --max-cost 5.00 --cos
 - Without `ITERACOMPUTE_API_KEY`, under `--dry-run`, or if the estimate request
   fails, multix reports `status: "unknown"` (never `$0`) and fails closed under
   `--max-cost`.
+- An `edit` is always priced `status: "unknown"`. The estimate endpoint takes
+  no source images or mask, so its quote leaves out the input-image tokens that
+  models such as GPT-Image 2.6 and MiniMax H3 bill. multix shows the quote in
+  the estimate's `detail` as a floor, and `--max-cost` refuses the edit.

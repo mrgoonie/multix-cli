@@ -254,7 +254,7 @@ multix iteracompute edit "<text>" --image <path|url> [--mask <path|url>] [-m <mo
 ```
 
 - `edit` (alias `i2i`) uploads local files or `https://` URLs (capped by `MULTIX_MAX_DOWNLOAD_MB` and 50 MB) as `multipart/form-data` to `POST /v1/images/edits`.
-- Cost: `--estimate` / `--max-cost` call `POST /v1/images/price-estimate` before running `image`/`edit` (`upper_bound: "estimated"`; pair `--max-cost` with `--cost-policy estimate` to enforce the quote ceiling). Missing key or failed quote returns `unknown`, never `$0`.
+- Cost: `--estimate` / `--max-cost` call `POST /v1/images/price-estimate` before running `image`/`edit` (`upper_bound: "estimated"`; pair `--max-cost` with `--cost-policy estimate` to enforce the quote ceiling). Missing key or failed quote returns `unknown`, never `$0`. An `edit` is always `unknown`: the quote omits input and mask image tokens, so `--max-cost` refuses edits.
 - Full reference: https://multix.zuey.me/commands/iteracompute/
 
 ## Environment variables (selected)
