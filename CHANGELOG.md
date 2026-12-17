@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.33.0](https://github.com/mrgoonie/multix-cli/compare/v1.32.0...v1.33.0) (2026-12-17)
+
+
+### Added
+
+* **iteracompute:** add IteraCompute image generation, edit, and price-estimate provider ([85c225d](https://github.com/mrgoonie/multix-cli/commit/85c225d4b2b5b73fa77d99a865f9aaa0e6f81e0c))
+* **iteracompute:** IteraCompute image generation, edit and pre-flight price estimate ([#660](https://github.com/mrgoonie/multix-cli/issues/660)) ([69c1e73](https://github.com/mrgoonie/multix-cli/commit/69c1e73ca30181bc19221d995b6674dc2f2d6ccb))
+* **iteracompute:** IteraCompute image generation, edit and price estimate ([#660](https://github.com/mrgoonie/multix-cli/issues/660)) ([6098934](https://github.com/mrgoonie/multix-cli/commit/609893415ce80910242edb6c4879a82a72f5b747))
+
+
+### Fixed
+
+* **iteracompute:** fail closed on edit estimates and keep registry tasks to image ([8212451](https://github.com/mrgoonie/multix-cli/commit/8212451460f56cc11abe799b55c6119785cc8be4))
+
+
+### Documentation
+
+* **atlas:** replace delisted Meshy examples with listed 3D models ([#644](https://github.com/mrgoonie/multix-cli/issues/644)) ([69c1e73](https://github.com/mrgoonie/multix-cli/commit/69c1e73ca30181bc19221d995b6674dc2f2d6ccb))
+* **atlas:** replace delisted Meshy examples with listed 3D models ([#644](https://github.com/mrgoonie/multix-cli/issues/644)) ([90128d4](https://github.com/mrgoonie/multix-cli/commit/90128d427a9feae87b911b6468b59e832e6dbbfa))
+
 ## [1.32.0](https://github.com/mrgoonie/multix-cli/compare/v1.31.1...v1.32.0) (2026-12-16)
 
 
