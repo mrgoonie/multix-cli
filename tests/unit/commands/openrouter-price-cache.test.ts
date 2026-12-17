@@ -83,7 +83,10 @@ describe("cachedOpenRouterPrices", () => {
           )) as unknown as typeof fetch;
     const t1 = t0 + 2 * 24 * 60 * 60 * 1000;
     const partial = await cachedOpenRouterPrices({ fetchFn: videoDown, dir, now: () => t1 });
-    expect(partial.source).toMatchObject({ state: "fresh", detail: "1 listing(s) unavailable" });
+    expect(partial.source).toMatchObject({
+      state: "fresh",
+      detail: expect.stringContaining("unavailable: video"),
+    });
     expect(new Set(partial.listings.map((l) => l.model))).toEqual(
       new Set(["meta/muse-image-2", "meta/muse-video-2"]),
     );
@@ -93,7 +96,10 @@ describe("cachedOpenRouterPrices", () => {
       dir,
       now: () => t1 + 1000,
     });
-    expect(soon.source).toMatchObject({ state: "cached", detail: "1 listing(s) unavailable" });
+    expect(soon.source).toMatchObject({
+      state: "cached",
+      detail: expect.stringContaining("unavailable: video"),
+    });
     expect(calls).toEqual([]);
     const later = await cachedOpenRouterPrices({
       fetchFn: fakeFetch(calls),
@@ -108,28 +114,39 @@ describe("cachedOpenRouterPrices", () => {
     fs.writeFileSync(
       path.join(dir, "openrouter-prices.json"),
       JSON.stringify({
-        schema: "multix.openrouter-prices/v1",
+        schema: "multix.openrouter-prices/v2",
         fetched_at: new Date().toISOString(),
-        listings: [
-          {
-            provider: "openrouter",
-            model: "a/\u001b[2Jx",
-            task: "image",
-            prices: [{ label: "p", usd: 1, unit: null }],
+        book: {
+          image: {
+            fetched_at: new Date().toISOString(),
+            listings: [
+              {
+                provider: "openrouter",
+                model: "a/\u001b[2Jx",
+                task: "image",
+                prices: [{ label: "p", usd: 1, unit: null }],
+              },
+              {
+                provider: "openrouter",
+                model: "a/ok",
+                task: "image",
+                prices: [{ label: "p\u0007", usd: 1, unit: null }],
+              },
+              {
+                provider: "openrouter",
+                model: "a/good",
+                task: "image",
+                prices: [{ label: "p", usd: 1, unit: null }],
+              },
+              {
+                provider: "openrouter",
+                model: "a/unit",
+                task: "image",
+                prices: [{ label: "p", usd: 1, unit: "s\u001b[0m" }],
+              },
+            ],
           },
-          {
-            provider: "openrouter",
-            model: "a/ok",
-            task: "image",
-            prices: [{ label: "p\u0007", usd: 1, unit: null }],
-          },
-          {
-            provider: "openrouter",
-            model: "a/good",
-            task: "image",
-            prices: [{ label: "p", usd: 1, unit: null }],
-          },
-        ],
+        },
       }),
     );
     const got = await cachedOpenRouterPrices({ fetchFn: fakeFetch([], false), dir });

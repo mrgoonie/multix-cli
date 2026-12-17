@@ -1,8 +1,10 @@
 /**
  * OpenRouter's public listings for the price fallback of `multix catalog
- * models` and `catalog show`, cached on disk with the same TTL and stale rules
- * as `multix models --live`: a fresh copy is reused, a failed read falls back
- * to a copy younger than MAX_MODELS_TTL_S (state "stale"), and with none the
+ * models` and `catalog show`, cached on disk with the TTL of `multix models
+ * --live`. Each listing keeps its own read time: a listing that fails keeps
+ * its earlier copy while that copy is younger than MAX_MODELS_TTL_S, so it ages
+ * out instead of being carried forward as new, and a copy read while some
+ * listings failed is reused for an hour at most. With nothing usable the
  * fallback is absent (state "unavailable"). `MULTIX_OPENROUTER_FALLBACK=off`
  * (or `--no-price-fallback`) skips it with no network read.
  *
@@ -15,12 +17,16 @@ import type { FetchFn } from "../../capabilities/model-discovery.js";
 import type { LiveListing } from "../../catalog/live-listings.js";
 import {
   type FallbackSource,
-  mergePartial,
+  type PriceBook,
+  bookListings,
+  oldestRead,
+  partialDetail,
   readOpenRouterPrices,
+  refreshBook,
 } from "../../catalog/openrouter-fallback.js";
 import { MAX_MODELS_TTL_S, modelsCacheDir, modelsTtlSeconds } from "./model-discovery-cache.js";
 
-const CACHE_SCHEMA = "multix.openrouter-prices/v1";
+const CACHE_SCHEMA = "multix.openrouter-prices/v2";
 const CACHE_FILE = "openrouter-prices.json";
 /** A copy read while some listings failed is reused for at most this long. */
 const PARTIAL_TTL_S = 60 * 60;
@@ -32,47 +38,57 @@ export interface OpenRouterPrices {
 
 interface CacheFile {
   schema: string;
+  /** When the copy was last refreshed (some listings may be older: see `book`). */
   fetched_at: string;
-  listings: LiveListing[];
-  /** Set when some listings failed on that read (their models come from the copy before). */
+  book: PriceBook;
+  /** Set when some listings failed on that refresh. */
   partial?: string;
-}
-
-function readCache(file: string): CacheFile | undefined {
-  try {
-    const data = JSON.parse(readFileSync(file, "utf8")) as Partial<CacheFile>;
-    if (
-      data.schema !== CACHE_SCHEMA ||
-      typeof data.fetched_at !== "string" ||
-      Number.isNaN(Date.parse(data.fetched_at)) ||
-      !Array.isArray(data.listings)
-    ) {
-      return undefined;
-    }
-    const listings = data.listings.filter(
-      (l): l is LiveListing =>
-        typeof l === "object" &&
-        l !== null &&
-        l.provider === "openrouter" &&
-        clean(l.model) &&
-        Array.isArray(l.prices) &&
-        l.prices.every((p) => typeof p?.usd === "number" && p.usd > 0 && clean(p.label)),
-    );
-    return {
-      schema: CACHE_SCHEMA,
-      fetched_at: data.fetched_at,
-      listings,
-      ...(typeof data.partial === "string" ? { partial: data.partial } : {}),
-    };
-  } catch {
-    return undefined; // missing or corrupt: treat as no cache
-  }
 }
 
 /** Text with no control characters (an edited cache must not reach the terminal raw). */
 function clean(v: unknown): boolean {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting them is the point
   return typeof v === "string" && v.length > 0 && !/[\u0000-\u001f\u007f-\u009f]/.test(v);
+}
+
+function validListing(l: unknown): l is LiveListing {
+  if (typeof l !== "object" || l === null) return false;
+  const x = l as LiveListing;
+  return (
+    x.provider === "openrouter" &&
+    clean(x.model) &&
+    Array.isArray(x.prices) &&
+    x.prices.every(
+      (p) =>
+        typeof p?.usd === "number" &&
+        p.usd > 0 &&
+        clean(p.label) &&
+        (p.unit === null || clean(p.unit)),
+    )
+  );
+}
+
+function readCache(file: string): CacheFile | undefined {
+  try {
+    const data = JSON.parse(readFileSync(file, "utf8")) as Partial<CacheFile>;
+    const valid = (t: unknown) => typeof t === "string" && !Number.isNaN(Date.parse(t));
+    if (data.schema !== CACHE_SCHEMA || !valid(data.fetched_at) || typeof data.book !== "object") {
+      return undefined;
+    }
+    const book: PriceBook = {};
+    for (const [key, copy] of Object.entries(data.book ?? {})) {
+      if (!copy || !valid(copy.fetched_at) || !Array.isArray(copy.listings)) continue;
+      book[key] = { fetched_at: copy.fetched_at, listings: copy.listings.filter(validListing) };
+    }
+    return {
+      schema: CACHE_SCHEMA,
+      fetched_at: data.fetched_at as string,
+      book,
+      ...(typeof data.partial === "string" && clean(data.partial) ? { partial: data.partial } : {}),
+    };
+  } catch {
+    return undefined; // missing or corrupt: treat as no cache
+  }
 }
 
 function writeCache(file: string, data: CacheFile): void {
@@ -100,7 +116,7 @@ export async function cachedOpenRouterPrices(
   // A future fetched_at (clock change, edited file) counts as expired, not fresh forever.
   if (cached && age >= 0 && age < ttlMs) {
     return {
-      listings: cached.listings,
+      listings: bookListings(cached.book),
       source: {
         provider: "openrouter",
         state: "cached",
@@ -110,23 +126,21 @@ export async function cachedOpenRouterPrices(
     };
   }
   const read = await readOpenRouterPrices(opts.fetchFn ?? fetch, new Date(now()));
-  const failed = read.sources.filter((s) => s.state !== "fresh");
-  if (failed.length < read.sources.length) {
-    const partial = failed.length ? `${failed.length} listing(s) unavailable` : undefined;
-    const usable = cached && age >= 0 && age < MAX_MODELS_TTL_S * 1000 ? cached.listings : [];
-    const listings = partial ? mergePartial(read.listings, usable) : read.listings;
+  const { book, failed, detail } = refreshBook(cached?.book, read, MAX_MODELS_TTL_S * 1000);
+  if (failed.length < read.parts.length) {
+    const partial = failed.length ? partialDetail(failed, detail) : undefined;
     try {
       writeCache(file, {
         schema: CACHE_SCHEMA,
         fetched_at: read.fetched_at,
-        listings,
+        book,
         ...(partial ? { partial } : {}),
       });
     } catch {
       // An unwritable cache only costs a refetch next time.
     }
     return {
-      listings,
+      listings: bookListings(book),
       source: {
         provider: "openrouter",
         state: "fresh",
@@ -135,14 +149,15 @@ export async function cachedOpenRouterPrices(
       },
     };
   }
-  const detail = failed[0]?.detail ?? "OpenRouter listings unavailable";
-  if (cached && age >= 0 && age < MAX_MODELS_TTL_S * 1000) {
+  const why = partialDetail(failed, detail);
+  const oldest = oldestRead(book);
+  if (oldest) {
     return {
-      listings: cached.listings,
-      source: { provider: "openrouter", state: "stale", fetched_at: cached.fetched_at, detail },
+      listings: bookListings(book),
+      source: { provider: "openrouter", state: "stale", fetched_at: oldest, detail: why },
     };
   }
-  return { listings: [], source: { provider: "openrouter", state: "unavailable", detail } };
+  return { listings: [], source: { provider: "openrouter", state: "unavailable", detail: why } };
 }
 
 /** The fallback for a catalogue command, or an "off" source when it is turned off. */

@@ -198,7 +198,10 @@ describe("OpenRouter price fallback", () => {
         ? new Response("down", { status: 503 })
         : new Response(JSON.stringify({ data: [] }))) as typeof fetch;
     const partial = await openRouterPrices(videoDown, 2 * 60 * 60 * 1000);
-    expect(partial.source).toMatchObject({ state: "fresh", detail: "1 listing(s) unavailable" });
+    expect(partial.source).toMatchObject({
+      state: "fresh",
+      detail: expect.stringContaining("unavailable: video"),
+    });
     expect(partial.listings.some((l) => l.model === "meta/muse-video-2")).toBe(true);
     const again = await openRouterPrices(videoDown, 2 * 60 * 60 * 1000 + 11 * 60 * 1000);
     expect(again.source.state).toBe("fresh");

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { LiveListing } from "../../../src/catalog/live-listings.js";
 import {
+  bookListings,
   candidateIds,
-  mergePartial,
   normalizeModelId,
+  oldestRead,
   openRouterFallback,
   openRouterIndex,
+  partialDetail,
+  refreshBook,
 } from "../../../src/catalog/openrouter-fallback.js";
 
 const price = [{ label: "image_output", usd: 0.00003, unit: "output image token" }];
@@ -82,13 +85,64 @@ describe("openRouterFallback", () => {
   });
 });
 
-describe("mergePartial", () => {
-  it("keeps the earlier copy's models that a partial refresh did not return", () => {
-    const fresh = [or("meta/muse-image-2", [{ label: "image_output", usd: 2, unit: null }])];
-    const previous = [or("meta/muse-image-2"), or("meta/muse-video-2")];
-    expect(mergePartial(fresh, previous).map((l) => [l.model, l.prices[0]?.usd])).toEqual([
-      ["meta/muse-image-2", 2],
-      ["meta/muse-video-2", 0.00003],
+describe("refreshBook", () => {
+  const read = (at: string, parts: Array<[string, boolean, LiveListing[]]>) => ({
+    fetched_at: at,
+    parts: parts.map(([key, ok, listings]) => ({
+      key,
+      ok,
+      listings,
+      ...(ok ? {} : { detail: "HTTP 503" }),
+    })),
+  });
+  const week = 7 * 24 * 60 * 60 * 1000;
+
+  it("replaces listings read now and keeps a failed listing's copy with its own read time", () => {
+    const first = refreshBook(
+      undefined,
+      read("2026-12-01T00:00:00.000Z", [
+        ["image", true, [or("meta/muse-image-2")]],
+        ["video", true, [or("meta/muse-video-2")]],
+      ]),
+      week,
+    );
+    const second = refreshBook(
+      first.book,
+      read("2026-12-03T00:00:00.000Z", [
+        ["image", true, [or("meta/muse-image-3")]],
+        ["video", false, []],
+      ]),
+      week,
+    );
+    expect(second.failed).toEqual(["video"]);
+    expect(second.detail).toBe("HTTP 503");
+    expect(second.book.video?.fetched_at).toBe("2026-12-01T00:00:00.000Z");
+    // A model the image listing dropped is not brought back from the old copy.
+    expect(bookListings(second.book).map((l) => l.model)).toEqual([
+      "meta/muse-image-3",
+      "meta/muse-video-2",
     ]);
+    expect(oldestRead(second.book)).toBe("2026-12-01T00:00:00.000Z");
+    expect(partialDetail(second.failed, second.detail)).toBe(
+      "OpenRouter listing(s) unavailable: video (HTTP 503)",
+    );
+  });
+
+  it("ages a listing that keeps failing out after the limit, however often it is refreshed", () => {
+    let book = refreshBook(
+      undefined,
+      read("2026-12-01T00:00:00.000Z", [["video", true, [or("meta/muse-video-2")]]]),
+      week,
+    ).book;
+    for (const day of ["03", "05", "07"]) {
+      book = refreshBook(
+        book,
+        read(`2026-12-${day}T00:00:00.000Z`, [["video", false, []]]),
+        week,
+      ).book;
+      expect(book.video?.fetched_at).toBe("2026-12-01T00:00:00.000Z");
+    }
+    book = refreshBook(book, read("2026-12-09T00:00:00.000Z", [["video", false, []]]), week).book;
+    expect(book.video).toBeUndefined();
   });
 });

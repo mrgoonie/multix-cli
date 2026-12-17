@@ -91,19 +91,34 @@ const FAL_TASKS: Task[] = [
   "transcription",
 ];
 
-/** OpenRouter's image, speech and transcription listings with their prices. Never throws. */
-export async function readOpenRouter(fetchFn: FetchFn, at: string) {
-  // The tasks are read in parallel; tasks that share a URL (image, image-edit) fetch it once.
-  const once = new Map<string, Promise<Response>>();
-  const shared: FetchFn = (input, init) => {
-    const key = String(input);
+export const OPENROUTER_LISTING_TASKS: readonly Task[] = OPENROUTER_TASKS;
+
+/**
+ * fetch that reads each URL once and hands every caller its own copy of the
+ * body, so tasks that share a listing URL (image, image-edit) fetch it once.
+ */
+export function sharedFetch(fetchFn: FetchFn): FetchFn {
+  const once = new Map<string, Promise<{ body: string; status: number; headers: Headers }>>();
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const key = String(input instanceof Request ? input.url : input);
     let hit = once.get(key);
     if (!hit) {
-      hit = fetchFn(input, init);
+      hit = fetchFn(input, init).then(async (r) => ({
+        body: await r.text(),
+        status: r.status,
+        headers: r.headers,
+      }));
       once.set(key, hit);
     }
-    return hit.then((r) => r.clone());
-  };
+    const { body, status, headers } = await hit;
+    return new Response(body, { status, headers });
+  }) as FetchFn;
+}
+
+/** OpenRouter's image, speech and transcription listings with their prices. Never throws. */
+export async function readOpenRouter(fetchFn: FetchFn, at: string) {
+  // The tasks are read in parallel; tasks that share a URL fetch it once.
+  const shared = sharedFetch(fetchFn);
   const parts = await Promise.all(
     OPENROUTER_TASKS.map((task) => readOpenRouterTask(shared, task, at)),
   );
@@ -113,7 +128,8 @@ export async function readOpenRouter(fetchFn: FetchFn, at: string) {
   };
 }
 
-async function readOpenRouterTask(fetchFn: FetchFn, task: Task, at: string) {
+/** One OpenRouter listing (one task) with its prices. Never throws. */
+export async function readOpenRouterTask(fetchFn: FetchFn, task: Task, at: string) {
   const listings: LiveListing[] = [];
   const sources: LiveSource[] = [];
   try {

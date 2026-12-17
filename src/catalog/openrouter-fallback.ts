@@ -18,7 +18,9 @@ import {
   type ListedPrice,
   type LiveListing,
   type LiveSource,
-  readOpenRouter,
+  OPENROUTER_LISTING_TASKS,
+  readOpenRouterTask,
+  sharedFetch,
 } from "./live-listings.js";
 import { readOpenRouterVideo } from "./openrouter-video-listing.js";
 
@@ -129,17 +131,58 @@ export function withOpenRouterFallback<
 /** Longest wait for one OpenRouter listing read by the fallback (the reads run in parallel). */
 export const FALLBACK_TIMEOUT_MS = 5_000;
 
+/** The last good copy of each OpenRouter listing, by listing (a task, or "video"). */
+export type PriceBook = Record<string, { fetched_at: string; listings: LiveListing[] }>;
+
+/** One read of every OpenRouter listing, by listing. */
+export interface PriceRead {
+  fetched_at: string;
+  parts: Array<{ key: string; ok: boolean; listings: LiveListing[]; detail?: string }>;
+}
+
 /**
- * Merge a refresh in which some listings failed with the last good copy: the
- * failed endpoints' models are kept from `previous`, so one failing endpoint
- * does not drop their fallback until the next refresh.
+ * The book after a read: listings read now replace their copy; a listing that
+ * failed keeps its earlier copy, with that copy's own read time, while it is
+ * younger than `maxAgeMs`, so a listing that keeps failing ages out instead
+ * of being carried forward as new.
  */
-export function mergePartial(
-  fresh: readonly LiveListing[],
-  previous: readonly LiveListing[] = [],
-): LiveListing[] {
-  const seen = new Set(fresh.map((l) => l.model));
-  return [...fresh, ...previous.filter((l) => !seen.has(l.model))];
+export function refreshBook(
+  previous: PriceBook | undefined,
+  read: PriceRead,
+  maxAgeMs: number,
+): { book: PriceBook; failed: string[]; detail?: string } {
+  const now = Date.parse(read.fetched_at);
+  const book: PriceBook = {};
+  const failed: string[] = [];
+  let detail: string | undefined;
+  for (const p of read.parts) {
+    if (p.ok) {
+      book[p.key] = { fetched_at: read.fetched_at, listings: p.listings };
+      continue;
+    }
+    failed.push(p.key);
+    detail ??= p.detail;
+    const old = previous?.[p.key];
+    const age = old ? now - Date.parse(old.fetched_at) : Number.NaN;
+    if (old && age >= 0 && age < maxAgeMs) book[p.key] = old;
+  }
+  return { book, failed, ...(detail ? { detail } : {}) };
+}
+
+export function bookListings(book: PriceBook): LiveListing[] {
+  return Object.values(book).flatMap((c) => c.listings);
+}
+
+/** Read time of the oldest copy in the book (what a "stale" answer is as old as). */
+export function oldestRead(book: PriceBook): string | undefined {
+  return Object.values(book)
+    .map((c) => c.fetched_at)
+    .sort()[0];
+}
+
+/** Text for a read in which some listings failed. */
+export function partialDetail(failed: readonly string[], detail?: string): string {
+  return `OpenRouter listing(s) unavailable: ${failed.join(", ")}${detail ? ` (${detail})` : ""}`;
 }
 
 /** Where the fallback prices came from, for a payload to state next to them. */
@@ -152,24 +195,37 @@ export interface FallbackSource {
 
 /**
  * Every OpenRouter listing that can carry a price (image, speech, transcription
- * and video), read from OpenRouter's public endpoints with no key. Never throws:
- * a failed endpoint is an "unavailable" source.
+ * and video), read from OpenRouter's public endpoints with no key, in parallel.
+ * Never throws: a failed listing is a part with `ok: false`.
  */
 export async function readOpenRouterPrices(
   fetchFn: FetchFn,
   now: Date = new Date(),
-): Promise<{ fetched_at: string; listings: LiveListing[]; sources: LiveSource[] }> {
+): Promise<PriceRead> {
   const at = now.toISOString();
   // A display-only fallback must not hold a catalogue answer for long.
   const quick: FetchFn = (input, init) => {
     const limit = AbortSignal.timeout(FALLBACK_TIMEOUT_MS);
-    const signal = init?.signal ? AbortSignal.any([init.signal, limit]) : limit;
+    // AbortSignal.any needs Node 20.3+; without it the short limit alone applies.
+    const any = (AbortSignal as { any?: (s: AbortSignal[]) => AbortSignal }).any;
+    const signal = init?.signal && any ? any([init.signal, limit]) : limit;
     return fetchFn(input, { ...init, signal });
   };
-  const parts = await Promise.all([readOpenRouter(quick, at), readOpenRouterVideo(quick, at)]);
-  return {
-    fetched_at: at,
-    listings: parts.flatMap((p) => p.listings),
-    sources: parts.flatMap((p) => p.sources),
+  const shared = sharedFetch(quick);
+  const part = (key: string, r: { listings: LiveListing[]; sources: LiveSource[] }) => {
+    const bad = r.sources.find((s) => s.state !== "fresh");
+    return {
+      key,
+      ok: !bad,
+      listings: r.listings,
+      ...(bad?.detail ? { detail: bad.detail } : {}),
+    };
   };
+  const parts = await Promise.all([
+    ...OPENROUTER_LISTING_TASKS.map(async (task) =>
+      part(task, await readOpenRouterTask(shared, task, at)),
+    ),
+    readOpenRouterVideo(quick, at).then((r) => part("video", r)),
+  ]);
+  return { fetched_at: at, parts };
 }

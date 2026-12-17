@@ -164,16 +164,21 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     fs.writeFileSync(
       path.join(cacheDir, "models", "openrouter-prices.json"),
       JSON.stringify({
-        schema: "multix.openrouter-prices/v1",
+        schema: "multix.openrouter-prices/v2",
         fetched_at: new Date().toISOString(),
-        listings: [
-          {
-            provider: "openrouter",
-            model: "meta/muse-image-2",
-            task: "image",
-            prices: [{ label: "image_output", usd: 0.0000024, unit: "output image token" }],
+        book: {
+          image: {
+            fetched_at: new Date().toISOString(),
+            listings: [
+              {
+                provider: "openrouter",
+                model: "meta/muse-image-2",
+                task: "image",
+                prices: [{ label: "image_output", usd: 0.0000024, unit: "output image token" }],
+              },
+            ],
           },
-        ],
+        },
       }),
     );
     const env = { MULTIX_OPENROUTER_FALLBACK: "on", MULTIX_CACHE_DIR: cacheDir };
