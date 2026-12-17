@@ -24,11 +24,12 @@ does not change how `multix` behaves on your machine.
 | `multix_run` | Run one CLI command in its own container with your saved keys. Waits up to `wait_seconds` (default 25, max 40, container start included), then returns the result or a job ID to poll. At most 2 running jobs per account by default (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_job_status` | Read a `multix_run` job: status, output URLs, stdout and the tail of stderr. |
 | `multix_job_cancel` | Stop a running job and its container. |
+| `multix_presets` | Your [model presets](/guides/model-presets/) on this server: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` uses the default preset's model when a command takes `--model` and you pass none. |
 | `multix_skills` | Read-only access to the [skills catalogue](#skills): `search` for a skill, `get` its entry, `read` one of its text files. |
 | `multix_skills_manage` | [Author your own skills](#author-your-own-skills): drafts, publishing, revisions, settings and team sharing. It never runs a skill. |
 | `multix_workflow` | [Skill workflows](#skill-workflows): `describe`, `run`, `status`, `cancel` and `list` runs of a skill's `multix.workflow.json`. It cannot authorize a workflow. |
 
-`multix_catalog`, `multix_model_catalog` and `multix_skills` are always listed. `multix_run`,
+`multix_catalog`, `multix_model_catalog`, `multix_skills` and `multix_presets` are always listed. `multix_run`,
 `multix_job_status` and `multix_job_cancel` appear only when the Worker has its job bindings
 (`MULTIX_JOBS` and `MULTIX_JOB_QUOTA`, see [Deploy](#deploy)). `multix_skills_manage` and
 `multix_workflow` appear only when the Worker has the `MULTIX_SKILLS` binding; a workflow run also
@@ -62,6 +63,11 @@ JSON:
   (accept the estimated high end). See
   [Cost](/reference/for-ai-agents/#cost-estimate-spend-guard-and-receipt) for
   which commands are priced.
+- `preset`: the [model preset](/guides/model-presets/) to take the model from
+  when `options.model` is not given (default: your default preset; `"none"`:
+  no preset). The result then has a `preset` field (`name`, `task`, `model`).
+  The preset's model passes the same model limits, spend guard and cost
+  pre-flight as one you give.
 
 Call `multix_catalog` with a group to see exactly which options a command
 takes and which of them are files. An example call:
