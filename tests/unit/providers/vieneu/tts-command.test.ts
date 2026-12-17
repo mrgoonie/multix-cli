@@ -295,6 +295,17 @@ describe("vieneu tts --async and job status", () => {
     expect(result.warnings.join(" ")).toContain("article.mp3");
   });
 
+  it("does not double the dot when --output ends with one", async () => {
+    stubFetch((url) =>
+      url.startsWith("https://api.vieneu.io")
+        ? json({ jobId: "job-7", status: "completed", audioUrl: SIGNED }, 201)
+        : new Response(MP3, { headers: { "content-type": "audio/mpeg" } }),
+    );
+    runState.json = true;
+    await run("tts", "--text", TEXT, "--async", "--output", path.join(tmp, "article."));
+    expect(jsonResult().output).toBe(path.join(tmp, "article.mp3"));
+  });
+
   it("returns the job id and a resume command when not waiting", async () => {
     stubFetch(() => json({ jobId: "job-2", status: "queued" }, 201));
     runState.json = true;

@@ -104,7 +104,9 @@ export async function settleJob(job: VieneuJob, output?: string): Promise<Vieneu
     const given = extensionOf(output);
     const fits = given === ext || (ext === "ogg" && given === "opus");
     if (!fits) {
-      target = given ? `${output.slice(0, -given.length - 1)}.${ext}` : `${output}.${ext}`;
+      target = given
+        ? `${output.slice(0, -given.length - 1)}.${ext}`
+        : `${output.replace(/\.$/, "")}.${ext}`;
       if (given) {
         warnings.push(
           `VieNeu returned ${audio.format}, so --output was saved as ${path.basename(target)} instead of ${path.basename(output)}`,

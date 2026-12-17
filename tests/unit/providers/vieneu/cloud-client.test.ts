@@ -179,6 +179,22 @@ describe("submitVieneuJob", () => {
     expect(result).toMatchObject({ replayed: true, job: { jobId: "job-5" } });
   });
 
+  it("asks again under the same key when a 2xx JSON answer has no jobId", async () => {
+    const { fetch, calls } = fakeFetch([
+      json(201, { status: "queued" }),
+      json(201, { jobId: "job-6", status: "queued" }, { "idempotent-replayed": "true" }),
+    ]);
+    const result = await submitVieneuJob({
+      apiKey: KEY,
+      fetch,
+      body: JOB_BODY,
+      idempotencyKey: IDEM,
+      sleep: noSleep,
+    });
+    expect(calls.map((c) => c.headers.get("idempotency-key"))).toEqual([IDEM, IDEM]);
+    expect(result).toMatchObject({ replayed: true, job: { jobId: "job-6" } });
+  });
+
   it("retries a JSON 5xx under the same key and keeps the key after a later 4xx", async () => {
     const { fetch, calls } = fakeFetch([
       json(500, { statusCode: 500, message: "boom" }),
