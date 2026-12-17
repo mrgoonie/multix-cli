@@ -40,6 +40,7 @@ import type { MetaImageRequest, MetaVideo, MetaVideoRequest } from "../types.js"
 import {
   checkMetaDownloadUrl,
   createMetaClientFromEnv,
+  metaFormatFromPath,
   metaImageModel,
   metaMediaRef,
   metaVideoModel,
@@ -114,7 +115,10 @@ async function runImage(task: "image" | "edit", prompt: string, opts: ImageOpts)
   const n = intInRange(opts.count, "--count", 1, META_MAX_IMAGES);
   if (n !== undefined) req.n = n;
   if (opts.size) req.size = opts.size.trim().toLowerCase();
-  const fmt = oneOf(opts.format, META_IMAGE_OUTPUT_FORMATS, "--format");
+  // Without --format, ask Meta for the format the --output extension names, so
+  // `--output a.png` gets PNG bytes instead of Meta's default WebP.
+  const fmt =
+    oneOf(opts.format, META_IMAGE_OUTPUT_FORMATS, "--format") ?? metaFormatFromPath(opts.output);
   if (fmt) req.output_format = fmt;
   const reasoning = oneOf(opts.reasoning, META_REASONING_STRENGTHS, "--reasoning");
   if (reasoning) req.reasoning_strength = reasoning;
@@ -130,7 +134,7 @@ async function runImage(task: "image" | "edit", prompt: string, opts: ImageOpts)
   const finals = finalizeGeneratedImages(saved, {
     ...opts,
     logger,
-    explicitProviderFormat: opts.format !== undefined,
+    explicitProviderFormat: fmt !== undefined,
   });
   console.log(`\nGenerated ${finals.length} image(s):`);
   for (const f of finals) console.log(`  ${f}`);
