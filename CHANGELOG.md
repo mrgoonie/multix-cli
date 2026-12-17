@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.36.0-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.35.1-beta.1...v1.36.0-beta.1) (2026-12-17)
+
+
+### Added
+
+* **presets:** per-user model presets per task type ([4b6dadf](https://github.com/mrgoonie/multix-cli/commit/4b6dadf7630a3bca0454190a8ae0e96a3f4d3c0c))
+
+
+### Fixed
+
+* **presets:** image lip-sync, toapis reference images, presets off skips the file ([0271b21](https://github.com/mrgoonie/multix-cli/commit/0271b212b2a83df40a7871b379fff969a00b36a0))
+
 ## [1.35.1-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.35.1-beta...v1.35.1-beta.1) (2026-12-17)
 
 
