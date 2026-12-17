@@ -92,6 +92,7 @@ not filtered. On Windows the check ignores case, as the OS does.
 | `TOPVIEW_PLATFORM_API_KEY` | TopView API Platform (separate USD balance, from [platform.topview.ai](https://platform.topview.ai)) |
 | `WAVESPEED_API_KEY` | WaveSpeedAI (from [WaveSpeedAI access keys](https://wavespeed.ai/accesskey)) |
 | `TOAPIS_API_KEY` | ToAPIs reseller (USD balance, from the [ToAPIs dashboard](https://toapis.com/dashboard/tokens)) |
+| `ITERACOMPUTE_API_KEY` | IteraCompute multi-model gateway (USD balance, from the [IteraCompute console](https://iteracompute.com/console/api-keys)) |
 
 ```bash
 export GEMINI_API_KEY="your-key"
@@ -233,6 +234,10 @@ WaveSpeedAI accepts `WAVESPEED_BASE_URL` (default `https://api.wavespeed.ai/api/
 ToAPIs accepts `TOAPIS_BASE_URL` (default `https://toapis.com`),
 `TOAPIS_IMAGE_MODEL` (default `doubao-seedream-4-5`), and `TOAPIS_VIDEO_MODEL`
 (default `seedance-2-fast`); see [ToAPIs](/commands/toapis/).
+
+IteraCompute accepts `ITERACOMPUTE_BASE_URL` (default
+`https://api.iteracompute.com/v1`) and `ITERACOMPUTE_IMAGE_MODEL` (default
+`openai/gpt-image-2.6-sunburst`); see [IteraCompute](/commands/iteracompute/).
 
 ### Base URL overrides and trust
 

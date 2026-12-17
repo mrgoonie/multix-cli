@@ -302,6 +302,12 @@ must be one of their presets (`multix wavespeed models`, `multix models --task 3
 is not available remotely; put URLs in `--input`. See
 [WaveSpeedAI](/commands/wavespeed/).
 
+**IteraCompute.** `iteracompute image`, `iteracompute edit`,
+`iteracompute estimate` and `iteracompute models` run remotely. Give `--image`
+and `--mask` as public `https://` URLs. The job caps `--count` and `--area`; a
+`--param` field is treated as uncapped spend. See
+[IteraCompute](/commands/iteracompute/).
+
 **Speech.** `speech generate` must name `--provider`. The job gets only the
 keys of the providers named by `--provider` and `--fallback`, not every speech
 key you saved. Give `--text-file` as an `https://` URL in `inputs`.
@@ -346,7 +352,7 @@ Worker, and keys set there are ignored.
   `ARK_API_KEY` as fallback, ElevenLabs, fal.ai, Atlas Cloud, Replicate with
   `REPLICATE_API_KEY` as fallback, Runway's `RUNWAYML_API_SECRET` as
   "API secret", HeyGen, Sume, TopView with `TOPVIEW_API_KEY` and
-  `TOPVIEW_UID`, TopView Platform, ToAPIs, and WaveSpeedAI), plus the Cloudflare Workers AI
+  `TOPVIEW_UID`, TopView Platform, ToAPIs, WaveSpeedAI, and IteraCompute), plus the Cloudflare Workers AI
   account ID, API token and optional AI Gateway ID.
   `TOPVIEW_UID` is an account ID, not a secret, so it has a plain text input
   instead of a password field. A `topview` job gets all three TopView values;

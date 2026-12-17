@@ -108,6 +108,12 @@ export const PROVIDER_INFO: Readonly<
     homepage: "https://www.topview.ai",
     docs_url: "https://docs.topview.ai",
   },
+  iteracompute: {
+    name: "IteraCompute",
+    homepage: "https://iteracompute.com",
+    pricing_url: "https://iteracompute.com/models/",
+    docs_url: "https://iteracompute.com/docs",
+  },
 };
 
 /** Task of an audio price, from what it meters. */

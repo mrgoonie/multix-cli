@@ -1,6 +1,6 @@
 ---
 name: multix
-description: AI multimodal CLI (multix) — generate and edit images, generate, edit and extend video, text-to-speech, speech-to-text, voice cloning, music and sound effects, multi-character dialogue audio, 3D models, media analysis and document-to-Markdown conversion, ffmpeg/ImageMagick media optimization, offline media QA receipts, and self-update. Use whenever the user wants to create, edit, or transform images/video/audio/3D/documents from a CLI or the multix remote MCP server, or mentions any of OpenAI, Codex image driver, Gemini, Nano Banana, Gemini Omni, Veo, Lyria, OpenRouter, MiniMax, Hailuo, Leonardo, BytePlus, Seedream, Seedance, Hyper3D, Kling, Flux, Cloudflare Workers AI, AI Gateway, fal.ai, Atlas Cloud, Replicate, Runway, Gen-4.5, HeyGen, avatar video, lipsync, dubbing, Sume, TopView, ToAPIs, WaveSpeedAI, product marketing video, product avatar, product photos, ElevenLabs, Fish Audio, Drama 3, i2i, i2v, text-to-video, TTS, STT, transcription, updating/upgrading multix, or batch media optimization.
+description: AI multimodal CLI (multix) — generate and edit images, generate, edit and extend video, text-to-speech, speech-to-text, voice cloning, music and sound effects, multi-character dialogue audio, 3D models, media analysis and document-to-Markdown conversion, ffmpeg/ImageMagick media optimization, offline media QA receipts, and self-update. Use when the user wants to create, edit, or transform images/video/audio/3D/documents from a CLI or the multix remote MCP server, or mentions any of OpenAI, Codex image driver, Gemini, Nano Banana, Gemini Omni, Veo, Lyria, OpenRouter, MiniMax, Hailuo, Leonardo, BytePlus, Seedream, Seedance, Hyper3D, Kling, Flux, Cloudflare Workers AI, AI Gateway, fal.ai, Atlas Cloud, Replicate, Runway, Gen-4.5, HeyGen, avatar video, lipsync, dubbing, Sume, TopView, ToAPIs, WaveSpeedAI, IteraCompute, product marketing video, product avatar, product photos, ElevenLabs, Fish Audio, Drama 3, i2i, i2v, text-to-video, TTS, STT, transcription, updating/upgrading multix, or batch media optimization.
 version: 1.32.0 # x-release-please-version
 license: MIT
 metadata:
@@ -53,7 +53,7 @@ Order of work: `multix -V` (version and where to start) → `multix guide` → `
 
 ## Task skills
 
-This file covers what every task shares: the protocol above, setup, keys, output, the generic fal.ai / Atlas Cloud / Replicate / Sume / ToAPIs runners, the remote MCP server and security rules. Task-specific commands, flags, caveats and decision trees live in one task skill each. Read only the task skill you need.
+This file covers what every task shares: the protocol above, setup, keys, output, the generic fal.ai / Atlas Cloud / Replicate / Sume / ToAPIs / IteraCompute runners, the remote MCP server and security rules. Task-specific commands, flags, caveats and decision trees live in one task skill each. Read only the task skill you need.
 
 | Skill | File | When to use |
 |---|---|---|
@@ -73,6 +73,7 @@ Activate this skill for any multix task, then open the matching task skill above
 - Run any Replicate model (official or versioned) via the direct API, generate Replicate images/video, or resume/cancel a Replicate prediction by id
 - Generate images or video (incl. lip-sync and captions) with any model in Sume's catalog on one key, with catalog-checked flags, cost pre-flight, and resumable/cancellable jobs (`multix sume`)
 - Generate images or video from many vendors (Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux) on one ToAPIs reseller key, with price quotes and resumable tasks (`multix toapis`)
+- Generate and edit images (GPT-Image, Gemini Nano Banana, Qwen Image, MiniMax H3) on one IteraCompute key with live pre-flight price estimates (`multix iteracompute`)
 - Update multix itself to the latest (or a given dist-tag) npm version
 
 ## Self-update
@@ -107,6 +108,7 @@ TOPVIEW_UID           # TopView account id sent with TOPVIEW_API_KEY
 TOPVIEW_PLATFORM_API_KEY # TopView API Platform (separate USD balance); https://platform.topview.ai
 TOAPIS_API_KEY        # ToAPIs reseller (image/video from many vendors, USD balance); https://toapis.com/dashboard/tokens
 WAVESPEED_API_KEY     # WaveSpeedAI (Seed3D/Tripo/Hunyuan/Meshy 3D, any model by ID); https://wavespeed.ai/accesskey
+ITERACOMPUTE_API_KEY  # IteraCompute gateway (image generation/editing, USD balance); https://iteracompute.com/console/api-keys
 CLOUDFLARE_ACCOUNT_ID # Cloudflare Workers AI / AI Gateway account
 CLOUDFLARE_API_TOKEN  # Cloudflare Workers AI / AI Gateway token
 # Video additionally requires CLOUDFLARE_AI_GATEWAY_ID and REPLICATE_API_TOKEN.
@@ -240,6 +242,21 @@ multix toapis upload <file>                         # media only; prints a publi
 - Cost: `--estimate` / `--max-cost` use list prices recorded in multix (unknown, never $0, for an unlisted model; use `quote`). Seedance 2.x bills by tokens, so its ceiling is an estimate. Receipts record `billing.cost_usd`. No balance command: an API key cannot read the balance.
 - Full reference: https://multix.zuey.me/commands/toapis/
 
+## IteraCompute
+
+Auth is `ITERACOMPUTE_API_KEY` (base `https://api.iteracompute.com/v1`). IteraCompute is a pay-as-you-go multi-model API gateway covering GPT-Image, Gemini Nano Banana, Qwen Image, and MiniMax H3 image generation and editing on one key and balance. Default image model: `openai/gpt-image-2.6-sunburst`.
+
+```bash
+multix iteracompute models [--all]                                # live image models (no key required)
+multix iteracompute estimate -m <model> [--prompt "<text>"] [--size 1024x1024] [--quality medium] [-n 2]
+multix iteracompute image "<text>" [-m <model>] [--size 1024x1024] [--quality medium] [--aspect-ratio 16:9] [--area 2K] [-n N] [--param key=value]
+multix iteracompute edit "<text>" --image <path|url> [--mask <path|url>] [-m <model>] [--size 1024x1024] [--quality medium] [-n N]
+```
+
+- `edit` (alias `i2i`) uploads local files or `https://` URLs (capped by `MULTIX_MAX_DOWNLOAD_MB` and 50 MB) as `multipart/form-data` to `POST /v1/images/edits`.
+- Cost: `--estimate` / `--max-cost` call `POST /v1/images/price-estimate` before running `image`/`edit` (`upper_bound: "estimated"`; pair `--max-cost` with `--cost-policy estimate` to enforce the quote ceiling). Missing key or failed quote returns `unknown`, never `$0`. An `edit` is always `unknown`: the quote omits input and mask image tokens, so `--max-cost` refuses edits.
+- Full reference: https://multix.zuey.me/commands/iteracompute/
+
 ## Environment variables (selected)
 
 Task-specific model defaults are listed in each task skill.
@@ -275,6 +292,8 @@ Task-specific model defaults are listed in each task skill.
 | `WAVESPEED_BASE_URL` | Override WaveSpeedAI API root (default `https://api.wavespeed.ai/api/v3`) |
 | `TOAPIS_BASE_URL` | Override ToAPIs API root (default `https://toapis.com`) |
 | `TOAPIS_IMAGE_MODEL` / `TOAPIS_VIDEO_MODEL` | ToAPIs default models (default `doubao-seedream-4-5`, `seedance-2-fast`) |
+| `ITERACOMPUTE_BASE_URL` | Override IteraCompute API root (default `https://api.iteracompute.com/v1`) |
+| `ITERACOMPUTE_IMAGE_MODEL` | IteraCompute default image generation/edit model (default `openai/gpt-image-2.6-sunburst`) |
 | `TOPVIEW_BASE_URL` / `TOPVIEW_PLATFORM_BASE_URL` | Override TopView Legacy API root (default `https://api.topview.ai`) / API Platform root (default `https://platform-backend.topview.ai`) |
 | `CLOUDFLARE_AI_IMAGE_MODEL` / `CLOUDFLARE_AI_TTS_MODEL` | Fixed-model settings: only `@cf/black-forest-labs/flux-1-schnell` and `@cf/myshell-ai/melotts` respectively are accepted |
 | `MULTIX_DISABLE_HOME_ENV` | `1` to skip every home-directory env file (`~/.multix/.env`, `~/.claude/...`) |
