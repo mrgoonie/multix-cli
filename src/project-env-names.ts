@@ -26,6 +26,10 @@ import { FAL_MAX_UPLOAD_ENV } from "./providers/fal/local-files.js";
 import { FAL_ROUTING } from "./providers/fal/models.js";
 import { UPLOAD_MIN_KBPS_ENV } from "./providers/gemini/local-files.js";
 import { HEYGEN_ROUTING } from "./providers/heygen/models.js";
+import {
+  ITERACOMPUTE_IMAGE_MODEL_ENV,
+  ITERACOMPUTE_ROUTING,
+} from "./providers/iteracompute/models.js";
 import { LEONARDO_ROUTING } from "./providers/leonardo/models.js";
 import { PROVIDER_KEYS } from "./providers/provider-keys.js";
 import { REPLICATE_ROUTING } from "./providers/replicate/models.js";
@@ -144,6 +148,7 @@ const ROUTING = [
   TOPVIEW_ROUTING,
   TOPVIEW_PLATFORM_ROUTING,
   TOAPIS_ROUTING,
+  ITERACOMPUTE_ROUTING,
 ];
 
 /** Every fixed name a project `.env` may set (numbered Gemini keys are matched by pattern). */
@@ -162,6 +167,7 @@ export const PROJECT_ENV_NAMES: ReadonlySet<string> = new Set([
   TOPVIEW_UID_ENV,
   TOAPIS_IMAGE_MODEL_ENV,
   TOAPIS_VIDEO_MODEL_ENV,
+  ITERACOMPUTE_IMAGE_MODEL_ENV,
   ...OWN_SETTINGS,
   ...INLINE_SETTINGS,
 ]);

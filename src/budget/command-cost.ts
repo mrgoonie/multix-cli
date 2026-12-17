@@ -27,6 +27,11 @@ import {
 } from "../providers/gemini/music-live-retired.js";
 import { TTS_MODEL_DEFAULT as GEMINI_TTS_DEFAULT } from "../providers/gemini/voices.js";
 import {
+  type IteraComputePriceEstimateSnapshot,
+  estimateIteraComputeCost,
+} from "../providers/iteracompute/cost.js";
+import { DEFAULT_ITERACOMPUTE_IMAGE_MODEL } from "../providers/iteracompute/models.js";
+import {
   DEFAULT_OPENROUTER_STT_MODEL,
   DEFAULT_OPENROUTER_TTS_MODEL,
 } from "../providers/openrouter/speech-defaults.js";
@@ -98,6 +103,8 @@ export interface CommandDefaults {
   atlas3dPrices?: Atlas3dPriceSnapshot;
   /** `atlas run`: the parsed --input body, read by a caller that can read an @file. */
   atlasInput?: Record<string, unknown>;
+  /** `iteracompute image|edit`: live quote from POST /v1/images/price-estimate. */
+  iteracomputeQuote?: IteraComputePriceEstimateSnapshot;
   /** `fal run`: the parsed --input body (with --file fields set), read by a caller that can read an @file. */
   falInput?: Record<string, unknown>;
   /**
@@ -380,12 +387,19 @@ const SUME_COMMANDS = ["sume image", "sume video"] as const;
 /** Priced from ToAPIs list prices (per image, per second or per Seedance token). */
 const TOAPIS_COMMANDS = ["toapis image", "toapis video"] as const;
 
+/** Priced live from IteraCompute POST /v1/images/price-estimate. */
+const ITERACOMPUTE_COMMANDS = ["iteracompute image", "iteracompute edit"] as const;
+
 /**
  * Requests that cost nothing even though they POST: a provider's own price
  * quote. They are priced at a proven $0, so --max-cost lets them through, and
  * their receipts are observations rather than charges.
  */
-const FREE_COMMANDS: ReadonlySet<string> = new Set(["sume estimate", "toapis quote"]);
+const FREE_COMMANDS: ReadonlySet<string> = new Set([
+  "sume estimate",
+  "toapis quote",
+  "iteracompute estimate",
+]);
 
 export function isFreeCommand(command: string): boolean {
   return FREE_COMMANDS.has(command);
@@ -434,6 +448,7 @@ export function pricedCommands(): string[] {
     "atlas 3d",
     ...Object.keys(ATLAS_MEDIA_COMMANDS),
     ...TOAPIS_COMMANDS,
+    ...ITERACOMPUTE_COMMANDS,
     "topview run",
     ...mediaCommands(),
   ];
@@ -716,6 +731,16 @@ export function estimateCommand(
         (kind === "image" ? DEFAULT_TOAPIS_IMAGE_MODEL : DEFAULT_TOAPIS_VIDEO_MODEL)
       ).trim(),
       options: named,
+      at: defaults.at,
+    });
+  }
+  if (command === "iteracompute image" || command === "iteracompute edit") {
+    const operation = command === "iteracompute edit" ? "edit" : "generation";
+    return estimateIteraComputeCost({
+      operation,
+      model: (opt(named, "model") ?? defaults.model ?? DEFAULT_ITERACOMPUTE_IMAGE_MODEL).trim(),
+      options: named,
+      quote: defaults.iteracomputeQuote,
       at: defaults.at,
     });
   }

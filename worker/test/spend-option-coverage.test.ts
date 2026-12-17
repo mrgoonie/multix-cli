@@ -41,6 +41,7 @@ const NOT_SPEND: Readonly<Record<string, string>> = {
   "toapis quote --resolution": "a price quote; nothing is generated or billed",
   "toapis quote --duration": "a price quote; nothing is generated or billed",
   "toapis quote --count": "a price quote; nothing is generated or billed",
+  "iteracompute estimate --count": "a price quote; nothing is generated or billed",
   "speech generate --extra":
     "keys come from a fixed list per provider; the billed ones (previous_text, next_text) add text, which no TTS cap bounds",
 };

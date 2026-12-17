@@ -15110,6 +15110,436 @@
       ]
     },
     {
+      "group": "iteracompute",
+      "description": "IteraCompute aggregator: pay-as-you-go image generation/editing (GPT-Image, Gemini Nano Banana, Qwen Image, MiniMax H3) and pre-flight price estimates",
+      "commands": [
+        {
+          "command": "iteracompute image",
+          "description": "Generate images via POST /v1/images/generations",
+          "positionals": [
+            {
+              "name": "prompt",
+              "description": "Text prompt",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model id (default ITERACOMPUTE_IMAGE_MODEL or openai/gpt-image-2.6-sunburst)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--count",
+              "flags": "-n, --count <n>",
+              "description": "Number of images (model dependent, typically 1-4)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-n"
+            },
+            {
+              "long": "--size",
+              "flags": "--size <size>",
+              "description": "Image size, e.g. 1024x1024, 1024x1536, 1536x1024",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--quality",
+              "flags": "--quality <q>",
+              "description": "Quality tier, e.g. auto, low, medium, high, xhigh, max",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--aspect-ratio",
+              "flags": "--aspect-ratio <r>",
+              "description": "Aspect ratio, e.g. 16:9, 1:1 (MiniMax H3 models)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--area",
+              "flags": "--area <tier>",
+              "description": "Resolution tier: 1K, 2K or 4K (MiniMax H3 models)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--format",
+              "flags": "--format <fmt>",
+              "description": "Provider output_format: png|jpeg|webp (explicit value keeps it; default converts to WebP)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--response-format",
+              "flags": "--response-format <fmt>",
+              "description": "API response_format: b64_json|url",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--background",
+              "flags": "--background <bg>",
+              "description": "Background: auto|opaque|transparent (GPT-Image models)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--seed",
+              "flags": "--seed <n>",
+              "description": "Fixed integer seed (Qwen Image models)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--param",
+              "flags": "--param <key=value>",
+              "description": "Extra model field sent as-is; dotted keys nest, JSON values parse (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Save first finalized image to this path",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--image-format",
+              "flags": "--image-format <mode>",
+              "description": "Final image format: webp (default, cwebp -q 85) | original (keep provider format/quality)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-webp",
+              "flags": "--no-webp",
+              "description": "Keep the provider's original image format and quality",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "iteracompute edit",
+          "description": "Edit images via POST /v1/images/edits (multipart/form-data)",
+          "positionals": [
+            {
+              "name": "prompt",
+              "description": "Edit prompt",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--image",
+              "flags": "--image <pathOrUrl>",
+              "description": "Source image file path or https:// URL (repeatable)",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--mask",
+              "flags": "--mask <pathOrUrl>",
+              "description": "Optional PNG mask file path or https:// URL",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model id (default ITERACOMPUTE_IMAGE_MODEL or openai/gpt-image-2.6-sunburst)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--count",
+              "flags": "-n, --count <n>",
+              "description": "Number of images (model dependent, typically 1-4)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-n"
+            },
+            {
+              "long": "--size",
+              "flags": "--size <size>",
+              "description": "Image size, e.g. 1024x1024",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--quality",
+              "flags": "--quality <q>",
+              "description": "Quality tier, e.g. auto, low, medium, high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--format",
+              "flags": "--format <fmt>",
+              "description": "Provider output_format: png|jpeg|webp (explicit value keeps it; default converts to WebP)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--response-format",
+              "flags": "--response-format <fmt>",
+              "description": "API response_format: b64_json|url",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--param",
+              "flags": "--param <key=value>",
+              "description": "Extra form field sent as-is (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Save first finalized edited image to this path",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--image-format",
+              "flags": "--image-format <mode>",
+              "description": "Final image format: webp (default, cwebp -q 85) | original (keep provider format/quality)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-webp",
+              "flags": "--no-webp",
+              "description": "Keep the provider's original image format and quality",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "iteracompute estimate",
+          "description": "Pre-flight total USD cost estimate via POST /v1/images/price-estimate (nothing billed)",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model id (default ITERACOMPUTE_IMAGE_MODEL or openai/gpt-image-2.6-sunburst)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--prompt",
+              "flags": "--prompt <text>",
+              "description": "Prompt text to include in the estimate (default: estimate)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--count",
+              "flags": "-n, --count <n>",
+              "description": "Number of images",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-n"
+            },
+            {
+              "long": "--size",
+              "flags": "--size <size>",
+              "description": "Image size, e.g. 1024x1024",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--quality",
+              "flags": "--quality <q>",
+              "description": "Quality tier",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--area",
+              "flags": "--area <tier>",
+              "description": "Resolution tier: 1K, 2K or 4K",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--aspect-ratio",
+              "flags": "--aspect-ratio <r>",
+              "description": "Aspect ratio",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--param",
+              "flags": "--param <key=value>",
+              "description": "Extra estimate parameter (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            }
+          ]
+        },
+        {
+          "command": "iteracompute models",
+          "description": "List live IteraCompute models from GET /v1/models (no key required)",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--all",
+              "flags": "--all",
+              "description": "List every model in the catalog, not only image models",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "group": "speech",
       "description": "Text-to-speech across providers with one request shape and explicit routing",
       "commands": [

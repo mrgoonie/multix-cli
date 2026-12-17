@@ -61,9 +61,11 @@ describe("image format preflight", () => {
         "openai image-to-image",
         "replicate image",
         "runway image",
+        "iteracompute image",
+        "iteracompute edit",
       ]),
     );
-    expect(targets).toHaveLength(20);
+    expect(targets).toHaveLength(22);
   });
 
   it.each(targets.map((t) => [t.path.join(" "), t] as const))(

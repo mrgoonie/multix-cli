@@ -43,6 +43,7 @@ const CLI_KEY_NAMES = [
   "TOPVIEW_UID",
   "TOPVIEW_PLATFORM_API_KEY",
   "TOAPIS_API_KEY",
+  "ITERACOMPUTE_API_KEY",
 ] as const;
 
 const CLOUDFLARE_NAMES = [
@@ -114,6 +115,11 @@ export const CLI_PROVIDER_KEY_GROUPS: readonly ProviderKeyGroup[] = [
     names: ["TOPVIEW_PLATFORM_API_KEY"],
   },
   { provider: "ToAPIs", link: "https://toapis.com/dashboard/tokens", names: ["TOAPIS_API_KEY"] },
+  {
+    provider: "IteraCompute",
+    link: "https://iteracompute.com/console/api-keys",
+    names: ["ITERACOMPUTE_API_KEY"],
+  },
 ];
 
 /** Dashboard groups: the CLI providers, then Cloudflare Workers AI. */

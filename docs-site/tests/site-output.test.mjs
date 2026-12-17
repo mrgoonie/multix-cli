@@ -125,6 +125,7 @@ test("provider pages retain command caveats and asynchronous workflows", async (
     "sume",
     "topview",
     "toapis",
+    "iteracompute",
   ]) {
     assert.match(agentGuide, new RegExp(`/commands/${provider}/`));
     assert.match(vietnameseAgentGuide, new RegExp(`/vi/commands/${provider}/`));

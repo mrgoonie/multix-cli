@@ -517,6 +517,23 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
     uncappedOptions: ["param"],
   },
   "toapis upload": { filePositionals: ["file"] },
+  "iteracompute image": {
+    repeatable: ["param"],
+    caps: { count: ["count"], countFromModel: true },
+    uncappedOptions: ["param"],
+    uncappedSpend: "the model's size, quality/area tier and prompt tokens set the per-image charge",
+  },
+  "iteracompute edit": {
+    fileOptions: { image: "file", mask: "file" },
+    repeatable: ["image", "param"],
+    caps: { count: ["count"], countFromModel: true },
+    uncappedOptions: ["param"],
+    uncappedSpend:
+      "the model's size, quality tier and input/output image tokens set the per-image charge",
+  },
+  "iteracompute estimate": {
+    repeatable: ["param"],
+  },
   // The product page URL is sent as given; the CLI accepts only http(s).
   "topview url-to-video": {
     uncappedSpend: M2V_LENGTH,
@@ -595,6 +612,7 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
   sume: ["SUME_API_KEY"],
   topview: ["TOPVIEW_API_KEY", "TOPVIEW_UID", "TOPVIEW_PLATFORM_API_KEY"],
   toapis: ["TOAPIS_API_KEY"],
+  iteracompute: ["ITERACOMPUTE_API_KEY"],
   // Readiness only: a speech job gets the keys of the providers it routes to (keyOptions).
   speech: [
     "GEMINI_API_KEY",
