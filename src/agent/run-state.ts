@@ -30,6 +30,14 @@ export interface RunRoute {
   args: string[];
 }
 
+/** A model preset that supplied the run's model. */
+export interface RunPreset {
+  name: string;
+  task: string;
+  /** `provider:model` as the preset names it. */
+  model: string;
+}
+
 export interface RunState {
   startedAt: number;
   argv: string[];
@@ -123,6 +131,8 @@ export interface RunState {
    * the request it was given and the command it chose. Reported in the envelope.
    */
   route?: RunRoute;
+  /** The model preset that chose --model because none was given (src/presets/). */
+  preset?: RunPreset;
   /** True once a command action started (help and parse errors never get there). */
   actionStarted: boolean;
   finalized: boolean;

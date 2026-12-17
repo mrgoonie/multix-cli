@@ -12,6 +12,7 @@ import {
 import { type JobSpec, type JobView, SERVER_AT_CAPACITY_ERROR } from "../src/jobs/job-protocol.js";
 import { type JobToolsContext, NO_STORAGE_NOTE, outputKeyPrefix } from "../src/jobs/job-runner.js";
 import { type JobBackend, JobStore } from "../src/jobs/job-store.js";
+import { PresetStore } from "../src/presets/preset-store.js";
 import { fakeKv } from "./fake-kv.js";
 import legacySchemas from "./fixtures/legacy-tool-input-schemas.json";
 import { callTool, fullEnv, rpc } from "./helpers.js";
@@ -745,5 +746,85 @@ describe("multix_run: runs the operator caps cannot bound", () => {
     expect(tool.description).toContain(
       "need max_cost_usd and start only when their price is known",
     );
+  });
+});
+
+describe("model presets over MCP", () => {
+  it("saves presets with multix_presets and multix_run takes the default preset's model", async () => {
+    const presets = new PresetStore(fakeKv(), "gh-1");
+    const backend = new FakeBackend(succeeded, 0);
+    const jobs = jobsContext(backend);
+    const call = (name: string, args: Record<string, unknown>) =>
+      callTool(env, name, args, { jobs, presets });
+
+    const saved = await call("multix_presets", {
+      action: "save",
+      name: "fast",
+      models: { image: "gemini:gemini-2.5-flash-image", speech: "openai:tts-1" },
+      default: true,
+    });
+    expect(saved.structuredContent).toMatchObject({ created: true, default: "fast" });
+    const bad = await call("multix_presets", {
+      action: "save",
+      name: "bad",
+      models: { image: "flux" },
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.structuredContent.error.code).toBe("INVALID_INPUT");
+    expect((await call("multix_presets", { action: "get", name: "nope" })).isError).toBe(true);
+    const listed = await call("multix_presets", { action: "list" });
+    expect(listed.structuredContent.presets).toHaveLength(1);
+
+    const ran = await call("multix_run", {
+      command: "gemini generate",
+      options: { prompt: "a cat" },
+    });
+    expect(ran.structuredContent.preset).toEqual({
+      name: "fast",
+      task: "image",
+      model: "gemini:gemini-2.5-flash-image",
+    });
+    const [spec] = [...backend.specs.values()];
+    expect(spec?.argv).toContain("--model=gemini-2.5-flash-image");
+
+    const estimate = await call("multix_run", {
+      command: "gemini generate",
+      options: { prompt: "a cat" },
+      estimate: true,
+    });
+    expect(estimate.structuredContent).toMatchObject({
+      estimate_only: true,
+      estimate: { model: "gemini-2.5-flash-image" },
+      preset: { name: "fast" },
+    });
+
+    // speech generate gets --provider from the preset too (the job then gets only that provider's key).
+    const speech = await call("multix_run", {
+      command: "speech generate",
+      options: { text: "hi", voice: "alloy" },
+      estimate: true,
+    });
+    expect(speech.structuredContent.preset).toMatchObject({ model: "openai:tts-1" });
+
+    expect(
+      (await call("multix_presets", { action: "set_default", default_name: null }))
+        .structuredContent.default,
+    ).toBeNull();
+    const plain = await call("multix_run", {
+      command: "gemini generate",
+      options: { prompt: "a cat" },
+      estimate: true,
+    });
+    expect(plain.structuredContent.preset).toBeUndefined();
+    const typo = await call("multix_run", {
+      command: "gemini generate",
+      options: { prompt: "a cat" },
+      preset: "typo",
+      estimate: true,
+    });
+    expect(typo.isError).toBe(true);
+    expect(
+      (await call("multix_presets", { action: "delete", name: "fast" })).structuredContent.deleted,
+    ).toBe("fast");
   });
 });

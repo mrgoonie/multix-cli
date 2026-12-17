@@ -4,7 +4,7 @@
  */
 
 /** Gemini/Google credentials and the output-dir override inherited from the parent shell. */
-const STRIPPED = /^(GEMINI_API_KEY(_\w+)?|GOOGLE_\w+|MULTIX_OUTPUT_DIR)$/i;
+const STRIPPED = /^(GEMINI_API_KEY(_\w+)?|GOOGLE_\w+|MULTIX_OUTPUT_DIR|MULTIX_PRESETS?(_FILE)?)$/i;
 
 /**
  * Copy the parent env without Gemini/Google keys, then pin temp and output

@@ -20,6 +20,8 @@
  *   PATCH|DELETE /api/v1/model-reviews/{id}     change or remove your own review
  *   POST   /api/v1/model-notes                  add a team or public use-case note
  *   PATCH|DELETE /api/v1/model-notes/{id}       change or remove your own note
+ *   GET|PATCH /api/v1/model-presets            your model presets; PATCH sets the default
+ *   GET|PUT|DELETE /api/v1/model-presets/{name} one preset (same store as multix_presets)
  *   POST   /api/v1/jobs                        run a CLI command (same input as multix_run)
  *   GET    /api/v1/jobs/{id}                   job status and outputs
  *   POST   /api/v1/jobs/{id}/cancel            stop a job
@@ -65,6 +67,7 @@ import type { AppContext, AppDeps } from "../app-context.js";
 import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
+import { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { type ReviewsContext, reviewsContextFor } from "../reviews/shared-review-service.js";
 import {
@@ -94,6 +97,7 @@ import {
 } from "./event-api-handlers.js";
 import { cancelJob, getCatalog, getJob, getModelCatalog, postJob } from "./job-api-handlers.js";
 import { openApiDocument } from "./openapi-document.js";
+import { routeModelPresets } from "./preset-api-handlers.js";
 import { routeModelNotes, routeModelReviews } from "./review-api-handlers.js";
 import { routeSkillShares, routeSkills, skillManager } from "./skill-api-handlers.js";
 import {
@@ -229,12 +233,16 @@ async function route(
     return routeModelNotes(reviewsFor(app, deps, caller, keys), request, parts.slice(1));
   }
 
+  if (resource === "model-presets") {
+    return routeModelPresets(new PresetStore(app.env.ACCOUNTS_KV, userId), request, parts.slice(1));
+  }
+
   if (resource === "jobs") {
     const jobs = jobsContextFor(app.env, app, userId, keys, deps);
     if (!id) {
       if (method !== "POST") methodNotAllowed("POST");
       const limits = limitsFrom(toolEnvFor(serverSettings(app.env), keys));
-      return postJob(jobs, limits, request);
+      return postJob(jobs, limits, request, new PresetStore(app.env.ACCOUNTS_KV, userId));
     }
     if (!action) {
       if (method !== "GET") methodNotAllowed("GET");

@@ -49,7 +49,7 @@ scope under `security`.
 | Scope | Allows |
 |---|---|
 | `account` | `/provider-keys`, `/storage` and `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-reviews`, `/model-notes`, `/jobs` and `/events` (spends provider credits). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` and `/events` (spends provider credits). |
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
@@ -101,6 +101,8 @@ All paths are relative to `/api/v1`.
 | `PATCH`, `DELETE` | `/model-reviews/{id}` | Change (`null` clears a field) or remove your own review; anyone else's answers `404`. |
 | `POST` | `/model-notes` | Add a team or public use-case note (`201`). |
 | `PATCH`, `DELETE` | `/model-notes/{id}` | Change or remove your own note. |
+| `GET`, `PATCH` | `/model-presets` | Your [model presets](/guides/model-presets/) and the default; `PATCH` `{ "default": "<name>" \| null }` sets or clears the default. |
+| `GET` `PUT` `DELETE` | `/model-presets/{name}` | One preset: read, create or replace (`{ "models", "description"?, "default"? }`), delete. Same store as `multix_presets`. |
 | `POST` | `/jobs` | Run one CLI command; same input as `multix_run`. |
 | `GET` | `/jobs/{id}` | Job status, outputs, stdout and the tail of stderr. |
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
@@ -270,9 +272,12 @@ lifecycle rule (see
 ## Run a job and poll it
 
 `POST /jobs` takes the `multix_run` input (`command`, `options`, `args`,
-`inputs`, `wait_seconds`, `max_cost_usd`, `cost_policy`; `estimate` is MCP
-only; see
-[Running CLI commands](/guides/mcp-server/#running-cli-commands)). Use
+`inputs`, `wait_seconds`, `max_cost_usd`, `cost_policy`, `preset`; `estimate`
+is MCP only; see
+[Running CLI commands](/guides/mcp-server/#running-cli-commands)). Without
+`options.model`, a command that takes `--model` uses your default
+[model preset](/guides/model-presets/), or the one `preset` names (`"none"`
+for no preset); the response then has a `preset` field. Use
 `GET /catalog?group=gemini` to see a command's options and which take files,
 `GET /catalog?task=speech` to find the commands and verified models for a
 task, and `GET /catalog?model=<id>` for a verified model's inputs.

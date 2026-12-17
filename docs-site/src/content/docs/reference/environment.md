@@ -244,6 +244,16 @@ Meta accepts `META_BASE_URL` (default `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (default `muse-image-2.0`) and `META_VIDEO_MODEL` (default
 `muse-video-2.0`); see [Meta](/commands/meta/).
 
+### Model presets
+
+A [model preset](/guides/model-presets/) wins over these model variables when
+a command is run without `--model`; an explicit `--model` wins over both.
+`MULTIX_PRESET` names the preset to use for a command instead of the default
+(`none` for no preset). `MULTIX_PRESETS_FILE` sets the presets file (default
+`~/.multix/presets.json`). A project `.env` may set `MULTIX_PRESET` (it only
+picks one of your own presets), but not `MULTIX_PRESETS_FILE`: set that in the
+shell or `~/.multix/.env`.
+
 ### Base URL overrides and trust
 
 A `*_BASE_URL` override decides where your API key is sent. So do

@@ -126,6 +126,7 @@ multix rerun last                             # repeat a recorded run
 - **One result envelope** (`multix.result/v1`): output files with size, MIME, SHA-256, dimensions and duration, provider-reported usage, a cost receipt, and the next commands to run. An unknown cost stays `null`, never $0.
 - **Exit codes with `--json`:** `2` usage or input (including a refused `--max-cost`), `3` key or setup, `4` temporary (retry), `5` rejected (quota, safety, model), `6` timed out (the job may still run), `129`/`130`/`143` cancelled, `1` unknown.
 - **Run history** in `~/.multix/history.jsonl`, without keys or signed URLs (`MULTIX_HISTORY=0` turns it off).
+- **Model presets:** `multix presets set fast --model image=fal:fal-ai/flux/schnell --default` saves preferred models per task; a command run without `--model` then uses them (`MULTIX_PRESET=<name|none>` picks another or none for one run), and an explicit `--model` always wins. The MCP server and REST API keep presets per account (`multix_presets`, `/api/v1/model-presets`). [Model presets](https://multix.zuey.me/guides/model-presets/).
 - **Verified models only:** `multix models --model` inspects models checked against the provider's own schema; generic runners (`fal run`, `replicate run`, OpenRouter, Atlas) pass other model ids through, marked unverified.
 
 Details: [For AI agents](https://multix.zuey.me/reference/for-ai-agents/) and [Catalogue](https://multix.zuey.me/commands/catalog/).
@@ -138,7 +139,7 @@ Details: [For AI agents](https://multix.zuey.me/reference/for-ai-agents/) and [C
 claude mcp add --transport http multix https://multix.zuey.me/mcp
 ```
 
-- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
+- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
 - **REST API** at `/api/v1`, authenticated with an account API key (`mxk_…`) from `/dashboard`, with signed [Standard Webhooks](https://www.standardwebhooks.com) for job events. [REST API guide](https://multix.zuey.me/guides/rest-api/), reference at [`/api/docs`](https://multix.zuey.me/api/docs).
 - **Self-hosted:** the same MCP server, dashboard and REST API run as one Node.js container (`ghcr.io/mrgoonie/multix-server:<version>`) on Docker, Compose or Kubernetes. [Self-hosted server guide](https://multix.zuey.me/guides/self-hosted-server/).
 

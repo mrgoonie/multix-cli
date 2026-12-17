@@ -49,7 +49,7 @@ trong `security`.
 | Scope | Cho phép |
 |---|---|
 | `account` | `/provider-keys`, `/storage` và `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-reviews`, `/model-notes`, `/jobs` và `/events` (tiêu credit provider). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` và `/events` (tiêu credit provider). |
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
@@ -101,6 +101,8 @@ Mọi path đều tương đối với `/api/v1`.
 | `PATCH`, `DELETE` | `/model-reviews/{id}` | Sửa (`null` xóa một trường) hoặc xóa review của chính bạn; review của người khác trả về `404`. |
 | `POST` | `/model-notes` | Thêm ghi chú use case team hoặc public (`201`). |
 | `PATCH`, `DELETE` | `/model-notes/{id}` | Sửa hoặc xóa ghi chú của chính bạn. |
+| `GET`, `PATCH` | `/model-presets` | Các [preset model](/vi/guides/model-presets/) của bạn và preset mặc định; `PATCH` `{ "default": "<name>" \| null }` đặt hoặc bỏ preset mặc định. |
+| `GET` `PUT` `DELETE` | `/model-presets/{name}` | Một preset: đọc, tạo hoặc thay thế (`{ "models", "description"?, "default"? }`), xóa. Cùng kho lưu với `multix_presets`. |
 | `POST` | `/jobs` | Chạy một lệnh CLI; cùng input với `multix_run`. |
 | `GET` | `/jobs/{id}` | Trạng thái job, output, stdout và phần cuối stderr. |
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
@@ -270,8 +272,11 @@ có hiệu lực), và không bao giờ chứa access key. multix không bao gi�
 ## Chạy job và theo dõi
 
 `POST /jobs` nhận input của `multix_run` (`command`, `options`, `args`,
-`inputs`, `wait_seconds`, `max_cost_usd`, `cost_policy`; `estimate` chỉ có trên MCP; xem
-[Chạy lệnh CLI](/vi/guides/mcp-server/#chạy-lệnh-cli)). Dùng
+`inputs`, `wait_seconds`, `max_cost_usd`, `cost_policy`, `preset`; `estimate` chỉ có trên MCP; xem
+[Chạy lệnh CLI](/vi/guides/mcp-server/#chạy-lệnh-cli)). Khi không có
+`options.model`, lệnh nhận `--model` dùng [preset model](/vi/guides/model-presets/)
+mặc định của bạn, hoặc preset mà `preset` chỉ định (`"none"` để không dùng
+preset); khi đó phản hồi có trường `preset`. Dùng
 `GET /catalog?group=gemini` để xem các option của một lệnh và option nào nhận
 file, `GET /catalog?task=speech` để tìm các lệnh và model đã xác minh cho một
 task, và `GET /catalog?model=<id>` để xem input của một model đã xác minh.
