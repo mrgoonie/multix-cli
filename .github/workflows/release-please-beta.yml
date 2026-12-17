@@ -9,9 +9,19 @@ permissions:
   contents: write
   pull-requests: write
 
-# Beta releases are prepared from dev. release-please opens/updates a Release PR
-# that bumps package.json/package-lock/CHANGELOG.md/skill metadata from
-# conventional commits and creates prerelease tags such as v0.1.0-beta.1.
+# One beta release at a time: a later dev push waits instead of racing the
+# release PR that an earlier run is validating and merging.
+concurrency:
+  group: release-please-beta
+  cancel-in-progress: false
+
+# Beta releases are prepared from dev and published without a manual merge.
+# release-please opens/updates a Release PR that bumps package.json,
+# package-lock, CHANGELOG.md and skill metadata from conventional commits; this
+# workflow validates and merges it, then tags the prerelease (v0.1.0-beta.1)
+# and publishes it. The merge is made with GITHUB_TOKEN, which does not start
+# a new run, so the tag is created in this same run, as release-please.yml
+# does for stable releases.
 jobs:
   release-please-beta:
     runs-on: ubuntu-latest
@@ -24,12 +34,78 @@ jobs:
           config-file: release-please-beta-config.json
           manifest-file: .release-please-manifest.json
 
+      - name: Resolve release PR
+        id: release-pr
+        if: ${{ steps.release.outputs.prs_created == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_JSON: ${{ steps.release.outputs.pr }}
+          PRS_JSON: ${{ steps.release.outputs.prs }}
+        run: |
+          number="$(
+            node <<'NODE'
+          const prsJson = process.env.PRS_JSON || "[]";
+          const prJson = process.env.PR_JSON || "";
+          const prs = prsJson ? JSON.parse(prsJson) : [];
+          const fallback = prJson ? JSON.parse(prJson) : null;
+          const pr = Array.isArray(prs) && prs.length > 0 ? prs[0] : fallback;
+
+          if (!pr?.number) {
+            throw new Error("release-please did not expose a release PR number");
+          }
+
+          console.log(pr.number);
+          NODE
+          )"
+          branch="$(gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json headRefName --jq '.headRefName')"
+
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: ${{ steps.release-pr.outputs.number != '' }}
+        with:
+          ref: ${{ steps.release-pr.outputs.branch }}
+
+      - uses: actions/setup-node@v4
+        if: ${{ steps.release-pr.outputs.number != '' }}
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Validate beta release PR
+        if: ${{ steps.release-pr.outputs.number != '' }}
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+          npm test
+
+      - name: Merge beta release PR
+        if: ${{ steps.release-pr.outputs.number != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Keep the branch: deleting it while the PR's own CI runs are still queued
+        # fails them with "workflow file issue". release-please reuses the branch.
+        run: gh pr merge "${{ steps.release-pr.outputs.number }}" --repo "$GITHUB_REPOSITORY" --squash
+
+      - uses: googleapis/release-please-action@v4
+        id: merged-release
+        if: ${{ steps.release-pr.outputs.number != '' }}
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          target-branch: dev
+          config-file: release-please-beta-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+
       # npm accepts an OIDC trusted-publishing upload only from the workflow file
       # registered on npmjs.com, which is publish.yml, so hand the new tag to it
       # instead of publishing here. GITHUB_TOKEN may trigger workflow_dispatch.
       - name: Publish beta to npm via publish.yml
-        if: ${{ steps.release.outputs.release_created }}
+        if: ${{ steps.release.outputs.release_created == 'true' || steps.merged-release.outputs.release_created == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name || steps.merged-release.outputs.tag_name }}
         run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG_NAME" -f tag=beta

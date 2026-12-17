@@ -9,6 +9,8 @@ on:
 jobs:
   docs:
     name: Documentation site
+    # Release PRs are validated and merged by the release workflows themselves.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -30,6 +32,8 @@ jobs:
 
   mcp-worker:
     name: MCP Worker
+    # Release PRs are validated and merged by the release workflows themselves.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -63,6 +67,8 @@ jobs:
 
   ci:
     name: CI — Node ${{ matrix.node-version }} / ${{ matrix.os }}
+    # Release PRs are validated and merged by the release workflows themselves.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

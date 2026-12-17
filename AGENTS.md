@@ -75,6 +75,10 @@ Open a new issue for it (with evidence) rather than widening the current PR.
   `release-please-config.json`); `chore`, `ci`, `build`, `test` and `style` do
   not. A `!` in the commit type or a `BREAKING CHANGE:` footer publishes a new
   major version; use it only for a deliberate breaking change.
+- `release-please-beta.yml` does the same on `dev`: it validates (lint,
+  typecheck, build, test) and merges its own beta release PR, then publishes
+  `vX.Y.Z-beta.N` to npm with dist-tag `beta` through `publish.yml`, so every
+  such merge into `dev` publishes a beta with no manual step.
 - Dependencies: keep lockfile diffs confined to the packages you meant to
   change.
 
