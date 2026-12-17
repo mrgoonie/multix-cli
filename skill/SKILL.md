@@ -209,13 +209,15 @@ Output downloads are `https://` only; `localhost` and loopback/private/link-loca
 
 ## Sume
 
-Auth is `SUME_API_KEY` (base `https://api.sume.com`). One key reaches every image and video model in Sume's catalog; the catalog decides which models exist and which flags each takes. multix checks every flag against the model's catalog row before uploading or billing. There is no built-in default model and no fallback: pass `-m` or set `SUME_IMAGE_MODEL` / `SUME_VIDEO_MODEL`.
+Auth is `SUME_API_KEY` (base `https://api.sume.com`). One key reaches every image and video model in Sume's catalog; the catalog decides which models exist and which flags each takes. multix validates flags against the catalog and the Topaz router schema before uploading or billing. There is no built-in default model and no fallback: pass `-m` or set `SUME_IMAGE_MODEL` / `SUME_VIDEO_MODEL`.
 
 ```bash
 multix sume models [--kind image|video|lipsync|captions] [--refresh] [--json]   # public catalog, no key, cached
 multix sume image "<text>" -m <model> [--image <path|url>]... [--aspect-ratio 16:9] [--resolution 2K] [--num-images N] [--param key=value]
 multix sume video "<text>" -m <model> [--image <path|url>] [--end-image <path|url>] [--reference-image <path|url>]... [--duration 8] [--generate-audio]
 multix sume video -m <lipsync-model> --image ./face.png --audio ./speech.mp3 --duration 12   # lip-sync: --duration is the audio length
+# Topaz Video upscale (video-to-video; no prompt)
+multix sume video --model topaz-video --video clip.mp4 --duration 30 --resolution 1080p --param upscale.factor=2 --param upscale.fps=24 --dry-run --json
 multix sume status <job_id> [--wait] [--download]
 multix sume cancel <job_id>                      # only while queued; once generation starts the job is billed
 multix sume estimate "<text>" -m <model> [...]   # Sume's own quote (not billed; media must be https URLs)
@@ -224,6 +226,7 @@ multix sume estimate "<text>" -m <model> [...]   # Sume's own quote (not billed;
 - `image` and `video` print the job ID with check/resume/cancel commands unless `--wait`; `--output`, `--download` and `--no-download` need `--wait`.
 - Inputs: public `https://` URLs (Sume fetches them) or local files (uploaded first, up to 2 GiB); `data:` URIs are refused.
 - Cost: `--estimate` / `--max-cost` price the request from the cached catalog (unknown, never $0, when the cache is missing or older than 24 h). Sume reserves the price on submit; failed and canceled jobs are refunded.
+- For `topaz-video`, pass `--video` and the clip duration in seconds rounded up (2–60). Choose the output billing tier with `--resolution` (default 4K). The default factor is 2 and the default model is Proteus. Leave `upscale.model` unset if Sume rejects the requested profile. Set `upscale.fps` (16–60) or omit it to keep the source rate. Only explicit 16–30 fps has local pricing. Otherwise `--max-cost` blocks the run. Use `sume estimate` with an HTTPS video URL for a provider quote.
 - Every submit carries an `Idempotency-Key`; if the outcome stays unknown, re-run with the printed `--idempotency-key` instead of submitting again.
 - Full reference: https://multix.zuey.me/commands/sume/
 

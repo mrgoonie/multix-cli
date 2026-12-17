@@ -97,6 +97,23 @@ multix sume video "a lighthouse in a storm" -m veo-3.1 --wait [--wait-timeout <m
 - Model không tạo được video chỉ từ văn bản sẽ bị từ chối khi thiếu ảnh hoặc
   video đầu vào, kèm danh sách chế độ mà model hỗ trợ.
 
+### Nâng độ phân giải bằng Topaz Video
+
+Truyền clip nguồn qua `--video` và làm tròn thời lượng lên số giây nguyên (2–60). Bỏ qua prompt, ảnh tham chiếu và các cờ âm thanh. Với clip 960 × 540 ở 24 fps, lệnh sau kiểm tra yêu cầu phóng gấp đôi lên 1080p trước khi tải tệp lên.
+
+```bash
+multix sume video --model topaz-video --video clip.mp4 --duration 30 \
+  --resolution 1080p \
+  --param upscale.factor=2 \
+  --param upscale.fps=24 \
+  --dry-run --json
+```
+
+- `--resolution` chọn mức giá đầu ra theo `720p`, `1080p` hoặc `4K` (mặc định). `upscale.factor` là hệ số phóng mỗi chiều từ 1 đến 4, nhận cả số thập phân và mặc định là 2.
+- `upscale.model` chọn cấu hình trong danh mục Topaz. Sume có thể từ chối một cấu hình như `Gaia CG` ngay cả khi đã báo giá thành công. Bỏ tham số này để dùng cấu hình mặc định Proteus.
+- Đặt `upscale.fps` là số nguyên từ 16 đến 60 hoặc bỏ qua để giữ tốc độ khung hình gốc. CLI chỉ tính được giá khi bạn chỉ định từ 16 đến 30 fps. Nếu đặt cao hơn hoặc dùng tốc độ gốc, `--estimate` trả về giá chưa xác định và `--max-cost` chặn lệnh. Dùng `multix sume estimate` với URL video HTTPS để lấy báo giá từ Sume.
+- Với tệp cục bộ, `--dry-run` hiển thị yêu cầu tải lên. Bỏ cờ này để gửi tác vụ.
+
 ## Job: mặc định không chờ, xem trạng thái, tiếp tục và hủy
 
 `sume image` và `sume video` mặc định không chờ. Lệnh gửi job, ghi lại số tiền

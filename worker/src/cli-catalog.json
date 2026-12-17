@@ -12833,7 +12833,7 @@
             {
               "long": "--param",
               "flags": "--param <key=value>",
-              "description": "Another request field the model lists (repeatable)",
+              "description": "Model field (repeatable). For topaz-video use upscale.factor, upscale.fps or upscale.model",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -13181,7 +13181,7 @@
             {
               "long": "--param",
               "flags": "--param <key=value>",
-              "description": "Another request field the model lists (repeatable)",
+              "description": "Model field (repeatable). For topaz-video use upscale.factor, upscale.fps or upscale.model",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
