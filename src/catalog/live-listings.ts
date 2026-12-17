@@ -10,6 +10,7 @@
 
 import type { Task } from "../capabilities/capability-types.js";
 import { type FetchFn, readCatalog } from "../capabilities/model-discovery.js";
+import { readOpenRouterVideo } from "./openrouter-video-listing.js";
 
 export const LIVE_SCHEMA = "multix.live-prices/v1";
 
@@ -89,7 +90,8 @@ const FAL_TASKS: Task[] = [
   "transcription",
 ];
 
-async function readOpenRouter(fetchFn: FetchFn, at: string) {
+/** OpenRouter's image, speech and transcription listings with their prices. Never throws. */
+export async function readOpenRouter(fetchFn: FetchFn, at: string) {
   const listings: LiveListing[] = [];
   const sources: LiveSource[] = [];
   for (const task of OPENROUTER_TASKS) {
@@ -372,6 +374,7 @@ export async function readLiveListings(
     readOpenRouter(fetchFn, at),
     readFal(fetchFn, at, opts.falKey, opts.falPrices),
     readAtlas(fetchFn, at),
+    readOpenRouterVideo(fetchFn, at),
   ]);
   return {
     schema: LIVE_SCHEMA,

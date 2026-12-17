@@ -20,10 +20,12 @@ for (const r of D.rows) {
   r.comps = [];
   for (const x of r.rates) if (x.status === "current") for (const c of x.components || []) r.comps.push({ unit: unitName(c.meter), v: c.usd / c.per });
   r.lcomps = r.listed.filter((p) => p.unit).map((p) => ({ unit: p.unit, v: p.usd }));
+  r.fb = r.openrouter_fallback;
+  r.fcomps = (r.fb?.prices || []).filter((p) => p.unit).map((p) => ({ unit: p.unit, v: p.usd }));
   r.priced = r.comps.length > 0;
-  r.anyPrice = r.priced || r.listed.length > 0;
+  r.anyPrice = r.priced || r.listed.length > 0 || !!r.fb;
   r.checked = r.rates.map((x) => x.last_checked).sort().at(-1);
-  r.allComps = r.priced ? r.comps : r.lcomps;
+  r.allComps = r.priced ? r.comps : r.listed.length ? r.lcomps : r.fcomps;
 }
 
 const present = ORDER.filter((t) => D.rows.some((r) => r.tasks.includes(t)));
@@ -52,6 +54,7 @@ function matches(r) {
   if (k && r.kind !== k) return false;
   if (ps === "verified" && !r.priced) return false;
   if (ps === "listed" && (r.priced || !r.listed.length)) return false;
+  if (ps === "openrouter" && !r.fb) return false;
   if (ps === "unknown" && r.anyPrice) return false;
   if (u || mn || mx) {
     const cs = r.allComps.filter((c) => !u || c.unit === u);
@@ -80,13 +83,14 @@ function range(cs, u) {
   return Object.entries(by).map(([unit, v]) => { const lo = Math.min(...v), hi = Math.max(...v); return '<div class="mx-price">' + usd(lo) + (hi > lo ? " – " + usd(hi) : "") + ' <span class="muted">/ ' + esc(unit) + "</span></div>"; }).join("");
 }
 function link(r) { return r.price_link && url(r.price_link) ? ' <a href="' + url(r.price_link) + '" target="_blank" rel="noopener">' + esc(T.checkProvider) + " ↗</a>" : ""; }
+function noUnit(ps) { return ps.filter((p) => !p.unit).map((p) => '<div class="mx-price">' + usd(p.usd) + ' <span class="muted">· ' + esc(T.unitNotStated) + "</span></div>").join(""); }
 function priceCell(r, u) {
   if (r.priced) return range(r.comps, u) + (r.rates.length > 1 ? '<div class="muted small">' + esc(fmt(T.configs, { n: r.rates.length })) + "</div>" : "");
   if (r.listed.length) {
     const withUnit = range(r.lcomps, u);
-    const noUnit = r.listed.filter((p) => !p.unit).map((p) => '<div class="mx-price">' + usd(p.usd) + ' <span class="muted">· ' + esc(T.unitNotStated) + "</span></div>").join("");
-    return withUnit + noUnit + '<div class="muted small">' + esc(T.listedNote) + "</div>";
+    return withUnit + noUnit(r.listed) + '<div class="muted small">' + esc(T.listedNote) + "</div>";
   }
+  if (r.fb) return range(r.fcomps, u) + noUnit(r.fb.prices) + '<div class="muted small">' + esc(fmt(T.fallbackNote, { id: r.fb.model })) + "</div>" + link(r);
   const why = T.problems[r.rates[0]?.status] || T.unknown;
   return '<span class="mx-unknown">' + esc(why) + "</span>" + link(r);
 }
@@ -100,6 +104,7 @@ function detail(r) {
       '<div class="small muted">' + esc(T.checkedOn) + " " + esc(x.last_checked) + " · " + (url(x.source) ? '<a href="' + url(x.source) + '" target="_blank" rel="noopener">' + esc(x.source) + "</a>" : esc(x.source)) + "</div></div>";
   }
   if (r.listed.length) h += '<div class="mx-rate"><div><span class="mx-tag warn">' + esc(T.kinds.listed) + "</span></div><div class=\"small\">" + r.listed.map((p) => esc(p.label) + ": " + usd(p.usd) + (p.unit ? " / " + esc(p.unit) : " (" + esc(T.unitNotStated) + ")")).join("<br>") + '</div><div class="small muted">' + esc(T.listedDetail) + "</div></div>";
+  if (r.fb) h += '<div class="mx-rate"><div><span class="mx-tag warn">' + esc(T.fallbackTag) + '</span> <span class="mono">' + esc(r.fb.model) + '</span></div><div class="small">' + r.fb.prices.map((p) => esc(p.label) + ": " + usd(p.usd) + (p.unit ? " / " + esc(p.unit) : " (" + esc(T.unitNotStated) + ")")).join("<br>") + '</div><div class="small muted">' + esc(T.fallbackDetail) + "</div>" + (url(r.fb.url) ? '<div class="small muted">' + esc(T.fallbackPage) + ' <a href="' + url(r.fb.url) + '" target="_blank" rel="noopener">' + esc(r.fb.url) + "</a></div>" : "") + "</div>";
   if (r.kind === "command") h += '<div class="small muted">' + esc(T.commandDetail) + ' <code>multix ' + esc(r.command) + "</code></div>";
   const pi = D.providers[r.provider];
   if (pi && url(pi.pricing_url || pi.homepage)) h += '<div class="small muted">' + esc(T.providerPage) + ' <a href="' + url(pi.pricing_url || pi.homepage) + '" target="_blank" rel="noopener">' + esc(pi.pricing_url || pi.homepage) + "</a></div>";
@@ -117,7 +122,7 @@ function render() {
     html += '<section class="mx-group"><h2>' + esc(T.tasks[t]) + ' <span class="muted small">' + esc(fmt(T.groupCount, { n: rs.length, p: rs.filter((r) => r.anyPrice).length })) + "</span></h2>" +
       '<table class="mx-table"><thead><tr><th>' + esc(T.col.model) + "</th><th>" + esc(T.col.provider) + "</th><th>" + esc(T.col.price) + "</th><th>" + esc(T.col.source) + "</th><th>" + esc(T.col.released) + "</th></tr></thead><tbody>" +
       rs.map((r) => { const key = t + "|" + r.id; return '<tr class="mx-main" data-id="' + esc(key) + '" tabindex="0" aria-expanded="' + open.has(key) + '"><td><div>' + esc(r.name || r.model) + '</div><div class="mono muted">' + esc(r.model) + "</div>" + (r.family ? '<span class="mx-tag">' + esc(r.family) + "</span>" : "") + "</td>" +
-        '<td data-k="' + esc(T.col.provider) + '">' + esc(pname(r.provider)) + '</td><td data-k="' + esc(T.col.price) + '">' + priceCell(r, u) + '</td><td data-k="' + esc(T.col.source) + '"><span class="mx-tag ' + (r.kind === "verified" ? "ok" : r.kind === "listed" ? "warn" : "") + '">' + esc(T.kinds[r.kind]) + "</span></td>" +
+        '<td data-k="' + esc(T.col.provider) + '">' + esc(pname(r.provider)) + '</td><td data-k="' + esc(T.col.price) + '">' + priceCell(r, u) + '</td><td data-k="' + esc(T.col.source) + '"><span class="mx-tag ' + (r.kind === "verified" ? "ok" : r.kind === "listed" ? "warn" : "") + '">' + esc(T.kinds[r.kind]) + "</span>" + (r.fb ? ' <span class="mx-tag warn">' + esc(T.fallbackTag) + "</span>" : "") + "</td>" +
         '<td data-k="' + esc(T.col.released) + '">' + (r.released_at ? esc(r.released_at.slice(0, 10)) : '<span class="muted">—</span>') + "</td></tr>" +
         (open.has(key) ? '<tr class="mx-detail"><td colspan="5">' + detail(r) + "</td></tr>" : ""); }).join("") + "</tbody></table></section>";
   }
@@ -131,4 +136,4 @@ render();
 })();`;
 
 /** `sha256-<base64>` of MODELS_SCRIPT, as used in the CSP `script-src` (a test keeps it in sync). */
-export const MODELS_SCRIPT_HASH = "sha256-h2yfJLAUW2RQ19u1pfYPL1n4TgrYT6Axt07gK+P2FFM=";
+export const MODELS_SCRIPT_HASH = "sha256-KEHIayI7sWE1XAt3y2Zbrde4pue2StOHfrY01DMvmfI=";

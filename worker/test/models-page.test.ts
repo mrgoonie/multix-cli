@@ -65,6 +65,48 @@ describe("models page data", () => {
     );
   });
 
+  it("falls back to OpenRouter's price only where the row's own price is unknown", () => {
+    const withOr = buildModelsData(
+      {
+        ...snapshot,
+        listings: [
+          ...snapshot.listings,
+          {
+            provider: "openrouter",
+            model: "meta/muse-image-2",
+            task: "image" as const,
+            prices: [{ label: "image_output", usd: 0.0000024, unit: "output image token" }],
+          },
+          {
+            provider: "openrouter",
+            model: "acme/listed-video",
+            task: "video" as const,
+            prices: [{ label: "duration_seconds", usd: 9, unit: "second" }],
+          },
+        ],
+      },
+      new Date("2026-11-19T00:00:00Z"),
+    );
+    expect(withOr.rows.find((r) => r.id === "meta:muse-image-2.0")?.openrouter_fallback).toEqual({
+      model: "meta/muse-image-2",
+      prices: [{ label: "image_output", usd: 0.0000024, unit: "output image token" }],
+      url: "https://openrouter.ai/meta/muse-image-2",
+    });
+    // The Atlas row has its own listed price: OpenRouter never replaces it.
+    expect(
+      withOr.rows.find((r) => r.id === "atlas:acme/listed-video")?.openrouter_fallback,
+    ).toBeUndefined();
+    for (const r of withOr.rows) {
+      if (r.openrouter_fallback) {
+        expect(
+          r.rates.some((x) => x.status === "current"),
+          r.id,
+        ).toBe(false);
+        expect(r.listed, r.id).toEqual([]);
+      }
+    }
+  });
+
   it("still lists shipped prices when no live snapshot could be read", () => {
     const offline = buildModelsData(undefined);
     expect(offline.sources).toEqual([]);

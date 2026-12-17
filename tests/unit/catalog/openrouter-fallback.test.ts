@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import type { LiveListing } from "../../../src/catalog/live-listings.js";
+import {
+  candidateIds,
+  normalizeModelId,
+  openRouterFallback,
+  openRouterIndex,
+} from "../../../src/catalog/openrouter-fallback.js";
+
+const price = [{ label: "image_output", usd: 0.00003, unit: "output image token" }];
+const or = (model: string, prices = price): LiveListing => ({
+  provider: "openrouter",
+  model,
+  task: "image",
+  prices,
+});
+
+describe("normalizeModelId", () => {
+  it("lowercases and drops a .0 that ends a version number only", () => {
+    expect(normalizeModelId("Muse-Image-2.0")).toBe("muse-image-2");
+    expect(normalizeModelId("qwen-image-3.0-pro")).toBe("qwen-image-3-pro");
+    expect(normalizeModelId("model-2.0.1")).toBe("model-2.0.1");
+    expect(normalizeModelId("veo-3.1")).toBe("veo-3.1");
+    expect(normalizeModelId("flux-2.05")).toBe("flux-2.05");
+  });
+});
+
+describe("candidateIds", () => {
+  it("uses a vendor-prefixed id as is (with known vendor aliases) and the provider's vendor", () => {
+    expect(candidateIds("replicate", "google/veo-3.1")).toEqual(["google/veo-3.1"]);
+    expect(candidateIds("iteracompute", "gemini/gemini-x")).toEqual(["google/gemini-x"]);
+    expect(candidateIds("meta", "muse-image-2.0")).toEqual(["meta/muse-image-2.0"]);
+    expect(candidateIds("byteplus", "seedance-2.0")).toEqual([
+      "bytedance/seedance-2.0",
+      "bytedance-seed/seedance-2.0",
+    ]);
+    expect(candidateIds("wavespeed", "plain-model")).toEqual([]);
+  });
+});
+
+describe("openRouterFallback", () => {
+  const index = openRouterIndex([
+    or("meta/muse-image-2"),
+    or("meta/muse-image-2:free", []),
+    or("openai/gpt-image-2.6-flare"),
+    or("openai/gpt-image-2.6-flare:batch"),
+    or("acme/twin-1"),
+    or("acme/Twin-1.0"),
+    or("acme/unpriced", []),
+    { provider: "fal", model: "google/veo-3.1", task: "video", prices: price },
+  ]);
+
+  it("matches by id after normalizing case and .0, with the OpenRouter page", () => {
+    expect(openRouterFallback(index, "meta", "muse-image-2.0")).toEqual({
+      model: "meta/muse-image-2",
+      prices: price,
+      url: "https://openrouter.ai/meta/muse-image-2",
+    });
+    expect(openRouterFallback(index, "iteracompute", "openai/GPT-Image-2.6-flare")?.model).toBe(
+      "openai/gpt-image-2.6-flare",
+    );
+  });
+
+  it("never matches by loose name, ambiguity, variants, unpriced or non-OpenRouter listings", () => {
+    expect(openRouterFallback(index, "meta", "muse-image")).toBeUndefined();
+    expect(openRouterFallback(index, "meta", "muse-image-2-pro")).toBeUndefined();
+    expect(openRouterFallback(index, "wavespeed", "muse-image-2")).toBeUndefined();
+    expect(openRouterFallback(index, "replicate", "acme/twin-1")).toBeUndefined();
+    expect(openRouterFallback(index, "replicate", "acme/unpriced")).toBeUndefined();
+    expect(openRouterFallback(index, "replicate", "google/veo-3.1")).toBeUndefined();
+    expect(openRouterFallback(index, "openrouter", "meta/muse-image-2")).toBeUndefined();
+  });
+});

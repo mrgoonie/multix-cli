@@ -196,7 +196,7 @@ export const VI: Messages = {
   models: {
     title: "multix: model và giá",
     heading: "Model và <em>giá</em>",
-    lede: "Mọi model multix chạy được, chia theo tác vụ, kèm giá của từng provider. Ưu tiên bảng giá multix đã verify, sau đó là giá provider công bố trong listing model trực tiếp; nếu không có cả hai, dòng đó dẫn link tới trang giá của provider.",
+    lede: "Mọi model multix chạy được, chia theo tác vụ, kèm giá của từng provider. Ưu tiên bảng giá multix đã verify, sau đó là giá provider công bố trong listing model trực tiếp, rồi đến giá của OpenRouter cho cùng model (gắn nhãn Giá OpenRouter); nếu không có nguồn nào, dòng đó dẫn link tới trang giá của provider.",
     search: "Tìm model, tên, provider, family hoặc command",
     anyProvider: "Mọi provider",
     sortLabel: "Sắp xếp",
@@ -213,6 +213,7 @@ export const VI: Messages = {
     anyPrice: "Tất cả",
     priceVerified: "Bảng giá multix",
     priceListed: "Chỉ có listing provider",
+    priceOpenRouter: "Giá OpenRouter",
     priceUnknown: "Không rõ",
     unitLabel: "Đơn vị",
     anyUnit: "Mọi đơn vị",
@@ -279,6 +280,11 @@ export const VI: Messages = {
       checkProvider: "xem trên provider",
       unitNotStated: "listing không ghi đơn vị",
       listedNote: "giá provider niêm yết, multix chưa verify",
+      fallbackTag: "Giá OpenRouter",
+      fallbackNote: "giá của OpenRouter cho {id}, không phải giá của chính provider",
+      fallbackDetail:
+        "Chưa rõ giá của chính provider, nên đây là số liệu của OpenRouter cho cùng model, theo đơn vị của OpenRouter. multix không dùng chúng cho ngân sách hay hoá đơn.",
+      fallbackPage: "Trang model trên OpenRouter:",
       listedDetail:
         "Số liệu lấy từ listing model trực tiếp của provider, theo đơn vị của provider. multix không dùng chúng cho ngân sách hay hoá đơn.",
       commandDetail: "multix chạy qua",

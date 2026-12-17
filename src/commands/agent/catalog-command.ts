@@ -26,6 +26,11 @@ import {
   type Review,
   type ReviewScope,
 } from "../../catalog/catalog-types.js";
+import {
+  needsFallback,
+  openRouterIndex,
+  withOpenRouterFallback,
+} from "../../catalog/openrouter-fallback.js";
 import { type Comparison, notRankedReasons } from "../../catalog/price-compare.js";
 import { recommend } from "../../catalog/recommend.js";
 import {
@@ -58,6 +63,7 @@ import {
   upsertReview,
 } from "./catalog-store.js";
 import { cachedReleaseLookup } from "./model-discovery-cache.js";
+import { openRouterForCatalog } from "./openrouter-price-cache.js";
 import { GROUP_KEY_ROWS, groupReady } from "./provider-group-keys.js";
 
 function collect(value: string, prev: string[] = []): string[] {
@@ -215,6 +221,15 @@ function printOfferings(rows: Offering[]): void {
     console.log(`${o.id}  ${o.tasks.join(", ")}  [${ready}]  ${run}${released}`);
     if (o.rates.length === 0) console.log("    price: unknown (no price on file)");
     for (const r of o.rates) console.log(`    ${rateLine(r)}`);
+    const fb = o.openrouter_fallback;
+    if (fb) {
+      const figures = fb.prices
+        .map((p) => `${p.label} ${usd(p.usd)}${p.unit ? `/${p.unit}` : " (unit not stated)"}`)
+        .join(", ");
+      console.log(
+        `    OpenRouter price (${fb.model}, not ${o.provider}'s own): ${figures}  ${fb.url}`,
+      );
+    }
   }
 }
 
@@ -257,9 +272,17 @@ function registerBrowse(catalog: Command): void {
       "id, provider, price (per billing unit), checked, or released (newest first; dates from `multix models --live` catalogs)",
       "id",
     )
-    .action(async (opts: FilterFlags) => {
+    .option(
+      "--no-price-fallback",
+      "Do not add OpenRouter's price where an offering's own price is unknown (no network read)",
+    )
+    .action(async (opts: FilterFlags & { priceFallback?: boolean }) => {
       const payload = catalogQuery(
-        { ...queryOf("models", opts), rate_cards: await liveCards(opts) },
+        {
+          ...queryOf("models", opts),
+          rate_cards: await liveCards(opts),
+          openrouter: await openRouterForCatalog(opts.priceFallback !== false),
+        },
         groupReady,
         PROVIDER_GROUPS,
         opts.sort === "released" ? cachedReleaseLookup() : undefined,
@@ -271,11 +294,21 @@ function registerBrowse(catalog: Command): void {
   catalog
     .command("show <offering>")
     .description("One offering: prices, your usage through multix, ratings and use-case notes")
-    .action(async (ref: string) => {
+    .option(
+      "--no-price-fallback",
+      "Do not add OpenRouter's price when the offering's own price is unknown (no network read)",
+    )
+    .action(async (ref: string, opts: { priceFallback?: boolean }) => {
       const cards = /^atlas:|-to-3d$/i.test(ref)
         ? await liveCards({ task: /-to-3d$/i.test(ref) ? "3d" : undefined })
         : [];
-      const o = oneOffering(buildOfferings(new Date(), cards), ref);
+      const found = oneOffering(buildOfferings(new Date(), cards), ref);
+      const openrouter = needsFallback(found)
+        ? await openRouterForCatalog(opts.priceFallback !== false)
+        : undefined;
+      const o = openrouter
+        ? (withOpenRouterFallback([found], openRouterIndex(openrouter.listings))[0] ?? found)
+        : found;
       const usage = aggregateUsage(readHistory(), "offering").find((u) => u.key === o.id) ?? null;
       const store = readAll();
       const reviews = store.reviews.filter((r) => r.offering === o.id);
@@ -284,6 +317,7 @@ function registerBrowse(catalog: Command): void {
       if (run.json) {
         return print({
           offering: { ...o, ready: groupReady(o.provider) },
+          ...(openrouter ? { price_fallback: openrouter.source } : {}),
           provider: PROVIDER_INFO[o.provider] ?? null,
           usage,
           ratings,

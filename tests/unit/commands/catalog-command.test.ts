@@ -158,6 +158,48 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     }
   });
 
+  it("adds OpenRouter's price from a fresh cached copy where an offering's own price is unknown", async () => {
+    const cacheDir = path.join(dir, "cache");
+    fs.mkdirSync(path.join(cacheDir, "models"), { recursive: true });
+    fs.writeFileSync(
+      path.join(cacheDir, "models", "openrouter-prices.json"),
+      JSON.stringify({
+        schema: "multix.openrouter-prices/v1",
+        fetched_at: new Date().toISOString(),
+        listings: [
+          {
+            provider: "openrouter",
+            model: "meta/muse-image-2",
+            task: "image",
+            prices: [{ label: "image_output", usd: 0.0000024, unit: "output image token" }],
+          },
+        ],
+      }),
+    );
+    const env = { MULTIX_OPENROUTER_FALLBACK: "on", MULTIX_CACHE_DIR: cacheDir };
+    const models = JSON.parse(
+      (await run(["catalog", "models", "--provider", "meta", "--json"], env)).stdout,
+    );
+    expect(models.data.price_fallback).toMatchObject({ provider: "openrouter", state: "cached" });
+    const muse = models.data.offerings.find((o: { model: string }) => o.model === "muse-image-2.0");
+    expect(muse.price_status).not.toBe("priced");
+    expect(muse.openrouter_fallback).toEqual({
+      model: "meta/muse-image-2",
+      prices: [{ label: "image_output", usd: 0.0000024, unit: "output image token" }],
+      url: "https://openrouter.ai/meta/muse-image-2",
+    });
+
+    const text = await run(["catalog", "show", "meta:muse-image-2.0"], env);
+    expect(text.stdout).toContain("OpenRouter price (meta/muse-image-2, not meta's own)");
+
+    const off = JSON.parse(
+      (await run(["catalog", "models", "--provider", "meta", "--no-price-fallback", "--json"], env))
+        .stdout,
+    );
+    expect(off.data.price_fallback).toEqual({ provider: "openrouter", state: "off" });
+    expect(JSON.stringify(off.data.offerings)).not.toContain("openrouter_fallback");
+  });
+
   it("refuses an ambiguous bare model id with ValidationError and names the ids to use", async () => {
     const body = await envelope(["catalog", "show", "bytedance/seedance-2.5/text-to-video"]);
     expect(body.ok).toBe(false);

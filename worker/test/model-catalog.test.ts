@@ -93,3 +93,100 @@ describe("sort=released", () => {
     resetReleaseDates();
   });
 });
+
+describe("OpenRouter price fallback", () => {
+  const orFetch = (calls: string[]) =>
+    (async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("openrouter.ai/api/v1/videos/models")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: "meta/muse-video-2",
+                pricing_skus: { video_output_seconds_720p: "0.08" },
+                input_modalities: [{ type: "text" }],
+              },
+            ],
+          }),
+        );
+      }
+      if (url.includes("openrouter.ai/api/v1/models")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: "meta/muse-image-2", pricing: { image_output: "0.0000024" } },
+              { id: "openai/gpt-image-2", pricing: { image_output: "0.00003" } },
+            ],
+          }),
+        );
+      }
+      throw new Error("offline");
+    }) as typeof fetch;
+
+  it("adds OpenRouter's price only to offerings whose own price is unknown", async () => {
+    const { modelCatalogPayloadAsync } = await import("../src/jobs/model-catalog-view.js");
+    const { resetOpenRouterPrices } = await import("../src/jobs/openrouter-prices.js");
+    resetOpenRouterPrices();
+    const calls: string[] = [];
+    const payload = (await modelCatalogPayloadAsync(
+      {},
+      { view: "models", provider: "meta" },
+      orFetch(calls),
+    )) as Json;
+    expect(payload.price_fallback).toMatchObject({ provider: "openrouter", state: "fresh" });
+    const byModel = (m: string) => payload.offerings.find((o: Json) => o.model === m);
+    expect(byModel("muse-image-2.0")).toMatchObject({
+      price_status: "no_price",
+      openrouter_fallback: {
+        model: "meta/muse-image-2",
+        url: "https://openrouter.ai/meta/muse-image-2",
+        prices: [{ label: "image_output", usd: 0.0000024, unit: "output image token" }],
+      },
+    });
+    expect(byModel("muse-video-2.0")?.openrouter_fallback?.prices).toEqual([
+      { label: "video_output_seconds_720p", usd: 0.08, unit: "second" },
+    ]);
+    expect(byModel("sam-3.1")?.openrouter_fallback).toBeUndefined();
+
+    // A priced offering never gets a fallback, and the listings are read once per hour.
+    const all = (await modelCatalogPayloadAsync({}, { view: "models" }, orFetch(calls))) as Json;
+    expect(payload.price_fallback.state).toBe("fresh");
+    expect(all.price_fallback.state).toBe("cached");
+    for (const o of all.offerings as Json[]) {
+      if (o.openrouter_fallback) expect(o.price_status).not.toBe("priced");
+    }
+    expect(calls.filter((u) => u.includes("videos/models"))).toHaveLength(1);
+
+    const show = (await modelCatalogPayloadAsync(
+      {},
+      { view: "show", offering: "meta:muse-image-2.0" },
+      orFetch(calls),
+    )) as Json;
+    expect(show.offering.openrouter_fallback?.model).toBe("meta/muse-image-2");
+    const compare = (await modelCatalogPayloadAsync(
+      {},
+      { view: "compare", task: "image" },
+      orFetch(calls),
+    )) as Json;
+    expect(compare.price_fallback).toBeUndefined();
+    expect(JSON.stringify(compare)).not.toContain("openrouter_fallback");
+    resetOpenRouterPrices();
+  });
+
+  it("keeps the last good copy when OpenRouter cannot be read, and says so", async () => {
+    const { openRouterPrices, resetOpenRouterPrices } = await import(
+      "../src/jobs/openrouter-prices.js"
+    );
+    resetOpenRouterPrices();
+    const down = (async () => new Response("down", { status: 503 })) as unknown as typeof fetch;
+    expect((await openRouterPrices(down, 0)).source.state).toBe("unavailable");
+    const first = await openRouterPrices(orFetch([]), 1000);
+    expect(first.source.state).toBe("fresh");
+    const later = await openRouterPrices(down, 1000 + 2 * 60 * 60 * 1000);
+    expect(later.source).toMatchObject({ state: "stale", fetched_at: first.source.fetched_at });
+    expect(later.listings.length).toBe(first.listings.length);
+    resetOpenRouterPrices();
+  });
+});

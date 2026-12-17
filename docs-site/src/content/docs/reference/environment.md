@@ -29,7 +29,9 @@ may only set variables that `multix` itself reads:
   `MULTIX_MAX_DOWNLOAD_MB`, `MULTIX_UPLOAD_MIN_KBPS`, `MULTIX_OUTPUT` (`json`
   for the agent envelope), `MULTIX_HISTORY` (`0` turns the run ledger off),
   `MULTIX_MODELS_TTL` (seconds a `multix models --live` catalog cache stays
-  fresh; default `86400`, at most `604800`), `MULTIX_WAIT_TIMEOUT` (default
+  fresh; default `86400`, at most `604800`), `MULTIX_OPENROUTER_FALLBACK`
+  (`off` skips the [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)
+  of `multix catalog models` and `show`), `MULTIX_WAIT_TIMEOUT` (default
   `multix generate --wait-timeout` in milliseconds) and `MULTIX_DISABLE_HOME_ENV`
   (which has no effect there), plus `NO_COLOR`.
 

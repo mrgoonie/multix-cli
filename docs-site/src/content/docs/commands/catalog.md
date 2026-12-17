@@ -79,7 +79,41 @@ from the first source that has one:
    Cloudflare location and keeps fal prices for a week, asking fal for at most
    a few batches of missing or old prices per refresh, so a new fal model may
    show its price a refresh or two later;
-3. otherwise "price unknown" with a link to the provider's own pricing page.
+3. OpenRouter's price for the same model, when neither of the above has one
+   (see [OpenRouter price fallback](#openrouter-price-fallback)); OpenRouter's
+   video models (`/api/v1/videos/models`, priced per SKU) are read too;
+4. otherwise "price unknown" with a link to the provider's own pricing page.
+
+## OpenRouter price fallback
+
+When an offering's own price is unknown (no rate card in force and, on the web
+page, no price in the provider's own listing), multix shows OpenRouter's price
+for the same model if OpenRouter lists it, for example `meta:muse-image-2.0`
+with OpenRouter's `meta/muse-image-2`. The web page, `/models.json`,
+`multix catalog models`, `multix catalog show`, the MCP tool
+`multix_model_catalog` and `GET /api/v1/model-catalog` (views `models` and
+`show`) all use the same rule:
+
+- A first-party price is never replaced: an offering with a rate card in force,
+  or a provider listing with a price, gets no fallback.
+- Models are matched by id, never by display name: the offering's own id when it
+  carries a vendor prefix (`google/veo-3.1` on Replicate), or
+  `<vendor>/<model>` for a provider whose OpenRouter vendor is known (Gemini as
+  `google`, OpenAI, ElevenLabs, Fish Audio as `fish-audio`, MiniMax, BytePlus as
+  `bytedance` or `bytedance-seed`, Runway, HeyGen, Meta). Only case and a `.0`
+  minor version are normalized (`2.0` = `2`). A match on more than one
+  OpenRouter id, and `:free` or `:batch` variants, are not used.
+- The figures are OpenRouter's, in OpenRouter's units (for video, the SKU name
+  such as `video_output_seconds_720p` with cents converted to USD). The row is
+  labelled "OpenRouter price" (JSON: `openrouter_fallback` with `model`,
+  `prices` and `url`), its `price_status` is unchanged, and multix never uses it
+  for `--priced`, `compare`, budgets or receipts.
+- JSON payloads of `models` and `show` carry `price_fallback` (`state`:
+  `fresh`, `cached`, `stale`, `unavailable` or `off`, with `fetched_at`). The
+  CLI reads OpenRouter's public listings with no key and caches them in
+  `~/.multix/cache/models/openrouter-prices.json` for `MULTIX_MODELS_TTL`; the
+  server keeps them for an hour. `--no-price-fallback` or
+  `MULTIX_OPENROUTER_FALLBACK=off` skips the read.
 
 ## Compare
 
