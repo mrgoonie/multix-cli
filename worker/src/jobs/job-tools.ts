@@ -268,10 +268,11 @@ export function registerJobTools(
           assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, args.max_cost_usd);
         }
         // The estimate cannot see the uncapped part, so only a proven ceiling counts.
-        const preflight = costPreflight(
-          prepared.command,
-          prepared.uncappedSpend ? { ...args, cost_policy: "strict" } : args,
-        );
+        const preflight = costPreflight(prepared.command, {
+          ...args,
+          options: prepared.costOptions ?? args.options,
+          ...(prepared.uncappedSpend ? { cost_policy: "strict" } : {}),
+        });
         if (preflight) return preflight;
         return runner.run(prepared, args.wait_seconds ?? DEFAULT_WAIT_SECONDS);
       });

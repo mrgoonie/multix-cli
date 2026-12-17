@@ -486,6 +486,31 @@ describe("CLI runner tools", () => {
     expect(backend.specs.size).toBe(0);
   });
 
+  it("prices the duration supplied by the server for OpenRouter image guidance", async () => {
+    const backend = new FakeBackend(succeeded);
+    const result = await callTool(
+      env,
+      "multix_run",
+      {
+        command: "openrouter image-to-video",
+        options: { model: "meta/muse-video-2", prompt: "waves", resolution: "720p" },
+        inputs: { "ref-image": ["https://cdn.example.com/wave.jpg"] },
+        estimate: true,
+        max_cost_usd: 0.4,
+      },
+      { jobs: jobsContext(backend) },
+    );
+    expect(result.structuredContent).toMatchObject({
+      estimate: {
+        upper_bound: "proven",
+        high_usd: 0.4,
+        units: { output_video_seconds: { high: 5 } },
+      },
+      budget: { ok: true },
+    });
+    expect(backend.specs.size).toBe(0);
+  });
+
   it("estimate returns a priced range and starts nothing", async () => {
     const backend = new FakeBackend(succeeded);
     const jobs = jobsContext(backend);

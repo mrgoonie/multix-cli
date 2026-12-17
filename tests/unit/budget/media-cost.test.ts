@@ -216,6 +216,39 @@ describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
     expect(est("openrouter image-to-video", {}, "google/veo-3.1-fast").reason).toBe("no_price");
   });
 
+  it("prices Muse image guidance per output second at 720p and bounds its duration", () => {
+    const muse = (opts: Record<string, unknown>) =>
+      est("openrouter image-to-video", { model: "meta/muse-video-2", ...opts });
+    expect(muse({ duration: 30, generateAudio: true, resolution: "720p" })).toMatchObject({
+      upper_bound: "proven",
+      high_usd: 2.4,
+    });
+    expect(muse({ duration: "4" }).high_usd).toBe(0.32);
+    expect(muse({})).toMatchObject({ low_usd: 0.32, high_usd: 2.4, upper_bound: "estimated" });
+    expect(muse({ duration: 3 }).status).toBe("unknown");
+    expect(muse({ duration: 31 }).status).toBe("unknown");
+    expect(muse({ duration: 30, resolution: "1080p" }).status).toBe("unknown");
+  });
+
+  it("prices explicit silence for the CLI and hosted flags without discounting an omitted flag", () => {
+    const quote = (audio: Record<string, boolean>, resolution = "720p") =>
+      est("openrouter image-to-video", { ...audio, duration: "8", resolution });
+    expect(quote({ generateAudio: false })).toMatchObject({ upper_bound: "proven", high_usd: 1.6 });
+    expect(quote({ "no-generate-audio": true }, "4k").high_usd).toBe(3.2);
+    expect(quote({ "--no-generate-audio": true }, "1080p").high_usd).toBe(1.6);
+    expect(quote({ generateAudio: true }).high_usd).toBe(3.2);
+    expect(quote({ "generate-audio": false }).high_usd).toBe(3.2);
+    expect(quote({ "no-generate-audio": false }).high_usd).toBe(3.2);
+    expect(est("openrouter image-to-video", { generateAudio: false })).toMatchObject({
+      upper_bound: "estimated",
+      low_usd: 0.8,
+      high_usd: 3.2,
+    });
+    expect(
+      est("openrouter image-to-video", { model: "meta/muse-video-2", generateAudio: false }).reason,
+    ).toBe("no_price");
+  });
+
   it("byteplus seedance is priced by its documented model id, legacy names included", () => {
     // The default is the documented id; legacy names price as the id the command sends.
     for (const model of [undefined, "seedance-2.0", "seedance-2.0-pro"]) {
