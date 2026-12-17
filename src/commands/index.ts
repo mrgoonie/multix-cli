@@ -25,6 +25,7 @@ import { registerRunwayCommands } from "../providers/runway/commands/index.js";
 import { registerSumeCommands } from "../providers/sume/commands/index.js";
 import { registerToapisCommands } from "../providers/toapis/commands/index.js";
 import { registerTopviewCommands } from "../providers/topview/commands/index.js";
+import { registerVieneuCommands } from "../providers/vieneu/commands/index.js";
 import { registerWaveSpeedCommands } from "../providers/wavespeed/commands/index.js";
 import { registerCatalogCommands } from "./agent/catalog-command.js";
 import { registerGuideCommand } from "./agent/guide-command.js";
@@ -66,6 +67,7 @@ export function registerCommands(program: Command): void {
   registerToapisCommands(program);
   registerIteraComputeCommands(program);
   registerMetaCommands(program);
+  registerVieneuCommands(program);
   registerSpeechCommands(program);
   registerGenerateCommand(program);
   registerMediaCommands(program);

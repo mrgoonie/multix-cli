@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.36.0-beta.3](https://github.com/mrgoonie/multix-cli/compare/v1.36.0-beta.2...v1.36.0-beta.3) (2026-12-17)
+
+
+### Added
+
+* **vieneu:** add VieNeu Cloud API v4 text-to-speech to the CLI and MCP ([d47dd27](https://github.com/mrgoonie/multix-cli/commit/d47dd2701368d15e4caa8ac8e4d40428e797a416))
+
+
+### Fixed
+
+* **vieneu:** keep one dot when the async output path ends with a dot ([b07eee6](https://github.com/mrgoonie/multix-cli/commit/b07eee62574a9e026820968b0b36764f4a644d7a))
+
 ## [1.36.0-beta.2](https://github.com/mrgoonie/multix-cli/compare/v1.36.0-beta.1...v1.36.0-beta.2) (2026-12-17)
 
 

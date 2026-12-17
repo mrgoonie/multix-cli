@@ -1,7 +1,7 @@
 ---
 name: speech-production
 description: Produce and transcribe audio with multix — text-to-speech on any provider through multix speech or provider commands (OpenAI, Gemini Flash TTS incl. Gemini 3.8 delivery style, OpenRouter, MiniMax, ElevenLabs v4, native Fish Audio Drama 3 with multi-speaker turns, pronunciation dictionaries and voice design, fal.ai, Cloudflare MeloTTS), voice cloning, speech-to-text and transcription (OpenAI, ElevenLabs Scribe, OpenRouter Whisper and others), music and sound effects, and multi-character dialogue audio with per-character voice profiles, cached takes and stem export (multix scene).
-version: 1.36.0-beta.2 # x-release-please-version
+version: 1.36.0-beta.3 # x-release-please-version
 license: MIT
 metadata:
   tasks: speech, transcription, music, sfx, voice
@@ -17,6 +17,7 @@ Check verified model capabilities before picking a model: `multix models --task 
 - **Speech-to-text via OpenRouter** across Whisper, GPT-4o transcribe, Gemini Transcribe, ElevenLabs Scribe, Voxtral, Deepgram, AssemblyAI and other transcription models (`multix openrouter transcribe`; list with `multix openrouter transcription-models`)
 - Generate speech on any TTS provider with one flag set, or pick a TTS model by language (`multix speech`)
 - **Text-to-speech on the native Fish Audio API** (Drama 3 by default, multi-speaker `<|speaker:N|>` turns, pronunciation dictionaries; `multix fish tts`, voice design via `multix fish voice-design`, cloning via `multix fish clone`, voices via `multix fish voices list`)
+- **Vietnamese text-to-speech on the hosted VieNeu Cloud API v4** (`multix vieneu tts`: one file, pcm/ulaw streaming, resumable async jobs for long text; voices via `multix vieneu voices list`)
 - Generate or clone a voice, run STT, generate music or sound effects
 - Voice a multi-character dialogue (anime, film, audio drama) line by line with a fixed voice per character, approve takes, and export stems (`multix scene`)
 
@@ -71,6 +72,22 @@ multix openrouter generation <generation-id>         # cost, if it was not repor
 multix elevenlabs tts --model eleven_v4 --text "[warmly] Xin chào!" --language-code vi [--timestamps]
 multix elevenlabs models   # live capabilities per model
 ```
+
+### VieNeu Cloud API v4 (Vietnamese)
+
+```bash
+multix vieneu voices list --search "ngoc" --json          # v4 ids (ngoc-lan) + region/gender/kind; clones with VIENEU_API_KEY
+multix vieneu tts --text "Xin chào" --voice "Ngọc Lan" --output out.mp3    # mp3|wav|opus|pcm|ulaw; never retried
+multix vieneu tts --text "Xin chào" --voice ngoc-lan --stream --output live.pcm   # pcm/ulaw only; SSE kept only after speech.audio.done
+multix vieneu tts --text-file long.txt --voice ngoc-lan --async [--wait] --json  # job id + resume command; no --format; --output gets the job's extension
+multix vieneu job status <jobId...> [--wait] [--output f.wav]   # resume later; several ids = one batch poll
+multix vieneu status --json                                    # engines, multipliers, token balance (not billed)
+```
+
+- Hosted v4 only (`--mode cloud`); v3/self-hosted voice ids (`vieneu-…`) are not v4 voices (400). `clone_…` voices work on every route; clones are made in the VieNeu web Studio, not the API.
+- v4 cue tags: `[cười] [thở dài] [hắng giọng] [ừm] [shh]` (aliases `[chuckle] [sigh] [clear throat] [uhm]`…), pauses `[0.5]`/`[2 giây]` (≤10 s); other `[tags]` are deleted (warned). No emotion/instructions on v4.
+- Async submits carry one `Idempotency-Key`, reused on every retry; on `UNKNOWN_REMOTE_STATE` resubmit the same text/options with `--idempotency-key <key>` (24 h) instead of a new request.
+- Billed in plan tokens per character, no USD price: `--estimate` is `unknown`, `--max-cost` refuses; the result reports VieNeu's `tokens_charged`.
 
 ### Fish Audio (native)
 

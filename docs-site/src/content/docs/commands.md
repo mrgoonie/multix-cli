@@ -18,6 +18,7 @@ description: Choose the multix command group that matches your media workflow.
 | [Cloudflare](/commands/cloudflare/) | Workers AI image/speech and AI Gateway video jobs. |
 | [ElevenLabs](/commands/elevenlabs/) | Voices, TTS, cloning, STT, music, SFX, dubbing, isolation, and alignment. |
 | [Fish Audio](/commands/fish/) | Native Fish Audio TTS (Drama 3 by default), multi-speaker turns, pronunciation dictionaries, and voice models. |
+| [VieNeu](/commands/vieneu/) | Vietnamese TTS on the hosted VieNeu Cloud API v4: one file, pcm/ulaw streaming, resumable async jobs, and the v4 voice catalogue. |
 | [fal.ai](/commands/fal/) | Any fal queue model, plus image/video convenience commands. |
 | [Atlas Cloud](/commands/atlascloud/) | Any Atlas Cloud model: image, image edit, video, audio, 3D, and resumable async predictions. |
 | [Replicate](/commands/replicate/) | Any Replicate model via the direct API, image/video wrappers, and prediction status/cancel. |
