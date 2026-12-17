@@ -82,6 +82,7 @@ not filtered. On Windows the check ignores case, as the OS does.
 | `CLOUDFLARE_AI_GATEWAY_ID` and `REPLICATE_API_TOKEN` | Cloudflare AI Gateway video |
 | `ELEVENLABS_API_KEY` | ElevenLabs |
 | `FISH_API_KEY` | Fish Audio (native API) |
+| `VIENEU_API_KEY` | VieNeu Cloud API v4 (`VIENEU_CLOUD_BASE_URL` overrides the API root) |
 | `FAL_KEY` | fal.ai |
 | `ATLASCLOUD_API_KEY` | Atlas Cloud |
 | `REPLICATE_API_TOKEN` or `REPLICATE_API_KEY` | Replicate (direct API) |

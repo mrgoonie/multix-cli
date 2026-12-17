@@ -41,6 +41,7 @@ import { RUNWAY_ROUTING } from "../providers/runway/models.js";
 import { SUME_ROUTING } from "../providers/sume/models.js";
 import { TOAPIS_ROUTING } from "../providers/toapis/models.js";
 import { TOPVIEW_PLATFORM_ROUTING, TOPVIEW_ROUTING } from "../providers/topview/models.js";
+import { VIENEU_ROUTING } from "../providers/vieneu/models.js";
 import { WAVESPEED_ROUTING } from "../providers/wavespeed/models.js";
 import { checkBinary } from "./check-helpers/binary-check.js";
 import { pingGemini } from "./check-helpers/gemini-ping.js";
@@ -96,6 +97,7 @@ const BASE_URL_ROUTING: readonly BaseUrlRouting[] = [
   TOAPIS_ROUTING,
   ITERACOMPUTE_ROUTING,
   META_ROUTING,
+  VIENEU_ROUTING,
 ];
 
 export type ReportLine = { level: "info" | "warn"; message: string };

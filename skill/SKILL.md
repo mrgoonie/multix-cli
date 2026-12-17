@@ -98,6 +98,7 @@ LEONARDO_API_KEY      # Leonardo.Ai (image/video/upscale)
 BYTEPLUS_API_KEY      # BytePlus / Volcengine ARK (Seedream/Seedance/Hyper3D)
 ELEVENLABS_API_KEY    # ElevenLabs (TTS, cloning, STT, music, dubbing)
 FISH_API_KEY          # Fish Audio native API (Drama 3 TTS, voice models); https://fish.audio/app/api-keys/
+VIENEU_API_KEY        # VieNeu Cloud API v4 (Vietnamese TTS, streaming, async jobs); https://docs.vieneu.io/docs/cloud-api/quickstart/
 FAL_KEY                # fal.ai (generic queue-API model runner, image/video/TTS, local media upload)
 ATLASCLOUD_API_KEY    # Atlas Cloud (any model: image, edit, video, audio, 3D)
 REPLICATE_API_TOKEN   # Replicate direct API (REPLICATE_API_KEY accepted as fallback)

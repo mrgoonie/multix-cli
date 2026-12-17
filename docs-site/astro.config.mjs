@@ -118,6 +118,7 @@ export default defineConfig({
             { label: "Cloudflare", slug: "commands/cloudflare" },
             { label: "ElevenLabs", slug: "commands/elevenlabs" },
             { label: "Fish Audio", slug: "commands/fish" },
+            { label: "VieNeu", slug: "commands/vieneu" },
             { label: "fal.ai", slug: "commands/fal" },
             { label: "WaveSpeedAI", slug: "commands/wavespeed" },
             { label: "Atlas Cloud", slug: "commands/atlascloud" },

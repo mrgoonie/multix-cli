@@ -78,6 +78,7 @@ import {
   DEFAULT_TOAPIS_VIDEO_MODEL,
 } from "../../../../src/providers/toapis/models.ts";
 import { PLATFORM_ROUTES as TOPVIEW_PLATFORM_ROUTES } from "../../../../src/providers/topview/models.ts";
+import { VIENEU_ENGINE } from "../../../../src/providers/vieneu/models.ts";
 import { WAVESPEED_3D_MODELS } from "../../../../src/providers/wavespeed/models.ts";
 
 /** What a provider can produce or read, as shown on the page (labels live in landing-copy.ts). */
@@ -234,6 +235,13 @@ const SOURCES: readonly ProviderSource[] = [
     name: "Fish Audio",
     slug: "fish",
     models: [DEFAULT_FISH_TTS_MODEL, listed(FISH_TTS_MODELS, "s3-pro", "FISH_TTS_MODELS")],
+  },
+  {
+    group: "vieneu",
+    name: "VieNeu Cloud",
+    slug: "vieneu",
+    // VieNeu Cloud has one engine; its OpenAI-route model id and its cloned voices.
+    models: [`vieneu-${VIENEU_ENGINE}`, `${VIENEU_ENGINE} cloned voices`],
   },
   {
     group: "fal",

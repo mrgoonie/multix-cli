@@ -23,6 +23,7 @@ import {
   TOPVIEW_ROUTING,
   TOPVIEW_UID_ENV,
 } from "./topview/models.js";
+import { VIENEU_API_KEY_LINK, VIENEU_ROUTING } from "./vieneu/models.js";
 import { WAVESPEED_ROUTING } from "./wavespeed/models.js";
 
 export interface ProviderEntry {
@@ -89,6 +90,12 @@ export const PROVIDER_KEYS: readonly ProviderEntry[] = [
     envPrimary: "FISH_API_KEY",
     optional: true,
     link: "https://fish.audio/app/api-keys/",
+  },
+  {
+    name: "VieNeu Cloud",
+    ...keyNames(VIENEU_ROUTING),
+    optional: true,
+    link: VIENEU_API_KEY_LINK,
   },
   {
     name: "fal.ai",

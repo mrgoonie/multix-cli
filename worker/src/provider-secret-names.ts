@@ -31,6 +31,7 @@ const CLI_KEY_NAMES = [
   "ARK_API_KEY",
   "ELEVENLABS_API_KEY",
   "FISH_API_KEY",
+  "VIENEU_API_KEY",
   "FAL_KEY",
   "WAVESPEED_API_KEY",
   "ATLASCLOUD_API_KEY",
@@ -90,6 +91,11 @@ export const CLI_PROVIDER_KEY_GROUPS: readonly ProviderKeyGroup[] = [
     names: ["ELEVENLABS_API_KEY"],
   },
   { provider: "Fish Audio", link: "https://fish.audio/app/api-keys/", names: ["FISH_API_KEY"] },
+  {
+    provider: "VieNeu Cloud",
+    link: "https://docs.vieneu.io/docs/cloud-api/quickstart/",
+    names: ["VIENEU_API_KEY"],
+  },
   { provider: "fal.ai", link: "https://fal.ai/dashboard/keys", names: ["FAL_KEY"] },
   { provider: "WaveSpeedAI", link: "https://wavespeed.ai/accesskey", names: ["WAVESPEED_API_KEY"] },
   {
