@@ -93,6 +93,7 @@ not filtered. On Windows the check ignores case, as the OS does.
 | `WAVESPEED_API_KEY` | WaveSpeedAI (from [WaveSpeedAI access keys](https://wavespeed.ai/accesskey)) |
 | `TOAPIS_API_KEY` | ToAPIs reseller (USD balance, from the [ToAPIs dashboard](https://toapis.com/dashboard/tokens)) |
 | `ITERACOMPUTE_API_KEY` | IteraCompute multi-model gateway (USD balance, from the [IteraCompute console](https://iteracompute.com/console/api-keys)) |
+| `META_API_KEY` | Meta Model API (from [dev.meta.ai](https://dev.meta.ai/)). Meta's docs call it `MODEL_API_KEY`; multix reads only `META_API_KEY`. |
 
 ```bash
 export GEMINI_API_KEY="your-key"
@@ -238,6 +239,10 @@ ToAPIs accepts `TOAPIS_BASE_URL` (default `https://toapis.com`),
 IteraCompute accepts `ITERACOMPUTE_BASE_URL` (default
 `https://api.iteracompute.com/v1`) and `ITERACOMPUTE_IMAGE_MODEL` (default
 `openai/gpt-image-2.6-sunburst`); see [IteraCompute](/commands/iteracompute/).
+
+Meta accepts `META_BASE_URL` (default `https://api.meta.ai/v1`),
+`META_IMAGE_MODEL` (default `muse-image-2.0`) and `META_VIDEO_MODEL` (default
+`muse-video-2.0`); see [Meta](/commands/meta/).
 
 ### Base URL overrides and trust
 

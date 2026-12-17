@@ -93,6 +93,7 @@ Windows, việc kiểm tra không phân biệt hoa thường, giống hệ đi�
 | `WAVESPEED_API_KEY` | WaveSpeedAI (lấy từ [WaveSpeedAI access keys](https://wavespeed.ai/accesskey)) |
 | `TOAPIS_API_KEY` | Bên bán lại ToAPIs (số dư USD, lấy từ [bảng điều khiển ToAPIs](https://toapis.com/dashboard/tokens)) |
 | `ITERACOMPUTE_API_KEY` | Cổng API đa model IteraCompute (số dư USD, lấy từ [bảng điều khiển IteraCompute](https://iteracompute.com/console/api-keys)) |
+| `META_API_KEY` | Meta Model API (lấy từ [dev.meta.ai](https://dev.meta.ai/)). Tài liệu của Meta gọi nó là `MODEL_API_KEY`; multix chỉ đọc `META_API_KEY`. |
 
 ```bash
 export GEMINI_API_KEY="your-key"
@@ -238,6 +239,10 @@ ToAPIs nhận `TOAPIS_BASE_URL` (mặc định `https://toapis.com`),
 IteraCompute nhận `ITERACOMPUTE_BASE_URL` (mặc định
 `https://api.iteracompute.com/v1`) và `ITERACOMPUTE_IMAGE_MODEL` (mặc định
 `openai/gpt-image-2.6-sunburst`); xem [IteraCompute](/vi/commands/iteracompute/).
+
+Meta nhận `META_BASE_URL` (mặc định `https://api.meta.ai/v1`),
+`META_IMAGE_MODEL` (mặc định `muse-image-2.0`) và `META_VIDEO_MODEL` (mặc định
+`muse-video-2.0`); xem [Meta](/vi/commands/meta/).
 
 ### Ghi đè base URL và độ tin cậy
 

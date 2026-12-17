@@ -15540,6 +15540,687 @@
       ]
     },
     {
+      "group": "meta",
+      "description": "Meta Model API: Muse Image 2 (image, edit), Muse Video 2 (video with sound), Muse Voice Transcribe, SAM 3.1 segmentation, live model list (META_API_KEY)",
+      "commands": [
+        {
+          "command": "meta image",
+          "description": "Generate images with Muse Image (POST /v1/images/generations)",
+          "positionals": [
+            {
+              "name": "prompt",
+              "description": "Text prompt",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model id (default META_IMAGE_MODEL or muse-image-2.0; also muse-image-1.0)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--count",
+              "flags": "-n, --count <n>",
+              "description": "Number of images, 1-10 (default 1; $0.01 each)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-n"
+            },
+            {
+              "long": "--size",
+              "flags": "--size <WxH>",
+              "description": "Output size, e.g. 1280x720 or 1024x1536; muse-image-2.0 returns it exactly (aspect 1:4 to 4:1, up to ~4.6 MP); auto lets the model pick",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--format",
+              "flags": "--format <fmt>",
+              "description": "Provider output_format: png|jpeg|webp (Meta default webp)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--reasoning",
+              "flags": "--reasoning <level>",
+              "description": "reasoning_strength: low (faster, cheaper) or high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--moderation",
+              "flags": "--moderation <level>",
+              "description": "Moderation level: auto or low (models that enable it)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Save the first image to this path",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--image-format",
+              "flags": "--image-format <mode>",
+              "description": "Final image format: webp (default, cwebp -q 85) | original (keep provider format/quality)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-webp",
+              "flags": "--no-webp",
+              "description": "Keep the provider's original image format and quality",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "meta edit",
+          "description": "Edit or combine images with Muse Image (POST /v1/images/edits); name inputs in the prompt as @Image1, @Image2, ...",
+          "positionals": [
+            {
+              "name": "prompt",
+              "description": "Edit prompt",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--image",
+              "flags": "--image <pathOrUrl>",
+              "description": "Input image file or public https URL (repeatable, 1-10; JPEG, PNG, GIF, WebP)",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model id (default META_IMAGE_MODEL or muse-image-2.0; also muse-image-1.0)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--count",
+              "flags": "-n, --count <n>",
+              "description": "Number of images, 1-10 (default 1; $0.01 each)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-n"
+            },
+            {
+              "long": "--size",
+              "flags": "--size <WxH>",
+              "description": "Output size, e.g. 1280x720 or 1024x1536; muse-image-2.0 returns it exactly (aspect 1:4 to 4:1, up to ~4.6 MP); auto lets the model pick",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--format",
+              "flags": "--format <fmt>",
+              "description": "Provider output_format: png|jpeg|webp (Meta default webp)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--reasoning",
+              "flags": "--reasoning <level>",
+              "description": "reasoning_strength: low (faster, cheaper) or high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--moderation",
+              "flags": "--moderation <level>",
+              "description": "Moderation level: auto or low (models that enable it)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Save the first image to this path",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--image-format",
+              "flags": "--image-format <mode>",
+              "description": "Final image format: webp (default, cwebp -q 85) | original (keep provider format/quality)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-webp",
+              "flags": "--no-webp",
+              "description": "Keep the provider's original image format and quality",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "meta video",
+          "description": "Generate a 4-30 s 720p video with sound with Muse Video 2 (POST /v1/videos, async job); reference media are named @Image1, @Video1, @Audio1 in the prompt",
+          "positionals": [
+            {
+              "name": "prompt",
+              "description": "Text prompt (dialogue in quotes is spoken)",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model id (default META_VIDEO_MODEL or muse-video-2.0)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--ref-image",
+              "flags": "--ref-image <pathOrUrl>",
+              "description": "Reference image (repeatable, up to 20)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--ref-video",
+              "flags": "--ref-video <pathOrUrlOrId>",
+              "description": "Reference video to edit or follow: MP4/MOV file, public URL or a completed video_… id (repeatable, up to 5; billed $0.08/s)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--ref-audio",
+              "flags": "--ref-audio <pathOrUrl>",
+              "description": "Voice or music reference: MP3, WAV, OGG, FLAC, M4A (repeatable, up to 5)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--previous-video",
+              "flags": "--previous-video <pathOrUrlOrId>",
+              "description": "Continue this clip from its last frame (file, URL or video_… id; billed $0.08/s)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--duration",
+              "flags": "--duration <s>",
+              "description": "Length in whole seconds, 4-30, or auto where the model supports it (default 10; $0.08/s)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--ratio",
+              "flags": "--ratio <r>",
+              "description": "Aspect ratio: 16:9, 4:3, 1:1, 3:4, 9:16, 21:9, auto (default 16:9; auto only where the model supports it)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <r>",
+              "description": "Resolution: 720p (the only one)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--moderation",
+              "flags": "--moderation <level>",
+              "description": "Moderation level: auto or low (models that enable it)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--async",
+              "flags": "--async",
+              "description": "Submit and exit; print the video id (resume with `meta status <id> --wait`)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Max time to wait for the job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "1200000"
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Output .mp4 file or directory",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-download",
+              "flags": "--no-download",
+              "description": "Do not download; print the content URL instead (needs the bearer key)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "meta status",
+          "description": "Show a Muse Video job; with --wait, wait for it and download the MP4",
+          "positionals": [
+            {
+              "name": "videoId",
+              "description": "Video id printed by `meta video --async`",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--wait",
+              "flags": "--wait",
+              "description": "Wait until the job finishes, then download",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Max time to wait",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "1200000"
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Output .mp4 file or directory",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-download",
+              "flags": "--no-download",
+              "description": "Do not download; print the content URL instead",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "meta transcribe",
+          "description": "Speech-to-text with Muse Voice Transcribe (POST /v1/asr/transcribe): up to 10 min per request, 25 languages, optional speaker diarization; converts to 24 kHz mono WAV with ffmpeg when needed",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--input",
+              "flags": "--input <file|url>",
+              "description": "Audio file or public http(s) URL (any ffmpeg-readable format)",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model id (default muse-voice-transcribe-1.0)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "PUSH_TO_TALK | ENDPOINTING | DIARIZATION (default PUSH_TO_TALK: one turn; DIARIZATION labels speakers)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--keyword",
+              "flags": "--keyword <term>",
+              "description": "Term to bias recognition toward (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--language",
+              "flags": "--language <name>",
+              "description": "Language to bias toward, as a name, e.g. English (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--turns",
+              "flags": "--turns",
+              "description": "Save the full JSON response (turns, timings, speakers) instead of text",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Write the transcript (or JSON with --turns) to this path",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "meta segment",
+          "description": "Segment an image or video with Segment Anything Model 3.1 (POST /v1/responses): every match of a short noun phrase as a box and mask; writes JSON",
+          "positionals": [
+            {
+              "name": "prompt",
+              "description": "A short noun phrase naming one object, e.g. \"yellow school bus\"",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--image",
+              "flags": "--image <pathOrUrl>",
+              "description": "Image file or public URL (JPEG, PNG, WebP, GIF)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--video",
+              "flags": "--video <pathOrUrl>",
+              "description": "Video file or public URL (MP4/MOV, H.264/H.265/MPEG-4, up to ~10 min)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "-m, --model <id>",
+              "description": "Model id (default sam-3.1)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m"
+            },
+            {
+              "long": "--mask-encoding",
+              "flags": "--mask-encoding <enc>",
+              "description": "lossless | one_bit (default lossless; one_bit is several times smaller)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--confidence",
+              "flags": "--confidence",
+              "description": "Include the model's confidence (0-1) for every box and mask",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--direction",
+              "flags": "--direction <direction>",
+              "description": "Video tracking direction for object prompts: both, forward, backward",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Write the JSON result to this path",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "meta models",
+          "description": "List the models this META_API_KEY can call (GET /v1/models, live)",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--all",
+              "flags": "--all",
+              "description": "Include text models (Muse Wonder, Spark, Ember), not only the media models multix runs",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "group": "speech",
       "description": "Text-to-speech across providers with one request shape and explicit routing",
       "commands": [
@@ -17124,7 +17805,7 @@
             {
               "long": "--sort",
               "flags": "--sort <field>",
-              "description": "With --live: released = newest first by the date the provider catalog lists (fal, openrouter); models without a date come last",
+              "description": "With --live: released = newest first by the date the provider catalog lists (fal, openrouter, meta); models without a date come last",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

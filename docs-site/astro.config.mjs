@@ -128,6 +128,7 @@ export default defineConfig({
             { label: "TopView", slug: "commands/topview" },
             { label: "ToAPIs", slug: "commands/toapis" },
             { label: "IteraCompute", slug: "commands/iteracompute" },
+            { label: "Meta", slug: "commands/meta" },
             {
               label: "Scenes (dialogue audio)",
               translations: { vi: "Scene (audio hội thoại)" },
