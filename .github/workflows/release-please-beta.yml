@@ -86,7 +86,9 @@ jobs:
         if: ${{ steps.release-pr.outputs.number != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr merge "${{ steps.release-pr.outputs.number }}" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+        # Keep the branch: deleting it while the PR's own CI runs are still queued
+        # fails them with "workflow file issue". release-please reuses the branch.
+        run: gh pr merge "${{ steps.release-pr.outputs.number }}" --repo "$GITHUB_REPOSITORY" --squash
 
       - uses: googleapis/release-please-action@v4
         id: merged-release
