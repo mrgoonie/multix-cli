@@ -5,6 +5,7 @@
 
 import type { Command } from "commander";
 import { checkImageFormatBeforeAction } from "../core/image-webp-finalize.js";
+import { applyPresetBeforeAction } from "../presets/preset-hook.js";
 import { registerAtlasCloudCommands } from "../providers/atlascloud/commands/index.js";
 import { registerBytePlusCommands } from "../providers/byteplus/commands/index.js";
 import { registerCloudflareCommands } from "../providers/cloudflare/commands/index.js";
@@ -24,11 +25,13 @@ import { registerRunwayCommands } from "../providers/runway/commands/index.js";
 import { registerSumeCommands } from "../providers/sume/commands/index.js";
 import { registerToapisCommands } from "../providers/toapis/commands/index.js";
 import { registerTopviewCommands } from "../providers/topview/commands/index.js";
+import { registerVieneuCommands } from "../providers/vieneu/commands/index.js";
 import { registerWaveSpeedCommands } from "../providers/wavespeed/commands/index.js";
 import { registerCatalogCommands } from "./agent/catalog-command.js";
 import { registerGuideCommand } from "./agent/guide-command.js";
 import { registerHistoryCommands } from "./agent/history-command.js";
 import { registerModelsCommand } from "./agent/models-command.js";
+import { registerPresetsCommand } from "./agent/presets-command.js";
 import { registerSkillsCommand } from "./agent/skills-command.js";
 import { registerCheckCommand } from "./check.js";
 import { registerDocCommands } from "./doc/index.js";
@@ -39,6 +42,8 @@ import { registerSpeechCommands } from "./speech/index.js";
 import { registerUpdateCommand } from "./update.js";
 
 export function registerCommands(program: Command): void {
+  // First: the agent runtime's pre-action (cost pre-flight, history) must see the preset's model.
+  applyPresetBeforeAction(program);
   checkImageFormatBeforeAction(program);
   registerCheckCommand(program);
   registerUpdateCommand(program);
@@ -62,12 +67,14 @@ export function registerCommands(program: Command): void {
   registerToapisCommands(program);
   registerIteraComputeCommands(program);
   registerMetaCommands(program);
+  registerVieneuCommands(program);
   registerSpeechCommands(program);
   registerGenerateCommand(program);
   registerMediaCommands(program);
   registerSceneCommands(program);
   registerDocCommands(program);
   registerModelsCommand(program);
+  registerPresetsCommand(program);
   registerGuideCommand(program);
   registerSkillsCommand(program);
   registerHistoryCommands(program);

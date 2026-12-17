@@ -70,6 +70,9 @@ multix meta image "a quick concept sketch" -m muse-image-1.0 --reasoning low
 - `--format png|jpeg|webp` sets Meta's `output_format` (Meta's default is
   `webp`) and keeps it. Without it, multix converts the saved image to WebP
   unless `--no-webp` or `--image-format original` is passed.
+- Without `--format`, an `--output` ending in `.png`, `.jpg`/`.jpeg` or `.webp`
+  asks Meta for that format and keeps it. If the returned bytes are another
+  type, the file is saved with the extension of its real type.
 
 ## Edit images (`meta edit` / `i2i`)
 

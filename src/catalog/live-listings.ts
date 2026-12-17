@@ -9,7 +9,8 @@
  */
 
 import type { Task } from "../capabilities/capability-types.js";
-import { type FetchFn, readCatalog } from "../capabilities/model-discovery.js";
+import { type FetchFn, catalogText, readCatalog } from "../capabilities/model-discovery.js";
+import { readOpenRouterVideo } from "./openrouter-video-listing.js";
 
 export const LIVE_SCHEMA = "multix.live-prices/v1";
 
@@ -73,7 +74,8 @@ function positivePrices(entries: Array<[string, unknown, string | null]>): Liste
   const out: ListedPrice[] = [];
   for (const [label, value, unit] of entries) {
     const usd = typeof value === "number" ? value : Number(value);
-    if (Number.isFinite(usd) && usd > 0) out.push({ label, usd, unit });
+    const clean = catalogText(label);
+    if (clean && Number.isFinite(usd) && usd > 0) out.push({ label: clean, usd, unit });
   }
   return out;
 }
@@ -89,37 +91,73 @@ const FAL_TASKS: Task[] = [
   "transcription",
 ];
 
-async function readOpenRouter(fetchFn: FetchFn, at: string) {
+export const OPENROUTER_LISTING_TASKS: readonly Task[] = OPENROUTER_TASKS;
+
+/**
+ * fetch that reads each URL once and hands every caller its own copy of the
+ * body, so tasks that share a listing URL (image, image-edit) fetch it once.
+ */
+export function sharedFetch(fetchFn: FetchFn): FetchFn {
+  const once = new Map<string, Promise<{ body: string; status: number; headers: Headers }>>();
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const key = String(input instanceof Request ? input.url : input);
+    let hit = once.get(key);
+    if (!hit) {
+      hit = fetchFn(input, init).then(async (r) => ({
+        body: await r.text(),
+        status: r.status,
+        headers: r.headers,
+      }));
+      once.set(key, hit);
+    }
+    const { body, status, headers } = await hit;
+    // 101, 204, 205 and 304 cannot carry a body.
+    const empty = [101, 204, 205, 304].includes(status);
+    return new Response(empty ? null : body, { status, headers });
+  }) as FetchFn;
+}
+
+/** OpenRouter's image, speech and transcription listings with their prices. Never throws. */
+export async function readOpenRouter(fetchFn: FetchFn, at: string) {
+  // The tasks are read in parallel; tasks that share a URL fetch it once.
+  const shared = sharedFetch(fetchFn);
+  const parts = await Promise.all(
+    OPENROUTER_TASKS.map((task) => readOpenRouterTask(shared, task, at)),
+  );
+  return {
+    listings: parts.flatMap((p) => p.listings),
+    sources: parts.flatMap((p) => p.sources),
+  };
+}
+
+/** One OpenRouter listing (one task) with its prices. Never throws. */
+export async function readOpenRouterTask(fetchFn: FetchFn, task: Task, at: string) {
   const listings: LiveListing[] = [];
   const sources: LiveSource[] = [];
-  for (const task of OPENROUTER_TASKS) {
-    try {
-      const read = await readCatalog("openrouter", task, fetchFn);
-      for (const m of read.models) {
-        listings.push({
-          provider: "openrouter",
-          model: m.model,
-          task,
-          ...(m.name ? { name: m.name } : {}),
-          ...(m.status ? { status: m.status } : {}),
-          ...(m.released_at ? { released_at: m.released_at } : {}),
-          prices: positivePrices(
-            Object.entries(m.pricing ?? {}).map(([k, v]) => [k, v, OPENROUTER_UNITS[k] ?? null]),
-          ),
-        });
-      }
-      sources.push({
+  try {
+    const read = await readCatalog("openrouter", task, fetchFn);
+    for (const m of read.models) {
+      listings.push({
         provider: "openrouter",
-        url: read.url,
-        state: "fresh",
-        fetched_at: at,
-        count: read.models.length,
+        model: m.model,
+        task,
+        ...(m.name ? { name: m.name } : {}),
+        ...(m.status ? { status: m.status } : {}),
+        ...(m.released_at ? { released_at: m.released_at } : {}),
+        prices: positivePrices(
+          Object.entries(m.pricing ?? {}).map(([k, v]) => [k, v, OPENROUTER_UNITS[k] ?? null]),
+        ),
       });
-    } catch (e) {
-      sources.push(
-        unavailable("openrouter", `https://openrouter.ai/api/v1/models (${task})`, at, e),
-      );
     }
+    sources.push({
+      provider: "openrouter",
+      url: read.url,
+      state: "fresh",
+      fetched_at: at,
+      count: read.models.length,
+    });
+  } catch (e) {
+    sources.push(unavailable("openrouter", `https://openrouter.ai/api/v1/models (${task})`, at, e));
   }
   return { listings, sources };
 }
@@ -372,6 +410,7 @@ export async function readLiveListings(
     readOpenRouter(fetchFn, at),
     readFal(fetchFn, at, opts.falKey, opts.falPrices),
     readAtlas(fetchFn, at),
+    readOpenRouterVideo(fetchFn, at),
   ]);
   return {
     schema: LIVE_SCHEMA,

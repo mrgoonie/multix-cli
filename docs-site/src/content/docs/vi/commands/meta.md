@@ -70,6 +70,9 @@ multix meta image "a quick concept sketch" -m muse-image-1.0 --reasoning low
 - `--format png|jpeg|webp` đặt `output_format` của Meta (mặc định của Meta là
   `webp`) và giữ nguyên định dạng đó. Khi không có cờ này, multix chuyển ảnh đã
   lưu sang WebP, trừ khi truyền `--no-webp` hoặc `--image-format original`.
+- Khi không có `--format`, một `--output` có đuôi `.png`, `.jpg`/`.jpeg` hoặc
+  `.webp` sẽ yêu cầu Meta trả về đúng định dạng đó và giữ nguyên. Nếu dữ liệu
+  trả về là loại khác, file được lưu với đuôi đúng theo loại thật của nó.
 
 ## Chỉnh sửa ảnh (`meta edit` / `i2i`)
 

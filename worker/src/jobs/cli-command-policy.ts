@@ -132,6 +132,13 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "models",
   "guide",
   "skills",
+  // Model presets on this machine; a server keeps its own (multix_presets, /api/v1/model-presets).
+  "presets list",
+  "presets show",
+  "presets set",
+  "presets delete",
+  "presets default",
+  "presets resolve",
   "history list",
   "history show",
   "history stats",
@@ -291,6 +298,8 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "fish voice-design": { caps: { count: ["count"] } },
   "fish clone": { fileOptions: { sample: "file", "transcript-file": "file" } },
   "fish dictionaries publish": { fileOptions: { "rules-file": "file" } },
+  // Billed in VieNeu plan tokens per character of the text, which no USD cap bounds.
+  "vieneu tts": { fileOptions: { "text-file": "file" } },
   "leonardo generate": {
     caps: { count: ["num"] },
     // --quality defaults to HIGH, the dearest tier, so it is not listed.
@@ -631,6 +640,7 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
   wavespeed: ["WAVESPEED_API_KEY"],
   atlas: ["ATLASCLOUD_API_KEY"],
   fish: ["FISH_API_KEY"],
+  vieneu: ["VIENEU_API_KEY"],
   replicate: ["REPLICATE_API_TOKEN", "REPLICATE_API_KEY"],
   runway: ["RUNWAYML_API_SECRET"],
   heygen: ["HEYGEN_API_KEY"],

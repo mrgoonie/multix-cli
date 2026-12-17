@@ -29,7 +29,9 @@ may only set variables that `multix` itself reads:
   `MULTIX_MAX_DOWNLOAD_MB`, `MULTIX_UPLOAD_MIN_KBPS`, `MULTIX_OUTPUT` (`json`
   for the agent envelope), `MULTIX_HISTORY` (`0` turns the run ledger off),
   `MULTIX_MODELS_TTL` (seconds a `multix models --live` catalog cache stays
-  fresh; default `86400`, at most `604800`), `MULTIX_WAIT_TIMEOUT` (default
+  fresh; default `86400`, at most `604800`), `MULTIX_OPENROUTER_FALLBACK`
+  (`off` skips the [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)
+  of `multix catalog models` and `show`), `MULTIX_WAIT_TIMEOUT` (default
   `multix generate --wait-timeout` in milliseconds) and `MULTIX_DISABLE_HOME_ENV`
   (which has no effect there), plus `NO_COLOR`.
 
@@ -82,6 +84,7 @@ not filtered. On Windows the check ignores case, as the OS does.
 | `CLOUDFLARE_AI_GATEWAY_ID` and `REPLICATE_API_TOKEN` | Cloudflare AI Gateway video |
 | `ELEVENLABS_API_KEY` | ElevenLabs |
 | `FISH_API_KEY` | Fish Audio (native API) |
+| `VIENEU_API_KEY` | VieNeu Cloud API v4 (`VIENEU_CLOUD_BASE_URL` overrides the API root) |
 | `FAL_KEY` | fal.ai |
 | `ATLASCLOUD_API_KEY` | Atlas Cloud |
 | `REPLICATE_API_TOKEN` or `REPLICATE_API_KEY` | Replicate (direct API) |
@@ -243,6 +246,16 @@ IteraCompute accepts `ITERACOMPUTE_BASE_URL` (default
 Meta accepts `META_BASE_URL` (default `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (default `muse-image-2.0`) and `META_VIDEO_MODEL` (default
 `muse-video-2.0`); see [Meta](/commands/meta/).
+
+### Model presets
+
+A [model preset](/guides/model-presets/) wins over these model variables when
+a command is run without `--model`; an explicit `--model` wins over both.
+`MULTIX_PRESET` names the preset to use for a command instead of the default
+(`none` for no preset). `MULTIX_PRESETS_FILE` sets the presets file (default
+`~/.multix/presets.json`). A project `.env` may set `MULTIX_PRESET` (it only
+picks one of your own presets), but not `MULTIX_PRESETS_FILE`: set that in the
+shell or `~/.multix/.env`.
 
 ### Base URL overrides and trust
 
