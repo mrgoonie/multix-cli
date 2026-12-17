@@ -48,7 +48,12 @@ binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `M
   tên của chúng. Container tải các file này về (tối đa 10 file, mỗi file
   200 MB) và truyền đường dẫn cục bộ cho CLI. Đường dẫn file thường bị từ
   chối. Ở chỗ provider nhận asset ID của chính nó, có thể truyền `asset:<id>`
-  làm giá trị.
+  làm giá trị. Với mode reference của `openrouter image-to-video`, truyền mảng
+  HTTPS public có thứ tự ở `inputs["ref-image"]`; không đặt path vào
+  `options`. Mode frame vẫn dùng `options["image-url"]` và tùy chọn
+  `options["last-frame-url"]`. Chỉ truyền `true` cho
+  `options["generate-audio"]` hoặc `options["no-generate-audio"]` khi model
+  được chọn hỗ trợ điều khiển đó.
 - `wait_seconds`: thời gian lệnh gọi chờ job, tính từ lúc gọi nên đã gồm cả
   thời gian khởi động container (0–40, mặc định 25).
 - `estimate`: `true` ước tính chi phí như `--estimate` của CLI và trả về

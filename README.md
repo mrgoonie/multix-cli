@@ -72,7 +72,7 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | [OpenAI](https://multix.zuey.me/commands/openai/) | Image and image edits, TTS, STT, optional Codex image driver | `OPENAI_API_KEY` |
 | [Gemini](https://multix.zuey.me/commands/gemini/) | Analyze, transcribe, extract, image, Omni Flash video generation and editing, Flash TTS, Lyria music | `GEMINI_API_KEY` |
 | [MiniMax](https://multix.zuey.me/commands/minimax/) | Image, video, speech, music | `MINIMAX_API_KEY` |
-| [OpenRouter](https://multix.zuey.me/commands/openrouter/) | Image, image-to-video, TTS, STT | `OPENROUTER_API_KEY` |
+| [OpenRouter](https://multix.zuey.me/commands/openrouter/) | Image, video from frames or reference images, TTS, STT | `OPENROUTER_API_KEY` |
 | [Leonardo.Ai](https://multix.zuey.me/commands/leonardo/) | Image, video, upscale | `LEONARDO_API_KEY` |
 | [BytePlus](https://multix.zuey.me/commands/byteplus/) | Seedream image, Seedance video, Hyper3D and Hitem3d 3D | `BYTEPLUS_API_KEY` |
 | [Cloudflare](https://multix.zuey.me/commands/cloudflare/) | Workers AI image and speech, AI Gateway-routed Replicate video | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
