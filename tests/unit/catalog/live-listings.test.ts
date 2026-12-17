@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLiveListings } from "../../../src/catalog/live-listings.js";
+import { readLiveListings, sharedFetch } from "../../../src/catalog/live-listings.js";
 
 type Route = (url: string, init?: RequestInit) => unknown;
 
@@ -209,5 +209,27 @@ describe("readLiveListings", () => {
     ).toBe(true);
     expect(snap.sources.find((s) => s.provider === "atlas")?.state).toBe("fresh");
     expect(snap.listings.length).toBeGreaterThan(0);
+  });
+});
+
+describe("sharedFetch", () => {
+  it("reads each URL once, keeps status and headers, and allows statuses with no body", async () => {
+    let n = 0;
+    const fn = sharedFetch((async (u: string | URL | Request) => {
+      n++;
+      return String(u).endsWith("/none")
+        ? new Response(null, { status: 204 })
+        : new Response("x", { status: 503, headers: { "x-k": "v" } });
+    }) as typeof fetch);
+    const [a, b] = await Promise.all([fn("https://h/a"), fn("https://h/a")]);
+    expect(n).toBe(1);
+    expect([a.status, a.ok, a.headers.get("x-k"), await a.text(), await b.text()]).toEqual([
+      503,
+      false,
+      "v",
+      "x",
+      "x",
+    ]);
+    expect((await fn("https://h/none")).status).toBe(204);
   });
 });

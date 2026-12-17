@@ -110,6 +110,52 @@ describe("cachedOpenRouterPrices", () => {
     expect(calls.length).toBeGreaterThan(0);
   });
 
+  it("does not ask OpenRouter again for a few minutes after every listing failed", async () => {
+    const t0 = Date.parse("2026-12-17T00:00:00Z");
+    await cachedOpenRouterPrices({ fetchFn: fakeFetch([]), dir, now: () => t0 });
+    const t1 = t0 + 2 * 24 * 60 * 60 * 1000;
+    const down = await cachedOpenRouterPrices({
+      fetchFn: fakeFetch([], false),
+      dir,
+      now: () => t1,
+    });
+    expect(down.source).toMatchObject({ state: "stale", fetched_at: "2026-12-17T00:00:00.000Z" });
+    const calls: string[] = [];
+    const again = await cachedOpenRouterPrices({
+      fetchFn: fakeFetch(calls),
+      dir,
+      now: () => t1 + 60_000,
+    });
+    expect(again.source).toMatchObject({ state: "stale", fetched_at: "2026-12-17T00:00:00.000Z" });
+    expect(again.listings).toEqual(down.listings);
+    expect(calls).toEqual([]);
+    const retried = await cachedOpenRouterPrices({
+      fetchFn: fakeFetch(calls),
+      dir,
+      now: () => t1 + 6 * 60_000,
+    });
+    expect(retried.source.state).toBe("fresh");
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it("refetches a cache whose book is not an object, and drops non-finite prices", async () => {
+    const file = path.join(dir, "openrouter-prices.json");
+    const at = new Date().toISOString();
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ schema: "multix.openrouter-prices/v2", fetched_at: at, book: null }),
+    );
+    const calls: string[] = [];
+    await cachedOpenRouterPrices({ fetchFn: fakeFetch(calls), dir });
+    expect(calls.length).toBeGreaterThan(0);
+    fs.writeFileSync(
+      file,
+      `{"schema":"multix.openrouter-prices/v2","fetched_at":"${at}","book":{"image":{"fetched_at":"${at}","listings":[{"provider":"openrouter","model":"a/inf","task":"image","prices":[{"label":"p","usd":1e999,"unit":null}]}]}}}`,
+    );
+    const got = await cachedOpenRouterPrices({ fetchFn: fakeFetch([], false), dir });
+    expect(got.listings).toEqual([]);
+  });
+
   it("drops cached entries that carry control characters", async () => {
     fs.writeFileSync(
       path.join(dir, "openrouter-prices.json"),

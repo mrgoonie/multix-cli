@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveListing } from "../../../src/catalog/live-listings.js";
 import {
   bookListings,
@@ -8,6 +8,7 @@ import {
   openRouterFallback,
   openRouterIndex,
   partialDetail,
+  readOpenRouterPrices,
   refreshBook,
 } from "../../../src/catalog/openrouter-fallback.js";
 
@@ -144,5 +145,30 @@ describe("refreshBook", () => {
     }
     book = refreshBook(book, read("2026-12-09T00:00:00.000Z", [["video", false, []]]), week).book;
     expect(book.video).toBeUndefined();
+  });
+});
+
+describe("readOpenRouterPrices", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("still bounds each read where AbortSignal.any is missing (Node 20.0-20.2)", async () => {
+    const real = AbortSignal;
+    vi.stubGlobal(
+      "AbortSignal",
+      Object.assign(Object.create(real), { timeout: real.timeout.bind(real), any: undefined }),
+    );
+    const signals: Array<AbortSignal | null | undefined> = [];
+    const read = await readOpenRouterPrices((async (
+      _u: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      signals.push(init?.signal);
+      return new Response(
+        JSON.stringify({ data: [{ id: "meta/muse-image-2", pricing: { image_output: "1" } }] }),
+      );
+    }) as typeof fetch);
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((s) => s instanceof real)).toBe(true);
+    expect(read.parts.find((p) => p.key === "image")?.ok).toBe(true);
   });
 });

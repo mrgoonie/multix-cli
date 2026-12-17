@@ -22,13 +22,17 @@ import {
 const TTL_MS = 60 * 60 * 1000;
 const PARTIAL_TTL_MS = 10 * 60 * 1000;
 const MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+/** After a refresh in which every listing failed, wait this long before asking again. */
+const RETRY_AFTER_FAILURE_MS = 2 * 60 * 1000;
 
 export interface OpenRouterPrices {
   listings: readonly LiveListing[];
   source: FallbackSource;
 }
 
-let good: { at: number; fetched_at: string; book: PriceBook; partial?: string } | undefined;
+let good:
+  | { at: number; fetched_at: string; book: PriceBook; partial?: string; failedAll?: boolean }
+  | undefined;
 let pending: Promise<OpenRouterPrices> | undefined;
 
 async function refresh(fetchFn: FetchFn, now: number): Promise<OpenRouterPrices> {
@@ -48,6 +52,12 @@ async function refresh(fetchFn: FetchFn, now: number): Promise<OpenRouterPrices>
     };
   }
   const why = partialDetail(failed, detail);
+  // Remember the failure briefly so each request does not wait on OpenRouter again.
+  good = { at: now, fetched_at: read.fetched_at, book, partial: why, failedAll: true };
+  return answerFromFailure(book, why);
+}
+
+function answerFromFailure(book: PriceBook, why: string): OpenRouterPrices {
   const oldest = oldestRead(book);
   if (oldest) {
     return {
@@ -62,7 +72,10 @@ export async function openRouterPrices(
   fetchFn: FetchFn = fetch,
   now = Date.now(),
 ): Promise<OpenRouterPrices> {
-  const ttl = good?.partial ? PARTIAL_TTL_MS : TTL_MS;
+  const ttl = good?.failedAll ? RETRY_AFTER_FAILURE_MS : good?.partial ? PARTIAL_TTL_MS : TTL_MS;
+  if (good?.failedAll && now - good.at >= 0 && now - good.at < ttl) {
+    return answerFromFailure(good.book, good.partial ?? "OpenRouter listings unavailable");
+  }
   if (good && now - good.at >= 0 && now - good.at < ttl) {
     return {
       listings: bookListings(good.book),

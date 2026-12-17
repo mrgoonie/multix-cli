@@ -30,6 +30,8 @@ const CACHE_SCHEMA = "multix.openrouter-prices/v2";
 const CACHE_FILE = "openrouter-prices.json";
 /** A copy read while some listings failed is reused for at most this long. */
 const PARTIAL_TTL_S = 60 * 60;
+/** After a refresh in which every listing failed, wait this long before asking again. */
+const RETRY_AFTER_FAILURE_S = 5 * 60;
 
 export interface OpenRouterPrices {
   listings: readonly LiveListing[];
@@ -43,6 +45,8 @@ interface CacheFile {
   book: PriceBook;
   /** Set when some listings failed on that refresh. */
   partial?: string;
+  /** Set when every listing failed on that refresh (the book holds only older copies). */
+  failed_all?: boolean;
 }
 
 /** Text with no control characters (an edited cache must not reach the terminal raw). */
@@ -61,6 +65,7 @@ function validListing(l: unknown): l is LiveListing {
     x.prices.every(
       (p) =>
         typeof p?.usd === "number" &&
+        Number.isFinite(p.usd) &&
         p.usd > 0 &&
         clean(p.label) &&
         (p.unit === null || clean(p.unit)),
@@ -72,7 +77,8 @@ function readCache(file: string): CacheFile | undefined {
   try {
     const data = JSON.parse(readFileSync(file, "utf8")) as Partial<CacheFile>;
     const valid = (t: unknown) => typeof t === "string" && !Number.isNaN(Date.parse(t));
-    if (data.schema !== CACHE_SCHEMA || !valid(data.fetched_at) || typeof data.book !== "object") {
+    const bookOk = typeof data.book === "object" && data.book !== null && !Array.isArray(data.book);
+    if (data.schema !== CACHE_SCHEMA || !valid(data.fetched_at) || !bookOk) {
       return undefined;
     }
     const book: PriceBook = {};
@@ -85,6 +91,7 @@ function readCache(file: string): CacheFile | undefined {
       fetched_at: data.fetched_at as string,
       book,
       ...(typeof data.partial === "string" && clean(data.partial) ? { partial: data.partial } : {}),
+      ...(data.failed_all === true ? { failed_all: true } : {}),
     };
   } catch {
     return undefined; // missing or corrupt: treat as no cache
@@ -112,8 +119,44 @@ export async function cachedOpenRouterPrices(
   const cached = readCache(file);
   const age = cached ? now() - Date.parse(cached.fetched_at) : Number.NaN;
   const ttlS = opts.ttlSeconds ?? modelsTtlSeconds();
-  const ttlMs = (cached?.partial ? Math.min(ttlS, PARTIAL_TTL_S) : ttlS) * 1000;
+  const ttlMs =
+    (cached?.failed_all
+      ? Math.min(ttlS, RETRY_AFTER_FAILURE_S)
+      : cached?.partial
+        ? Math.min(ttlS, PARTIAL_TTL_S)
+        : ttlS) * 1000;
   // A future fetched_at (clock change, edited file) counts as expired, not fresh forever.
+  if (cached?.failed_all && age >= 0 && age < ttlMs) {
+    // OpenRouter failed moments ago: answer from the older copies without asking again.
+    // Copies keep aging while OpenRouter is down.
+    const { book: kept } = refreshBook(
+      cached.book,
+      {
+        fetched_at: new Date(now()).toISOString(),
+        parts: Object.keys(cached.book).map((key) => ({ key, ok: false, listings: [] })),
+      },
+      MAX_MODELS_TTL_S * 1000,
+    );
+    const oldest = oldestRead(kept);
+    return oldest
+      ? {
+          listings: bookListings(kept),
+          source: {
+            provider: "openrouter",
+            state: "stale",
+            fetched_at: oldest,
+            ...(cached.partial ? { detail: cached.partial } : {}),
+          },
+        }
+      : {
+          listings: [],
+          source: {
+            provider: "openrouter",
+            state: "unavailable",
+            ...(cached.partial ? { detail: cached.partial } : {}),
+          },
+        };
+  }
   if (cached && age >= 0 && age < ttlMs) {
     return {
       listings: bookListings(cached.book),
@@ -150,6 +193,18 @@ export async function cachedOpenRouterPrices(
     };
   }
   const why = partialDetail(failed, detail);
+  // Remember the failure for a few minutes so offline runs do not each wait on OpenRouter.
+  try {
+    writeCache(file, {
+      schema: CACHE_SCHEMA,
+      fetched_at: read.fetched_at,
+      book,
+      partial: why,
+      failed_all: true,
+    });
+  } catch {
+    // An unwritable cache only costs a retry next time.
+  }
   const oldest = oldestRead(book);
   if (oldest) {
     return {

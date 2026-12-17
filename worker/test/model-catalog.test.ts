@@ -214,11 +214,20 @@ describe("OpenRouter price fallback", () => {
     resetOpenRouterPrices();
     const down = (async () => new Response("down", { status: 503 })) as unknown as typeof fetch;
     expect((await openRouterPrices(down, 0)).source.state).toBe("unavailable");
-    const first = await openRouterPrices(orFetch([]), 1000);
+    // Right after a failure the server does not ask again (each request would wait).
+    const calls: string[] = [];
+    expect((await openRouterPrices(orFetch(calls), 60_000)).source.state).toBe("unavailable");
+    expect(calls).toEqual([]);
+    const t = 3 * 60 * 1000;
+    const first = await openRouterPrices(orFetch(calls), t);
     expect(first.source.state).toBe("fresh");
-    const later = await openRouterPrices(down, 1000 + 2 * 60 * 60 * 1000);
+    const later = await openRouterPrices(down, t + 2 * 60 * 60 * 1000);
     expect(later.source).toMatchObject({ state: "stale", fetched_at: first.source.fetched_at });
     expect(later.listings.length).toBe(first.listings.length);
+    const n = calls.length;
+    const soon = await openRouterPrices(orFetch(calls), t + 2 * 60 * 60 * 1000 + 30_000);
+    expect(soon.source.state).toBe("stale");
+    expect(calls.length).toBe(n);
     resetOpenRouterPrices();
   });
 });

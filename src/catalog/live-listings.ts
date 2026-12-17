@@ -111,7 +111,9 @@ export function sharedFetch(fetchFn: FetchFn): FetchFn {
       once.set(key, hit);
     }
     const { body, status, headers } = await hit;
-    return new Response(body, { status, headers });
+    // 101, 204, 205 and 304 cannot carry a body.
+    const empty = [101, 204, 205, 304].includes(status);
+    return new Response(empty ? null : body, { status, headers });
   }) as FetchFn;
 }
 
