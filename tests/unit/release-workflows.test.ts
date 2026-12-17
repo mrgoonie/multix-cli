@@ -36,6 +36,22 @@ describe("release workflows", () => {
     expect(workflow).toContain("group: release-please-beta");
   });
 
+  it("keeps beta versions out of the stable manifest and stable releases", () => {
+    const stable = fs.readFileSync(".github/workflows/release-please.yml", "utf8");
+    const beta = fs.readFileSync(".github/workflows/release-please-beta.yml", "utf8");
+
+    expect(stable).toContain("manifest-file: .release-please-manifest.json");
+    expect(stable).not.toContain(".release-please-manifest-beta.json");
+    expect(beta).toContain("manifest-file: .release-please-manifest-beta.json");
+    expect(beta).not.toContain("manifest-file: .release-please-manifest.json");
+    expect(stable.match(/refusing stable release of prerelease version/g)).toHaveLength(2);
+    expect(beta).toContain("refusing beta release of non-beta version");
+
+    const stableManifest = JSON.parse(fs.readFileSync(".release-please-manifest.json", "utf8"));
+    const betaManifest = JSON.parse(fs.readFileSync(".release-please-manifest-beta.json", "utf8"));
+    expect(Object.keys(betaManifest)).toEqual(Object.keys(stableManifest));
+  });
+
   it("keeps release branches so their queued PR runs do not fail", () => {
     for (const file of ["release-please.yml", "release-please-beta.yml"]) {
       const workflow = fs.readFileSync(`.github/workflows/${file}`, "utf8");
