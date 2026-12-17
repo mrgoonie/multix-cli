@@ -29,6 +29,7 @@ description: Choose the multix command group that matches your media workflow.
 | [WaveSpeedAI](/commands/wavespeed/) | 3D models with Seed3D 2.0, Tripo H3.1, Hunyuan3D and Meshy, any model by ID, uploads and resumable predictions. |
 | [ToAPIs](/commands/toapis/) | Image and video models from many vendors (Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux) on one key through the ToAPIs reseller, with price quotes and task status. |
 | [IteraCompute](/commands/iteracompute/) | Pay-as-you-go image generation and editing (GPT-Image, Gemini Nano Banana, Qwen Image, MiniMax H3) on one key through the IteraCompute gateway, with live pre-flight price estimates. |
+| [Meta](/commands/meta/) | Meta Model API on one key: Muse Image 2 images and edits, Muse Video 2 video with sound, Muse Voice Transcribe speech-to-text, Segment Anything Model 3.1 segmentation, and the live list of models the key can call. |
 | [Speech](/commands/speech/) | Text-to-speech on Gemini, OpenAI, ElevenLabs, MiniMax, Atlas Cloud, or Fish Audio with one set of flags, capability checks, and opt-in fallback. |
 | [Scenes](/commands/scene/) | Multi-character dialogue audio: voice profiles, per-line cached takes, approval, and stem export. |
 | [Catalogue](/commands/catalog/) | Compare providers and models before a run: prices per configuration with source and check date, your usage through multix, ratings, reviews and use-case notes. |

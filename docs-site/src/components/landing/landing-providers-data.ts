@@ -47,6 +47,7 @@ import {
   ITERACOMPUTE_VERIFIED_IMAGE_MODELS,
 } from "../../../../src/providers/iteracompute/models.ts";
 import { LEONARDO_VIDEO_MODELS } from "../../../../src/providers/leonardo/models.ts";
+import { META_MODELS } from "../../../../src/providers/meta/models.ts";
 import {
   MINIMAX_IMAGE_MODELS,
   MINIMAX_MUSIC_MODELS,
@@ -327,6 +328,12 @@ const SOURCES: readonly ProviderSource[] = [
         "ITERACOMPUTE_VERIFIED_IMAGE_MODELS",
       ),
     ],
+  },
+  {
+    group: "meta",
+    name: "Meta",
+    slug: "meta",
+    models: [META_MODELS.image, META_MODELS.video, META_MODELS.transcribe, META_MODELS.segment],
   },
 ];
 

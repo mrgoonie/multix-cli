@@ -2,7 +2,7 @@
 
 **Give every AI agent eyes, ears, a voice and imagination.**
 
-One CLI, one MCP server and one REST API for image, video, speech, music and 3D across 19 providers. Bring your own keys, validate any request for free with `--dry-run`, and get one JSON result shape whichever provider runs it.
+One CLI, one MCP server and one REST API for image, video, speech, music and 3D across 20 providers. Bring your own keys, validate any request for free with `--dry-run`, and get one JSON result shape whichever provider runs it.
 
 [![npm](https://img.shields.io/npm/v/@mrgoonie/multix?color=black)](https://www.npmjs.com/package/@mrgoonie/multix)
 [![CI](https://github.com/mrgoonie/multix-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/mrgoonie/multix-cli/actions/workflows/ci.yml)
@@ -88,6 +88,7 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | [ToAPIs](https://multix.zuey.me/commands/toapis/) | Reseller: Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux and more on one key | `TOAPIS_API_KEY` |
 | [WaveSpeedAI](https://multix.zuey.me/commands/wavespeed/) | Seed3D, Tripo, Hunyuan3D and Meshy 3D, any model with resumable predictions | `WAVESPEED_API_KEY` |
 | [IteraCompute](https://multix.zuey.me/commands/iteracompute/) | Pay-as-you-go image generation and editing (GPT-Image, Gemini Nano Banana, Qwen Image, MiniMax H3) with live price estimates | `ITERACOMPUTE_API_KEY` |
+| [Meta](https://multix.zuey.me/commands/meta/) | Muse Image 2 images and edits, Muse Video 2 video with sound, Muse Voice Transcribe speech-to-text, SAM 3.1 segmentation, and the live list of models your key can call | `META_API_KEY` |
 
 Provider-neutral commands work across them: [`multix generate`](https://multix.zuey.me/commands/generate/) (one request shape, any provider), [`multix speech`](https://multix.zuey.me/commands/speech/), [`multix scene`](https://multix.zuey.me/commands/scene/), [`multix catalog`](https://multix.zuey.me/commands/catalog/), and [`multix media` / `multix doc`](https://multix.zuey.me/commands/media-and-documents/) for local ffmpeg, ImageMagick and document work. Full list: [Commands](https://multix.zuey.me/commands/).
 

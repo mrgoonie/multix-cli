@@ -308,6 +308,15 @@ and `--mask` as public `https://` URLs. The job caps `--count` and `--area`; a
 `--param` field is treated as uncapped spend. See
 [IteraCompute](/commands/iteracompute/).
 
+**Meta.** `meta image`, `meta edit`, `meta video`, `meta status`,
+`meta transcribe`, `meta segment` and `meta models` run remotely. Give
+`--image`, `--ref-image`, `--ref-video`, `--ref-audio`, `--previous-video`,
+`--input` and `--video` as `https://` URLs in `inputs`. The job caps `--count`
+on images, and `--duration` and `--resolution` on video (an omitted resolution
+is filled with an allowed one). `--ref-video`, `--previous-video` and
+`meta segment --video` are treated as uncapped spend, because Meta bills the
+length or frames of the input video. See [Meta](/commands/meta/).
+
 **Speech.** `speech generate` must name `--provider`. The job gets only the
 keys of the providers named by `--provider` and `--fallback`, not every speech
 key you saved. Give `--text-file` as an `https://` URL in `inputs`.
@@ -352,7 +361,7 @@ Worker, and keys set there are ignored.
   `ARK_API_KEY` as fallback, ElevenLabs, fal.ai, Atlas Cloud, Replicate with
   `REPLICATE_API_KEY` as fallback, Runway's `RUNWAYML_API_SECRET` as
   "API secret", HeyGen, Sume, TopView with `TOPVIEW_API_KEY` and
-  `TOPVIEW_UID`, TopView Platform, ToAPIs, WaveSpeedAI, and IteraCompute), plus the Cloudflare Workers AI
+  `TOPVIEW_UID`, TopView Platform, ToAPIs, WaveSpeedAI, IteraCompute, and Meta), plus the Cloudflare Workers AI
   account ID, API token and optional AI Gateway ID.
   `TOPVIEW_UID` is an account ID, not a secret, so it has a plain text input
   instead of a password field. A `topview` job gets all three TopView values;

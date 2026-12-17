@@ -1,6 +1,6 @@
 ---
 name: multix
-description: AI multimodal CLI (multix) — generate and edit images, generate, edit and extend video, text-to-speech, speech-to-text, voice cloning, music and sound effects, multi-character dialogue audio, 3D models, media analysis and document-to-Markdown conversion, ffmpeg/ImageMagick media optimization, offline media QA receipts, and self-update. Use when the user wants to create, edit, or transform images/video/audio/3D/documents from a CLI or the multix remote MCP server, or mentions any of OpenAI, Codex image driver, Gemini, Nano Banana, Gemini Omni, Veo, Lyria, OpenRouter, MiniMax, Hailuo, Leonardo, BytePlus, Seedream, Seedance, Hyper3D, Kling, Flux, Cloudflare Workers AI, AI Gateway, fal.ai, Atlas Cloud, Replicate, Runway, Gen-4.5, HeyGen, avatar video, lipsync, dubbing, Sume, TopView, ToAPIs, WaveSpeedAI, IteraCompute, product marketing video, product avatar, product photos, ElevenLabs, Fish Audio, Drama 3, i2i, i2v, text-to-video, TTS, STT, transcription, updating/upgrading multix, or batch media optimization.
+description: AI multimodal CLI (multix) — generate and edit images, generate, edit and extend video, text-to-speech, speech-to-text, voice cloning, music and sound effects, multi-character dialogue audio, 3D models, media analysis and document-to-Markdown conversion, ffmpeg/ImageMagick media optimization, offline media QA receipts, and self-update. Use when the user wants to create, edit, or transform images/video/audio/3D/documents from a CLI or the multix remote MCP server, or mentions any of OpenAI, Codex image driver, Gemini, Nano Banana, Gemini Omni, Veo, Lyria, OpenRouter, MiniMax, Hailuo, Leonardo, BytePlus, Seedream, Seedance, Hyper3D, Kling, Flux, Cloudflare Workers AI, AI Gateway, fal.ai, Atlas Cloud, Replicate, Runway, Gen-4.5, HeyGen, avatar video, lipsync, dubbing, Sume, TopView, ToAPIs, WaveSpeedAI, IteraCompute, Meta, Muse, product marketing video, product avatar, product photos, ElevenLabs, Fish Audio, Drama 3, i2i, i2v, text-to-video, TTS, STT, transcription, updating multix, or batch media optimization.
 version: 1.33.0 # x-release-please-version
 license: MIT
 metadata:
@@ -17,13 +17,13 @@ multix models --task <task> --ready     # command + default model per task, key 
 multix models --model <id>              # verified model: inputs, voices, formats, example; else verified null
 multix models --task <task> --live      # + models fal/OpenRouter catalogs list now, marked verified or not
 multix generate <image|video|lipsync|upscale|3d> [prompt] --provider <p> [--model <id>] ...  # one request shape, any provider
-multix models --task <task> --live --sort released   # newest first; date = provider listing (fal, openrouter), undated last
+multix models --task <task> --live --sort released   # newest first; date = provider listing (fal, openrouter, meta), undated last
 multix <group> <cmd> ... --dry-run      # free: local checks, then shows the request instead of sending it
 multix <group> <cmd> ... --json         # stdout = ONE line, schema multix.result/v1
 ```
 
 - Tasks: image, image-edit, video, image-to-video, video-edit, speech, transcription, music, sfx, voice, 3d, analysis, document, avatar-video, any. `multix guide` prints the protocol for the installed version.
-- Models: only ids in the verified registry have known inputs; `any_model: true` rows (`fal run`, `replicate run`, OpenRouter, Atlas) pass any id through unverified (`model_scope` says which). Speech through fal: the `fal tts` row (typed, checked flags) and the `fal run` row (MiniMax) list their `verified_models`; copy a model's `example`. `--live` rows carry `verified` and `listed` (true/false, null = catalog unread or `truncated`); `status: "missing"` = verified model a public catalog dropped (removed or renamed); `status: "not-listed-for-key"` = a per-key list (Gemini, source `scope: "key"`) omits it: the key may lack access (`lyria-4` needs a paid tier), not removed; a `sources[]` entry with `state: "unavailable"` (offline, no cache or one older than 7 days) confirms nothing. Cache `~/.multix/cache/models`, 1 day (`--refresh`, `MULTIX_CACHE_DIR`, `MULTIX_MODELS_TTL` up to 7 days).
+- Models: only ids in the verified registry have known inputs; `any_model: true` rows (`fal run`, `replicate run`, OpenRouter, Atlas) pass any id through unverified (`model_scope` says which). Speech through fal: the `fal tts` row (typed, checked flags) and the `fal run` row (MiniMax) list their `verified_models`; copy a model's `example`. `--live` rows carry `verified` and `listed` (true/false, null = catalog unread or `truncated`); `status: "missing"` = verified model a public catalog dropped (removed or renamed); `status: "not-listed-for-key"` = a per-key list (Gemini, Meta, source `scope: "key"`) omits it: the key may lack access (`lyria-4` needs a paid tier), not removed; a `sources[]` entry with `state: "unavailable"` (offline, no cache or one older than 7 days) confirms nothing. Cache `~/.multix/cache/models`, 1 day (`--refresh`, `MULTIX_CACHE_DIR`, `MULTIX_MODELS_TTL` up to 7 days).
 - Generate: `multix generate <task> [prompt] --provider <p> | --model <p>:<id>` with `--image` (repeatable; edit, first frame, lip-sync subject, upscale source, 3D views), `--end-image`, `--video`, `--audio`, `--aspect-ratio`, `--resolution`, `--duration`, `--num-images`, `--[no-]generate-audio`, `--output`, `--async`, `--wait-timeout <ms>` (default `MULTIX_WAIT_TIMEOUT`). It runs the provider command that serves the task, so `--json`/`--dry-run`/`--estimate`/`--max-cost` behave as there; the envelope adds `route` {via, task, provider, model, command, args}. No fallback. Input the provider cannot take: `CONFIG_ERROR` exit 3 before any request, naming the providers that can. `3d` routes to `atlas 3d`, `byteplus generate-3d`, `fal 3d` or `wavespeed 3d` (prompt and/or `--image`, `--model`, `--output`, `--async`, `--wait-timeout`); fal and WaveSpeedAI run only their verified presets, and a shape the model cannot take (prompt on an image model, wrong view count, text-only Hitem3d) is refused before any upload. 3D has no proven price, so `--max-cost` refuses with `BUDGET_UNPROVEN` (Atlas Cloud passes only with `--cost-policy estimate`, and only for a model its 3D price list prices: `multix models --task 3d --live`). `multix models --task <image|video|lipsync|upscale|3d> --live --json` adds `providers[]`: {provider, task, ready, keys, command, default_model, any_model, source {kind live|static, state, error}, models [{id, label, tasks}]}.
 - Success = `ok: true` AND `outputs[]` non-empty (path, bytes, mime, sha256, width/height, duration_s) AND no `warnings` (`EMPTY_OUTPUT`, `CONTENT_MISMATCH`, `UNREADABLE_MEDIA`).
 - Failure: read `error.code`, `error.hint`, `next[]`. Exit codes (with `--json`; plain runs exit 1 unless the command set its own status): 2 fix flags/input · 3 key/setup (`multix check`, key named in `error.env`) · 4 temporary (wait `retry_after_s`, `multix rerun <history_id>`; if `outputs` is not empty, keep those files and run `next[0]`, which requests only the rest; if fal, Atlas or Sume already accepted the job, `next[0]` resumes it and no rerun is offered: never resubmit) · 5 rejected: quota, safety, model (change input/provider) · 6 timed out, job may still run (status command in `next[]`, do not resubmit) · 129/130/143 `CANCELLED` by a signal (cleaned up; rerun, unless `error.hint` says a provider request was already sent; the same status with no envelope means a second signal skipped cleanup) · 1 unknown (`log[]`).
@@ -53,7 +53,7 @@ Order of work: `multix -V` (version and where to start) → `multix guide` → `
 
 ## Task skills
 
-This file covers what every task shares: the protocol above, setup, keys, output, the generic fal.ai / Atlas Cloud / Replicate / Sume / ToAPIs / IteraCompute runners, the remote MCP server and security rules. Task-specific commands, flags, caveats and decision trees live in one task skill each. Read only the task skill you need.
+This file covers what every task shares: the protocol above, setup, keys, output, the generic fal.ai / Atlas Cloud / Replicate / Sume / ToAPIs / IteraCompute / Meta runners, the remote MCP server and security rules. Task-specific commands, flags, caveats and decision trees live in one task skill each. Read only the task skill you need.
 
 | Skill | File | When to use |
 |---|---|---|
@@ -74,6 +74,7 @@ Activate this skill for any multix task, then open the matching task skill above
 - Generate images or video (incl. lip-sync and captions) with any model in Sume's catalog on one key, with catalog-checked flags, cost pre-flight, and resumable/cancellable jobs (`multix sume`)
 - Generate images or video from many vendors (Seedance, Veo, Kling, Wan, gpt-image, Gemini image, Seedream, Flux) on one ToAPIs reseller key, with price quotes and resumable tasks (`multix toapis`)
 - Generate and edit images (GPT-Image, Gemini Nano Banana, Qwen Image, MiniMax H3) on one IteraCompute key with live pre-flight price estimates (`multix iteracompute`)
+- Generate and edit images (Muse Image 2), video with sound (Muse Video 2), transcribe speech (Muse Voice Transcribe) or segment images/video (SAM 3.1) on one Meta key, and list the models the key can call (`multix meta`)
 - Update multix itself to the latest (or a given dist-tag) npm version
 
 ## Self-update
@@ -109,6 +110,7 @@ TOPVIEW_PLATFORM_API_KEY # TopView API Platform (separate USD balance); https://
 TOAPIS_API_KEY        # ToAPIs reseller (image/video from many vendors, USD balance); https://toapis.com/dashboard/tokens
 WAVESPEED_API_KEY     # WaveSpeedAI (Seed3D/Tripo/Hunyuan/Meshy 3D, any model by ID); https://wavespeed.ai/accesskey
 ITERACOMPUTE_API_KEY  # IteraCompute gateway (image generation/editing, USD balance); https://iteracompute.com/console/api-keys
+META_API_KEY          # Meta Model API (Muse Image/Video/Voice Transcribe, SAM); https://dev.meta.ai/ (Meta's docs say MODEL_API_KEY; multix reads only META_API_KEY)
 CLOUDFLARE_ACCOUNT_ID # Cloudflare Workers AI / AI Gateway account
 CLOUDFLARE_API_TOKEN  # Cloudflare Workers AI / AI Gateway token
 # Video additionally requires CLOUDFLARE_AI_GATEWAY_ID and REPLICATE_API_TOKEN.
@@ -257,6 +259,27 @@ multix iteracompute edit "<text>" --image <path|url> [--mask <path|url>] [-m <mo
 - Cost: `--estimate` / `--max-cost` call `POST /v1/images/price-estimate` before running `image`/`edit` (`upper_bound: "estimated"`; pair `--max-cost` with `--cost-policy estimate` to enforce the quote ceiling). Missing key or failed quote returns `unknown`, never `$0`. An `edit` is always `unknown`: the quote omits input and mask image tokens, so `--max-cost` refuses edits.
 - Full reference: https://multix.zuey.me/commands/iteracompute/
 
+## Meta
+
+Auth is `META_API_KEY` (base `https://api.meta.ai/v1`); Meta's docs call it `MODEL_API_KEY`, which multix does not read. Meta is the model vendor. Defaults: `muse-image-2.0` (also `muse-image-1.0`), `muse-video-2.0`, `muse-voice-transcribe-1.0`, `sam-3.1`.
+
+```bash
+multix meta models [--all]                                       # keyed GET /v1/models; --all adds text models
+multix meta image "<text>" [-m <model>] [-n 1-10] [--size 1280x720|auto] [--format png|jpeg|webp] [--reasoning low|high] [--moderation auto|low]
+multix meta edit "<text with @Image1>" --image <path|url> [--image ...] [same options as image]   # alias i2i, 1-10 images
+multix meta video "<text>" [--duration 4-30|auto] [--ratio 16:9|4:3|1:1|3:4|9:16|21:9|auto] [--resolution 720p] [--ref-image <p|url>] [--ref-video <p|url|video_id>] [--ref-audio <p|url>] [--previous-video <p|url|video_id>] [--async]
+multix meta status <videoId> [--wait] [--output <path>] [--no-download]
+multix meta transcribe --input <file|url> [--mode PUSH_TO_TALK|ENDPOINTING|DIARIZATION] [--keyword <term>] [--language English] [--turns]
+multix meta segment "<noun phrase>" --image <p|url> | --video <p|url> [--mask-encoding lossless|one_bit] [--confidence] [--direction both|forward|backward]
+```
+
+- Prices: image $0.01 each (proven); video $0.08/s generated plus $0.08/s of input video (`--ref-video`, `--previous-video`; high end estimated); transcribe $0.18/hour (priced only for a local file); SAM $2.50 per 1,000 images, $0.20 per 1,000 video frames with at least 50 per video request (video segmentation is `unknown`, so `--max-cost` refuses it).
+- `video` is async, 720p with sound; quoted dialogue in the prompt is spoken; references are `@Image1`/`@Video1`/`@Audio1`. Resume with `multix meta status <id> --wait`. Muse Video 2 is not available via the API from Illinois or Texas and is excluded from zero data retention.
+- `transcribe`: up to 10 min and 32 MB per request, 25 languages; non-compliant audio is converted with ffmpeg to 24 kHz mono 16-bit WAV (needs ffmpeg).
+- `segment` writes JSON: `frames[]` → `objects[]` {`id`, `box` {x1,y1,x2,y2,w,h}, optional `confidence`, `mask` {height,width,encoding,data}}. Masks stay in Meta's base85 encoding; decode with `decodeMaskToRaster` from Meta's `@meta-sam/parser`.
+- `multix models --task <task> --live` also reads the keyed Meta list (cached per key), so new Muse Image/Video/Voice and SAM versions appear with the `multix meta` command that runs them; SAM is under task `analysis`.
+- Full reference: https://multix.zuey.me/commands/meta/
+
 ## Environment variables (selected)
 
 Task-specific model defaults are listed in each task skill.
@@ -294,6 +317,8 @@ Task-specific model defaults are listed in each task skill.
 | `TOAPIS_IMAGE_MODEL` / `TOAPIS_VIDEO_MODEL` | ToAPIs default models (default `doubao-seedream-4-5`, `seedance-2-fast`) |
 | `ITERACOMPUTE_BASE_URL` | Override IteraCompute API root (default `https://api.iteracompute.com/v1`) |
 | `ITERACOMPUTE_IMAGE_MODEL` | IteraCompute default image generation/edit model (default `openai/gpt-image-2.6-sunburst`) |
+| `META_BASE_URL` | Override Meta Model API root (default `https://api.meta.ai/v1`) |
+| `META_IMAGE_MODEL` / `META_VIDEO_MODEL` | Meta default models (default `muse-image-2.0`, `muse-video-2.0`) |
 | `TOPVIEW_BASE_URL` / `TOPVIEW_PLATFORM_BASE_URL` | Override TopView Legacy API root (default `https://api.topview.ai`) / API Platform root (default `https://platform-backend.topview.ai`) |
 | `CLOUDFLARE_AI_IMAGE_MODEL` / `CLOUDFLARE_AI_TTS_MODEL` | Fixed-model settings: only `@cf/black-forest-labs/flux-1-schnell` and `@cf/myshell-ai/melotts` respectively are accepted |
 | `MULTIX_DISABLE_HOME_ENV` | `1` to skip every home-directory env file (`~/.multix/.env`, `~/.claude/...`) |
