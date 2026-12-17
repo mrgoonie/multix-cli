@@ -80,19 +80,39 @@ export async function discoverMetaCatalog(
       models: [],
     };
   }
+  let baseUrl: string;
+  try {
+    baseUrl = metaBaseUrlFromEnv();
+  } catch (e) {
+    return {
+      source: {
+        provider: META_PROVIDER,
+        task,
+        state: "unavailable",
+        scope: "key",
+        url: META_MODELS_URL,
+        error: e instanceof Error ? e.message : String(e),
+      },
+      models: [],
+    };
+  }
   const result = await cachedCatalog(
     META_PROVIDER,
     task,
     async () => {
       const client = new MetaClient({
         apiKey: key,
-        baseUrl: metaBaseUrlFromEnv(),
+        baseUrl,
         ...(opts.fetchFn ? { fetch: opts.fetchFn } : {}),
       });
       const listing = await client.listModels();
       return { url: listing.url, models: metaModelsForTask(listing.models, task) };
     },
-    { ...opts, scope: createHash("sha256").update(key).digest("hex").slice(0, 12) },
+    // Scoped by key and base URL (a proxy may list other models), never the key itself.
+    {
+      ...opts,
+      scope: createHash("sha256").update(`${baseUrl}\n${key}`).digest("hex").slice(0, 12),
+    },
   );
   return {
     source: { ...result.source, scope: "key" },

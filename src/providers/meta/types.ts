@@ -93,9 +93,9 @@ export interface MetaSegmentRequest {
 
 export interface MetaSegmentResult {
   id?: string;
-  /** Raw output, one line per frame. */
-  text: string;
   frames: SamFrame[];
+  /** Output lines multix could not parse, kept verbatim. */
+  parse_errors?: { line: number; error: string; text: string }[];
   usage?: Record<string, unknown>;
 }
 

@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { probeDuration } from "../../../agent/output-file-inspect.js";
 import { runFfmpeg } from "../../../commands/media/ffmpeg-runner.js";
 import { resolveKey, resolveProviderBaseUrl, resolveRoutedKey } from "../../../core/env-loader.js";
 import { ConfigError, ValidationError } from "../../../core/errors.js";
@@ -21,6 +22,7 @@ import {
 import type { Logger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
+import { trackTempDir } from "../../../core/stdin-file.js";
 import { checkBaseUrl, checkUrlSafety } from "../../../core/url-safety.js";
 import { readWavLayout, wavBytesSource } from "../../../core/wav-chunks.js";
 import { MetaClient } from "../client.js";
@@ -134,6 +136,10 @@ export interface PreparedAudio {
   cleanup: () => void;
 }
 
+export function checkMetaDownloadUrl(url: string): void {
+  checkPublicUrl(url);
+}
+
 /** True for a RIFF/WAVE file of mono 16-bit integer PCM at 16 or 24 kHz. */
 export function isMetaReadyWav(buf: Uint8Array): boolean {
   const layout = readWavLayout(wavBytesSource(buf));
@@ -148,21 +154,59 @@ export function isMetaReadyWav(buf: Uint8Array): boolean {
   );
 }
 
+/** True for an Ogg container whose first stream is Opus (`OggS` ... `OpusHead`). */
+export function isOggOpus(head: Uint8Array): boolean {
+  const ascii = Buffer.from(head.subarray(0, 64)).toString("latin1");
+  return ascii.startsWith("OggS") && ascii.includes("OpusHead");
+}
+
+/** Seconds of PCM in a Meta-ready WAV, from its header (undefined when unknown). */
+export function wavSeconds(head: Uint8Array, fileBytes: number): number | undefined {
+  const layout = readWavLayout(wavBytesSource(head, fileBytes));
+  const rate = layout?.format?.byte_rate;
+  const data = layout?.data;
+  if (!rate || !data) return undefined;
+  const bytes =
+    data.placeholder || data.declared_bytes === null
+      ? fileBytes - data.offset
+      : data.declared_bytes;
+  return bytes / rate;
+}
+
+function readHead(file: string, bytes = 1024 * 1024): Buffer {
+  const fd = fs.openSync(file, "r");
+  try {
+    const buf = Buffer.alloc(bytes);
+    return buf.subarray(0, fs.readSync(fd, buf, 0, bytes, 0));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function checkAudioLength(seconds: number | undefined): void {
+  if (seconds !== undefined && seconds > META_TRANSCRIBE_LIMITS.seconds) {
+    throw new ValidationError(
+      `Audio is ${Math.round(seconds)} s long; Muse Voice Transcribe takes at most ${META_TRANSCRIBE_LIMITS.seconds / 60} minutes per request. Split it first (multix media split).`,
+    );
+  }
+}
+
 /**
  * Audio Muse Voice Transcribe accepts: mono 16-bit PCM WAV at 16/24 kHz is sent
- * as is, `.opus` as Ogg Opus, anything else is converted with ffmpeg to
- * 24 kHz mono WAV (Meta's own recipe). A URL is downloaded first.
+ * as is, an Ogg Opus file (sniffed) as OGG_OPUS, anything else is converted
+ * with ffmpeg to 24 kHz mono WAV (Meta's own recipe). A URL is downloaded
+ * first. The temp directory is removed on exit and on Ctrl+C too.
  */
 export async function prepareMetaAudio(input: string, logger: Logger): Promise<PreparedAudio> {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multix-meta-audio-"));
-  const cleanup = () => fs.rmSync(tmp, { recursive: true, force: true });
+  const cleanup = trackTempDir(tmp);
   try {
     let local = input.trim();
     if (isHttpUrl(local)) {
       checkPublicUrl(local);
       const ext = path.extname(new URL(local).pathname).toLowerCase() || ".bin";
       const { dest } = await downloadToFile(local, {
-        dest: path.join(tmp, `input${ext}`),
+        dest: path.join(tmp, `input${ext.replace(/[^.a-z0-9]/g, "")}`),
         maxBytes: maxDownloadBytes(),
         validateUrl: checkPublicUrl,
       });
@@ -172,15 +216,19 @@ export async function prepareMetaAudio(input: string, logger: Logger): Promise<P
     } else {
       local = path.resolve(local);
     }
-    const ext = path.extname(local).toLowerCase();
+    const size = fs.statSync(local).size;
+    const head = readHead(local);
     let file = local;
     let encoding: PreparedAudio["encoding"] = "WAV";
     let mime = "audio/wav";
-    const head = fs.readFileSync(local);
-    if (ext === ".opus") {
+    if (isOggOpus(head)) {
       encoding = "OGG_OPUS";
       mime = "audio/ogg";
-    } else if (!isMetaReadyWav(head)) {
+      checkAudioLength(probeDuration(local));
+    } else if (isMetaReadyWav(head)) {
+      checkAudioLength(wavSeconds(head, size));
+    } else {
+      checkAudioLength(probeDuration(local));
       file = path.join(tmp, "converted.wav");
       logger.info("Converting audio to 24 kHz mono 16-bit WAV for Muse Voice Transcribe (ffmpeg)");
       await runFfmpeg(
@@ -200,20 +248,16 @@ export async function prepareMetaAudio(input: string, logger: Logger): Promise<P
         ],
         { logger },
       );
+      const converted = readHead(file);
+      checkAudioLength(wavSeconds(converted, fs.statSync(file).size));
     }
-    const bytes = file === local ? head : fs.readFileSync(file);
-    if (bytes.byteLength > META_TRANSCRIBE_LIMITS.bytes) {
+    const bytes = fs.statSync(file).size;
+    if (bytes > META_TRANSCRIBE_LIMITS.bytes) {
       throw new ValidationError(
-        `Audio is ${(bytes.byteLength / 1024 / 1024).toFixed(1)} MB; Meta accepts at most 32 MB (about 10 minutes of 24 kHz WAV). Split it first, e.g. multix media split.`,
+        `Audio is ${(bytes / 1_000_000).toFixed(1)} MB; Meta accepts a request body of at most 32 MB. Split it first (multix media split).`,
       );
     }
-    return {
-      bytes,
-      filename: path.basename(file),
-      mime,
-      encoding,
-      cleanup,
-    };
+    return { bytes: fs.readFileSync(file), filename: path.basename(file), mime, encoding, cleanup };
   } catch (e) {
     cleanup();
     throw e;

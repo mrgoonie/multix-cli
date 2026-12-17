@@ -138,3 +138,43 @@ export function parseSamOutput(text: string): SamFrame[] {
     .filter(Boolean)
     .map(parseSamLine);
 }
+
+/** A line that opens a frame record: `<Nf>` then an object id and a box token. */
+const FRAME_START = /^<\d+f>\d+<\|box;/;
+
+/**
+ * Join streamed output_text deltas into frame lines. Meta sends one frame per
+ * delta, but a delta is split on newlines, and a piece that does not open a
+ * frame continues the previous one (a mask payload may itself start with "<").
+ */
+export class SamLineCollector {
+  readonly lines: string[] = [];
+  push(delta: string): void {
+    for (const piece of delta.split(/\r?\n/)) {
+      if (!piece) continue;
+      if (FRAME_START.test(piece) || this.lines.length === 0) this.lines.push(piece);
+      else this.lines[this.lines.length - 1] += piece;
+    }
+  }
+}
+
+export interface SamParseResult {
+  frames: SamFrame[];
+  /** Lines that broke the grammar, kept as sent so a paid result is never lost. */
+  errors: { line: number; error: string; text: string }[];
+}
+
+/** Parse each line on its own; a broken line is reported, not thrown. */
+export function parseSamLines(lines: readonly string[]): SamParseResult {
+  const out: SamParseResult = { frames: [], errors: [] };
+  lines.forEach((raw, i) => {
+    const text = raw.trim();
+    if (!text) return;
+    try {
+      out.frames.push(parseSamLine(text));
+    } catch (e) {
+      out.errors.push({ line: i + 1, error: e instanceof Error ? e.message : String(e), text });
+    }
+  });
+  return out;
+}

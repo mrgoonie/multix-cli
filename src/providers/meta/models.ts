@@ -52,8 +52,8 @@ export const META_VIDEO_LIMITS = { images: 20, videos: 5, audios: 5 } as const;
 
 export const META_TRANSCRIBE_MODES = ["PUSH_TO_TALK", "ENDPOINTING", "DIARIZATION"] as const;
 export type MetaTranscribeMode = (typeof META_TRANSCRIBE_MODES)[number];
-/** POST /v1/asr/transcribe: at most 10 minutes of audio in a body of at most 32 MB. */
-export const META_TRANSCRIBE_LIMITS = { seconds: 600, bytes: 32 * 1024 * 1024 } as const;
+/** POST /v1/asr/transcribe: at most 10 minutes of audio in a body of at most 32 MB (less multipart overhead). */
+export const META_TRANSCRIBE_LIMITS = { seconds: 600, bytes: 31_900_000 } as const;
 
 export const META_SAM_DIRECTIONS = ["both", "forward", "backward"] as const;
 export const META_SAM_MASK_ENCODINGS = ["lossless", "one_bit"] as const;

@@ -15857,7 +15857,7 @@
             {
               "long": "--duration",
               "flags": "--duration <s>",
-              "description": "Length in whole seconds, 4-30, or auto (default 10; $0.08/s)",
+              "description": "Length in whole seconds, 4-30, or auto where the model supports it (default 10; $0.08/s)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -15867,7 +15867,7 @@
             {
               "long": "--ratio",
               "flags": "--ratio <r>",
-              "description": "Aspect ratio: 16:9, 4:3, 1:1, 3:4, 9:16, 21:9, auto (default 16:9)",
+              "description": "Aspect ratio: 16:9, 4:3, 1:1, 3:4, 9:16, 21:9, auto (default 16:9; auto only where the model supports it)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

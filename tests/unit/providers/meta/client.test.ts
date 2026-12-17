@@ -161,6 +161,7 @@ describe("MetaClient", () => {
     expect(header(calls[0], "accept")).toBe("text/event-stream");
     expect(res.id).toBe("resp_1");
     expect(res.frames.map((f) => f.frame)).toEqual([0, 2]);
+    expect(res.parse_errors).toBeUndefined();
     expect(res.frames[0]?.objects[0]?.mask).toMatchObject({
       height: 2,
       width: 2,
@@ -187,6 +188,19 @@ describe("MetaClient", () => {
         media: { kind: "image", url: "data:image/png;base64,AA" },
       }),
     ).rejects.toThrow(/before response.completed/);
+  });
+
+  it("surfaces an incomplete SAM response with its reason", async () => {
+    const ev =
+      'data: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output"}}}\n\n';
+    const { fetch } = fakeFetch([{ body: null, sse: [ev] }]);
+    await expect(
+      new MetaClient({ apiKey: "k", fetch }).segment({
+        model: "sam-3.1",
+        prompt: "x",
+        media: { kind: "image", url: "data:image/png;base64,AA" },
+      }),
+    ).rejects.toThrow(/incomplete: max_output/);
   });
 
   it("lists models from GET /models", async () => {

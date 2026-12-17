@@ -162,6 +162,12 @@ export function estimateMetaCost(input: MetaEstimateInput): CostEstimate {
       );
     }
     case "meta transcribe": {
+      if (!/^muse-voice-transcribe-/.test(input.model)) {
+        return unknown(
+          "no_price",
+          `multix has no Meta price for ${input.model}; see ${META_PRICING_LINK}`,
+        );
+      }
       if (input.audioSeconds === undefined) {
         return unknown(
           "missing_input",
@@ -173,6 +179,12 @@ export function estimateMetaCost(input: MetaEstimateInput): CostEstimate {
       return done(usd, usd, true, { input_audio_seconds: { low: s, expected: s, high: s } });
     }
     case "meta segment": {
+      if (!/^sam-/.test(input.model)) {
+        return unknown(
+          "no_price",
+          `multix has no Meta price for ${input.model}; see ${META_PRICING_LINK}`,
+        );
+      }
       if (str(o, "video")) {
         return unknown(
           "missing_input",

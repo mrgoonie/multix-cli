@@ -38,6 +38,7 @@ import {
 } from "../models.js";
 import type { MetaImageRequest, MetaVideo, MetaVideoRequest } from "../types.js";
 import {
+  checkMetaDownloadUrl,
   createMetaClientFromEnv,
   metaImageModel,
   metaMediaRef,
@@ -218,6 +219,7 @@ async function finishVideo(
   await downloadToFile(client.videoContentUrl(video.id), {
     dest,
     headers: client.downloadHeaders(),
+    validateUrl: checkMetaDownloadUrl,
     timeoutMs: 300_000,
   });
   logger.success(`Saved ${dest}`);
@@ -292,9 +294,12 @@ export function registerMetaCommands(program: Command): void {
     )
     .option(
       "--duration <s>",
-      `Length in whole seconds, ${META_VIDEO_DURATION.min}-${META_VIDEO_DURATION.max}, or auto (default ${META_VIDEO_DURATION.default}; $0.08/s)`,
+      `Length in whole seconds, ${META_VIDEO_DURATION.min}-${META_VIDEO_DURATION.max}, or auto where the model supports it (default ${META_VIDEO_DURATION.default}; $0.08/s)`,
     )
-    .option("--ratio <r>", `Aspect ratio: ${META_VIDEO_RATIOS.join(", ")} (default 16:9)`)
+    .option(
+      "--ratio <r>",
+      `Aspect ratio: ${META_VIDEO_RATIOS.join(", ")} (default 16:9; auto only where the model supports it)`,
+    )
     .option("--resolution <r>", "Resolution: 720p (the only one)")
     .option("--moderation <level>", "Moderation level: auto or low (models that enable it)")
     .option(
@@ -321,7 +326,12 @@ export function registerMetaCommands(program: Command): void {
       if (opts.refAudio.length > META_VIDEO_LIMITS.audios) {
         throw new ValidationError(`At most ${META_VIDEO_LIMITS.audios} --ref-audio`);
       }
-      const req: MetaVideoRequest = { model: opts.model?.trim() || metaVideoModel(), prompt };
+      // Sent even when omitted: on some models an omitted duration works like auto.
+      const req: MetaVideoRequest = {
+        model: opts.model?.trim() || metaVideoModel(),
+        prompt,
+        duration: META_VIDEO_DURATION.default,
+      };
       if (opts.duration !== undefined) {
         req.duration =
           opts.duration.trim() === "auto"
@@ -524,6 +534,9 @@ export function registerMetaCommands(program: Command): void {
         if (!opts.image === !opts.video)
           throw new ValidationError("Pass exactly one of --image or --video");
         const kind = opts.image ? "image" : "video";
+        if (opts.direction && kind === "image") {
+          throw new ValidationError("--direction applies to video only (tracking direction)");
+        }
         const url = await metaMediaRef(kind, (opts.image ?? opts.video) as string, logger);
         const maskEncoding = oneOf(opts.maskEncoding, META_SAM_MASK_ENCODINGS, "--mask-encoding");
         const direction = oneOf(opts.direction, META_SAM_DIRECTIONS, "--direction");
@@ -544,6 +557,11 @@ export function registerMetaCommands(program: Command): void {
           `${JSON.stringify({ model: opts.model?.trim() || META_MODELS.segment, prompt, kind, ...res }, null, 2)}\n`,
           opts.output,
         );
+        if (res.parse_errors?.length) {
+          logger.warn(
+            `${res.parse_errors.length} output line(s) did not parse; they are kept verbatim under parse_errors`,
+          );
+        }
         if (res.frames.length === 0) console.log(`No "${prompt}" found.`);
         else {
           console.log(`${objects.size} object(s) across ${res.frames.length} frame(s).`);
@@ -570,7 +588,8 @@ export function registerMetaCommands(program: Command): void {
       const rows = models
         .filter((m) => opts.all || metaModelTasks(m.id))
         .map((m) => ({
-          id: m.id,
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: server text reaches the terminal
+          id: m.id.replace(/[\u0000-\u001f\u007f-\u009f]/g, ""),
           tasks: metaModelTasks(m.id) ?? [],
           ...(typeof m.created === "number"
             ? { created: new Date(m.created * 1000).toISOString().slice(0, 10) }

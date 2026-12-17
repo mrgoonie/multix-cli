@@ -27,7 +27,7 @@ import { toFetchError } from "../../core/fetch-error.js";
 import { type FetchLike, fetchJson, httpErrorFromResponse } from "../../core/fetch-json.js";
 import { fetchSameOrigin } from "../../core/redirect-fetch.js";
 import { DEFAULT_META_BASE_URL, META_DASHBOARD_LINK, META_PROVIDER } from "./models.js";
-import { type SamFrame, parseSamLine } from "./sam-output.js";
+import { SamLineCollector, parseSamLines } from "./sam-output.js";
 import type {
   MetaClientOptions,
   MetaImageRequest,
@@ -223,26 +223,35 @@ export class MetaClient {
       SEGMENT_TIMEOUT_MS,
     );
     if (!res.body) throw new ProviderError("Meta segmentation returned no body", META_PROVIDER);
-    const lines: string[] = [];
+    const collector = new SamLineCollector();
     let usage: Record<string, unknown> | undefined;
     let id: string | undefined;
     let completed = false;
     for await (const event of sseEvents(res.body)) {
       const type = typeof event.type === "string" ? event.type : "";
       if (type === "response.output_text.delta" && typeof event.delta === "string") {
-        // One frame per delta; a delta that does not open a frame continues the last one.
-        if (event.delta.startsWith("<") || lines.length === 0) lines.push(event.delta);
-        else lines[lines.length - 1] += event.delta;
+        collector.push(event.delta);
       } else if (type === "response.completed") {
         completed = true;
         const r = event.response as { id?: unknown; usage?: unknown } | undefined;
         if (typeof r?.id === "string") id = r.id;
         if (r?.usage && typeof r.usage === "object") usage = r.usage as Record<string, unknown>;
-      } else if (type === "response.failed" || type === "error") {
-        const r = event.response as { error?: { message?: unknown } } | undefined;
-        const msg = r?.error?.message ?? (event as { message?: unknown }).message;
+      } else if (
+        type === "response.failed" ||
+        type === "response.incomplete" ||
+        type === "error" ||
+        (!type && event.error)
+      ) {
+        const r = event.response as
+          | { error?: { message?: unknown }; incomplete_details?: { reason?: unknown } }
+          | undefined;
+        const msg =
+          r?.error?.message ??
+          r?.incomplete_details?.reason ??
+          (event as { message?: unknown }).message ??
+          (event.error as { message?: unknown } | undefined)?.message;
         throw new ProviderError(
-          `Meta segmentation failed${typeof msg === "string" ? `: ${msg}` : ""}`,
+          `Meta segmentation ${type === "response.incomplete" ? "incomplete" : "failed"}${typeof msg === "string" ? `: ${msg}` : ""}`,
           META_PROVIDER,
         );
       }
@@ -253,9 +262,13 @@ export class MetaClient {
         META_PROVIDER,
       );
     }
-    const text = lines.map((l) => l.trim()).filter(Boolean);
-    const frames: SamFrame[] = text.map(parseSamLine);
-    return { ...(id ? { id } : {}), text: text.join("\n"), frames, ...(usage ? { usage } : {}) };
+    const { frames, errors } = parseSamLines(collector.lines);
+    return {
+      ...(id ? { id } : {}),
+      frames,
+      ...(errors.length ? { parse_errors: errors } : {}),
+      ...(usage ? { usage } : {}),
+    };
   }
 
   /** GET /models: every model this key can call. */

@@ -1,8 +1,24 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { metaModelsForTask } from "../../../../src/commands/agent/meta-model-discovery.js";
+import {
+  discoverMetaCatalog,
+  metaModelsForTask,
+} from "../../../../src/commands/agent/meta-model-discovery.js";
+import {
+  isMetaReadyWav,
+  isOggOpus,
+  wavSeconds,
+} from "../../../../src/providers/meta/commands/env.js";
 import { estimateMetaCost } from "../../../../src/providers/meta/cost.js";
 import { metaCommandFor, metaModelTasks } from "../../../../src/providers/meta/models.js";
-import { parseSamLine, parseSamOutput } from "../../../../src/providers/meta/sam-output.js";
+import {
+  SamLineCollector,
+  parseSamLine,
+  parseSamLines,
+  parseSamOutput,
+} from "../../../../src/providers/meta/sam-output.js";
 import { findNodeOnlyUses, formatNodeOnlyUses } from "../../../helpers/import-graph.js";
 
 describe("SAM output parser", () => {
@@ -33,6 +49,56 @@ describe("SAM output parser", () => {
   it("returns no frames for empty output and rejects broken lines", () => {
     expect(parseSamOutput("\n")).toEqual([]);
     expect(() => parseSamLine("0<|box;|>")).toThrow(/frame marker/);
+  });
+});
+
+describe("SAM stream line joining", () => {
+  const box = "<|box;x1=0;y1=0;x2=1;y2=1;w=2;h=2|>";
+  it("splits two frames sent in one delta and joins a split frame", () => {
+    const c = new SamLineCollector();
+    c.push(`<0f>0${box}<|mask;x=0;y=0;data=1,1,~a|>\n<1f>0${box}<|mask;x=0;y=0;data=1,1,~`);
+    c.push("<b|>");
+    expect(c.lines).toHaveLength(2);
+    expect(parseSamLines(c.lines).frames[1]?.objects[0]?.mask.data).toBe("1,1,~<b");
+  });
+
+  it("keeps a line that does not parse instead of throwing", () => {
+    const r = parseSamLines([`<0f>0${box}<|mask;x=0;y=0;data=1,1,~a|>`, "<1f>garbage"]);
+    expect(r.frames).toHaveLength(1);
+    expect(r.errors).toEqual([expect.objectContaining({ line: 2, text: "<1f>garbage" })]);
+  });
+});
+
+describe("Meta audio checks", () => {
+  function wav(rate: number, channels: number, dataBytes: number): Buffer {
+    const b = Buffer.alloc(44 + dataBytes);
+    b.write("RIFF", 0, "ascii");
+    b.writeUInt32LE(36 + dataBytes, 4);
+    b.write("WAVE", 8, "ascii");
+    b.write("fmt ", 12, "ascii");
+    b.writeUInt32LE(16, 16);
+    b.writeUInt16LE(1, 20);
+    b.writeUInt16LE(channels, 22);
+    b.writeUInt32LE(rate, 24);
+    b.writeUInt32LE(rate * channels * 2, 28);
+    b.writeUInt16LE(channels * 2, 32);
+    b.writeUInt16LE(16, 34);
+    b.write("data", 36, "ascii");
+    b.writeUInt32LE(dataBytes, 40);
+    return b;
+  }
+  it("accepts mono 16-bit PCM at 16 or 24 kHz only, and reads its length", () => {
+    expect(isMetaReadyWav(wav(24000, 1, 48000))).toBe(true);
+    expect(isMetaReadyWav(wav(44100, 1, 100))).toBe(false);
+    expect(isMetaReadyWav(wav(16000, 2, 100))).toBe(false);
+    const w = wav(16000, 1, 64000);
+    expect(wavSeconds(w, w.length)).toBe(2);
+  });
+  it("sniffs Ogg Opus by its magic bytes", () => {
+    expect(isOggOpus(Buffer.from("OggS\0\u0002............................OpusHead"))).toBe(true);
+    expect(isOggOpus(Buffer.from("OggS\0\u0002............................\u0001vorbis"))).toBe(
+      false,
+    );
   });
 });
 
@@ -134,6 +200,37 @@ describe("Meta model families and discovery", () => {
         released_source: "provider_listing",
       },
     ]);
+  });
+});
+
+describe("discoverMetaCatalog", () => {
+  it("reports unavailable without a key, and lists keyed models with commands", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "multix-meta-disc-"));
+    try {
+      const none = await discoverMetaCatalog("video", { apiKey: "", dir });
+      expect(none.source).toMatchObject({ state: "unavailable", scope: "key" });
+      const fetchFn = (async () =>
+        new Response(
+          JSON.stringify({
+            data: [{ id: "muse-video-2.0", created: 1765843200 }, { id: "muse-spark-1.3" }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        )) as typeof fetch;
+      const res = await discoverMetaCatalog("video", { apiKey: "k-test", dir, fetchFn });
+      expect(res.source).toMatchObject({ provider: "meta", state: "fresh", scope: "key" });
+      expect(res.models).toEqual([
+        expect.objectContaining({ model: "muse-video-2.0", command: "meta video" }),
+      ]);
+      const files = fs.readdirSync(dir);
+      expect(files).toHaveLength(1);
+      expect(files[0]).toMatch(/^meta-video-[a-f0-9]{12}\.json$/);
+      expect(fs.readFileSync(path.join(dir, files[0] as string), "utf8")).not.toContain("k-test");
+      expect((await discoverMetaCatalog("speech", { apiKey: "k", dir })).source.state).toBe(
+        "unsupported",
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
