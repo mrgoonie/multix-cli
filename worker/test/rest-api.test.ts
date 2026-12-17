@@ -971,7 +971,11 @@ describe("REST API model presets", () => {
     });
     const created = await api(browser, key, "/model-presets/fast", {
       method: "PUT",
-      body: JSON.stringify({ models: { image: "gemini:gemini-2.5-flash-image" }, default: true }),
+      body: JSON.stringify({
+        models: { image: "gemini:gemini-2.5-flash-image" },
+        description: "cheap",
+        default: true,
+      }),
     });
     expect(created.status).toBe(201);
     const again = await api(browser, key, "/model-presets/fast", {
@@ -980,7 +984,10 @@ describe("REST API model presets", () => {
     });
     expect(again.status).toBe(200);
     expect(await body(again)).toMatchObject({ created: false, default: "fast" });
-    expect(await body(await api(browser, key, "/model-presets/fast"))).toMatchObject({
+    const replaced = await body(await api(browser, key, "/model-presets/fast"));
+    // PUT replaces: the description it left out is gone, the default status stays.
+    expect(replaced.preset.description).toBeUndefined();
+    expect(replaced).toMatchObject({
       default: true,
       preset: { models: { image: ["gemini:gemini-3-pro-image-preview"] } },
     });

@@ -86,9 +86,12 @@ export async function withPresetModel(
   const preset = activePreset(await store.read(), selected);
   if (!preset) return { request };
   const provider = request.options?.provider;
+  // File options arrive as inputs (URLs); they tell the task as much as options do.
+  const inputs = Object.keys(request.inputs ?? {}).map((n) => n.replace(/^-+/, ""));
   const choice = presetChoice(preset, {
     command,
     ...(typeof provider === "string" ? { provider } : {}),
+    given: [...given, ...inputs],
   });
   if (!choice) return { request };
   return {

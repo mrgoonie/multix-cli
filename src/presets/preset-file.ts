@@ -43,7 +43,7 @@ export function readPresetFile(file: string | undefined = presetsFile()): Preset
     return readBook(JSON.parse(text));
   } catch {
     throw new ValidationError(
-      `${file} is not valid JSON; fix or remove it (multix presets list shows what is stored)`,
+      `${file} is not valid JSON; fix or delete that file (multix presets set recreates it)`,
     );
   }
 }

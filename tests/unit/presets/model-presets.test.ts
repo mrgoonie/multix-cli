@@ -8,6 +8,7 @@ import {
   presetApplies,
   presetChoice,
   readBook,
+  runTasks,
   savePreset,
   setDefaultPreset,
 } from "../../../src/presets/model-presets.js";
@@ -160,5 +161,41 @@ describe("model presets", () => {
     expect(presetApplies("speech generate")).toBe(true);
     expect(presetApplies("fal run")).toBe(false);
     expect(presetApplies("presets set")).toBe(false);
+  });
+
+  it("tells the task of a multi-task run from its inputs", () => {
+    const video = ["video", "image-to-video"] as const;
+    expect(runTasks(video, [])).toEqual(["video"]);
+    expect(runTasks(video, ["image-url"])).toEqual(["image-to-video"]);
+    expect(runTasks(video, ["first-frame", "prompt"])).toEqual(["image-to-video"]);
+    expect(runTasks(["image", "image-edit"], ["image"])).toEqual(["image-edit"]);
+    expect(runTasks(["image-edit", "upscale"], ["image"])).toEqual(["upscale"]);
+    expect(
+      runTasks(["video", "image-to-video", "video-edit", "lipsync"], ["video", "audio"]),
+    ).toEqual(["lipsync"]);
+    expect(runTasks(["video", "image-to-video", "video-edit"], ["ref-video"])).toEqual([
+      "video-edit",
+    ]);
+    expect(runTasks(["speech", "music", "transcription"], ["audio"])).toEqual(["transcription"]);
+    // Speech or music: cannot be told, so no preset model.
+    expect(runTasks(["speech", "music", "transcription"], [])).toEqual([]);
+  });
+
+  it("never gives a text-to-video model to an image-to-video run, or the reverse", () => {
+    const preset = savePreset(emptyBook(), "v", {
+      models: { video: "fal:t2v-model", "image-to-video": "fal:i2v-model" },
+    }).preset;
+    expect(presetChoice(preset, { command: "fal video" })?.model).toBe("t2v-model");
+    expect(presetChoice(preset, { command: "fal video", given: ["image-url"] })?.model).toBe(
+      "i2v-model",
+    );
+    expect(
+      presetChoice(preset, { command: "generate", task: "video", given: ["image"] })?.options,
+    ).toEqual({ model: "fal:i2v-model" });
+    const onlyI2v = savePreset(emptyBook(), "i", {
+      models: { "image-to-video": "fal:i2v-model" },
+    }).preset;
+    expect(presetChoice(onlyI2v, { command: "fal video" })).toBeUndefined();
+    expect(presetChoice(onlyI2v, { command: "generate", task: "video" })).toBeUndefined();
   });
 });

@@ -28,13 +28,21 @@ Presets live in two separate places:
 
 A preset only fills in `--model` when it has a matching model:
 
-- **Provider commands** (`fal image`, `gemini generate`, `openai tts`, …) use
-  the first model of one of the command's tasks whose provider is the
+- **Provider commands** (`fal image`, `gemini generate`, `openai generate-speech`, …) use
+  the first model, for the task the run performs, whose provider is the
   command's group. For example `gemini generate` (task `image`) takes the first
   `gemini:` model in the preset's `image` list and skips `fal:` entries.
+- A command that serves several tasks takes the task from its inputs: a source
+  image (`--image`, `--image-url`, `--first-frame`, …) makes `fal video` an
+  `image-to-video` run and `toapis image` an `image-edit` run; without one they
+  are `video` and `image` runs. A run whose task cannot be told (`atlas audio`
+  without `--audio`: speech or music?) gets no preset model.
 - **`multix generate <task>`** uses the first model for that task, or the
   first one for `--provider` when you give it, and passes it as
-  `--model provider:model`.
+  `--model provider:model`. `generate video --image …` looks in
+  `image-to-video`, and `generate image --image …` in `image-edit`. Only
+  `generate` itself takes a preset: the provider command it runs does not pick
+  one of its own.
 - **`multix speech generate`** uses the first `speech` model (of `--provider`
   when given) and also sets `--provider` from it when you gave none.
 - Commands that run any model, such as `fal run` and `atlas run`, are never
@@ -147,7 +155,7 @@ and use the same store as `multix_presets`.
 | `GET` | `/api/v1/model-presets` | All presets and the default (`default` is absent when there is none). |
 | `PATCH` | `/api/v1/model-presets` | Set or clear the default: `{ "default": "<name>" }` or `{ "default": null }`. |
 | `GET` | `/api/v1/model-presets/{name}` | One preset. |
-| `PUT` | `/api/v1/model-presets/{name}` | Create (`201`) or replace (`200`): `{ "models", "description"?, "default"? }`. |
+| `PUT` | `/api/v1/model-presets/{name}` | Create (`201`) or replace (`200`): `{ "models", "description"?, "default"? }`. A description left out is removed; `default` left out keeps the preset's default status. |
 | `DELETE` | `/api/v1/model-presets/{name}` | Delete it; if it was the default, no preset is the default. |
 
 ```bash
@@ -159,7 +167,7 @@ curl -s -X PUT https://multix.zuey.me/api/v1/model-presets/fast \
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \
   -H "Authorization: Bearer $MULTIX_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "command": "fal image", "options": { "prompt": "a red fox" }, "preset": "fast" }'
+  -d '{ "command": "fal image", "args": ["a red fox"], "preset": "fast" }'
 ```
 
 ## Rules and limits

@@ -649,7 +649,7 @@ function buildDocument(origin: string): Json {
         put: {
           summary: "Create or replace a model preset",
           description:
-            "models replaces the preset's whole task map. default true makes it the default preset, false stops it being the default.",
+            "models replaces the preset's whole task map and a description left out is removed. default true makes it the default preset, false stops it being the default; left out, the preset keeps its default status.",
           operationId: "putModelPreset",
           requestBody: jsonBody(
             {

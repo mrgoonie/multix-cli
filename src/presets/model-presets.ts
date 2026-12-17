@@ -280,6 +280,53 @@ export interface PresetRunContext {
   task?: string;
   /** --provider when the caller gave one (generate, speech generate). */
   provider?: string;
+  /** Long names (no dashes) of the options and file inputs the run gives. */
+  given?: readonly string[];
+}
+
+/** Options that hand a command a source image (a first frame, a reference, a picture to edit). */
+const IMAGE_INPUTS = new Set([
+  "image",
+  "image-url",
+  "first-frame",
+  "input-image",
+  "start-image",
+  "ref-image",
+  "reference-image",
+  "file",
+]);
+/** Options that hand a command a source video. */
+const VIDEO_INPUTS = new Set([
+  "video",
+  "video-url",
+  "ref-video",
+  "reference-video",
+  "previous-video",
+]);
+
+/**
+ * The task a run of a multi-task command performs, from the inputs it gives:
+ * `fal video --image-url` is image-to-video, `fal video` alone text-to-video.
+ * A preset model of another task would get the wrong kind of request, so a
+ * run whose task cannot be told (`atlas audio` without input: speech or
+ * music?) gets no preset model at all.
+ */
+export function runTasks(tasks: readonly Task[], given: readonly string[] = []): Task[] {
+  if (tasks.length <= 1) return [...tasks];
+  const names = new Set(given);
+  const hasImage = [...IMAGE_INPUTS].some((n) => names.has(n));
+  const hasVideo = [...VIDEO_INPUTS].some((n) => names.has(n));
+  const hasAudio = names.has("audio");
+  const has = (task: Task) => tasks.includes(task);
+  if (has("upscale")) return ["upscale"];
+  if (has("lipsync") && hasVideo && hasAudio) return ["lipsync"];
+  if (has("video-edit") && hasVideo) return ["video-edit"];
+  if (has("image-to-video") && hasImage) return ["image-to-video"];
+  if (has("image-edit") && hasImage) return ["image-edit"];
+  if (has("transcription") && hasAudio) return ["transcription"];
+  if (has("video")) return ["video"];
+  if (has("image")) return ["image"];
+  return [];
 }
 
 function firstRef(
@@ -312,14 +359,20 @@ export function presetApplies(command: string): boolean {
  *   when given), passed as `--model provider:model`.
  * - `speech generate`: the first speech ref (of --provider when given); sets
  *   --provider too when it was not given.
- * - a provider command: the first ref of one of its tasks whose provider is
- *   the command's group. Commands that take any task (`fal run`) get nothing.
+ * - a provider command: the first ref whose provider is the command's group,
+ *   for the task the run performs (runTasks). Commands that take any task
+ *   (`fal run`) get nothing.
  */
 export function presetChoice(preset: ModelPreset, ctx: PresetRunContext): PresetChoice | undefined {
   const { command } = ctx;
   if (command === "generate") {
     if (!ctx.task || !isTaskKey(ctx.task)) return undefined;
-    const hit = firstRef(preset, [ctx.task], ctx.provider);
+    // `generate video --image` is an image-to-video request, `generate image --image` an edit.
+    const generic = ctx.task === "video" || ctx.task === "image";
+    const tasks = generic
+      ? runTasks([ctx.task, ctx.task === "video" ? "image-to-video" : "image-edit"], ctx.given)
+      : [ctx.task];
+    const hit = firstRef(preset, tasks, ctx.provider);
     if (!hit) return undefined;
     return { preset: preset.name, ...hit, options: { model: `${hit.provider}:${hit.model}` } };
   }
@@ -335,7 +388,7 @@ export function presetChoice(preset: ModelPreset, ctx: PresetRunContext): Preset
   const capability = COMMAND_CAPABILITIES[command];
   if (!capability || !presetApplies(command)) return undefined;
   const group = command.split(" ")[0] ?? "";
-  const hit = firstRef(preset, capability.tasks, group);
+  const hit = firstRef(preset, runTasks(capability.tasks, ctx.given), group);
   if (!hit) return undefined;
   return { preset: preset.name, ...hit, options: { model: hit.model } };
 }

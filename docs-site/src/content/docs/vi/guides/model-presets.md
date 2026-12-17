@@ -28,13 +28,21 @@ Preset được lưu ở hai nơi riêng biệt:
 
 Preset chỉ điền `--model` khi có model phù hợp:
 
-- **Lệnh của provider** (`fal image`, `gemini generate`, `openai tts`, …)
-  dùng model đầu tiên thuộc một trong các task của lệnh mà provider trùng với
+- **Lệnh của provider** (`fal image`, `gemini generate`, `openai generate-speech`, …)
+  dùng model đầu tiên, cho task mà lần chạy thực hiện, có provider trùng với
   nhóm lệnh. Ví dụ `gemini generate` (task `image`) lấy model `gemini:` đầu
   tiên trong danh sách `image` của preset và bỏ qua các mục `fal:`.
+- Lệnh phục vụ nhiều task sẽ xác định task từ đầu vào: có ảnh nguồn
+  (`--image`, `--image-url`, `--first-frame`, …) thì `fal video` là lần chạy
+  `image-to-video` và `toapis image` là `image-edit`; không có thì là `video` và
+  `image`. Lần chạy không xác định được task (`atlas audio` không có `--audio`:
+  giọng nói hay nhạc?) sẽ không nhận model từ preset.
 - **`multix generate <task>`** dùng model đầu tiên của task đó, hoặc model đầu
   tiên của `--provider` khi bạn truyền, và truyền nó dưới dạng
-  `--model provider:model`.
+  `--model provider:model`. `generate video --image …` tìm trong
+  `image-to-video`, còn `generate image --image …` tìm trong `image-edit`. Chỉ
+  bản thân `generate` lấy preset: lệnh của provider mà nó chạy không tự chọn
+  thêm model nào.
 - **`multix speech generate`** dùng model `speech` đầu tiên (của `--provider`
   khi có) và đặt luôn `--provider` theo model đó khi bạn không truyền.
 - Các lệnh chạy model bất kỳ, như `fal run` và `atlas run`, không bao giờ bị
@@ -148,7 +156,7 @@ cùng kho lưu với `multix_presets`.
 | `GET` | `/api/v1/model-presets` | Mọi preset và preset mặc định (không có `default` khi chưa có preset mặc định). |
 | `PATCH` | `/api/v1/model-presets` | Đặt hoặc bỏ preset mặc định: `{ "default": "<name>" }` hoặc `{ "default": null }`. |
 | `GET` | `/api/v1/model-presets/{name}` | Một preset. |
-| `PUT` | `/api/v1/model-presets/{name}` | Tạo (`201`) hoặc thay thế (`200`): `{ "models", "description"?, "default"? }`. |
+| `PUT` | `/api/v1/model-presets/{name}` | Tạo (`201`) hoặc thay thế (`200`): `{ "models", "description"?, "default"? }`. Bỏ `description` thì mô tả bị xóa; bỏ `default` thì giữ nguyên trạng thái mặc định của preset. |
 | `DELETE` | `/api/v1/model-presets/{name}` | Xóa preset; nếu đó là preset mặc định thì sau đó không còn preset mặc định. |
 
 ```bash
@@ -160,7 +168,7 @@ curl -s -X PUT https://multix.zuey.me/api/v1/model-presets/fast \
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \
   -H "Authorization: Bearer $MULTIX_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{ "command": "fal image", "options": { "prompt": "a red fox" }, "preset": "fast" }'
+  -d '{ "command": "fal image", "args": ["a red fox"], "preset": "fast" }'
 ```
 
 ## Quy tắc và giới hạn

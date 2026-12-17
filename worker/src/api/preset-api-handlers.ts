@@ -67,7 +67,8 @@ export async function routeModelPresets(
     }
     const result = await store.save(name, {
       models: body.models,
-      description: body.description,
+      // A replace: a description left out is removed, like a task left out of models.
+      description: body.description ?? null,
       ...(body.default !== undefined ? { default: body.default } : {}),
     });
     return json(result.created ? 201 : 200, {

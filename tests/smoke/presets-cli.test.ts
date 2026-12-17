@@ -184,4 +184,34 @@ describe("presets (smoke)", { timeout: 20_000 }, () => {
     const bad = await cli(["presets", "set", "x", "-m", "image=no-provider"]);
     expect(bad.exitCode).not.toBe(0);
   });
+
+  it("does not let the provider command inside generate pick a model for another task", async () => {
+    const only = await cli([
+      "presets",
+      "set",
+      "i2v",
+      "-m",
+      "image-to-video=fal:fal-ai/i2v-model",
+      "--default",
+    ]);
+    expect(only.exitCode, only.stderr).toBe(0);
+    const r = await cli(
+      ["generate", "video", "waves", "--provider", "fal", "--dry-run", "--json"],
+      { FAL_KEY: "test-not-a-key" },
+    );
+    const out = json(r.stdout);
+    expect(out.preset).toBeUndefined();
+    expect(out.model_requested).not.toBe("fal-ai/i2v-model");
+  });
+
+  it("warns and runs without presets when the presets file is not JSON", async () => {
+    fs.writeFileSync(file, "{ not json");
+    const r = await cli(["gemini", "generate", "--prompt", "a fox", "--dry-run", "--json"]);
+    expect(r.exitCode, r.stderr).toBe(0);
+    expect(json(r.stdout).preset).toBeUndefined();
+    const named = await cli(["gemini", "generate", "--prompt", "a fox", "--dry-run", "--json"], {
+      MULTIX_PRESET: "fast",
+    });
+    expect(named.exitCode).not.toBe(0);
+  });
 });

@@ -12,7 +12,7 @@ import {
 import { type JobSpec, type JobView, SERVER_AT_CAPACITY_ERROR } from "../src/jobs/job-protocol.js";
 import { type JobToolsContext, NO_STORAGE_NOTE, outputKeyPrefix } from "../src/jobs/job-runner.js";
 import { type JobBackend, JobStore } from "../src/jobs/job-store.js";
-import { PresetStore } from "../src/presets/preset-store.js";
+import { PresetStore, withPresetModel } from "../src/presets/preset-store.js";
 import { fakeKv } from "./fake-kv.js";
 import legacySchemas from "./fixtures/legacy-tool-input-schemas.json";
 import { callTool, fullEnv, rpc } from "./helpers.js";
@@ -826,5 +826,32 @@ describe("model presets over MCP", () => {
     expect(
       (await call("multix_presets", { action: "delete", name: "fast" })).structuredContent.deleted,
     ).toBe("fast");
+  });
+
+  it("tells image-to-video from text-to-video by the run's inputs, and matches --provider", async () => {
+    const presets = new PresetStore(fakeKv(), "gh-1");
+    await presets.save("v", {
+      models: {
+        video: "fal:fal-ai/t2v-model",
+        "image-to-video": "fal:fal-ai/i2v-model",
+        speech: ["openai:tts-1", "elevenlabs:eleven_v3"],
+      },
+      default: true,
+    });
+    const at = (request: Parameters<typeof withPresetModel>[0]) =>
+      withPresetModel(request, presets).then((r) => r.request.options);
+    expect(await at({ command: "fal video", args: ["waves"] })).toMatchObject({
+      model: "fal-ai/t2v-model",
+    });
+    expect(
+      await at({
+        command: "fal video",
+        args: ["waves"],
+        inputs: { "image-url": "https://example.com/a.png" },
+      }),
+    ).toMatchObject({ model: "fal-ai/i2v-model" });
+    expect(
+      await at({ command: "speech generate", options: { provider: "elevenlabs", text: "hi" } }),
+    ).toEqual({ provider: "elevenlabs", text: "hi", model: "eleven_v3" });
   });
 });
