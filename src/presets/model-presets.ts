@@ -295,6 +295,13 @@ const IMAGE_INPUTS = new Set([
   "reference-image",
   "file",
 ]);
+/**
+ * Commands whose image option is not a first frame: `toapis video --image` is
+ * a reference image for a text-to-video run; its first frame is --first-frame.
+ */
+const COMMAND_IMAGE_INPUTS: Readonly<Record<string, ReadonlySet<string>>> = {
+  "toapis video": new Set(["first-frame"]),
+};
 /** Options that hand a command a source video. */
 const VIDEO_INPUTS = new Set([
   "video",
@@ -311,15 +318,20 @@ const VIDEO_INPUTS = new Set([
  * run whose task cannot be told (`atlas audio` without input: speech or
  * music?) gets no preset model at all.
  */
-export function runTasks(tasks: readonly Task[], given: readonly string[] = []): Task[] {
+export function runTasks(
+  tasks: readonly Task[],
+  given: readonly string[] = [],
+  imageInputs: ReadonlySet<string> = IMAGE_INPUTS,
+): Task[] {
   if (tasks.length <= 1) return [...tasks];
   const names = new Set(given);
-  const hasImage = [...IMAGE_INPUTS].some((n) => names.has(n));
+  const hasImage = [...imageInputs].some((n) => names.has(n));
   const hasVideo = [...VIDEO_INPUTS].some((n) => names.has(n));
   const hasAudio = names.has("audio");
   const has = (task: Task) => tasks.includes(task);
   if (has("upscale")) return ["upscale"];
-  if (has("lipsync") && hasVideo && hasAudio) return ["lipsync"];
+  // A face to animate (video or still image) plus the line it speaks.
+  if (has("lipsync") && hasAudio && (hasVideo || hasImage)) return ["lipsync"];
   if (has("video-edit") && hasVideo) return ["video-edit"];
   if (has("image-to-video") && hasImage) return ["image-to-video"];
   if (has("image-edit") && hasImage) return ["image-edit"];
@@ -388,7 +400,8 @@ export function presetChoice(preset: ModelPreset, ctx: PresetRunContext): Preset
   const capability = COMMAND_CAPABILITIES[command];
   if (!capability || !presetApplies(command)) return undefined;
   const group = command.split(" ")[0] ?? "";
-  const hit = firstRef(preset, runTasks(capability.tasks, ctx.given), group);
+  const tasks = runTasks(capability.tasks, ctx.given, COMMAND_IMAGE_INPUTS[command]);
+  const hit = firstRef(preset, tasks, group);
   if (!hit) return undefined;
   return { preset: preset.name, ...hit, options: { model: hit.model } };
 }

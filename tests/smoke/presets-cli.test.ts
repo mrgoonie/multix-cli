@@ -213,5 +213,10 @@ describe("presets (smoke)", { timeout: 20_000 }, () => {
       MULTIX_PRESET: "fast",
     });
     expect(named.exitCode).not.toBe(0);
+    const off = await cli(["gemini", "generate", "--prompt", "a fox", "--dry-run"], {
+      MULTIX_PRESET: "none",
+    });
+    expect(off.exitCode, off.stderr).toBe(0);
+    expect(off.stderr).not.toContain("Model presets not used");
   });
 });

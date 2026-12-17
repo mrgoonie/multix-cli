@@ -40,6 +40,8 @@ function given(action: Command, attribute: string): boolean {
  * still has to be found, so that case fails.
  */
 function presetBook(selected: string | undefined): PresetBook | undefined {
+  // Presets switched off for this run: the file is not read (nor warned about).
+  if (selected?.trim() === NO_PRESET) return undefined;
   try {
     return readPresetFile();
   } catch (error) {

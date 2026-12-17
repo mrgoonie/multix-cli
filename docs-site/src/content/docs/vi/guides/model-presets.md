@@ -34,7 +34,9 @@ Preset chỉ điền `--model` khi có model phù hợp:
   tiên trong danh sách `image` của preset và bỏ qua các mục `fal:`.
 - Lệnh phục vụ nhiều task sẽ xác định task từ đầu vào: có ảnh nguồn
   (`--image`, `--image-url`, `--first-frame`, …) thì `fal video` là lần chạy
-  `image-to-video` và `toapis image` là `image-edit`; không có thì là `video` và
+  `image-to-video` và `toapis image` là `image-edit` (`toapis video` chỉ tính
+  `--first-frame`: `--image` của nó là ảnh tham chiếu), ảnh hoặc video nguồn kèm
+  `--audio` khiến `sume video` là lần chạy `lipsync`; không có thì là `video` và
   `image`. Lần chạy không xác định được task (`atlas audio` không có `--audio`:
   giọng nói hay nhạc?) sẽ không nhận model từ preset.
 - **`multix generate <task>`** dùng model đầu tiên của task đó, hoặc model đầu

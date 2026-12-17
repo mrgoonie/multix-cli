@@ -34,7 +34,9 @@ A preset only fills in `--model` when it has a matching model:
   `gemini:` model in the preset's `image` list and skips `fal:` entries.
 - A command that serves several tasks takes the task from its inputs: a source
   image (`--image`, `--image-url`, `--first-frame`, …) makes `fal video` an
-  `image-to-video` run and `toapis image` an `image-edit` run; without one they
+  `image-to-video` run and `toapis image` an `image-edit` run (`toapis video`
+  counts only `--first-frame`: its `--image` is a reference image), a source
+  image or video with `--audio` makes `sume video` a `lipsync` run; without one they
   are `video` and `image` runs. A run whose task cannot be told (`atlas audio`
   without `--audio`: speech or music?) gets no preset model.
 - **`multix generate <task>`** uses the first model for that task, or the

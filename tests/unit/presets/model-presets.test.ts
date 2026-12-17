@@ -173,6 +173,10 @@ describe("model presets", () => {
     expect(
       runTasks(["video", "image-to-video", "video-edit", "lipsync"], ["video", "audio"]),
     ).toEqual(["lipsync"]);
+    // Image lip-sync: a still face plus the line it speaks.
+    expect(
+      runTasks(["video", "image-to-video", "video-edit", "lipsync"], ["image", "audio"]),
+    ).toEqual(["lipsync"]);
     expect(runTasks(["video", "image-to-video", "video-edit"], ["ref-video"])).toEqual([
       "video-edit",
     ]);
@@ -192,6 +196,14 @@ describe("model presets", () => {
     expect(
       presetChoice(preset, { command: "generate", task: "video", given: ["image"] })?.options,
     ).toEqual({ model: "fal:i2v-model" });
+    // `toapis video --image` is a reference image; --first-frame makes it image-to-video.
+    const toapis = savePreset(emptyBook(), "t", {
+      models: { video: "toapis:t2v", "image-to-video": "toapis:i2v" },
+    }).preset;
+    expect(presetChoice(toapis, { command: "toapis video", given: ["image"] })?.model).toBe("t2v");
+    expect(presetChoice(toapis, { command: "toapis video", given: ["first-frame"] })?.model).toBe(
+      "i2v",
+    );
     const onlyI2v = savePreset(emptyBook(), "i", {
       models: { "image-to-video": "fal:i2v-model" },
     }).preset;
