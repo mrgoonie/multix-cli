@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.35.0-beta](https://github.com/mrgoonie/multix-cli/compare/v1.34.0-beta...v1.35.0-beta) (2026-12-17)
+
+
+### Added
+
+* **meta:** add Meta Model API provider with Muse Image, Muse Video, Muse Voice Transcribe and SAM 3.1, plus a live Meta model catalogue ([#686](https://github.com/mrgoonie/multix-cli/issues/686)) ([75325a8](https://github.com/mrgoonie/multix-cli/commit/75325a83bc6cd526e9b7a15af46a6531a8f0b605))
+
 ## [1.34.0-beta](https://github.com/mrgoonie/multix-cli/compare/v1.33.0...v1.34.0-beta) (2026-12-17)
 
 
