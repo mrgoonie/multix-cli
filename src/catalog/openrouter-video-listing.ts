@@ -10,7 +10,7 @@
  */
 
 import type { Task } from "../capabilities/capability-types.js";
-import { type FetchFn, releaseDate } from "../capabilities/model-discovery.js";
+import { type FetchFn, catalogText, releaseDate } from "../capabilities/model-discovery.js";
 import type { ListedPrice, LiveListing, LiveSource } from "./live-listings.js";
 
 export const OPENROUTER_VIDEO_URL = "https://openrouter.ai/api/v1/videos/models";
@@ -31,7 +31,9 @@ export function videoSkuUnit(sku: string): string | null {
 export function videoSkuPrices(skus: unknown): ListedPrice[] {
   if (!skus || typeof skus !== "object") return [];
   const out: ListedPrice[] = [];
-  for (const [label, raw] of Object.entries(skus as Record<string, unknown>)) {
+  for (const [key, raw] of Object.entries(skus as Record<string, unknown>)) {
+    const label = catalogText(key);
+    if (!label) continue;
     const value =
       typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
     if (!Number.isFinite(value) || value <= 0) continue;
@@ -71,16 +73,18 @@ export async function readOpenRouterVideo(
     const body = (await res.json()) as { data?: OpenRouterVideoModel[] };
     if (!Array.isArray(body.data)) throw new Error("OpenRouter video listing has no data list");
     for (const m of body.data) {
-      if (typeof m.id !== "string" || !m.id) continue;
+      const id = catalogText(m.id);
+      if (!id) continue;
+      const name = catalogText(m.name);
       const prices = videoSkuPrices(m.pricing_skus);
       const released = releaseDate(m.created);
       const tasks: Task[] = takesImage(m) ? ["video", "image-to-video"] : ["video"];
       for (const task of tasks) {
         listings.push({
           provider: "openrouter",
-          model: m.id,
+          model: id,
           task,
-          ...(typeof m.name === "string" && m.name ? { name: m.name } : {}),
+          ...(name ? { name } : {}),
           ...(released ? { released_at: released } : {}),
           prices,
         });

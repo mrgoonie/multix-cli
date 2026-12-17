@@ -21,9 +21,11 @@ import {
   withReleaseDates,
 } from "./catalog-build.js";
 import { CATALOG_SCHEMA, type QuoteRequest, type RateCard } from "./catalog-types.js";
+import type { Offering } from "./catalog-types.js";
 import type { LiveListing } from "./live-listings.js";
 import {
   type FallbackSource,
+  needsFallback,
   openRouterIndex,
   withOpenRouterFallback,
 } from "./openrouter-fallback.js";
@@ -164,4 +166,26 @@ export function catalogQuery(
     offerings: sortOfferings(rows, sort).map(withReady),
     ...fallbackSource,
   };
+}
+
+/**
+ * catalogQuery with the OpenRouter price fallback: `load` (which may read the
+ * network) runs only for the models and show views, and only when a returned
+ * offering has no price of its own, so a request that needs no fallback (or
+ * names no offering) never waits on OpenRouter. `price_fallback` is then
+ * present exactly when some offering needed it.
+ */
+export async function catalogQueryWithFallback(
+  q: CatalogQuery,
+  ready: (provider: string) => boolean,
+  groups: readonly string[],
+  load: () => Promise<NonNullable<CatalogQuery["openrouter"]>>,
+  releases?: ReleaseLookup,
+  keyRows?: (provider: string) => readonly (readonly string[])[] | undefined,
+): Promise<Record<string, unknown>> {
+  const base = catalogQuery(q, ready, groups, releases, keyRows);
+  if (q.view !== "models" && q.view !== "show") return base;
+  const rows = (q.view === "show" ? [base.offering] : base.offerings) as Offering[];
+  if (!rows.some((o) => needsFallback(o))) return base;
+  return catalogQuery({ ...q, openrouter: await load() }, ready, groups, releases, keyRows);
 }

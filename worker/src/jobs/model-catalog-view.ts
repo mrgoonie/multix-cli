@@ -17,6 +17,7 @@ import {
   CATALOG_VIEWS,
   type CatalogQuery,
   catalogQuery,
+  catalogQueryWithFallback,
 } from "../../../src/catalog/catalog-query.js";
 import { ValidationError } from "../../../src/core/errors.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
@@ -72,12 +73,11 @@ export async function modelCatalogPayloadAsync(
   }
   const releases = query.sort === "released" ? await liveReleaseLookup(fetchFn) : undefined;
   // models and show add OpenRouter's price where an offering's own price is unknown.
-  const openrouter =
-    query.view === "models" || query.view === "show" ? await openRouterPrices(fetchFn) : undefined;
-  return catalogQuery(
-    { ...(query as CatalogQuery), ...(openrouter ? { openrouter } : {}) },
+  return catalogQueryWithFallback(
+    query as CatalogQuery,
     ready,
     Object.keys(GROUP_KEYS),
+    () => openRouterPrices(fetchFn),
     releases,
   );
 }

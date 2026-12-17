@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LiveListing } from "../../../src/catalog/live-listings.js";
 import {
   candidateIds,
+  mergePartial,
   normalizeModelId,
   openRouterFallback,
   openRouterIndex,
@@ -69,5 +70,25 @@ describe("openRouterFallback", () => {
     expect(openRouterFallback(index, "replicate", "acme/unpriced")).toBeUndefined();
     expect(openRouterFallback(index, "replicate", "google/veo-3.1")).toBeUndefined();
     expect(openRouterFallback(index, "openrouter", "meta/muse-image-2")).toBeUndefined();
+  });
+
+  it("refuses two candidates that name different OpenRouter models", () => {
+    const both = openRouterIndex([or("bytedance/seedance-9"), or("bytedance-seed/seedance-9")]);
+    expect(openRouterFallback(both, "byteplus", "seedance-9")).toBeUndefined();
+    const one = openRouterIndex([or("bytedance-seed/seedance-9")]);
+    expect(openRouterFallback(one, "byteplus", "seedance-9")?.model).toBe(
+      "bytedance-seed/seedance-9",
+    );
+  });
+});
+
+describe("mergePartial", () => {
+  it("keeps the earlier copy's models that a partial refresh did not return", () => {
+    const fresh = [or("meta/muse-image-2", [{ label: "image_output", usd: 2, unit: null }])];
+    const previous = [or("meta/muse-image-2"), or("meta/muse-video-2")];
+    expect(mergePartial(fresh, previous).map((l) => [l.model, l.prices[0]?.usd])).toEqual([
+      ["meta/muse-image-2", 2],
+      ["meta/muse-video-2", 0.00003],
+    ]);
   });
 });

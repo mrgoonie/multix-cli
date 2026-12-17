@@ -175,6 +175,35 @@ describe("OpenRouter price fallback", () => {
     resetOpenRouterPrices();
   });
 
+  it("reads OpenRouter only when an offering lacks its own price", async () => {
+    const { modelCatalogPayloadAsync } = await import("../src/jobs/model-catalog-view.js");
+    const calls: string[] = [];
+    const priced = (await modelCatalogPayloadAsync(
+      {},
+      { view: "models", task: "video", priced: true },
+      orFetch(calls),
+    )) as Json;
+    expect(priced.price_fallback).toBeUndefined();
+    await expect(
+      modelCatalogPayloadAsync({}, { view: "show", offering: "fal:no/such-model" }, orFetch(calls)),
+    ).rejects.toThrow(/No offering/);
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps the earlier copy's models when one listing fails", async () => {
+    const { openRouterPrices } = await import("../src/jobs/openrouter-prices.js");
+    await openRouterPrices(orFetch([]), 0);
+    const videoDown = (async (input: string | URL | Request) =>
+      String(input).includes("videos/models")
+        ? new Response("down", { status: 503 })
+        : new Response(JSON.stringify({ data: [] }))) as typeof fetch;
+    const partial = await openRouterPrices(videoDown, 2 * 60 * 60 * 1000);
+    expect(partial.source).toMatchObject({ state: "fresh", detail: "1 listing(s) unavailable" });
+    expect(partial.listings.some((l) => l.model === "meta/muse-video-2")).toBe(true);
+    const again = await openRouterPrices(videoDown, 2 * 60 * 60 * 1000 + 11 * 60 * 1000);
+    expect(again.source.state).toBe("fresh");
+  });
+
   it("keeps the last good copy when OpenRouter cannot be read, and says so", async () => {
     const { openRouterPrices, resetOpenRouterPrices } = await import(
       "../src/jobs/openrouter-prices.js"

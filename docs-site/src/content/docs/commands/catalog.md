@@ -108,11 +108,14 @@ with OpenRouter's `meta/muse-image-2`. The web page, `/models.json`,
   labelled "OpenRouter price" (JSON: `openrouter_fallback` with `model`,
   `prices` and `url`), its `price_status` is unchanged, and multix never uses it
   for `--priced`, `compare`, budgets or receipts.
-- JSON payloads of `models` and `show` carry `price_fallback` (`state`:
-  `fresh`, `cached`, `stale`, `unavailable` or `off`, with `fetched_at`). The
-  CLI reads OpenRouter's public listings with no key and caches them in
-  `~/.multix/cache/models/openrouter-prices.json` for `MULTIX_MODELS_TTL`; the
-  server keeps them for an hour. `--no-price-fallback` or
+- OpenRouter is read only when a `models` or `show` answer has an offering
+  without its own price; that payload then carries `price_fallback` (`state`:
+  `fresh`, `cached`, `stale`, `unavailable` or `off`, with `fetched_at`, and a
+  `detail` when some listings could not be read). The listings are public and
+  read with no key, in parallel, at most five seconds each. The CLI caches them
+  in `~/.multix/cache/models/openrouter-prices.json` for `MULTIX_MODELS_TTL`
+  (an hour when some listings failed; their models are kept from the copy
+  before); the server keeps them for an hour. `--no-price-fallback` or
   `MULTIX_OPENROUTER_FALLBACK=off` skips the read.
 
 ## Compare

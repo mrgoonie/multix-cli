@@ -106,10 +106,13 @@ và `GET /api/v1/model-catalog` (view `models` và `show`) đều dùng cùng m�
   "Giá OpenRouter" (JSON: `openrouter_fallback` gồm `model`, `prices` và `url`),
   `price_status` giữ nguyên, và multix không bao giờ dùng nó cho `--priced`,
   `compare`, ngân sách hay hoá đơn.
-- Payload JSON của `models` và `show` có `price_fallback` (`state`: `fresh`,
-  `cached`, `stale`, `unavailable` hoặc `off`, kèm `fetched_at`). CLI đọc listing
-  công khai của OpenRouter, không gửi key, và cache ở
-  `~/.multix/cache/models/openrouter-prices.json` trong `MULTIX_MODELS_TTL`; server
+- Chỉ đọc OpenRouter khi câu trả lời `models` hoặc `show` có offering chưa có giá
+  của chính nó; khi đó payload có `price_fallback` (`state`: `fresh`, `cached`,
+  `stale`, `unavailable` hoặc `off`, kèm `fetched_at`, và `detail` khi một số
+  listing không đọc được). Listing là công khai, đọc không gửi key, song song,
+  mỗi listing tối đa năm giây. CLI cache ở
+  `~/.multix/cache/models/openrouter-prices.json` trong `MULTIX_MODELS_TTL` (một
+  giờ khi một số listing lỗi; model của chúng được giữ từ bản trước đó); server
   giữ trong một giờ. `--no-price-fallback` hoặc `MULTIX_OPENROUTER_FALLBACK=off`
   bỏ qua bước đọc này.
 

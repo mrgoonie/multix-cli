@@ -16,6 +16,7 @@ import {
   type CatalogQuery,
   type CatalogView,
   catalogQuery,
+  catalogQueryWithFallback,
   quoteRequestOf,
 } from "../../catalog/catalog-query.js";
 import {
@@ -277,14 +278,11 @@ function registerBrowse(catalog: Command): void {
       "Do not add OpenRouter's price where an offering's own price is unknown (no network read)",
     )
     .action(async (opts: FilterFlags & { priceFallback?: boolean }) => {
-      const payload = catalogQuery(
-        {
-          ...queryOf("models", opts),
-          rate_cards: await liveCards(opts),
-          openrouter: await openRouterForCatalog(opts.priceFallback !== false),
-        },
+      const payload = await catalogQueryWithFallback(
+        { ...queryOf("models", opts), rate_cards: await liveCards(opts) },
         groupReady,
         PROVIDER_GROUPS,
+        () => openRouterForCatalog(opts.priceFallback !== false),
         opts.sort === "released" ? cachedReleaseLookup() : undefined,
       );
       if (run.json) return console.log(JSON.stringify(payload));

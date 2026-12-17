@@ -89,14 +89,19 @@ export function openRouterFallback(
   model: string,
 ): OpenRouterFallback | undefined {
   if (provider === "openrouter") return undefined;
+  // Every candidate is looked up: two candidates that name different OpenRouter
+  // models (bytedance/x and bytedance-seed/x) are as ambiguous as one that does.
+  const ids = new Set<string>();
+  let prices: ListedPrice[] = [];
   for (const id of candidateIds(provider, model)) {
     const hit = index.get(normalizeModelId(id));
     if (!hit) continue;
-    if (hit.ids.size !== 1) return undefined;
-    const orId = [...hit.ids][0] as string;
-    return { model: orId, prices: hit.prices, url: `https://openrouter.ai/${orId}` };
+    for (const orId of hit.ids) ids.add(orId);
+    prices = hit.prices;
   }
-  return undefined;
+  if (ids.size !== 1) return undefined;
+  const orId = [...ids][0] as string;
+  return { model: orId, prices, url: `https://openrouter.ai/${orId}` };
 }
 
 /** Rows whose own price is unknown: no rate in force (and, for listing rows, no listed price). */
@@ -121,6 +126,22 @@ export function withOpenRouterFallback<
   });
 }
 
+/** Longest wait for one OpenRouter listing read by the fallback (the reads run in parallel). */
+export const FALLBACK_TIMEOUT_MS = 5_000;
+
+/**
+ * Merge a refresh in which some listings failed with the last good copy: the
+ * failed endpoints' models are kept from `previous`, so one failing endpoint
+ * does not drop their fallback until the next refresh.
+ */
+export function mergePartial(
+  fresh: readonly LiveListing[],
+  previous: readonly LiveListing[] = [],
+): LiveListing[] {
+  const seen = new Set(fresh.map((l) => l.model));
+  return [...fresh, ...previous.filter((l) => !seen.has(l.model))];
+}
+
 /** Where the fallback prices came from, for a payload to state next to them. */
 export interface FallbackSource {
   provider: "openrouter";
@@ -139,7 +160,13 @@ export async function readOpenRouterPrices(
   now: Date = new Date(),
 ): Promise<{ fetched_at: string; listings: LiveListing[]; sources: LiveSource[] }> {
   const at = now.toISOString();
-  const parts = await Promise.all([readOpenRouter(fetchFn, at), readOpenRouterVideo(fetchFn, at)]);
+  // A display-only fallback must not hold a catalogue answer for long.
+  const quick: FetchFn = (input, init) => {
+    const limit = AbortSignal.timeout(FALLBACK_TIMEOUT_MS);
+    const signal = init?.signal ? AbortSignal.any([init.signal, limit]) : limit;
+    return fetchFn(input, { ...init, signal });
+  };
+  const parts = await Promise.all([readOpenRouter(quick, at), readOpenRouterVideo(quick, at)]);
   return {
     fetched_at: at,
     listings: parts.flatMap((p) => p.listings),

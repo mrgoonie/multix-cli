@@ -720,22 +720,13 @@ describe("REST API model catalogue", () => {
     );
     expect(seedance?.total_usd).toBeCloseTo(4.6224, 4);
 
-    // The models view reads OpenRouter's listings for its price fallback: keep it offline here.
-    const { resetOpenRouterPrices } = await import("../src/jobs/openrouter-prices.js");
-    resetOpenRouterPrices();
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
-      String(input instanceof Request ? input.url : input).includes("openrouter.ai")
-        ? new Response("down", { status: 503 })
-        : realFetch(input, init)) as typeof fetch;
-    try {
-      const models = await body(await api(browser, key, "/model-catalog?task=video&priced=true"));
-      expect(models.offerings.length).toBeGreaterThan(0);
-      expect(models.price_fallback).toMatchObject({ provider: "openrouter", state: "unavailable" });
-    } finally {
-      globalThis.fetch = realFetch;
-      resetOpenRouterPrices();
-    }
+    // Every row is priced, so the OpenRouter fallback is not needed and not read.
+    const models = await body(await api(browser, key, "/model-catalog?task=video&priced=true"));
+    expect(models.offerings.length).toBeGreaterThan(0);
+    expect(models.price_fallback).toBeUndefined();
+    // Rows without a price ask OpenRouter (offline in tests) and say it was unavailable.
+    const meta = await body(await api(browser, key, "/model-catalog?provider=meta"));
+    expect(meta.price_fallback).toMatchObject({ provider: "openrouter", state: "unavailable" });
     expect((await api(browser, key, "/model-catalog?duration_s=abc&view=compare")).status).toBe(
       400,
     );

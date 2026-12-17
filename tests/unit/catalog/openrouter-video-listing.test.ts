@@ -51,6 +51,11 @@ describe("readOpenRouterVideo", () => {
               input_modalities: [{ type: "text" }, { type: "image" }],
             },
             { id: "acme/text-only", pricing_skus: {}, input_modalities: [{ type: "text" }] },
+            {
+              id: "acme/\u001b[31mred",
+              name: "Bad\u0007 name",
+              pricing_skus: { "per\u001bsecond": "1" },
+            },
             { name: "no id" },
           ],
         }),
@@ -70,13 +75,19 @@ describe("readOpenRouterVideo", () => {
       task: "video",
       prices: [],
     });
+    // Control characters from the listing never reach the terminal.
+    expect(listings.find((l) => l.model === "acme/[31mred")).toMatchObject({
+      name: "Bad name",
+      prices: [{ label: "persecond", usd: 1, unit: "second" }],
+    });
+    expect(JSON.stringify(listings)).not.toMatch(/\\u00(1b|07)/);
     expect(sources).toEqual([
       {
         provider: "openrouter",
         url: OPENROUTER_VIDEO_URL,
         state: "fresh",
         fetched_at: at,
-        count: 3,
+        count: 4,
       },
     ]);
   });

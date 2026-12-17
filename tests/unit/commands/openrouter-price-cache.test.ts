@@ -62,6 +62,80 @@ describe("cachedOpenRouterPrices", () => {
     expect(gone).toMatchObject({ listings: [], source: { state: "unavailable" } });
   });
 
+  it("keeps the earlier copy's models when one listing fails, for an hour at most", async () => {
+    const t0 = Date.parse("2026-12-17T00:00:00Z");
+    const full = (async (input: string | URL | Request) =>
+      String(input).includes("videos/models")
+        ? new Response(
+            JSON.stringify({
+              data: [{ id: "meta/muse-video-2", pricing_skus: { duration_seconds: "0.08" } }],
+            }),
+          )
+        : new Response(JSON.stringify({ data: [] }))) as unknown as typeof fetch;
+    await cachedOpenRouterPrices({ fetchFn: full, dir, now: () => t0 });
+    const videoDown = (async (input: string | URL | Request) =>
+      String(input).includes("videos/models")
+        ? new Response("down", { status: 503 })
+        : new Response(
+            JSON.stringify({
+              data: [{ id: "meta/muse-image-2", pricing: { image_output: "0.0000024" } }],
+            }),
+          )) as unknown as typeof fetch;
+    const t1 = t0 + 2 * 24 * 60 * 60 * 1000;
+    const partial = await cachedOpenRouterPrices({ fetchFn: videoDown, dir, now: () => t1 });
+    expect(partial.source).toMatchObject({ state: "fresh", detail: "1 listing(s) unavailable" });
+    expect(new Set(partial.listings.map((l) => l.model))).toEqual(
+      new Set(["meta/muse-image-2", "meta/muse-video-2"]),
+    );
+    const calls: string[] = [];
+    const soon = await cachedOpenRouterPrices({
+      fetchFn: fakeFetch(calls),
+      dir,
+      now: () => t1 + 1000,
+    });
+    expect(soon.source).toMatchObject({ state: "cached", detail: "1 listing(s) unavailable" });
+    expect(calls).toEqual([]);
+    const later = await cachedOpenRouterPrices({
+      fetchFn: fakeFetch(calls),
+      dir,
+      now: () => t1 + 2 * 60 * 60 * 1000,
+    });
+    expect(later.source.state).toBe("fresh");
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it("drops cached entries that carry control characters", async () => {
+    fs.writeFileSync(
+      path.join(dir, "openrouter-prices.json"),
+      JSON.stringify({
+        schema: "multix.openrouter-prices/v1",
+        fetched_at: new Date().toISOString(),
+        listings: [
+          {
+            provider: "openrouter",
+            model: "a/\u001b[2Jx",
+            task: "image",
+            prices: [{ label: "p", usd: 1, unit: null }],
+          },
+          {
+            provider: "openrouter",
+            model: "a/ok",
+            task: "image",
+            prices: [{ label: "p\u0007", usd: 1, unit: null }],
+          },
+          {
+            provider: "openrouter",
+            model: "a/good",
+            task: "image",
+            prices: [{ label: "p", usd: 1, unit: null }],
+          },
+        ],
+      }),
+    );
+    const got = await cachedOpenRouterPrices({ fetchFn: fakeFetch([], false), dir });
+    expect(got.listings.map((l) => l.model)).toEqual(["a/good"]);
+  });
+
   it("is turned off by MULTIX_OPENROUTER_FALLBACK", () => {
     expect(openRouterFallbackEnabled({})).toBe(true);
     for (const v of ["off", "0", "false", "NO"])
