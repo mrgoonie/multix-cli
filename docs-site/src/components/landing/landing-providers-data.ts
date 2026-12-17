@@ -42,6 +42,10 @@ import {
   VIDEO_MODEL_DEFAULT as GEMINI_VIDEO_MODEL,
 } from "../../../../src/providers/gemini/models.ts";
 import { AVATAR_ENGINES, HEYGEN_VIDEO_MODEL } from "../../../../src/providers/heygen/models.ts";
+import {
+  DEFAULT_ITERACOMPUTE_IMAGE_MODEL,
+  ITERACOMPUTE_VERIFIED_IMAGE_MODELS,
+} from "../../../../src/providers/iteracompute/models.ts";
 import { LEONARDO_VIDEO_MODELS } from "../../../../src/providers/leonardo/models.ts";
 import {
   MINIMAX_IMAGE_MODELS,
@@ -305,6 +309,24 @@ const SOURCES: readonly ProviderSource[] = [
     name: "ToAPIs",
     slug: "toapis",
     models: [DEFAULT_TOAPIS_IMAGE_MODEL, DEFAULT_TOAPIS_VIDEO_MODEL],
+  },
+  {
+    group: "iteracompute",
+    name: "IteraCompute",
+    slug: "iteracompute",
+    models: [
+      DEFAULT_ITERACOMPUTE_IMAGE_MODEL,
+      listed(
+        ITERACOMPUTE_VERIFIED_IMAGE_MODELS,
+        "gemini/gemini-nano-banana-2.1",
+        "ITERACOMPUTE_VERIFIED_IMAGE_MODELS",
+      ),
+      listed(
+        ITERACOMPUTE_VERIFIED_IMAGE_MODELS,
+        "qwen/qwen-image-3.0-pro",
+        "ITERACOMPUTE_VERIFIED_IMAGE_MODELS",
+      ),
+    ],
   },
 ];
 

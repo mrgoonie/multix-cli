@@ -32,6 +32,7 @@ import {
 import { FAL_ROUTING } from "../providers/fal/models.js";
 import { listGeminiKeys } from "../providers/gemini/key-pool.js";
 import { HEYGEN_ROUTING } from "../providers/heygen/models.js";
+import { ITERACOMPUTE_ROUTING } from "../providers/iteracompute/models.js";
 import { LEONARDO_ROUTING } from "../providers/leonardo/models.js";
 import { checkCodexAuthenticated } from "../providers/openai/codex-image-driver.js";
 import { REPLICATE_ROUTING } from "../providers/replicate/models.js";
@@ -92,6 +93,7 @@ const BASE_URL_ROUTING: readonly BaseUrlRouting[] = [
   TOPVIEW_ROUTING,
   TOPVIEW_PLATFORM_ROUTING,
   TOAPIS_ROUTING,
+  ITERACOMPUTE_ROUTING,
 ];
 
 export type ReportLine = { level: "info" | "warn"; message: string };

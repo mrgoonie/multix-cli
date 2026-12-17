@@ -212,7 +212,8 @@ describe("verified model registry", () => {
       "lyria-3.5",
       "lyria-4",
     ]);
-    expect(verifiedModels({ task: "image" })).toEqual([]);
+    expect(verifiedModels({ task: "upscale" })).toEqual([]);
+    expect(verifiedModels({ task: "image", provider: "iteracompute" })).toHaveLength(6);
     expect(verifiedModels({ provider: "openrouter" })).toEqual([]);
     expect(findModelCapability("elevenlabs/tts/eleven-v4")?.provider).toBe("fal");
     expect(findModelCapability("elevenlabs/tts/eleven-v4", "openrouter")).toBeUndefined();
@@ -329,9 +330,8 @@ describe("merged model views", () => {
         models: [{ provider: "openrouter", model: "vendor/image-1", task: "image" }],
       },
     ]);
-    expect(views).toEqual([
-      expect.objectContaining({ verified: false, command: "openrouter generate", listed: true }),
-    ]);
+    const or = views.find((v) => v.model === "vendor/image-1");
+    expect(or).toMatchObject({ verified: false, command: "openrouter generate", listed: true });
   });
 });
 

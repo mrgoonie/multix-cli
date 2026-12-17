@@ -39,6 +39,10 @@ import { dictionariesFromJson, turnsToSpeakerText } from "../providers/fish/tts-
 import { refuseMusicLive } from "../providers/gemini/commands/music-live.js";
 import { IMAGE_MODEL_FALLBACK, getDefaultModel } from "../providers/gemini/models.js";
 import { MUSIC_LIVE_COMMAND } from "../providers/gemini/music-live-retired.js";
+import {
+  fetchIteraComputePriceEstimate,
+  iteracomputeDefaultModel,
+} from "../providers/iteracompute/commands/env.js";
 import { TASK_DEFAULTS as MINIMAX_DEFAULTS } from "../providers/minimax/models.js";
 import { DEFAULT_OPENAI_IMAGE_MODEL } from "../providers/openai/models.js";
 import { DEFAULT_OPENROUTER_MODEL } from "../providers/openrouter/client.js";
@@ -252,6 +256,9 @@ export function runtimeDefaults(
   if (command === "toapis image" || command === "toapis video") {
     return { model: toapisDefaultModel(command === "toapis image" ? "image" : "video") };
   }
+  if (command === "iteracompute image" || command === "iteracompute edit") {
+    return { model: iteracomputeDefaultModel() };
+  }
   return {};
 }
 
@@ -445,6 +452,19 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
     if (priced) run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (run.command === "iteracompute image" || run.command === "iteracompute edit") {
+    if (asked) {
+      const defaults: CommandDefaults = { model: iteracomputeDefaultModel() };
+      if (!run.dryRun) {
+        defaults.iteracomputeQuote = await fetchIteraComputePriceEstimate({
+          operation: run.command === "iteracompute edit" ? "edit" : "generation",
+          prompt: typeof args[0] === "string" ? args[0] : undefined,
+          options: o,
+          fetchImpl: untrackedFetch(),
+        });
+      }
+      run.estimate = estimateCommand(run.command, o, defaults);
+    }
   } else if (run.command === "topview run") {
     run.estimate = estimateCommand(run.command, o, await topviewDefaults(o, args, asked));
   } else if (atlasKind) {
