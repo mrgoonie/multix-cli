@@ -132,6 +132,13 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "models",
   "guide",
   "skills",
+  // Model presets on this machine; a server keeps its own (multix_presets, /api/v1/model-presets).
+  "presets list",
+  "presets show",
+  "presets set",
+  "presets delete",
+  "presets default",
+  "presets resolve",
   "history list",
   "history show",
   "history stats",

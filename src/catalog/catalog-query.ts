@@ -3,7 +3,9 @@
  * tool `multix_model_catalog` and `GET /api/v1/model-catalog`, so every
  * surface returns the same offerings, prices and comparisons. Readiness is
  * the caller's (local env keys in the CLI, saved keys on the server); local
- * usage, reviews and notes are not part of these views.
+ * usage, reviews and notes are not part of these views. Where the caller
+ * passes OpenRouter's listings, offerings whose own price is unknown carry
+ * OpenRouter's price for the same model (`openrouter_fallback`, display only).
  */
 
 import { TASKS, type Task, isTask } from "../capabilities/capability-types.js";
@@ -19,6 +21,14 @@ import {
   withReleaseDates,
 } from "./catalog-build.js";
 import { CATALOG_SCHEMA, type QuoteRequest, type RateCard } from "./catalog-types.js";
+import type { Offering } from "./catalog-types.js";
+import type { LiveListing } from "./live-listings.js";
+import {
+  type FallbackSource,
+  needsFallback,
+  openRouterIndex,
+  withOpenRouterFallback,
+} from "./openrouter-fallback.js";
 import { compareOfferings } from "./price-compare.js";
 
 export const CATALOG_VIEWS = ["providers", "models", "show", "compare"] as const;
@@ -50,6 +60,12 @@ export interface CatalogQuery {
   at?: Date;
   /** Rate cards the caller read from a provider's live price list (Atlas 3D in the CLI). */
   rate_cards?: readonly RateCard[];
+  /**
+   * OpenRouter listings the caller read (readOpenRouterPrices), and where from.
+   * The models and show views then add `openrouter_fallback` to offerings
+   * whose own price is unknown. Absent: no fallback.
+   */
+  openrouter?: { listings: readonly LiveListing[]; source: FallbackSource };
 }
 
 function task(value: string | undefined): Task | undefined {
@@ -98,7 +114,12 @@ export function catalogQuery(
     throw new ValidationError(`Invalid view: ${q.view}. Valid: ${CATALOG_VIEWS.join(", ")}`);
   }
   const built = buildOfferings(q.at, q.rate_cards);
-  const all = releases ? withReleaseDates(built, releases) : built;
+  const dated = releases ? withReleaseDates(built, releases) : built;
+  const all =
+    q.openrouter && (q.view === "models" || q.view === "show")
+      ? withOpenRouterFallback(dated, openRouterIndex(q.openrouter.listings))
+      : dated;
+  const fallbackSource = q.openrouter ? { price_fallback: q.openrouter.source } : {};
   const withReady = <T extends { provider: string }>(o: T) => ({ ...o, ready: ready(o.provider) });
   if (q.view === "providers") {
     const rows = buildProviders(all, groups, ready, keyRows).filter((p) => !q.ready || p.ready);
@@ -114,7 +135,11 @@ export function catalogQuery(
           : `No offering ${q.offering}.`,
       );
     }
-    return { schema: CATALOG_SCHEMA, offering: withReady(found[0] as (typeof found)[number]) };
+    return {
+      schema: CATALOG_SCHEMA,
+      offering: withReady(found[0] as (typeof found)[number]),
+      ...fallbackSource,
+    };
   }
   const t = task(q.task);
   const base = filterOfferings(all, {
@@ -136,5 +161,31 @@ export function catalogQuery(
     ...(q.resolution ? { resolution: q.resolution.toLowerCase() } : {}),
     ...(q.audio !== undefined ? { audio: q.audio } : {}),
   });
-  return { schema: CATALOG_SCHEMA, offerings: sortOfferings(rows, sort).map(withReady) };
+  return {
+    schema: CATALOG_SCHEMA,
+    offerings: sortOfferings(rows, sort).map(withReady),
+    ...fallbackSource,
+  };
+}
+
+/**
+ * catalogQuery with the OpenRouter price fallback: `load` (which may read the
+ * network) runs only for the models and show views, and only when a returned
+ * offering has no price of its own, so a request that needs no fallback (or
+ * names no offering) never waits on OpenRouter. `price_fallback` is then
+ * present exactly when some offering needed it.
+ */
+export async function catalogQueryWithFallback(
+  q: CatalogQuery,
+  ready: (provider: string) => boolean,
+  groups: readonly string[],
+  load: () => Promise<NonNullable<CatalogQuery["openrouter"]>>,
+  releases?: ReleaseLookup,
+  keyRows?: (provider: string) => readonly (readonly string[])[] | undefined,
+): Promise<Record<string, unknown>> {
+  const base = catalogQuery(q, ready, groups, releases, keyRows);
+  if (q.view !== "models" && q.view !== "show") return base;
+  const rows = (q.view === "show" ? [base.offering] : base.offerings) as Offering[];
+  if (!rows.some((o) => needsFallback(o))) return base;
+  return catalogQuery({ ...q, openrouter: await load() }, ready, groups, releases, keyRows);
 }

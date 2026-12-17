@@ -243,6 +243,12 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "catalog note list",
   "catalog note edit",
   "catalog note rm",
+  "presets list",
+  "presets show",
+  "presets set",
+  "presets delete",
+  "presets default",
+  "presets resolve",
   "gemini video-status",
   "gemini music-status",
   // Retired (Lyria RealTime shut down 2026-12-15): it only refuses, so it serves no task.

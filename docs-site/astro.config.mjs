@@ -177,6 +177,11 @@ export default defineConfig({
               translations: { vi: "REST API" },
               slug: "guides/rest-api",
             },
+            {
+              label: "Model presets",
+              translations: { vi: "Preset model" },
+              slug: "guides/model-presets",
+            },
           ],
         },
         {

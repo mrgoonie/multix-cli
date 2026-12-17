@@ -204,7 +204,7 @@ export const EN = {
   models: {
     title: "multix models and prices",
     heading: "Models and <em>prices</em>",
-    lede: "Every model multix can run, grouped by task, with each provider's price. Verified multix rate cards come first, then prices providers publish in their live model listings; where neither exists, the row links to the provider's pricing page.",
+    lede: "Every model multix can run, grouped by task, with each provider's price. Verified multix rate cards come first, then prices providers publish in their live model listings, then OpenRouter's price for the same model (labelled OpenRouter price); where none exists, the row links to the provider's pricing page.",
     search: "Search model, name, provider, family or command",
     anyProvider: "All providers",
     sortLabel: "Sort",
@@ -221,6 +221,7 @@ export const EN = {
     anyPrice: "Any",
     priceVerified: "multix rate card",
     priceListed: "Provider listing only",
+    priceOpenRouter: "OpenRouter price",
     priceUnknown: "Unknown",
     unitLabel: "Unit",
     anyUnit: "Any unit",
@@ -287,6 +288,11 @@ export const EN = {
       checkProvider: "check on provider",
       unitNotStated: "unit not stated by the listing",
       listedNote: "provider-listed, not verified by multix",
+      fallbackTag: "OpenRouter price",
+      fallbackNote: "OpenRouter's price for {id}, not the provider's own",
+      fallbackDetail:
+        "The provider's own price is unknown, so these are OpenRouter's figures for the same model, in OpenRouter's units. multix does not use them for budgets or receipts.",
+      fallbackPage: "OpenRouter model page:",
       listedDetail:
         "Figures from the provider's live model listing, in its own units. multix does not use them for budgets or receipts.",
       commandDetail: "multix runs this through",

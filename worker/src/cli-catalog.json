@@ -18188,6 +18188,172 @@
       ]
     },
     {
+      "group": "presets",
+      "description": "Model presets: per task, the model a command uses when you give no --model (one preset is the default)",
+      "commands": [
+        {
+          "command": "presets list",
+          "description": "Saved presets, the default marked",
+          "positionals": [],
+          "options": []
+        },
+        {
+          "command": "presets show",
+          "description": "One preset's models per task",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": []
+        },
+        {
+          "command": "presets set",
+          "description": "Create a preset or change one: --model replaces that task's models, other tasks stay",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "-m, --model <task=provider:model>",
+              "description": "Model for a task, e.g. image=fal:fal-ai/flux/dev (repeat a task for fallbacks of other providers)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m",
+              "default": []
+            },
+            {
+              "long": "--clear",
+              "flags": "--clear <task>",
+              "description": "Remove a task's models (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--description",
+              "flags": "-d, --description <text>",
+              "description": "Short description",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-d"
+            },
+            {
+              "long": "--default",
+              "flags": "--default",
+              "description": "Make it the default preset",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "presets delete",
+          "description": "Delete a preset (if it was the default, no preset is the default)",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": []
+        },
+        {
+          "command": "presets default",
+          "description": "Show the default preset, set it, or clear it with --none",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--none",
+              "flags": "--none",
+              "description": "No default preset: commands use their own defaults",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "presets resolve",
+          "description": "Which model a command would get from the active preset, e.g. `multix presets resolve gemini generate`",
+          "positionals": [
+            {
+              "name": "command",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--task",
+              "flags": "-t, --task <task>",
+              "description": "Task of `generate` (image, video, ...)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-t"
+            },
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <name>",
+              "description": "--provider of `generate` or `speech generate`",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--preset",
+              "flags": "--preset <name>",
+              "description": "Preset to use instead of the default (or none)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "group": "guide",
       "description": "Agent protocol in one screen: discover, dry-run, --json envelope, errors, history",
       "commands": [
@@ -18524,6 +18690,16 @@
               "variadic": false,
               "negatable": false,
               "default": "id"
+            },
+            {
+              "long": "--no-price-fallback",
+              "flags": "--no-price-fallback",
+              "description": "Do not add OpenRouter's price where an offering's own price is unknown (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
             }
           ]
         },
@@ -18538,7 +18714,18 @@
               "variadic": false
             }
           ],
-          "options": []
+          "options": [
+            {
+              "long": "--no-price-fallback",
+              "flags": "--no-price-fallback",
+              "description": "Do not add OpenRouter's price when the offering's own price is unknown (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            }
+          ]
         },
         {
           "command": "catalog compare",
