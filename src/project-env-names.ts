@@ -31,6 +31,11 @@ import {
   ITERACOMPUTE_ROUTING,
 } from "./providers/iteracompute/models.js";
 import { LEONARDO_ROUTING } from "./providers/leonardo/models.js";
+import {
+  META_IMAGE_MODEL_ENV,
+  META_ROUTING,
+  META_VIDEO_MODEL_ENV,
+} from "./providers/meta/models.js";
 import { PROVIDER_KEYS } from "./providers/provider-keys.js";
 import { REPLICATE_ROUTING } from "./providers/replicate/models.js";
 import { RUNWAY_ROUTING } from "./providers/runway/models.js";
@@ -149,6 +154,7 @@ const ROUTING = [
   TOPVIEW_PLATFORM_ROUTING,
   TOAPIS_ROUTING,
   ITERACOMPUTE_ROUTING,
+  META_ROUTING,
 ];
 
 /** Every fixed name a project `.env` may set (numbered Gemini keys are matched by pattern). */
@@ -168,6 +174,8 @@ export const PROJECT_ENV_NAMES: ReadonlySet<string> = new Set([
   TOAPIS_IMAGE_MODEL_ENV,
   TOAPIS_VIDEO_MODEL_ENV,
   ITERACOMPUTE_IMAGE_MODEL_ENV,
+  META_IMAGE_MODEL_ENV,
+  META_VIDEO_MODEL_ENV,
   ...OWN_SETTINGS,
   ...INLINE_SETTINGS,
 ]);

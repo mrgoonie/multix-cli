@@ -283,9 +283,8 @@ describe("merged model views", () => {
         models: [{ provider: "fal", model: "vendor/stt", task: "transcription" }],
       },
     ]);
-    expect(views).toEqual([
-      expect.objectContaining({ verified: false, command: null, runner: "fal run" }),
-    ]);
+    const fal = views.find((v) => v.model === "vendor/stt");
+    expect(fal).toMatchObject({ verified: false, command: null, runner: "fal run" });
   });
 
   it("does not call a verified model missing from a truncated catalog", () => {

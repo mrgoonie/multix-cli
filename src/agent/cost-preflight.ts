@@ -43,6 +43,7 @@ import {
   fetchIteraComputePriceEstimate,
   iteracomputeDefaultModel,
 } from "../providers/iteracompute/commands/env.js";
+import { metaImageModel, metaVideoModel } from "../providers/meta/commands/env.js";
 import { TASK_DEFAULTS as MINIMAX_DEFAULTS } from "../providers/minimax/models.js";
 import { DEFAULT_OPENAI_IMAGE_MODEL } from "../providers/openai/models.js";
 import { DEFAULT_OPENROUTER_MODEL } from "../providers/openrouter/client.js";
@@ -258,6 +259,12 @@ export function runtimeDefaults(
   }
   if (command === "iteracompute image" || command === "iteracompute edit") {
     return { model: iteracomputeDefaultModel() };
+  }
+  if (command === "meta image" || command === "meta edit") return { model: metaImageModel() };
+  if (command === "meta video") return { model: metaVideoModel() };
+  if (command === "meta transcribe") {
+    const audioSeconds = localAudioSeconds(options.input);
+    return audioSeconds !== undefined ? { audioSeconds } : {};
   }
   return {};
 }

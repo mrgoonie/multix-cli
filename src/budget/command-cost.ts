@@ -32,6 +32,12 @@ import {
 } from "../providers/iteracompute/cost.js";
 import { DEFAULT_ITERACOMPUTE_IMAGE_MODEL } from "../providers/iteracompute/models.js";
 import {
+  META_PRICED_COMMANDS,
+  type MetaPricedCommand,
+  estimateMetaCost,
+} from "../providers/meta/cost.js";
+import { META_MODELS } from "../providers/meta/models.js";
+import {
   DEFAULT_OPENROUTER_STT_MODEL,
   DEFAULT_OPENROUTER_TTS_MODEL,
 } from "../providers/openrouter/speech-defaults.js";
@@ -449,6 +455,7 @@ export function pricedCommands(): string[] {
     ...Object.keys(ATLAS_MEDIA_COMMANDS),
     ...TOAPIS_COMMANDS,
     ...ITERACOMPUTE_COMMANDS,
+    ...META_PRICED_COMMANDS,
     "topview run",
     ...mediaCommands(),
   ];
@@ -731,6 +738,24 @@ export function estimateCommand(
         (kind === "image" ? DEFAULT_TOAPIS_IMAGE_MODEL : DEFAULT_TOAPIS_VIDEO_MODEL)
       ).trim(),
       options: named,
+      at: defaults.at,
+    });
+  }
+  if ((META_PRICED_COMMANDS as readonly string[]).includes(command)) {
+    const c = command as MetaPricedCommand;
+    const builtIn =
+      c === "meta video"
+        ? META_MODELS.video
+        : c === "meta transcribe"
+          ? META_MODELS.transcribe
+          : c === "meta segment"
+            ? META_MODELS.segment
+            : META_MODELS.image;
+    return estimateMetaCost({
+      command: c,
+      model: (opt(named, "model") ?? defaults.model ?? builtIn).trim(),
+      options: named,
+      ...(defaults.audioSeconds !== undefined ? { audioSeconds: defaults.audioSeconds } : {}),
       at: defaults.at,
     });
   }

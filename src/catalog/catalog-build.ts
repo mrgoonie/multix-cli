@@ -114,6 +114,12 @@ export const PROVIDER_INFO: Readonly<
     pricing_url: "https://iteracompute.com/models/",
     docs_url: "https://iteracompute.com/docs",
   },
+  meta: {
+    name: "Meta",
+    homepage: "https://dev.meta.ai",
+    pricing_url: "https://dev.meta.ai/docs/pricing-rate-limits",
+    docs_url: "https://dev.meta.ai/docs",
+  },
 };
 
 /** Task of an audio price, from what it meters. */

@@ -15,6 +15,7 @@ import { registerGeminiCommands } from "../providers/gemini/commands/index.js";
 import { registerHeygenCommands } from "../providers/heygen/commands/index.js";
 import { registerIteraComputeCommands } from "../providers/iteracompute/commands/index.js";
 import { registerLeonardoCommands } from "../providers/leonardo/commands/index.js";
+import { registerMetaCommands } from "../providers/meta/commands/index.js";
 import { registerMinimaxCommands } from "../providers/minimax/commands/index.js";
 import { registerOpenAICommands } from "../providers/openai/commands/index.js";
 import { registerOpenRouterCommands } from "../providers/openrouter/commands/index.js";
@@ -60,6 +61,7 @@ export function registerCommands(program: Command): void {
   registerTopviewCommands(program);
   registerToapisCommands(program);
   registerIteraComputeCommands(program);
+  registerMetaCommands(program);
   registerSpeechCommands(program);
   registerGenerateCommand(program);
   registerMediaCommands(program);

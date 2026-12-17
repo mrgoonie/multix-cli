@@ -24,6 +24,7 @@ To configure multix, set at least one provider API key:
     TopView Platform   : https://platform.topview.ai
     ToAPIs             : https://toapis.com/dashboard/tokens
     IteraCompute       : https://iteracompute.com/console/api-keys
+    Meta               : https://dev.meta.ai/
 
   Option A — user global config (recommended):
     echo 'GEMINI_API_KEY=your-key' >> ~/.multix/.env

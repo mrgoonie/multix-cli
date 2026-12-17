@@ -531,6 +531,31 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
     uncappedSpend:
       "the model's size, quality tier and input/output image tokens set the per-image charge",
   },
+  // Meta bills a flat $0.01 per image whatever the size, so only the count is capped.
+  "meta image": { caps: { count: ["count"] } },
+  "meta edit": {
+    fileOptions: { image: "file" },
+    repeatable: ["image"],
+    caps: { count: ["count"] },
+  },
+  "meta video": {
+    fileOptions: {
+      "ref-image": "file",
+      "ref-video": "file",
+      "ref-audio": "file",
+      "previous-video": "file",
+    },
+    repeatable: ["ref-image", "ref-video", "ref-audio"],
+    caps: { duration: ["duration"], resolution: ["resolution"], fillResolution: true },
+    // Input video is billed per second of its own length, which no cap bounds.
+    uncappedOptions: ["ref-video", "previous-video"],
+  },
+  "meta transcribe": { fileOptions: { input: "file" }, repeatable: ["keyword", "language"] },
+  "meta segment": {
+    fileOptions: { image: "file", video: "file" },
+    // Video segmentation is billed per frame of the source clip.
+    uncappedOptions: ["video"],
+  },
   "iteracompute estimate": {
     repeatable: ["param"],
   },
@@ -613,6 +638,7 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
   topview: ["TOPVIEW_API_KEY", "TOPVIEW_UID", "TOPVIEW_PLATFORM_API_KEY"],
   toapis: ["TOAPIS_API_KEY"],
   iteracompute: ["ITERACOMPUTE_API_KEY"],
+  meta: ["META_API_KEY"],
   // Readiness only: a speech job gets the keys of the providers it routes to (keyOptions).
   speech: [
     "GEMINI_API_KEY",
