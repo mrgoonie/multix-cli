@@ -79,6 +79,11 @@ Open a new issue for it (with evidence) rather than widening the current PR.
   typecheck, build, test) and merges its own beta release PR, then publishes
   `vX.Y.Z-beta.N` to npm with dist-tag `beta` through `publish.yml`, so every
   such merge into `dev` publishes a beta with no manual step.
+- Betas track their version in `.release-please-manifest-beta.json`; only
+  stable releases write `.release-please-manifest.json`, and the stable
+  workflow refuses a version with a prerelease suffix. After a stable release,
+  when you merge `main` back into `dev`, set the beta manifest to the new
+  stable version so the next beta is a prerelease of the following version.
 - Dependencies: keep lockfile diffs confined to the packages you meant to
   change.
 
