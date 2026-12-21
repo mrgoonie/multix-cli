@@ -20,7 +20,7 @@ Check verified model capabilities before picking a model: `multix models --task 
 `multix generate 3d` routes to the provider's own 3D command (`atlas 3d`, `byteplus generate-3d`, `fal 3d`, `wavespeed 3d`) with one set of flags: a prompt (text-to-3D) and/or `--image` (repeatable, image-to-3D views), `--model`, `--output`, `--async`, `--wait-timeout`. There is no fallback: name `--provider` or `--model <provider>:<id>`. `multix models --task 3d --live --json` lists every provider with its models under `providers[]`.
 
 ```bash
-multix generate 3d "a wooden chest" --provider fal --model meshy/v7.1/text-to-3d --output chest.glb
+multix generate 3d "a wooden chest" --provider fal --model meshy/v7.5/text-to-3d --output chest.glb
 multix generate 3d --provider wavespeed --image front.png --image left.png --model tripo3d/h3.1/multiview-to-3d
 multix generate 3d --model byteplus:hitem3d-2-0-251223 --image object.png --async
 ```
@@ -54,13 +54,17 @@ multix wavespeed 3d --ref ./object.png --input '{"subdivision_level":"high"}'   
 
 ## fal.ai
 
-Auth is `FAL_KEY`. `multix fal 3d` covers Tripo H3.1 (image, text, multiview), Hi3D v3.0 and v2.1, Hunyuan3D 3.1 Pro and Rapid, and Meshy v7/v7.1. Default: `tripo3d/h3.1/image-to-3d` with `--ref`, `tripo3d/h3.1/text-to-3d` without.
+Use `FAL_KEY` or, if it is missing or blank, `FALAI_KEY`. `multix fal 3d` covers Tripo H3.1 (image, text, multiview), Hi3D v3.0 and v2.1, Hunyuan3D 3.1 Pro and Rapid, and Meshy v7, v7.1 and v7.5. The default is `tripo3d/h3.1/image-to-3d` with `--ref` and `tripo3d/h3.1/text-to-3d` without it.
+
+For Meshy v7.5, choose exactly one image, 1–4 views of the same object, or a text prompt of up to 800 characters. Use `--ref` for each view on `fal 3d` and `--image` on `generate 3d`. The primary output is `model_glb`.
 
 ```bash
 multix fal 3d --ref ./object.png -m hitem3d/hi3d/v3.0/image-to-3d --input '{"resolution":"2048quality"}'
 multix fal 3d --ref ./object.png -m hitem3d/hi3d/image-to-3d --input '{"model":"hitem3dv2.1","resolution":"1536pro"}'
 multix fal 3d --ref ./object.png -m fal-ai/hunyuan-3d/v3.1/pro/image-to-3d
-multix fal 3d --ref ./a.png --ref ./b.png -m meshy/v7.1/multi-image-to-3d --detach   # resume with fal status / fal result
+multix fal 3d --ref ./object.png -m meshy/v7.5/image-to-3d --input '{"enable_pbr":true}'
+multix fal 3d --ref ./a.png --ref ./b.png -m meshy/v7.5/multi-image-to-3d --detach   # resume with fal status / fal result
+multix fal 3d "a wooden chest" -m meshy/v7.5/text-to-3d
 ```
 
 Output follows each endpoint: Hunyuan3D 3.1 Rapid text-to-3D returns OBJ, Hi3D follows `export_format` (default GLB), Tripo returns GLB or FBX, Meshy and the other Hunyuan presets GLB. `multix models --model <id>` lists the formats.

@@ -432,15 +432,17 @@ const FAL_3D_CAPABILITIES: readonly ModelCapability[] = FAL_3D_PRESETS.map((spec
     spec.mode === "text"
       ? `multix fal 3d \"a wooden chest\" --model ${spec.id}`
       : `multix fal 3d --ref ./object.png --model ${spec.id}`,
-  inputs:
-    spec.mode === "text"
-      ? { prompt: { type: "string", required: true } }
-      : {
-          [spec.field]: { type: spec.field === "image_urls" ? "array" : "string", required: true },
-        },
+  inputs: {
+    [spec.field]: {
+      type: spec.field === "image_urls" ? "array" : "string",
+      required: true,
+      max_length: spec.maxPromptLength,
+    },
+    ...spec.options,
+  },
   outputs: [{ field: spec.output, modality: "3d", formats: [...spec.formats] }],
   async: true,
-  source: { url: falSchema(spec.id), verified_at: THREE_D_VERIFIED_DATE },
+  source: { url: falSchema(spec.id), verified_at: spec.verifiedAt ?? THREE_D_VERIFIED_DATE },
 }));
 
 export const MODEL_CAPABILITIES: readonly ModelCapability[] = [

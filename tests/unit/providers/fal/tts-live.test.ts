@@ -1,6 +1,6 @@
 /**
  * Optional live smoke test against fal text-to-speech. Skipped unless
- * MULTIX_LIVE_TESTS=1 and FAL_KEY (or FAL_API_KEY) are set. Speaks one short
+ * MULTIX_LIVE_TESTS=1 and FAL_KEY (or FALAI_KEY) are set. Speaks one short
  * sentence on each verified schema family (Gemini prompt/voice, ElevenLabs
  * text/output_format) and checks the saved bytes are the container named.
  */
@@ -9,15 +9,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { resolveRoutedKey } from "../../../../src/core/env-loader.js";
 import { createLogger } from "../../../../src/core/logger.js";
 import { createFalClient } from "../../../../src/providers/fal/client.js";
+import { FAL_ROUTING } from "../../../../src/providers/fal/models.js";
 import { submitFalRequest, waitForFalResult } from "../../../../src/providers/fal/run-helpers.js";
 import { buildSpeechRequest } from "../../../../src/providers/fal/speech-input.js";
 import { expectedAudioExt } from "../../../../src/providers/fal/speech-models.js";
 import { saveSpeechAudio } from "../../../../src/providers/fal/speech-output.js";
 
-const enabled =
-  process.env.MULTIX_LIVE_TESTS === "1" && Boolean(process.env.FAL_KEY || process.env.FAL_API_KEY);
+const enabled = process.env.MULTIX_LIVE_TESTS === "1" && Boolean(resolveRoutedKey(FAL_ROUTING));
 
 describe.skipIf(!enabled)("fal tts live smoke", () => {
   let outDir = "";

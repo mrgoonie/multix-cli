@@ -171,6 +171,21 @@ describe("check command provider readiness", () => {
     expect(cloudflareReadiness()).toMatchObject({ native: false, video: false });
   });
 
+  it("checks FAL_KEY first, using FALAI_KEY only when the primary is blank", async () => {
+    const { getCheckProviders, resolveProviderKey } = await import(
+      "../../../src/commands/check.js"
+    );
+    const fal = getCheckProviders().find((p) => p.name === "fal.ai");
+    if (!fal) throw new Error("fal provider entry missing");
+    vi.stubEnv("FAL_KEY", " primary ");
+    vi.stubEnv("FALAI_KEY", " fallback ");
+    expect(resolveProviderKey(fal)).toEqual({ key: "primary", envUsed: "FAL_KEY" });
+    vi.stubEnv("FAL_KEY", "   ");
+    expect(resolveProviderKey(fal)).toEqual({ key: "fallback", envUsed: "FALAI_KEY" });
+    vi.stubEnv("FALAI_KEY", "");
+    expect(resolveProviderKey(fal)).toEqual({});
+  });
+
   it("resolves Replicate tokens like the provider: trimmed, then fallback", async () => {
     const { getCheckProviders, resolveProviderKey } = await import(
       "../../../src/commands/check.js"

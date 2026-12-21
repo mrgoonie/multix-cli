@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { hasGroupKeys } from "../src/jobs/catalog-view.js";
 import { jobEnv } from "../src/jobs/job-runner.js";
 import type { ProviderKeys } from "../src/provider-secret-names.js";
 
@@ -18,6 +19,14 @@ const keys: ProviderKeys = {
 };
 
 describe("jobEnv", () => {
+  it.each(["FAL_KEY", "FALAI_KEY"])("accepts %s for fal and speech only on fal routes", (name) => {
+    const saved = { [name]: " fal-test-key " };
+    expect(hasGroupKeys("fal", saved)).toBe(true);
+    expect(hasGroupKeys("speech", saved)).toBe(true);
+    expect(jobEnv(["fal"], saved)).toEqual({ [name]: "fal-test-key" });
+    expect(jobEnv(["openai"], saved)).toEqual({});
+  });
+
   it("passes only the keys of the named groups, trimmed", () => {
     expect(jobEnv(["openai", "minimax"], keys)).toEqual({
       OPENAI_API_KEY: "sk-test-openai",
