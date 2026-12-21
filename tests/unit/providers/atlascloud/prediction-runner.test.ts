@@ -873,6 +873,138 @@ describe("download hardening", () => {
     expect(fs.readdirSync(tmp)).toEqual(["clip.mp4"]);
   });
 
+  it("keeps an explicit preview filename and the original bytes even when the extension disagrees", async () => {
+    const dest = path.join(tmp, "preview.png");
+    fs.writeFileSync(dest, "OLD");
+    const url = "https://m.test/preview.png";
+    const webp = "RIFF1234WEBP";
+    stubDownloads({ [url]: webp });
+    const res = await runCompleted("explicit02", { outputs: [url] }, { output: dest });
+    expect(res.files).toEqual([dest]);
+    expect(fs.readFileSync(dest, "utf8")).toBe(webp);
+    expect(fs.readdirSync(tmp)).toEqual(["preview.png"]);
+  });
+
+  it("resolves split image signatures and preserves the free suffix for multi-output names", async () => {
+    const taken = path.join(tmp, "mesh-02.webp");
+    fs.writeFileSync(taken, "MINE");
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith(".fbx")) return new Response("FBX");
+      const body = new ReadableStream({
+        start(c) {
+          for (const piece of ["RI", "FF1234WE", "BP"]) c.enqueue(Buffer.from(piece));
+          c.close();
+        },
+      });
+      return new Response(body, { headers: { "content-type": "application/octet-stream" } });
+    });
+    const res = await runCompleted(
+      "mesh02",
+      { outputs: ["https://m.test/model.fbx", "https://m.test/preview.png"] },
+      { output: path.join(tmp, "mesh.fbx") },
+    );
+    expect(res.files.map((file) => path.basename(file))).toEqual(["mesh-01.fbx", "mesh-02-1.webp"]);
+    expect(fs.readFileSync(taken, "utf8")).toBe("MINE");
+    expect(fs.readFileSync(res.files[1] as string, "utf8")).toBe("RIFF1234WEBP");
+  });
+
+  it("reuses a preview completed by another run after the initial directory check", async () => {
+    const saved = path.join(tmp, "atlas-race01-01.webp");
+    vi.stubGlobal("fetch", async () => {
+      fs.writeFileSync(saved, "OTHER RUN");
+      return new Response("RIFF1234WEBP");
+    });
+    const res = await runCompleted("race01", { outputs: ["https://m.test/preview.png"] });
+    expect(res.files).toEqual([saved]);
+    expect(stdout).toContain(`  ${saved} (already saved)`);
+    expect(fs.readFileSync(saved, "utf8")).toBe("OTHER RUN");
+    expect(fs.readdirSync(tmp)).toEqual([path.basename(saved)]);
+  });
+
+  it("does not publish over a live claim on the corrected extension", async () => {
+    const lock = path.join(tmp, "atlas-busy02-01.webp.part");
+    const holder = JSON.stringify({ pid: process.ppid, host: os.hostname() });
+    fs.writeFileSync(lock, holder);
+    const url = "https://m.test/preview.png";
+    stubDownloads({ [url]: "RIFF1234WEBP" });
+    await expect(runCompleted("busy02", { outputs: [url] })).rejects.toThrow(ProviderError);
+    expect(fs.readdirSync(tmp)).toEqual([path.basename(lock)]);
+    expect(fs.readFileSync(lock, "utf8")).toBe(holder);
+  });
+
+  it("takes a free sibling if a corrected multi-output name was claimed during download", async () => {
+    const lock = path.join(tmp, "mesh-02.webp.part");
+    const holder = JSON.stringify({ pid: process.ppid, host: os.hostname() });
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.endsWith(".fbx")) return new Response("FBX");
+      // Reading starts only once the initial .png name is held.
+      return new Response(
+        new ReadableStream(
+          {
+            pull(controller) {
+              expect(fs.existsSync(path.join(tmp, "mesh-02.png.part"))).toBe(true);
+              fs.writeFileSync(lock, holder);
+              controller.enqueue(Buffer.from("RIFF1234WEBP"));
+              controller.close();
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+      );
+    });
+    const res = await runCompleted(
+      "mesh03",
+      { outputs: ["https://m.test/model.fbx", "https://m.test/preview.png"] },
+      { output: path.join(tmp, "mesh.fbx") },
+    );
+    expect(res.files.map((file) => path.basename(file))).toEqual(["mesh-01.fbx", "mesh-02-1.webp"]);
+    expect(fs.readFileSync(lock, "utf8")).toBe(holder);
+    expect(fs.readdirSync(tmp).sort()).toEqual([
+      "mesh-01.fbx",
+      "mesh-02-1.webp",
+      "mesh-02.webp.part",
+    ]);
+  });
+
+  it("preserves a completed file even when it appears at the instant of publication", async () => {
+    const dest = path.join(tmp, "atlas-race02-01.webp");
+    const link = fs.linkSync;
+    vi.spyOn(fs, "linkSync").mockImplementationOnce((part, target) => {
+      fs.writeFileSync(dest, "MINE");
+      link(part, target);
+    });
+    const url = "https://m.test/preview.png";
+    stubDownloads({ [url]: "RIFF1234WEBP" });
+    await expect(runCompleted("race02", { outputs: [url] })).rejects.toThrow(ProviderError);
+    expect(fs.readFileSync(dest, "utf8")).toBe("MINE");
+    expect(fs.readdirSync(tmp)).toEqual([path.basename(dest)]);
+  });
+
+  it("keeps generated names on volumes without hard links and recognizes a JPEG from its bytes", async () => {
+    vi.spyOn(fs, "linkSync").mockImplementationOnce(() => {
+      throw Object.assign(new Error("hard links unsupported"), { code: "ENOTSUP" });
+    });
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response(jpeg, { headers: { "content-type": "image/png" } }),
+    );
+    const res = await runCompleted("jpeg01", { outputs: ["https://m.test/download"] });
+    const dest = path.join(tmp, "atlas-jpeg01-01.jpg");
+    expect(res.files).toEqual([dest]);
+    expect(fs.readFileSync(dest)).toEqual(Buffer.from(jpeg));
+    expect(fs.readdirSync(tmp)).toEqual([path.basename(dest)]);
+  });
+
+  it("discards a preview that exceeds the cap after its signature without publishing either name", async () => {
+    process.env.MULTIX_MAX_DOWNLOAD_MB = String(12 / (1024 * 1024));
+    _resetEnvLoader();
+    const url = "https://m.test/preview.png";
+    stubDownloads({ [url]: "RIFF1234WEBP-too-large" });
+    await expect(runCompleted("largepreview", { outputs: [url] })).rejects.toThrow(ProviderError);
+    expect(fs.readdirSync(tmp)).toEqual([]);
+  });
+
   it("a multi-output --output stem never overwrites unrelated files, also for Content-Type names", async () => {
     // Extensionless URLs: the extension comes from the response Content-Type.
     const urls = ["https://m.test/out/first", "https://m.test/out/second"];
@@ -1035,6 +1167,23 @@ describe("download hardening", () => {
     }
     const warned = logger.warn.mock.calls.map((c) => String(c[0])).join("\n");
     expect(warned).toContain("local or private address");
+  });
+
+  it("keeps an explicit video path and detects the generated thumbnail's format", async () => {
+    const video = "https://m.test/v.mp4";
+    const thumb = "https://m.test/t.png";
+    const output = path.join(tmp, "clip.mp4");
+    fs.writeFileSync(output, "OLD");
+    stubDownloads({ [video]: "MP4", [thumb]: "RIFF1234WEBP" });
+    const res = await runCompleted(
+      "thumb07",
+      { outputs: [{ url: video, thumbnail_url: thumb }] },
+      { output },
+    );
+    expect(res.files).toEqual([output]);
+    expect(fs.readFileSync(output, "utf8")).toBe("MP4");
+    expect(fs.readdirSync(tmp).sort()).toEqual(["clip.mp4", "clip_thumb.webp"]);
+    expect(fs.readFileSync(path.join(tmp, "clip_thumb.webp"), "utf8")).toBe("RIFF1234WEBP");
   });
 
   it("a thumbnail from a multi-output --output stem never overwrites an orphan thumbnail", async () => {

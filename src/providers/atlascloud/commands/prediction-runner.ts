@@ -31,7 +31,6 @@ import {
   checkOutputUrl,
   classifyOutputs,
   defaultExtensionFor,
-  extensionForContentType,
   hasNsfwFlag,
   isTerminalStatus,
   outputCategory,
@@ -40,12 +39,7 @@ import {
   thumbnailSource,
 } from "../prediction-output.js";
 import type { AtlasMediaKind, AtlasModelSpec, AtlasPrediction } from "../types.js";
-import {
-  type NamingPolicy,
-  cleanupActiveClaims,
-  downloadClaimed,
-  savedOutput,
-} from "./output-claims.js";
+import { type NamingPolicy, cleanupActiveClaims, downloadClaimed } from "./output-claims.js";
 
 export type { NamingPolicy };
 
@@ -441,28 +435,19 @@ export async function deliverPrediction(
     const url = classified.urls[i] as string;
     const planned = dests[i] as string;
     try {
-      // Checked before fetching: the stem is known even when the extension
-      // still depends on the response Content-Type.
-      const existing = policy === "reuse" ? savedOutput(planned) : undefined;
-      if (existing) {
-        saved.push(existing);
-        reused.add(existing);
-        logger.info(`Already saved: ${existing}`);
-        continue;
-      }
-      const dest = await downloadClaimed(
-        url,
-        (response) =>
-          policy === "overwrite" || outputExtension(url)
-            ? planned
-            : withContentTypeExtension(planned, response.headers.get("content-type")),
-        policy,
+      const { dest, reused: alreadySaved } = await downloadClaimed(url, planned, policy, {
         // Inline data: outputs are decoded by fetch, never sent over the network.
-        { maxBytes, validateUrl: isDataUrl(url) ? undefined : checkOutputUrl },
-      );
+        maxBytes,
+        validateUrl: isDataUrl(url) ? undefined : checkOutputUrl,
+      });
       saved.push(dest);
-      downloaded.push(dest);
-      logger.debug(`Downloaded ${redactUrl(url)} -> ${dest}`);
+      if (alreadySaved) {
+        reused.add(dest);
+        logger.info(`Already saved: ${dest}`);
+      } else {
+        downloaded.push(dest);
+        logger.debug(`Downloaded ${redactUrl(url)} -> ${dest}`);
+      }
     } catch (e) {
       failed++;
       logger.warn(
@@ -492,19 +477,16 @@ export async function deliverPrediction(
   const firstVideo = files.find((f) => outputCategory(f) === "video");
   if (firstVideo) {
     // Only the outputs may name a thumbnail: the rest of the payload can echo
-    // request input such as a reference image. Same URL and naming policy as the outputs.
+    // request input such as a reference image. An explicit file names only
+    // the video, so its generated thumbnail still needs a free name.
     await maybeDownloadThumb(thumbnailSource(prediction), firstVideo, {
       skip: opts.thumb === false,
       logger,
-      download: async (thumbUrl, planned) => {
-        const existing = policy === "reuse" ? savedOutput(planned) : undefined;
-        if (existing) return { dest: existing };
-        const dest = await downloadClaimed(thumbUrl, () => planned, policy, {
+      download: (thumbUrl, planned) =>
+        downloadClaimed(thumbUrl, planned, policy === "overwrite" ? "unique" : policy, {
           maxBytes,
           validateUrl: checkOutputUrl,
-        });
-        return { dest };
-      },
+        }),
     });
   }
 
@@ -527,12 +509,4 @@ function isDataUrl(url: string): boolean {
 export function namingPolicy(output: string | undefined, outputCount: number): NamingPolicy {
   if (!output || isDirectoryOutput(output)) return "reuse";
   return outputCount === 1 ? "overwrite" : "unique";
-}
-
-/** Swap a planned fallback extension for the one the response Content-Type names. */
-function withContentTypeExtension(planned: string, contentType: string | null): string {
-  const ext = extensionForContentType(contentType);
-  if (!ext) return planned;
-  const current = path.extname(planned);
-  return `${current ? planned.slice(0, -current.length) : planned}.${ext}`;
 }
