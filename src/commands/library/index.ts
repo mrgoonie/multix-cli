@@ -185,7 +185,7 @@ function profileView(profile: SyncProfile) {
 function statusLines(view: ReturnType<typeof profileView>): string[] {
   return [
     `Sync is ${view.enabled ? "on" : "off"} for ${view.account} on ${view.server}, for runs since ${view.since}.`,
-    `${view.synced} file(s) sent, ${view.waiting} waiting, ${view.skipped} skipped (gone, changed, empty or too large).`,
+    `${view.synced} file(s) sent, ${view.waiting} waiting, ${view.skipped} skipped (gone, changed, empty, too large or recorded without a checksum).`,
     ...(view.last_error ? [`Last problem: ${view.last_error}`] : []),
   ];
 }
@@ -258,7 +258,7 @@ async function syncRun(opts: ServerOptions & { dryRun?: boolean }): Promise<void
   });
   print(report, [
     ...report.files.map((f) => `${f.path}  ${megabytes(f.bytes)}`),
-    ...report.skipped.map((s) => `${s.path}  skipped: ${s.reason.replace("_", " ")}`),
+    ...report.skipped.map((s) => `${s.path}  skipped: ${s.reason.replaceAll("_", " ")}`),
     `${report.dry_run ? "Dry run: would send" : "Sent"} ${report.files.length} file(s) to ${report.account} on ${report.server}.`,
   ]);
 }

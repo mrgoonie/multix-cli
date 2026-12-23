@@ -25,7 +25,7 @@ ending:
   /library` names it under `skipped_files`, with the reason: `too_large` (over
   500 MB), `failed`, `not_sent` (the job was stopped first) or `missing`.
 
-If the bucket cannot be read, the library tries again for about 30 days.
+If the bucket or your storage settings cannot be read, the library tries again for about 30 days.
 
 A field the server does not know, such as the length of an image or the
 checksum of a file made before the library existed, is `null`.
@@ -87,6 +87,9 @@ this machine and to the account of the key in `MULTIX_API_KEY`.
 - Only files multix itself made are sent, taken from its
   [run history](/reference/for-ai-agents/#run-history). It never searches
   your folders, and it skips a file that you changed, replaced or deleted since.
+  It tells by the checksum in the run history. Files over 64 MB made by an older
+  multix version have none (`no_checksum`) and are skipped too: send those with
+  `multix library upload`.
 - The server learns the file's name, size, checksum and type, and the command,
   provider and model that made it. Prompts and folder names are not sent.
 - Working offline is fine: the command still succeeds, a warning says the files

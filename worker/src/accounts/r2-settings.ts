@@ -236,12 +236,16 @@ function isR2Settings(value: unknown): value is R2Settings {
   );
 }
 
-/**
- * Decrypted settings, or null when none are saved. A record that no longer
- * decrypts (for example after SECRETS_ENCRYPTION_KEY was replaced) is treated
- * as not configured, like an unreadable provider key.
- */
-export async function readR2Settings(
+/** Settings are saved but could not be read, which is not the same as having none. */
+export class R2SettingsUnreadableError extends Error {
+  override name = "R2SettingsUnreadableError";
+  constructor() {
+    super("The storage settings could not be read");
+  }
+}
+
+/** Decrypted settings, or null when none are saved. Throws when that cannot be told. */
+export async function requireReadableR2Settings(
   kv: KVNamespace,
   cryptoKey: CryptoKey,
   userId: string,
@@ -255,7 +259,24 @@ export async function readR2Settings(
     // Fall through to the warning below.
   }
   logEvent("warn", "r2_settings_unreadable", { user: userId });
-  return null;
+  throw new R2SettingsUnreadableError();
+}
+
+/**
+ * Decrypted settings, or null when none are saved. A record that no longer
+ * decrypts (for example after SECRETS_ENCRYPTION_KEY was replaced) is treated
+ * as not configured, like an unreadable provider key.
+ */
+export async function readR2Settings(
+  kv: KVNamespace,
+  cryptoKey: CryptoKey,
+  userId: string,
+): Promise<R2Settings | null> {
+  try {
+    return await requireReadableR2Settings(kv, cryptoKey, userId);
+  } catch {
+    return null;
+  }
 }
 
 export async function removeR2Settings(kv: KVNamespace, userId: string): Promise<void> {

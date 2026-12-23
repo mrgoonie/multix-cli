@@ -10,7 +10,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { importEncryptionKey } from "../accounts/provider-secret-crypto.js";
-import { type R2Settings, r2Prefix, readR2Settings } from "../accounts/r2-settings.js";
+import { type R2Settings, r2Prefix, requireReadableR2Settings } from "../accounts/r2-settings.js";
 import { libraryEnabled } from "../config.js";
 import { R2Client } from "../storage/r2-client.js";
 import { durableSqlPort } from "../usage/sql-port.js";
@@ -38,14 +38,14 @@ export interface AccountLibraryEnv {
   MULTIX_LIBRARY_ENABLED?: string;
 }
 
-/** The storage an account has configured now, with a client for it; null without any. */
+/** The storage an account has configured now, with a client for it; null without any, an error when that cannot be told. */
 export async function connectedStorage(
   env: AccountLibraryEnv,
   userId: string,
   fetch?: ConstructorParameters<typeof R2Client>[0]["fetch"],
 ): Promise<ConnectedStorage | null> {
   const key = await importEncryptionKey(env.SECRETS_ENCRYPTION_KEY);
-  const settings = await readR2Settings(env.ACCOUNTS_KV, key, userId);
+  const settings = await requireReadableR2Settings(env.ACCOUNTS_KV, key, userId);
   if (!settings) return null;
   return {
     settings,
