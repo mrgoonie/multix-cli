@@ -359,7 +359,11 @@ export const TRASH_SCHEMAS: Record<string, Json> = {
       public_links: list({ type: "string" }, { description: "Working links that show it" }),
       collections: list({ type: "string" }),
       used_by_runs: { type: "integer", description: "Runs that read it; what they made stays" },
-      in_use: { type: "boolean", description: "A job or workflow under way may still use it" },
+      in_use: {
+        type: "boolean",
+        description:
+          "A job or workflow under way, or the link of a recent upload, may still use it",
+      },
       versions: integer,
       bytes: { type: "integer", description: "All its versions" },
     },

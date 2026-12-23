@@ -32,7 +32,7 @@ export const TRASH_EN = {
   older: "Older files",
   newest: "Newest files",
   purgeTitle: "Delete for good?",
-  purgeLede: "Nothing has been deleted yet. Check what goes.",
+  purgeLede: "Nothing has been deleted yet. Check what will be deleted.",
   purgeTotal: (n: number, bytes: string) =>
     `${files(n)} and ${bytes} are deleted from your bucket. Nobody can bring them back.`,
   purgeBackups: "Copies your bucket keeps itself, such as object versions or backups, stay.",
@@ -52,7 +52,8 @@ export const TRASH_EN = {
     not_in_trash: "It is not in the trash any more.",
     trash_window: "Your rules keep it in the trash for longer.",
     shared: "A public link shows it. Turn the link off first.",
-    in_use: "A job or workflow may still use it. Wait until it has ended.",
+    in_use:
+      "A job, a workflow or the link of a recent upload may still use it. Try again in an hour.",
     shared_object: "Another file may be stored in the same place in your bucket.",
     storage_disconnected: "It is in a bucket that is not connected.",
     object_changed: "Your bucket has other content in its place.",

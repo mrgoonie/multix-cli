@@ -28,7 +28,7 @@ function referenceText(r: FileReferences | null): string {
     r.public_links.length > 0 ? `${r.public_links.length} public link(s)` : "",
     r.collections.length > 0 ? `${r.collections.length} collection(s)` : "",
     r.used_by_runs > 0 ? `used by ${r.used_by_runs} run(s)` : "",
-    r.in_use ? "a job or workflow may still use it" : "",
+    r.in_use ? "a job, workflow or upload link may still use it" : "",
     r.versions > 1 ? `${r.versions} versions` : "",
   ].filter(Boolean);
   return parts.length > 0 ? `  [${parts.join(", ")}]` : "";
@@ -108,7 +108,7 @@ async function purge(
     );
   } else lines.push("Nothing was deleted, and nothing can be until that is resolved.");
   print(answer, lines);
-  if (answer.failed > 0 || answer.blocked > 0) process.exitCode = 1;
+  if (answer.failed > 0) process.exitCode = 1;
 }
 
 async function cleanup(opts: ServerOptions & { project?: string; plan?: string }) {

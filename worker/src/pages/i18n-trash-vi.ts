@@ -49,7 +49,8 @@ export const TRASH_VI: TrashMessages = {
     not_in_trash: "File không còn trong thùng rác.",
     trash_window: "Quy tắc của bạn giữ file trong thùng rác lâu hơn.",
     shared: "Một liên kết công khai đang hiển thị file này. Hãy tắt liên kết trước.",
-    in_use: "Một job hoặc workflow có thể vẫn đang dùng file. Hãy đợi đến khi xong.",
+    in_use:
+      "Một job, workflow hoặc liên kết tải lên gần đây có thể vẫn đang dùng file. Hãy thử lại sau một giờ.",
     shared_object: "Có thể một file khác được lưu ở cùng vị trí trong bucket.",
     storage_disconnected: "File nằm ở bucket không được kết nối.",
     object_changed: "Bucket có nội dung khác ở vị trí của file này.",

@@ -36,7 +36,8 @@ export const PURGE_BLOCKER_TEXT: Record<PurgeBlocker, string> = {
   not_in_trash: "it is not in the trash",
   trash_window: "it has not been in the trash long enough: wait, or pass skip_wait",
   shared: "a public link shows it: revoke the link first",
-  in_use: "a job or workflow may still use it: wait until it ended",
+  in_use:
+    "a job, a workflow or the link of a recent upload may still use it: wait until that ended",
   shared_object: "another file may be stored in the same object",
   storage_disconnected: "it is in a bucket that is not connected",
   object_changed: "the bucket has other content in its place",
@@ -57,7 +58,7 @@ const referencesView = (r: FileReferences) => ({
   collections: r.collections,
   /** Runs that read it; what they made stays, and shows this input as gone. */
   used_by_runs: r.readBy,
-  /** A job or workflow under way may still read it. */
+  /** A job or workflow under way may still read it, or an upload link still write it. */
   in_use: r.running,
   versions: r.versions,
   /** Bytes of all its versions. */

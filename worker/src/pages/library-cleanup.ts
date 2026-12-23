@@ -21,7 +21,7 @@ const STYLES = `${TRASH_STYLES}
 .trash-fields{display:flex;flex-wrap:wrap;gap:var(--mx-space-3);align-items:end;margin:0 0 var(--mx-space-3)}
 .trash-fields label{display:grid;gap:var(--mx-space-1);flex:1 1 180px;max-width:300px;min-width:0;font-size:var(--mx-text-sm);color:var(--mx-text-muted)}
 .trash-fields :is(input,select){width:100%;min-width:0;min-height:40px;background:var(--mx-bg-deep);color:var(--mx-text);border:1px solid var(--mx-line-strong);border-radius:var(--mx-radius-md);padding:var(--mx-space-2) var(--mx-space-3);font:inherit;font-size:var(--mx-text-sm)}
-.trash-rule{border-top:1px solid var(--mx-line);padding-top:var(--mx-space-1)}.trash-rule form{margin:0}
+.trash-rule{border-top:1px solid var(--mx-line);padding-top:var(--mx-space-1)}.trash-rule form{margin:0 0 var(--mx-space-4)}
 @media (max-width:640px){.trash-fields :is(input,select){font-size:var(--mx-text-md)}.trash-fields label{max-width:none;flex-basis:100%}}
 `;
 

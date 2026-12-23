@@ -95,7 +95,9 @@ function references(r: ReferencesView | null, t: TrashMessages): string {
     r.collections.length > 0 ? t.inCollections(r.collections.length) : "",
     r.used_by_runs > 0 ? t.usedByRuns(r.used_by_runs) : "",
   ].filter(Boolean);
-  return parts.length > 0 ? parts.join(" · ") : t.noReferences;
+  // Links and work under way are named as reasons why it cannot go.
+  const free = parts.length === 0 && r.public_links.length === 0 && !r.in_use;
+  return free ? t.noReferences : parts.join(" · ");
 }
 
 /** What goes, what else has to do with it and what is in the way; the button only when nothing is. */
