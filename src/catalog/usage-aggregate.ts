@@ -36,7 +36,6 @@
  * Runtime-neutral: the caller reads the ledger.
  */
 
-import type { HistoryEntry } from "../agent/history-store.js";
 import type { CostReceipt, OperationSpend } from "../budget/cost-receipt.js";
 import { isNoSpend, operationIdFor, settleOperations } from "../budget/cost-receipt.js";
 import { commandCapability } from "../capabilities/command-capabilities.js";
@@ -44,6 +43,29 @@ import { commandCapability } from "../capabilities/command-capabilities.js";
 import type { UsageGroup } from "./catalog-types.js";
 
 export { USAGE_GROUPS, type UsageGroup } from "./catalog-types.js";
+
+/**
+ * What usage counting reads of a recorded run. A run ledger entry
+ * (HistoryEntry) is one; so is a run read back from a server (usage-run.ts).
+ */
+export interface LedgerRun {
+  id: string;
+  ts: string;
+  duration_ms: number;
+  command: string;
+  provider: string;
+  model_resolved?: string | null;
+  job?: { id: string; attempt: number };
+  ok: boolean;
+  dry_run?: boolean;
+  estimate_only?: boolean;
+  error?: { code: string };
+  outputs?: readonly unknown[];
+  usage?: { cost_usd?: number; credits?: number };
+  http?: { requests: number };
+  provider_ids?: string[];
+  cost?: CostReceipt;
+}
 
 export const UNKNOWN_MODEL = "(unknown model)";
 
@@ -53,7 +75,7 @@ export const UNKNOWN_MODEL = "(unknown model)";
  * saw, so the runs of one job join each other and newer runs of the job; a
  * run with neither is its own operation.
  */
-function legacyOperationId(e: HistoryEntry): string {
+function legacyOperationId(e: LedgerRun): string {
   return operationIdFor({
     provider: e.provider,
     providerIds: e.job ? [e.job.id] : (e.provider_ids ?? []),
@@ -69,7 +91,7 @@ function legacyOperationId(e: HistoryEntry): string {
  * its own operation. Two old runs that each billed under one id would count
  * only the latest figure; no provider is known to do that.
  */
-export function receiptOf(e: HistoryEntry): CostReceipt | undefined {
+export function receiptOf(e: LedgerRun): CostReceipt | undefined {
   if (e.cost) return e.cost;
   if (e.usage?.cost_usd === undefined) return undefined;
   const operation_id = legacyOperationId(e);
@@ -113,9 +135,9 @@ const isKnown = (op: OperationSpend) =>
  * Entries without a receipt read as status reads of their job (or of their
  * own run when they have none).
  */
-export function spendByEntry(entries: HistoryEntry[]): Map<HistoryEntry, OwnedSpend> {
-  const out = new Map<HistoryEntry, OwnedSpend>();
-  const byOp = new Map<string, { entry: HistoryEntry; receipt: CostReceipt }[]>();
+export function spendByEntry(entries: LedgerRun[]): Map<LedgerRun, OwnedSpend> {
+  const out = new Map<LedgerRun, OwnedSpend>();
+  const byOp = new Map<string, { entry: LedgerRun; receipt: CostReceipt }[]>();
   for (const entry of entries) {
     const receipt = receiptOf(entry) ?? legacyCreditsReceipt(entry);
     if (!receipt) continue;
@@ -163,7 +185,7 @@ export function spendByEntry(entries: HistoryEntry[]): Map<HistoryEntry, OwnedSp
 }
 
 /** A credits-only stand-in receipt for an entry written before receipts existed. */
-function legacyCreditsReceipt(e: HistoryEntry): CostReceipt | undefined {
+function legacyCreditsReceipt(e: LedgerRun): CostReceipt | undefined {
   if (e.usage?.credits === undefined) return undefined;
   return {
     schema: "multix.cost/v1",
@@ -180,16 +202,16 @@ function legacyCreditsReceipt(e: HistoryEntry): CostReceipt | undefined {
 }
 
 /** The model the provider reported running; never the requested or legacy `model` field. */
-export function resolvedModel(e: HistoryEntry): string | undefined {
+export function resolvedModel(e: LedgerRun): string | undefined {
   return e.model_resolved ?? undefined;
 }
 
 /** Logical operation a run belongs to. */
-export function operationOf(e: HistoryEntry): string {
+export function operationOf(e: LedgerRun): string {
   return receiptOf(e)?.operation_id ?? legacyOperationId(e);
 }
 
-export function keyOf(e: HistoryEntry, by: UsageGroup): string {
+export function keyOf(e: LedgerRun, by: UsageGroup): string {
   if (by === "provider") return e.provider || "(none)";
   if (by === "command") return e.command || "(none)";
   if (by === "task") return commandCapability(e.command)?.tasks[0] ?? "(unclassified)";
@@ -203,22 +225,22 @@ export function keyOf(e: HistoryEntry, by: UsageGroup): string {
  * "none" sent nothing); without one, only recorded HTTP calls or provider ids
  * prove a send, whatever the outcome.
  */
-export function sentRequest(e: HistoryEntry): boolean {
+export function sentRequest(e: LedgerRun): boolean {
   if (e.dry_run || e.estimate_only) return false;
   const receipt = receiptOf(e);
   if (receipt) return receipt.role !== "none";
   return (e.http?.requests ?? 0) > 0 || Boolean(e.provider_ids?.length);
 }
 
-const isCancel = (e: HistoryEntry) => e.error?.code === "CANCELLED";
+const isCancel = (e: LedgerRun) => e.error?.code === "CANCELLED";
 /** The provider's own verdict that the job failed, not a transient failure to read it. */
-const isJobFailure = (e: HistoryEntry) => !e.ok && e.error?.code === "JOB_FAILED";
+const isJobFailure = (e: LedgerRun) => !e.ok && e.error?.code === "JOB_FAILED";
 
 /** Provider job ids a run names. */
-const jobIdsOf = (e: HistoryEntry) => [...(e.provider_ids ?? []), ...(e.job ? [e.job.id] : [])];
+const jobIdsOf = (e: LedgerRun) => [...(e.provider_ids ?? []), ...(e.job ? [e.job.id] : [])];
 
 /** Latest run by timestamp; ledger order breaks ties (it is append order). */
-const latestOf = (runs: HistoryEntry[]) => runs.reduce((a, b) => (b.ts >= a.ts ? b : a));
+const latestOf = (runs: LedgerRun[]) => runs.reduce((a, b) => (b.ts >= a.ts ? b : a));
 
 type Outcome = "completed" | "failed" | "canceled";
 
@@ -227,8 +249,8 @@ type Outcome = "completed" | "failed" | "canceled";
  * the job and no run succeeded for another job, else completed if any run
  * succeeded, else its latest run decides.
  */
-function operationOutcomes(list: HistoryEntry[]): Map<string, Outcome> {
-  const runs = new Map<string, HistoryEntry[]>();
+function operationOutcomes(list: LedgerRun[]): Map<string, Outcome> {
+  const runs = new Map<string, LedgerRun[]>();
   for (const e of list) {
     const id = operationOf(e);
     const ops = runs.get(id);
@@ -318,18 +340,18 @@ export interface UsageRow {
 }
 
 /** Aggregate ledger entries by one dimension, busiest first. */
-export function aggregateUsage(entries: HistoryEntry[], by: UsageGroup): UsageRow[] {
+export function aggregateUsage(entries: LedgerRun[], by: UsageGroup): UsageRow[] {
   const sent = entries.filter(sentRequest);
   // Decided once over every row: the runs of one operation can fall under different keys.
   const outcomes = operationOutcomes(sent);
-  const groups = new Map<string, HistoryEntry[]>();
+  const groups = new Map<string, LedgerRun[]>();
   const owned = spendByEntry(sent);
   // Completed runs with no receipt at all (ledger entries before receipts): cost unknown,
   // counted once on the operation's first such run. An operation a receipt accounts for is not unknown.
   const accounted = new Set(
     [...owned].flatMap(([e, o]) => (o.spend ? [`${e.provider}|${o.spend.operation_id}`] : [])),
   );
-  const unreceipted = new Map<string, HistoryEntry>();
+  const unreceipted = new Map<string, LedgerRun>();
   for (const e of sent) {
     const id = `${e.provider}|${operationOf(e)}`;
     if (e.ok && !receiptOf(e) && !accounted.has(id) && !unreceipted.has(id)) unreceipted.set(id, e);
