@@ -3,8 +3,10 @@
  * knows, with the best price source for each row, in this order:
  * 1. verified rate cards shipped with multix (src/catalog/catalog-build.ts);
  * 2. prices providers publish in their live model listings (cached here);
- * 3. none: the row links to the provider's own pricing page instead.
- * A missing price is never shown as $0.
+ * 3. OpenRouter's price for the same model, when neither of the above has one
+ *    and exactly one OpenRouter id matches (src/catalog/openrouter-fallback.ts);
+ * 4. none: the row links to the provider's own pricing page instead.
+ * A missing price is never shown as $0, and a first-party price is never replaced.
  */
 
 import { COMMAND_CAPABILITIES } from "../../../src/capabilities/command-capabilities.js";
@@ -23,12 +25,18 @@ import {
   type LiveSource,
   readLiveListings,
 } from "../../../src/catalog/live-listings.js";
+import {
+  type OpenRouterFallback,
+  needsFallback,
+  openRouterFallback,
+  openRouterIndex,
+} from "../../../src/catalog/openrouter-fallback.js";
 
 export const MODELS_SCHEMA = "multix.models-page/v1";
 
 /** How long a live snapshot is reused before providers are asked again. */
 export const LIVE_TTL_S = 6 * 60 * 60;
-const CACHE_KEY = "https://multix.internal/cache/live-prices/v3";
+const CACHE_KEY = "https://multix.internal/cache/live-prices/v4";
 
 export type RowKind = "verified" | "catalog" | "listed" | "command";
 
@@ -48,6 +56,12 @@ export interface ModelRow {
   rates: RateView[];
   /** Figures from the provider's live listing, in its units; not verified by multix. */
   listed: ListedPrice[];
+  /**
+   * OpenRouter's price for the same model, set only when the row has no
+   * first-party price (no rate card in force, no price in its own listing).
+   * Display only: not the provider's own price, never used for budgets.
+   */
+  openrouter_fallback?: OpenRouterFallback;
   /** Provider page to check the price on when none is known. */
   price_link?: string;
 }
@@ -62,7 +76,7 @@ export interface ModelsData {
 }
 
 /** KV keys: the last snapshot (shared by every Cloudflare location) and the fal price book. */
-export const SNAPSHOT_KV_KEY = "models:live-snapshot:v1";
+export const SNAPSHOT_KV_KEY = "models:live-snapshot:v2";
 export const FAL_BOOK_KV_KEY = "models:fal-price-book:v1";
 
 type SnapshotKv = Pick<KVNamespace, "get" | "put">;
@@ -167,6 +181,12 @@ export function buildModelsData(snap: LiveSnapshot | undefined, at: Date = new D
       listed: prices,
       ...(prices.length ? {} : { price_link: priceLink(first.provider) }),
     });
+  }
+  const orIndex = openRouterIndex(listings);
+  for (const r of rows) {
+    if (!needsFallback(r)) continue;
+    const fallback = openRouterFallback(orIndex, r.provider, r.model);
+    if (fallback) r.openrouter_fallback = fallback;
   }
   const covered = new Set(rows.flatMap((r) => r.tasks.map((t) => `${r.provider}|${t}`)));
   for (const [command, cap] of Object.entries(COMMAND_CAPABILITIES)) {

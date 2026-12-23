@@ -11,7 +11,9 @@
  * registry, multix_skills_manage authors the caller's own skills and
  * multix_workflow runs skill workflows the caller authorized over REST. With
  * the server's review store, multix_model_review writes team and public
- * catalogue reviews and notes (reviews/review-tool.ts).
+ * catalogue reviews and notes (reviews/review-tool.ts). multix_presets keeps
+ * the caller's model presets, which multix_run applies when a run names no
+ * model (presets/).
  */
 
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
@@ -22,6 +24,8 @@ import { type Env, limitsFrom, secretValues } from "./config.js";
 import { type EventsContext, registerEventMethods } from "./events/events-methods.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
+import type { PresetStore } from "./presets/preset-store.js";
+import { registerPresetsTool } from "./presets/presets-tool.js";
 import { logEvent, sanitizeText } from "./redaction.js";
 import { registerReviewTool } from "./reviews/review-tool.js";
 import type { ReviewsContext } from "./reviews/shared-review-service.js";
@@ -55,6 +59,8 @@ export interface ServerDeps {
   authoring?: AuthoringContext;
   /** The server's team and public catalogue reviews; multix_model_review only when present. */
   reviews?: ReviewsContext;
+  /** The caller's model presets; multix_presets only when present, and multix_run then applies them. */
+  presets?: PresetStore;
 }
 
 function ok(payload: Record<string, unknown>): CallToolResult {
@@ -145,9 +151,20 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
   const skills: SkillsContext = deps.skills ?? { userId: "anonymous" };
 
   // `env` holds only the caller's own provider keys (toolEnvFor in index.ts).
-  registerJobTools(server, limits, env, deps.jobs, deps.reviews, (tool, fields, body) =>
-    runTool(env, tool, fields, body),
+  registerJobTools(
+    server,
+    limits,
+    env,
+    deps.jobs,
+    deps.reviews,
+    (tool, fields, body) => runTool(env, tool, fields, body),
+    deps.presets,
   );
+  if (deps.presets) {
+    registerPresetsTool(server, deps.presets, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+  }
   if (deps.reviews) {
     registerReviewTool(server, deps.reviews, (tool, fields, body) =>
       runTool(env, tool, fields, body),

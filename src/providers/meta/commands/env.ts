@@ -102,25 +102,55 @@ export async function metaMediaRef(
   }
 }
 
+/** Map an --output extension to a Meta output_format, or undefined when it names none. */
+export function metaFormatFromPath(output: string | undefined): string | undefined {
+  const ext = output ? path.extname(output).slice(1).toLowerCase() : "";
+  if (ext === "png" || ext === "webp") return ext;
+  if (ext === "jpg" || ext === "jpeg") return "jpeg";
+  return undefined;
+}
+
+/** Image type from its magic bytes: png, jpg or webp; undefined when unknown. */
+function sniffImageExt(b: Buffer): string | undefined {
+  if (b.length >= 8 && b.readUInt32BE(0) === 0x89504e47) return "png";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
+  if (
+    b.length >= 12 &&
+    b.toString("ascii", 0, 4) === "RIFF" &&
+    b.toString("ascii", 8, 12) === "WEBP"
+  )
+    return "webp";
+  return undefined;
+}
+
+/** Keep the path when its extension already matches the bytes; otherwise swap in the real one. */
+function withMetaExt(dest: string, ext: string): string {
+  const cur = path.extname(dest).slice(1).toLowerCase();
+  const same = cur === ext || (ext === "jpg" && cur === "jpeg");
+  return same ? dest : `${cur ? dest.slice(0, -cur.length - 1) : dest}.${ext}`;
+}
+
 /** Write the b64 images of a response to the output dir (or --output for the first). */
 export function saveMetaImages(
   res: MetaImagesResponse,
   task: "image" | "edit",
   output: string | undefined,
 ): string[] {
-  const ext = extFromMetaFormat(res.output_format);
+  const fallbackExt = extFromMetaFormat(res.output_format);
   const dir = getOutputDir();
   fs.mkdirSync(dir, { recursive: true });
   const stamp = outputStamp();
   const saved: string[] = [];
   res.data.forEach((item, i) => {
     if (!item.b64_json) return;
+    const bytes = Buffer.from(item.b64_json, "base64");
+    const ext = sniffImageExt(bytes) ?? fallbackExt;
     const dest =
       i === 0 && output
-        ? path.resolve(output)
+        ? withMetaExt(path.resolve(output), ext)
         : path.join(dir, `meta-${task}-${stamp}${res.data.length > 1 ? `-${i + 1}` : ""}.${ext}`);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, Buffer.from(item.b64_json, "base64"));
+    fs.writeFileSync(dest, bytes);
     saved.push(dest);
   });
   if (saved.length === 0) throw new ValidationError("Meta returned no image data (b64_json)");

@@ -54,6 +54,7 @@ import {
   TOPVIEW_ROUTING,
   TOPVIEW_UID_ENV,
 } from "./providers/topview/models.js";
+import { VIENEU_ROUTING } from "./providers/vieneu/models.js";
 import { WAVESPEED_ROUTING } from "./providers/wavespeed/models.js";
 
 /**
@@ -69,6 +70,8 @@ export const PROJECT_ENV_EXCLUDED: ReadonlySet<string> = new Set([
   "MULTIX_HISTORY_FILE",
   // Would let a repository read or seed the private ratings, reviews and notes.
   "MULTIX_CATALOG_FILE",
+  // Would let a repository seed the presets that pick the model of every run.
+  "MULTIX_PRESETS_FILE",
   // Would let a repository choose (or seed) the model catalog cache `multix models --live` reads.
   "MULTIX_CACHE_DIR",
   // Per-run: one id in a project file would merge every run's spend into one operation.
@@ -86,8 +89,12 @@ const OWN_SETTINGS = [
   "MULTIX_HISTORY",
   // Seconds `multix models --live` reuses a cached provider catalog.
   "MULTIX_MODELS_TTL",
+  // `off` skips the OpenRouter price fallback of `multix catalog models|show`.
+  "MULTIX_OPENROUTER_FALLBACK",
   // Default `multix generate --wait-timeout`, in milliseconds.
   "MULTIX_WAIT_TIMEOUT",
+  // Which of the user's own model presets a run uses (or `none`); the presets file stays theirs.
+  "MULTIX_PRESET",
   MAX_DOWNLOAD_ENV,
   UPLOAD_MIN_KBPS_ENV,
   // Read before the project file loads, so setting it there has no effect.
@@ -155,6 +162,7 @@ const ROUTING = [
   TOAPIS_ROUTING,
   ITERACOMPUTE_ROUTING,
   META_ROUTING,
+  VIENEU_ROUTING,
 ];
 
 /** Every fixed name a project `.env` may set (numbered Gemini keys are matched by pattern). */

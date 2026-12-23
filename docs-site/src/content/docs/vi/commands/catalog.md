@@ -78,7 +78,43 @@ ngày ra mắt, ngày kiểm giá). Dữ liệu cũng có dạng JSON tại
    Server giữ snapshot gần nhất cho mọi vị trí Cloudflare và giữ giá fal trong
    một tuần, mỗi lần làm mới chỉ hỏi fal vài lô giá còn thiếu hoặc đã cũ, nên
    model fal mới có thể hiện giá sau một hai lần làm mới;
-3. nếu không có, hiển thị "không rõ giá" kèm link tới trang giá của provider.
+3. giá của OpenRouter cho cùng model, khi hai nguồn trên đều không có (xem
+   [Giá dự phòng từ OpenRouter](#giá-dự-phòng-từ-openrouter)); multix cũng đọc
+   các model video của OpenRouter (`/api/v1/videos/models`, giá theo SKU);
+4. nếu không có, hiển thị "không rõ giá" kèm link tới trang giá của provider.
+
+## Giá dự phòng từ OpenRouter
+
+Khi chưa rõ giá của chính một offering (không có bảng giá đang áp dụng và, trên
+trang web, listing của provider không có giá), multix hiển thị giá của OpenRouter
+cho cùng model nếu OpenRouter có niêm yết, ví dụ `meta:muse-image-2.0` với
+`meta/muse-image-2` của OpenRouter. Trang web, `/models.json`,
+`multix catalog models`, `multix catalog show`, MCP tool `multix_model_catalog`
+và `GET /api/v1/model-catalog` (view `models` và `show`) đều dùng cùng một quy tắc:
+
+- Không bao giờ thay giá của chính provider: offering có bảng giá đang áp dụng,
+  hoặc listing provider có giá, sẽ không có giá dự phòng.
+- Khớp model theo id, không bao giờ theo tên hiển thị: id của chính offering khi
+  nó có tiền tố vendor (`google/veo-3.1` trên Replicate), hoặc
+  `<vendor>/<model>` cho provider có vendor OpenRouter đã biết (Gemini là
+  `google`, OpenAI, ElevenLabs, Fish Audio là `fish-audio`, MiniMax, BytePlus là
+  `bytedance` hoặc `bytedance-seed`, Runway, HeyGen, Meta). Chỉ chuẩn hoá chữ
+  hoa/thường và phiên bản phụ `.0` (`2.0` = `2`). Khớp với nhiều hơn một id
+  OpenRouter, và các biến thể `:free` hay `:batch`, đều không được dùng.
+- Số liệu là của OpenRouter, theo đơn vị của OpenRouter (với video là tên SKU
+  như `video_output_seconds_720p`, cent đã đổi sang USD). Dòng đó gắn nhãn
+  "Giá OpenRouter" (JSON: `openrouter_fallback` gồm `model`, `prices` và `url`),
+  `price_status` giữ nguyên, và multix không bao giờ dùng nó cho `--priced`,
+  `compare`, ngân sách hay hoá đơn.
+- Chỉ đọc OpenRouter khi câu trả lời `models` hoặc `show` có offering chưa có giá
+  của chính nó; khi đó payload có `price_fallback` (`state`: `fresh`, `cached`,
+  `stale`, `unavailable` hoặc `off`, kèm `fetched_at`, và `detail` khi một số
+  listing không đọc được). Listing là công khai, đọc không gửi key, song song,
+  mỗi listing tối đa năm giây. CLI cache ở
+  `~/.multix/cache/models/openrouter-prices.json` trong `MULTIX_MODELS_TTL` (một
+  giờ khi một số listing lỗi; model của chúng được giữ từ bản trước đó); server
+  giữ trong một giờ. `--no-price-fallback` hoặc `MULTIX_OPENROUTER_FALLBACK=off`
+  bỏ qua bước đọc này.
 
 ## So sánh
 

@@ -38,6 +38,7 @@ import { jobsContextFor } from "./jobs/job-context.js";
 import { handleMcpRequest } from "./mcp-api-handler.js";
 import { apiDocsPage } from "./pages/api-docs-page.js";
 import { resolvePreferences, withPreferenceCookies } from "./pages/preferences.js";
+import { PresetStore } from "./presets/preset-store.js";
 import { logEvent } from "./redaction.js";
 import { reviewsContextFor } from "./reviews/shared-review-service.js";
 import { handleDashboard } from "./routes/dashboard-routes.js";
@@ -99,7 +100,15 @@ async function handleAuthenticatedMcp(
   const skills = { userId: account.id, registries };
   const authoring = registries ? { userId: account.id, registries } : undefined;
   const reviews = reviewsContextFor(env, account, jobs, deps.reviews);
-  return handleMcpRequest(request, toolEnv, { jobs, events, skills, authoring, reviews });
+  const presets = new PresetStore(env.ACCOUNTS_KV, account.id);
+  return handleMcpRequest(request, toolEnv, {
+    jobs,
+    events,
+    skills,
+    authoring,
+    reviews,
+    presets,
+  });
 }
 
 /** Everything that is not the protected /mcp resource or a library-owned OAuth endpoint. */
