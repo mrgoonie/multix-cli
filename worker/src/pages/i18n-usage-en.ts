@@ -23,6 +23,7 @@ export const USAGE_EN = {
   nav: {
     label: "Usage",
     overview: "Overview",
+    library: "Media library",
     usage: "Usage & costs",
     budgets: "Budgets",
     traces: "Traces",
@@ -462,6 +463,7 @@ export const USAGE_EN = {
       "provider_key.": "Provider keys",
       "api_key.": "API keys",
       "storage.": "Storage",
+      "library.": "Media library",
       "job.": "Jobs",
       "upload.": "Uploads",
       "budget.": "Budgets",

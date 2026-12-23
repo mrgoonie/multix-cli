@@ -28,6 +28,8 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_job_cancel` | Dừng job đang chạy cùng container của nó. |
 | `multix_presets` | Các [preset model](/vi/guides/model-presets/) của bạn trên server này: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` dùng model của preset mặc định khi lệnh nhận `--model` mà bạn không truyền. |
 | `multix_usage` | Tóm tắt chỉ đọc về [sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/) của bạn: số lượt chạy, chi phí đã biết và chưa rõ, thời gian chạy, model và nhà cung cấp dùng nhiều nhất, chi tiêu và dự báo của ngân sách. Được liệt kê cùng các công cụ job. |
+| `multix_library` | [Thư viện media](/vi/guides/media-library/) của bạn, chỉ đọc: `status`, `list` (có bộ lọc và phân trang), `get`, `download` (liên kết mới) và `upload_status`. Khi từ chối, `error.code` giống hệt REST API. |
+| `multix_library_manage` | Thêm file vào thư viện: `start_upload`, `renew_upload`, `finish_upload`, và `add_older_files` cho các job chạy trước khi có thư viện. Không bao giờ xóa. |
 | `multix_skills` | Đọc (chỉ đọc) [danh mục skill](#skill): `search` để tìm skill, `get` để lấy mục của một skill, `read` để đọc một file văn bản của skill. |
 | `multix_skills_manage` | [Tự tạo skill của bạn](#tự-tạo-skill-của-bạn): bản nháp, xuất bản, revision, cài đặt và chia sẻ trong nhóm. Tool này không bao giờ chạy skill. |
 | `multix_workflow` | [Workflow của skill](#workflow-của-skill): `describe`, `run`, `status`, `cancel` và `list` các lần chạy `multix.workflow.json` của một skill. Tool này không thể cấp quyền cho workflow. |
@@ -36,7 +38,8 @@ thay đổi cách `multix` chạy trên máy bạn.
 `multix_job_status` và `multix_job_cancel` chỉ xuất hiện khi Worker có các binding chạy job
 (`MULTIX_JOBS` và `MULTIX_JOB_QUOTA`, xem [Triển khai](#triển-khai)). `multix_skills_manage` và
 `multix_workflow` chỉ xuất hiện khi Worker có binding `MULTIX_SKILLS`; chạy workflow còn cần các
-binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `MULTIX_REVIEWS`.
+binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `MULTIX_REVIEWS`,
+còn hai tool thư viện chỉ có khi server có thư viện media.
 
 ## Chạy lệnh CLI
 

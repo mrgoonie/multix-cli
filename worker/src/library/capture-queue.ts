@@ -211,9 +211,11 @@ export class CaptureQueue {
       .map((r) => ({ jobId: r.job_id, name: r.name, bytes: r.bytes, reason: r.reason }));
   }
 
+  /** Jobs whose files are not all listed yet; the second look at a scanned job does not count. */
   pending(): { jobs: number; failing: number; lastError: string | null } {
     const row = this.sql.exec<{ jobs: number; failing: number }>(
-      "SELECT count(*) AS jobs, count(last_error) AS failing FROM captures WHERE due_at IS NOT NULL",
+      `SELECT count(*) FILTER (WHERE state <> 'recheck') AS jobs, count(last_error) AS failing
+       FROM captures WHERE due_at IS NOT NULL`,
     )[0];
     const last = this.sql.exec<{ last_error: string }>(
       `SELECT last_error FROM captures WHERE due_at IS NOT NULL AND last_error IS NOT NULL

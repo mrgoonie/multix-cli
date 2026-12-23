@@ -519,6 +519,7 @@ describe("standalone multix-server job execution", () => {
     const quiet = await api("POST", "/jobs", runArgs("quick"));
     expect(quiet.status).toBeLessThan(300);
     await until(async () => (await files()).length === 2, "the second job's file");
+    expect((await api("GET", "/library")).body.indexing).toMatchObject({ pending_jobs: 0 });
     await stop(current as Running);
     await start();
     expect(await files()).toHaveLength(2);
@@ -526,6 +527,8 @@ describe("standalone multix-server job execution", () => {
     // A signed link names the access key id by design; it must not show up anywhere else.
     expect(seen.pop()).toContain(String(link.body.url));
     expect(await (await bucket.fetch(String(link.body.url))).text()).toBe("png");
+    const overMcp = await mcpTool("multix_library", { action: "list" });
+    expect(overMcp.structuredContent).toEqual((await api("GET", "/library/assets")).body);
     const scan = await api("POST", "/library/backfill", {});
     expect(scan.status).toBe(202);
     await until(

@@ -361,8 +361,10 @@ or `~/.multix/.env` only, not a project `.env`).
 [usage reports](/guides/usage-and-budgets/#add-runs-from-the-cli). It is opt-in and
 never sends arguments, paths or error text.
 
-`multix library upload <files...>` adds files to the
-[media library](/guides/media-library/) of a multix server, and
+`multix library list`, `get` and `download` find earlier files in the
+[media library](/guides/media-library/) of a multix server. Keep a file's `ref`
+(`multix://media/med_…`): links expire, references do not.
+`multix library upload <files...>` adds files, and
 `multix library sync on` sends the files of later runs there. Use either only when
 the user asks. When the server refuses a request, `error.remote_code` holds its own
 code, such as `storage_not_configured`.

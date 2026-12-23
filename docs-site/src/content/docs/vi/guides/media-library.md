@@ -101,10 +101,29 @@ Thiết lập áp dụng cho máy này và cho tài khoản của key trong `MUL
 
 ## Tìm và mở file
 
+**Trong Dashboard**, mở **Thư viện media**: tìm theo tên, lọc theo loại, và chọn
+một file để mở. Bạn cũng có thể thêm file tối đa 15 MB tại đó.
+
+**Từ terminal**, với API key trong `MULTIX_API_KEY`:
+
+```bash
+multix library list --kind image --search logo
+multix library download med_…            # lưu file về đây
+multix library download med_… --link     # hoặc in một liên kết để chia sẻ
+```
+
+**Từ trợ lý AI** đã kết nối với [MCP server](/vi/guides/mcp-server/), chỉ cần
+hỏi, ví dụ "tìm logo tôi tạo tuần trước". Trợ lý dùng tool `multix_library`, và
+`multix_library_manage` để thêm file khi bạn yêu cầu.
+
+**Qua REST:**
+
 ```bash
 curl "https://mcp.multix.zuey.me/api/v1/library/assets?kind=image&q=logo" \
   -H "Authorization: Bearer $MULTIX_API_KEY"
 ```
+
+Cả bốn cách đều cho cùng danh sách file với cùng id. Các bộ lọc:
 
 | Tham số | Tác dụng |
 |---|---|

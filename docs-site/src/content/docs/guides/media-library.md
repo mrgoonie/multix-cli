@@ -101,10 +101,30 @@ this machine and to the account of the key in `MULTIX_API_KEY`.
 
 ## Find and open files
 
+**In the Dashboard**, open **Media library**: search by name, filter by type, and
+select a file to open it. You can also add a file of up to 15 MB there.
+
+**From your terminal**, with an API key in `MULTIX_API_KEY`:
+
+```bash
+multix library list --kind image --search logo
+multix library download med_…            # save the file here
+multix library download med_… --link     # or print a link to share
+```
+
+**From an AI assistant** connected to the
+[MCP server](/guides/mcp-server/), just ask, for example "find the logo I made
+last week". It uses the `multix_library` tool, and `multix_library_manage` to add
+files when you ask it to.
+
+**Over REST:**
+
 ```bash
 curl "https://mcp.multix.zuey.me/api/v1/library/assets?kind=image&q=logo" \
   -H "Authorization: Bearer $MULTIX_API_KEY"
 ```
+
+All four show the same files with the same ids. The filters:
 
 | Parameter | Effect |
 |---|---|

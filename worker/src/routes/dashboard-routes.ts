@@ -11,6 +11,7 @@
  *   POST /dashboard/api-keys              create (shown once) or revoke a REST API key
  *   POST /dashboard/connections/revoke    disconnect one MCP client (revoke its grant)
  *   POST /dashboard/logout                end every dashboard session of the account
+ *   …/library[/…]                         media library: library-dashboard-routes.ts
  *   …/overview, /usage, /budgets, /traces, /activities: usage-dashboard-routes.ts, -posts.ts
  *
  * Every POST needs a same-origin Origin header, a valid session and the
@@ -41,6 +42,13 @@ import { resolvePreferences, withPreferenceCookies } from "../pages/preferences.
 import { logEvent } from "../redaction.js";
 import { recordActivity } from "../usage/record-activity.js";
 import { startGithubSignIn } from "./github-sign-in-routes.js";
+import {
+  LIBRARY_UPLOAD_PATH,
+  handleLibraryGet,
+  handleLibraryUpload,
+  isLibraryGet,
+  uploadTooLarge,
+} from "./library-dashboard-routes.js";
 import {
   LOCAL_LOGIN_PATH,
   SETUP_PATH,
@@ -96,10 +104,11 @@ async function connectedClients(ctx: AppContext, account: Account): Promise<Conn
 }
 
 /** Signed-out visitors of a dashboard tab go to the sign-in landing. */
-async function showUsageTab(ctx: AppContext, deps: AppDeps, request: Request): Promise<Response> {
+async function showTab(ctx: AppContext, deps: AppDeps, request: Request): Promise<Response> {
   const signedIn = await signedInSession(ctx, request);
   if (!signedIn) return redirect("/dashboard");
-  return handleUsageDashboardGet(ctx, deps, request, signedIn);
+  const isLibrary = isLibraryGet(new URL(request.url).pathname);
+  return (isLibrary ? handleLibraryGet : handleUsageDashboardGet)(ctx, deps, request, signedIn);
 }
 
 async function showDashboard(
@@ -159,10 +168,15 @@ async function handlePost(
   const signedIn = await signedInSession(ctx, request);
   if (!signedIn) return redirect("/dashboard");
   const { account, session } = signedIn;
+  const isUpload = pathname === LIBRARY_UPLOAD_PATH;
+  if (isUpload && uploadTooLarge(request)) {
+    return handleLibraryUpload(ctx, deps, request, signedIn, null);
+  }
   const form = await request.formData();
   if (!(await csrfValid(ctx.sessionSecret, session, form.get("csrf")))) {
     return text(403, "Forbidden");
   }
+  if (isUpload) return handleLibraryUpload(ctx, deps, request, signedIn, form);
   if (isUsageDashboardPost(pathname)) {
     return handleUsageDashboardPost(ctx, deps, request, signedIn, form);
   }
@@ -274,7 +288,7 @@ export async function handleDashboard(
     if (pathname === SET_PASSWORD_PATH && ctx.localAuth) {
       return showSetPassword(ctx, request, url.searchParams.get("token") ?? "");
     }
-    if (isUsageDashboardGet(pathname)) return showUsageTab(ctx, deps, request);
+    if (isLibraryGet(pathname) || isUsageDashboardGet(pathname)) return showTab(ctx, deps, request);
     return text(404, "Not Found");
   }
   if (request.method === "POST") {
