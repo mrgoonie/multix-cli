@@ -12,7 +12,12 @@ import {
   aggregateUsage,
   sentRequest,
 } from "../../../src/catalog/usage-aggregate.js";
-import { type UsageRun, parseUsageRun, toLedgerRun } from "../../../src/catalog/usage-run.js";
+import {
+  type UsageRun,
+  parseUsageRun,
+  serverLedger,
+  toLedgerRun,
+} from "../../../src/catalog/usage-run.js";
 import type { SqlPort, SqlValue } from "./sql-port.js";
 
 import type { ChargeState, CliImportEntry, SettleInput } from "./usage-types.js";
@@ -129,7 +134,7 @@ export class UsageRuns {
   ): { usage: UsageRow[]; runs: number; truncated: boolean } {
     const { runs, next } = this.page(filter, null, MAX_COUNTED_RUNS);
     return {
-      usage: aggregateUsage(runs.reverse().map(toLedgerRun), by),
+      usage: aggregateUsage(serverLedger(runs.reverse()), by),
       runs: runs.length,
       truncated: next !== null,
     };
