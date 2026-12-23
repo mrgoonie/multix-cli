@@ -14,7 +14,7 @@ Key được lưu bằng `ak secrets set META_API_KEY`. Mỗi lần chạy, `ak 
 
 ```bash
 ak secrets run --env META_API_KEY=META_API_KEY \
-  --exec /Users/duynguyen/.nvm/versions/node/v24.19.0/bin/node -- dist/cli.js meta ...
+  --exec "$(command -v node)" -- dist/cli.js meta ...
 ```
 
 Lệnh `ak secrets grant` chạy từ terminal của agent bị từ chối. Chạy từ terminal của người dùng thì báo thiếu `--agent`. Cách dùng được: agent chạy `ak secrets run` để tạo yêu cầu, rồi người dùng duyệt bằng `ak secrets approve`.
