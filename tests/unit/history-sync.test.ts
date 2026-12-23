@@ -119,6 +119,42 @@ describe("toImportEntry", () => {
     }
   });
 
+  it("sends the run's operation, cost and price, and prefers the model that answered", () => {
+    const mapped = toImportEntry(
+      entry(1, {
+        model_resolved: "fal-ai/flux/dev",
+        cost: {
+          schema: "multix.cost/v1",
+          operation_id: "fal:req-1",
+          role: "charge",
+          status: "settled",
+          reason: "private detail",
+          currency: "USD",
+          provider_reported: { cost_usd: 0.04, credits: null },
+          actual_usd: 0.04,
+          actual_source: "provider_reported",
+          variance_usd: null,
+          at: "2026-06-01T00:00:00.000Z",
+        },
+      } as Partial<HistoryEntry>),
+    );
+    expect(mapped?.model).toBe("fal-ai/flux/dev");
+    // Unknown figures (credits, estimate) are left out, never sent as 0.
+    expect(mapped?.cost).toEqual({
+      operation_id: "fal:req-1",
+      role: "charge",
+      status: "settled",
+      actual_usd: 0.04,
+      actual_source: "provider_reported",
+    });
+  });
+
+  it("skips price estimates: nothing ran", () => {
+    expect(
+      toImportEntry(entry(1, { estimate_only: true } as Partial<HistoryEntry>)),
+    ).toBeUndefined();
+  });
+
   it("skips dry runs, entries without id and local commands", () => {
     expect(toImportEntry(entry(1, { dry_run: true }))).toBeUndefined();
     expect(toImportEntry(entry(1, { id: undefined as unknown as string }))).toBeUndefined();

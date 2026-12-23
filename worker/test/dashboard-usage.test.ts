@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { money } from "../src/pages/usage-format.js";
 import { CSV_COLUMNS } from "../src/usage/usage-queries.js";
 import type { UsageService } from "../src/usage/usage-service.js";
-import type { BeginInput, SettleInput } from "../src/usage/usage-types.js";
+import type { BeginInput, SettleInput, UsageKpis } from "../src/usage/usage-types.js";
 import { withoutCopyScript } from "./copy-script-helpers.js";
 import {
   authorizeAndGetToken,
@@ -338,6 +338,31 @@ describe("usage dashboard languages, time zones and data", () => {
     const id = first.ok ? first.value.items[0]?.id : "";
     const trace = await (await browser.request(`/dashboard/traces/${id}`)).text();
     expect(trace).toContain(`&#38;q=${traceId}">Other runs of this trace</a>`);
+  });
+
+  it("shows the same figures as the REST API and the agent digest", async () => {
+    const { browser, csrf, service } = await signedIn();
+    seed(service);
+    const created = await browser.post("/dashboard/api-keys", {
+      csrf,
+      name: "reader",
+      scope: "usage",
+      intent: "create",
+    });
+    const key = /readonly value="(mxk_[^"]+)"/.exec(await created.text())?.[1] ?? "";
+    const query = `from=${new Date(Date.now() - 30 * DAY).toISOString()}`;
+    const response = await browser.request(`/api/v1/usage/summary?${query}`, {
+      headers: { authorization: `Bearer ${key}` },
+    });
+    expect(response.status).toBe(200);
+    const { kpis } = (await response.json()) as { kpis: UsageKpis };
+    const digest = service.digest({ from: Date.now() - 30 * DAY, to: Date.now() });
+    expect(digest.kpis).toEqual(kpis);
+    const page = await (await browser.request("/dashboard/usage")).text();
+    expect(tileValue(page, "Known cost")).toBe(money(kpis.knownUsd));
+    expect(tileValue(page, "Jobs")).toBe(String(kpis.jobs));
+    expect(tileValue(page, "Unknown-cost runs")).toContain(`>${kpis.unknownCostRuns}<`);
+    expect(tileValue(page, "Cost per output")).toBe(money(kpis.costPerOutputUsd ?? -1));
   });
 
   it("deletes usage records only when confirmed, and logs it", async () => {

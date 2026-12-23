@@ -278,9 +278,10 @@ export async function handleDashboard(
     return text(404, "Not Found");
   }
   if (request.method === "POST") {
-    if (ctx.localAuth && pathname === LOCAL_LOGIN_PATH) return finishLocalLogin(ctx, request);
-    if (ctx.localAuth && pathname === SETUP_PATH) return finishSetup(ctx, request);
-    if (ctx.localAuth && pathname === SET_PASSWORD_PATH) return finishSetPassword(ctx, request);
+    if (ctx.localAuth && pathname === LOCAL_LOGIN_PATH) return finishLocalLogin(ctx, deps, request);
+    if (ctx.localAuth && pathname === SETUP_PATH) return finishSetup(ctx, deps, request);
+    if (ctx.localAuth && pathname === SET_PASSWORD_PATH)
+      return finishSetPassword(ctx, deps, request);
     return handlePost(ctx, deps, request, pathname);
   }
   return text(405, "Method Not Allowed", { allow: "GET, POST" });
