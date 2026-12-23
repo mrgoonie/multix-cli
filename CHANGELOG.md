@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta](https://github.com/mrgoonie/multix-cli/compare/v1.36.1-beta...v1.37.0-beta) (2026-12-23)
+
+
+### Added
+
+* **catalog:** discover provider models with schemas, run states and change records ([7a9e143](https://github.com/mrgoonie/multix-cli/commit/7a9e143b12a80403db9b25d681b3e8838d53b869))
+
 ## [1.36.1-beta](https://github.com/mrgoonie/multix-cli/compare/v1.36.0...v1.36.1-beta) (2026-12-23)
 
 
