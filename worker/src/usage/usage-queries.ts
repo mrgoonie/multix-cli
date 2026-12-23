@@ -280,6 +280,17 @@ export class UsageQueries {
       .map((r) => ({ provider: String(r.provider), credits: round(num(r.credits)) }));
   }
 
+  /** Whether any run was recorded or started since a time. */
+  activeSince(since: number): boolean {
+    return (
+      this.sql.exec(
+        "SELECT 1 FROM usage_events WHERE started_at >= ? OR recorded_at >= ? LIMIT 1",
+        since,
+        since,
+      ).length > 0
+    );
+  }
+
   /** Whether finished jobs reach the ledger. */
   ingestion(now: number): IngestionStatus {
     const row =

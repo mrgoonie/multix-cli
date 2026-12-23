@@ -199,7 +199,7 @@ export const USAGE_EN = {
     balances: "Provider balances",
     refresh: "Refresh balances",
     balancesIntro:
-      "Read from each provider with your saved keys, where the provider offers a balance endpoint.",
+      "Read from each provider with your saved keys, where the provider offers a balance endpoint: hourly while you run jobs, daily otherwise. “Unattributed” is how far a balance went down in the last 30 days beyond what this ledger recorded, such as use of the same key elsewhere.",
     noBalances: "No balances checked yet.",
     balanceColumns: {
       provider: "Provider",
@@ -207,9 +207,13 @@ export const USAGE_EN = {
       remaining: "Remaining",
       used: "Used",
       limit: "Limit",
-      checked: "Checked (UTC)",
+      asOf: "As of (UTC)",
+      unattributed: "Unattributed, 30 days",
       detail: "Detail",
     },
+    balanceCompared: (spent: string, recorded: string) => `down ${spent}, recorded ${recorded}`,
+    balanceSpentOnly: (spent: string) => `down ${spent}, not comparable`,
+    balanceCheckedAt: (at: string) => `Last tried ${at}.`,
     balanceStatus: {
       ok: "ok",
       no_key: "no key",
