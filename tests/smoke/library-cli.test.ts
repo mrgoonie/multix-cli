@@ -249,6 +249,13 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
     expect(await refused("shares", "create", MEDIA, "--title", "--follow")).toContain(
       "--title has no value: --follow comes right after it",
     );
+    // A lost plan would turn the deletion into a new preview, or take the flag as the plan.
+    const purge = ["trash", "purge", MEDIA] as const;
+    expect(await refused(...purge, "--plan", "")).toContain("--plan is empty");
+    expect(await refused(...purge, "--plan", "--skip-wait")).toContain("--plan has no value");
+    expect(await refused("cleanup", "--project", "", "--plan", "p")).toContain(
+      "--project is empty",
+    );
     expect(requests).toEqual([]);
   });
 
