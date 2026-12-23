@@ -6,21 +6,20 @@
  */
 
 import { resolveKey } from "../../core/env-loader.js";
-import { ConfigError, ProviderError, ProviderJobFailedError } from "../../core/errors.js";
+import { ProviderError, ProviderJobFailedError } from "../../core/errors.js";
 import { downloadFile as coreDownload, httpJson } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
+import { requireKey } from "../../core/required-key.js";
 
 export const MINIMAX_BASE_URL = "https://api.minimax.io/v1";
 
 /** Resolve and validate MINIMAX_API_KEY. */
 export function requireMinimaxKey(): string {
-  const key = resolveKey("MINIMAX_API_KEY");
-  if (!key) {
-    throw new ConfigError(
-      "MINIMAX_API_KEY is not set. Get one at https://platform.minimax.io/user-center/basic-information/interface-key",
-    );
-  }
-  return key;
+  return requireKey(
+    "MINIMAX_API_KEY",
+    resolveKey("MINIMAX_API_KEY"),
+    "MINIMAX_API_KEY is not set. Get one at https://platform.minimax.io/user-center/basic-information/interface-key",
+  );
 }
 
 function authHeaders(apiKey: string): Record<string, string> {

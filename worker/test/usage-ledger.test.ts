@@ -98,6 +98,7 @@ describe("usage ledger: remote jobs", () => {
       providerIds: ["resp_123"],
     });
     expect(event?.spans.map((s) => s.name)).toEqual(["queue", "inputs", "cli", "upload"]);
+    expect(event?.scene).toBeNull();
     expect(event?.outputs[0]).toMatchObject({
       name: "image-1.png",
       mime: "image/png",
@@ -554,10 +555,16 @@ describe("usage ledger: one operation, many runs", () => {
       undefined,
       "api_key:k1",
     );
-    run(ctx, 0, receipt({ role: "observation", status: "settled", actual_usd: 0.42 })).settle();
+    const poll = run(ctx, 0, receipt({ role: "observation", status: "settled", actual_usd: 0.42 }));
+    poll.settle();
     const { kpis } = ctx.usage.summary(month(ctx.clock));
     expect(kpis).toMatchObject({ jobs: 2, actualUsd: 0.42, unknownCostRuns: 0 });
-    expect(ctx.usage.event("cli_h_submit")?.event.actualCostUsd).toBe(0.42);
+    // The run this server recorded keeps the cost it read; the imported one points to it.
+    expect(ctx.usage.event(poll.id)?.event.actualCostUsd).toBe(0.42);
+    expect(ctx.usage.event("cli_h_submit")?.event).toMatchObject({
+      actualCostUsd: null,
+      countedElsewhere: true,
+    });
   });
 
   it("frees the hold of an uncertain submit once a poll settles it", () => {
@@ -844,7 +851,8 @@ describe("usage ledger: activities, retention, deletion", () => {
     const ms = performance.now() - started;
     expect(summary.kpis.jobs).toBe(50_000);
     expect(ms).toBeLessThan(5000);
-  });
+    // Inserting the rows takes most of the time; only the reads above are measured.
+  }, 30_000);
 });
 
 describe("usage ledger: provider balances", () => {

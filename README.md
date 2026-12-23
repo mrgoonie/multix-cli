@@ -111,11 +111,12 @@ multix guide                                  # the agent protocol in one screen
 multix skills                                 # agent skills shipped with multix; `multix skills multix` prints one
 multix models --task video --ready            # which command and model serve a task, key set or not
 multix models --model google/gemini-3.8-flash-tts  # a verified model's inputs, voices, formats, how to run it
-multix models --task speech --live            # plus what fal and OpenRouter catalogs list now (cached)
+multix models --task speech --live            # plus what provider catalogs list now (cached)
+multix catalog discover -t image-to-video     # models fal, Atlas Cloud and WaveSpeedAI list now, and whether multix can run them
 multix models --task video --live --json      # every generate provider for the task, with its models
 multix generate video "waves" --provider atlas --image frame.png --dry-run --json  # one request shape, any provider
 multix models --task image --live --sort released   # newest first by provider-listed date; undated last
-multix fal image "a red fox" --dry-run --json # validate; show the request instead of sending it
+multix fal image "a red fox" --dry-run --json # validate; show the request instead of sending it (works without a key)
 multix fal image "a red fox" --json           # one-line multix.result/v1 envelope on stdout
 multix elevenlabs tts --text "Hi" --estimate  # price range, units, rate and source; nothing is sent
 multix elevenlabs tts --text "Hi" --max-cost 0.01  # refuse before sending unless the cost fits
@@ -140,7 +141,7 @@ Details: [For AI agents](https://multix.zuey.me/reference/for-ai-agents/) and [C
 claude mcp add --transport http multix https://multix.zuey.me/mcp
 ```
 
-- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, `multix_library`, `multix_library_manage`, `multix_library_organize`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
+- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, `multix_library`, `multix_library_manage`, `multix_library_organize`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
 - **REST API** at `/api/v1`, authenticated with an account API key (`mxk_…`) from `/dashboard`, with signed [Standard Webhooks](https://www.standardwebhooks.com) for job events. [REST API guide](https://multix.zuey.me/guides/rest-api/), reference at [`/api/docs`](https://multix.zuey.me/api/docs).
 - **Usage and budgets:** every remote job is recorded per account with its cost (unknown stays unknown, never zero); budgets warn or block new jobs, and `multix history sync` adds CLI runs when you ask. Dashboard, `multix_usage` and `/api/v1/usage`. [Usage guide](https://multix.zuey.me/guides/usage-and-budgets/).
 - **Media library:** the files of every remote job in one library per account, with folders, projects, collections that can fill themselves, tags, ratings and reviews, over your own bucket (Dashboard, `multix library list|download`, `multix_library`, `/api/v1/library`); `multix library upload` adds local files and `multix library sync on` (off by default) sends the files of later CLI runs. [Media library guide](https://multix.zuey.me/guides/media-library/).

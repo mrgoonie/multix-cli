@@ -35,6 +35,7 @@ export type ErrorCode =
   | "BINARY_MISSING"
   | "BUDGET_EXCEEDED"
   | "BUDGET_UNPROVEN"
+  | "BUDGET_REQUIRED"
   | "CANCELLED"
   | "UNKNOWN";
 
@@ -103,6 +104,7 @@ const HINTS: Record<ErrorCode, string> = {
     "Nothing was sent: the estimate is over --max-cost. Raise the limit, shorten the input or pick a cheaper model (see --estimate).",
   BUDGET_UNPROVEN:
     "Nothing was sent: the cost cannot be bounded. Check --estimate; pass --cost-policy estimate to accept an estimated high end, or drop --max-cost.",
+  BUDGET_REQUIRED: "Nothing was sent: this run needs a cost limit; pass one and run again.",
   CANCELLED: "The run was cancelled; nothing was left behind. Rerun the command.",
   UNKNOWN: "Read the message; rerun with --verbose for details.",
 };
@@ -128,6 +130,7 @@ const EXIT_BY_CODE: Record<ErrorCode, number> = {
   BINARY_MISSING: EXIT_CODES.config,
   BUDGET_EXCEEDED: EXIT_CODES.usage,
   BUDGET_UNPROVEN: EXIT_CODES.usage,
+  BUDGET_REQUIRED: EXIT_CODES.usage,
   CANCELLED: EXIT_CODES.cancelled,
   UNKNOWN: EXIT_CODES.unknown,
 };
@@ -144,7 +147,7 @@ const ENV_NAME = /\b([A-Z][A-Z0-9]*_(?:API_KEY|API_TOKEN|API_SECRET|KEY|TOKEN|SE
 // Message patterns, checked in order; the first match wins.
 const TEXT_RULES: Array<[RegExp, ErrorCode]> = [
   // Spend guard refusals (BudgetError) keep their code when only the message travels (MCP).
-  [/^Refusing to run: .*exceeds --max-cost/, "BUDGET_EXCEEDED"],
+  [/^Refusing to run: .*exceeds (?:--max-cost|max_cost_usd) /, "BUDGET_EXCEEDED"],
   [/^Refusing to run: /, "BUDGET_UNPROVEN"],
   // A rejected flag value ("Invalid --wait-timeout: abc") is input, whatever the flag is named.
   [/^invalid --[\w-]+/i, "INVALID_INPUT"],

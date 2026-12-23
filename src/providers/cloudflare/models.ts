@@ -6,7 +6,8 @@ import {
   resolveKey,
   trustedSettingRefusal,
 } from "../../core/env-loader.js";
-import { ConfigError, ValidationError } from "../../core/errors.js";
+import { ValidationError } from "../../core/errors.js";
+import { requireKey } from "../../core/required-key.js";
 import { CLOUDFLARE_IMAGE_MODEL, CLOUDFLARE_TTS_MODEL } from "./model-ids.js";
 import type { CloudflareVideoConfig } from "./video-client.js";
 
@@ -72,7 +73,8 @@ export interface CloudflareConfigCheck {
   gatewayId: TrustedSettingState;
 }
 
-const requiredMessage = (name: string) => `${name} is required for Cloudflare media generation`;
+const requiredMessage = (name: string) =>
+  `${name} is not set; Cloudflare media generation needs it`;
 const token = (name: string) => resolveKey(name)?.trim() || undefined;
 
 /**
@@ -104,7 +106,7 @@ export function inspectCloudflareConfig(use: CloudflareUse = "native"): Cloudfla
   }
   if (use === "video") {
     if (gatewayId.status === "unset") {
-      return result(`${CLOUDFLARE_GATEWAY_ID_ENV} is required for Cloudflare video generation`);
+      return result(requiredMessage(CLOUDFLARE_GATEWAY_ID_ENV));
     }
     if (!token(GATEWAY_REPLICATE_TOKEN_ENV)) {
       return result(requiredMessage(GATEWAY_REPLICATE_TOKEN_ENV));
@@ -115,13 +117,22 @@ export function inspectCloudflareConfig(use: CloudflareUse = "native"): Cloudfla
 
 function requireConfig(use: CloudflareUse): CloudflareConfig & { replicateApiToken?: string } {
   const check = inspectCloudflareConfig(use);
-  if (check.problem) throw new ConfigError(check.problem);
+  const need = (name: string, value: string | undefined) =>
+    requireKey(name, value, requiredMessage(name));
+  // Read in the order inspectCloudflareConfig checks them. applyTrustedSetting refuses an
+  // untrusted project value and prints the one-time warning for a ~/.multix/.env fallback.
+  const accountId = need(
+    CLOUDFLARE_ACCOUNT_ID_ENV,
+    applyTrustedSetting(CLOUDFLARE_ACCOUNT_ID_ENV, check.accountId),
+  );
+  const apiToken = need(CLOUDFLARE_TOKEN_ENV, token(CLOUDFLARE_TOKEN_ENV));
+  const gatewayId = applyTrustedSetting(CLOUDFLARE_GATEWAY_ID_ENV, check.gatewayId);
+  if (use === "native") return { accountId, apiToken, gatewayId };
   return {
-    // applyTrustedSetting prints the one-time warning when a ~/.multix/.env fallback is used.
-    accountId: applyTrustedSetting(CLOUDFLARE_ACCOUNT_ID_ENV, check.accountId) as string,
-    apiToken: token(CLOUDFLARE_TOKEN_ENV) as string,
-    gatewayId: applyTrustedSetting(CLOUDFLARE_GATEWAY_ID_ENV, check.gatewayId),
-    ...(use === "video" ? { replicateApiToken: token(GATEWAY_REPLICATE_TOKEN_ENV) } : {}),
+    accountId,
+    apiToken,
+    gatewayId: need(CLOUDFLARE_GATEWAY_ID_ENV, gatewayId),
+    replicateApiToken: need(GATEWAY_REPLICATE_TOKEN_ENV, token(GATEWAY_REPLICATE_TOKEN_ENV)),
   };
 }
 

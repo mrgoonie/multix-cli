@@ -299,7 +299,7 @@ function listInputs(spec: AtlasModelSpec): string {
  * Content fields whose schema "default" is only a playground example; filling
  * them would silently generate (and bill) something the user never asked for.
  */
-const CONTENT_FIELDS = new Set(["prompt", "text", "lyrics"]);
+export const CONTENT_FIELDS: ReadonlySet<string> = new Set(["prompt", "text", "lyrics"]);
 
 /**
  * Fill required fields that have a schema default, then fail on any required
