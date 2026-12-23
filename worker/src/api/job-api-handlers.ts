@@ -4,7 +4,6 @@
  * input checks, ownership and output scrubbing are the same on both surfaces.
  */
 
-import { COST_POLICIES, type CostPolicy } from "../../../src/budget/command-cost.js";
 import { isFeedView } from "../../../src/catalog/feeds/price-feed-query.js";
 import type { Limits } from "../config.js";
 import { json } from "../http-responses.js";

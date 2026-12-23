@@ -54,6 +54,7 @@ const freeQuota: JobQuota = {
   acquire: async () => "ok",
   release: async () => undefined,
   blockingBudget: async () => false,
+  ...memoryClaims(),
 };
 
 /** Jobs that end as `outcomes` says per provider (success by default) and settle the real ledger. */
