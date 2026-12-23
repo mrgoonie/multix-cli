@@ -25,6 +25,7 @@ export function isolatedEnv(tmp: string): NodeJS.ProcessEnv {
     MULTIX_DISABLE_HOME_ENV: "1",
     // `catalog models|show` would read OpenRouter's public listings for its price fallback.
     MULTIX_OPENROUTER_FALLBACK: "off",
+    MULTIX_PRICE_FEED: "off",
     MULTIX_OUTPUT_DIR: tmp,
     TMP: tmp,
     TEMP: tmp,

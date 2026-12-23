@@ -17116,6 +17116,56 @@
               "negatable": false
             },
             {
+              "long": "--route",
+              "flags": "--route <policy>",
+              "description": "Pick the provider of a portable --model (seedance-2.5|kling-v4.5-preview|kling-v3-pro|kling-v3-standard|kling-v3-4k|tripo-h3.1) among --route-providers: priority|price|latency|reliability. An explicit provider or preset always wins",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-providers",
+              "flags": "--route-providers <list>",
+              "description": "Providers a routed run may use, in order of preference, e.g. fal,atlas (default: MULTIX_ROUTE_PROVIDERS)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-region",
+              "flags": "--route-region <region>",
+              "description": "Use only routes that state this processing region",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-fallback",
+              "flags": "--route-fallback",
+              "description": "Try the next approved provider when one provably refused the request (needs --max-cost and MULTIX_ROUTE_FALLBACK=true)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-attempts",
+              "flags": "--route-attempts <n>",
+              "description": "Most providers to try with --route-fallback, 1 to 3 (default: 2)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
               "long": "--verbose",
               "flags": "-v, --verbose",
               "description": "Verbose logging",
@@ -20726,6 +20776,16 @@
               "valueOptional": false,
               "variadic": false,
               "negatable": true
+            },
+            {
+              "long": "--no-quotes",
+              "flags": "--no-quotes",
+              "description": "Do not add third-party price quotes (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
             }
           ]
         },
@@ -21198,8 +21258,8 @@
             },
             {
               "long": "--since",
-              "flags": "--since <date>",
-              "description": "Only changes observed at or after this ISO date",
+              "flags": "--since <age>",
+              "description": "Only changes newer than 30m, 12h, 7d or an ISO date",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -21245,6 +21305,314 @@
               "description": "Read the providers again instead of using the copy on disk",
               "required": false,
               "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog quotes",
+          "description": "Third-party image and video API prices at many providers (Jutsu Studio, CC BY 4.0): display only, not verified by multix and never used for budgets",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--query",
+              "flags": "-q, --query <text>",
+              "description": "Text in the model, provider or model id",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <name>",
+              "description": "Only this provider (multix group or the feed's name)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "Only video or image prices",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--task",
+              "flags": "-t, --task <task>",
+              "description": "Only this task: image, image-edit, video, image-to-video, video-edit, speech, transcription, music, sfx, voice, 3d, analysis, document, avatar-video, lipsync, upscale, any",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-t"
+            },
+            {
+              "long": "--feed-model",
+              "flags": "--feed-model <id>",
+              "description": "One exact model version (feed_model in the output); ranks quotes for the exact request",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "Feed mode, e.g. generate, \"video input\", edit",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <res>",
+              "description": "Output resolution, e.g. 1080p, 1k",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--audio",
+              "flags": "--audio <on|off>",
+              "description": "Generated audio on or off",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--quality",
+              "flags": "--quality <tier>",
+              "description": "Image quality tier, e.g. high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--duration",
+              "flags": "-d, --duration <seconds>",
+              "description": "Video length in seconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-d"
+            },
+            {
+              "long": "--images",
+              "flags": "--images <n>",
+              "description": "Images to return",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--changes",
+              "flags": "--changes",
+              "description": "Price changes, additions and removals since multix first read the feed",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--since",
+              "flags": "--since <age>",
+              "description": "With --changes: only those newer than 30m, 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows to return (max 100)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "50"
+            },
+            {
+              "long": "--offset",
+              "flags": "--offset <n>",
+              "description": "Rows to skip",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "0"
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the feed again instead of using today's copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog route",
+          "description": "Compare the providers that can serve one exact request of a portable model, with price, your own runs and the reason for each exclusion; sends nothing",
+          "positionals": [
+            {
+              "name": "task",
+              "description": "Task: video|3d",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "--model <id>",
+              "description": "Portable model: seedance-2.5, kling-v4.5-preview, kling-v3-pro, kling-v3-standard, kling-v3-4k, tripo-h3.1",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route",
+              "flags": "--route <policy>",
+              "description": "Order by: priority, price, latency, reliability",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "price"
+            },
+            {
+              "long": "--route-providers",
+              "flags": "--route-providers <list>",
+              "description": "Providers you accept, in order (default: MULTIX_ROUTE_PROVIDERS)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-region",
+              "flags": "--route-region <region>",
+              "description": "Only routes that state this processing region",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--image",
+              "flags": "--image <path|url>",
+              "description": "First frame, or the subject of a 3D model",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--duration",
+              "flags": "--duration <s>",
+              "description": "Video length in seconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <res>",
+              "description": "Resolution, e.g. 1080p",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--aspect-ratio",
+              "flags": "--aspect-ratio <ratio>",
+              "description": "Aspect ratio, e.g. 16:9",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--generate-audio",
+              "flags": "--generate-audio",
+              "description": "With sound",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-generate-audio",
+              "flags": "--no-generate-audio",
+              "description": "Without sound",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--budget",
+              "flags": "--budget <usd>",
+              "description": "Show which routes fit this cap",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost-policy",
+              "flags": "--cost-policy <policy>",
+              "description": "With a cap or --route price: strict or estimate",
+              "required": false,
+              "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false
