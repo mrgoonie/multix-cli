@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.16](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.15...v1.37.0-beta.16) (2026-12-23)
+
+
+### Fixed
+
+* **cli:** cut an error page that is not the multix server's answer ([dc6dc69](https://github.com/mrgoonie/multix-cli/commit/dc6dc69b6d5a319aaf83485b5cb6f6bf0d66844e))
+* **cli:** keep the server's error code for invalid keys and long refusals ([c28ecd2](https://github.com/mrgoonie/multix-cli/commit/c28ecd2ceacd29f93ded4fe31bbf6c1c5521fde3))
+* **cli:** report refusals by a multix server as such, not as provider errors ([e67b7eb](https://github.com/mrgoonie/multix-cli/commit/e67b7eb1cda89723af852ebe0716c4613b626884))
+* **cli:** report refusals by a multix server as such, not as provider errors ([6f76711](https://github.com/mrgoonie/multix-cli/commit/6f76711e60ecf6271ffbd32916f9fa695df983c2))
+
 ## [1.37.0-beta.15](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.14...v1.37.0-beta.15) (2026-12-23)
 
 
