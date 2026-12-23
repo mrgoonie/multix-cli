@@ -24,7 +24,7 @@ file của mỗi job tự xuất hiện, thường chỉ vài giây sau khi job 
   lên), `not_sent` (job bị dừng trước đó) hoặc `missing` (không thấy trong
   bucket).
 
-Nếu không đọc được bucket, thư viện thử lại trong khoảng 30 ngày.
+Nếu không đọc được bucket hoặc cài đặt lưu trữ của bạn, thư viện thử lại trong khoảng 30 ngày.
 
 Trường nào server không biết, như thời lượng của ảnh hay mã kiểm tra của file có
 từ trước khi có thư viện, sẽ là `null`.
@@ -86,6 +86,9 @@ Thiết lập áp dụng cho máy này và cho tài khoản của key trong `MUL
 - Chỉ gửi file do chính multix tạo, lấy từ
   [lịch sử chạy](/vi/reference/for-ai-agents/#lịch-sử-chạy). Multix không bao
   giờ lục tìm trong thư mục của bạn, và bỏ qua file bạn đã sửa, thay hoặc xóa.
+  Multix nhận ra điều đó nhờ mã kiểm tra trong lịch sử chạy. File trên 64 MB do
+  phiên bản multix cũ tạo không có mã này (`no_checksum`) nên cũng bị bỏ qua: hãy
+  gửi chúng bằng `multix library upload`.
 - Server biết tên, dung lượng, mã kiểm tra và loại của file, cùng lệnh, nhà cung
   cấp và model đã tạo ra nó. Prompt và tên thư mục không được gửi.
 - Làm việc offline vẫn ổn: lệnh vẫn thành công, một cảnh báo cho biết file đang
