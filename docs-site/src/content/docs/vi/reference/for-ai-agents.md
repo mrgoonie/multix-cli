@@ -384,7 +384,10 @@ xếp file,
 `multix library upload <files...>` thêm file, còn
 `multix library sync on` gửi file của các lần chạy sau tới đó. Chỉ dùng khi người
 dùng yêu cầu. Khi server từ chối một request, `error.remote_code` giữ mã lỗi của
-chính server, như `storage_not_configured`.
+chính server, như `storage_not_configured`. Khi đó `error.code` cho biết loại từ chối:
+`INVALID_KEY` (API key của server), `CONFIG_ERROR` (thiếu scope hoặc chưa cấp quyền cho
+workflow), `BUDGET_EXCEEDED` (ngân sách hoặc mức trần chi phí trên server) hay
+`INVALID_INPUT`. Đừng tìm cách vượt qua quyền còn thiếu hoặc ngân sách: hãy báo người dùng.
 
 `multix library shares create <file>` tạo liên kết công khai mà bất kỳ ai cũng mở được.
 Chỉ làm khi người dùng yêu cầu chia sẻ file đó: nói rõ ai xem được và đến khi nào, rồi

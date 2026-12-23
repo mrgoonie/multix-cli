@@ -200,3 +200,23 @@ describe("finalizeRun after a failure with a job in flight", () => {
     expect(envelope.next[0]).toBe(resume);
   });
 });
+
+describe("finalizeRun on a refusal by a multix server", () => {
+  beforeEach(() => vi.stubEnv("MULTIX_HISTORY", "0"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("does not suggest --estimate for a budget of the server", async () => {
+    const { exitCode, envelope } = await finalizeCancelled(1, undefined, ({ HttpError }) => ({
+      exitCode: 1,
+      error: Object.assign(new HttpError(402, "{}", "https://multix.example/api/v1/x"), {
+        remoteCode: "budget_exceeded",
+      }),
+    }));
+    expect(exitCode).toBe(2);
+    expect(envelope.error).toMatchObject({
+      code: "BUDGET_EXCEEDED",
+      remote_code: "budget_exceeded",
+    });
+    expect(envelope.next.join("\n")).not.toContain("--estimate");
+  });
+});
