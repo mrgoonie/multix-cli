@@ -16,6 +16,7 @@ export const GUIDE_TEXT = `multix agent protocol
    One model's inputs/voices/formats: multix models --model <id>   (verified models only)
    What provider catalogs list now: multix models --task <task> --live   (unverified unless marked)
 2. Validate for free: add --dry-run. Local checks run; the first provider request is shown, not sent.
+   No key needed: keys that are not set are listed in missing_keys (the real run stops with MISSING_KEY).
    Price first: --estimate (range, units, rate source; nothing sent). --max-cost <usd> refuses to run
    unless the ceiling is proven under it (--cost-policy estimate accepts an estimated ceiling).
 3. Run with --json (or MULTIX_OUTPUT=json): stdout is ONE line, schema multix.result/v1:

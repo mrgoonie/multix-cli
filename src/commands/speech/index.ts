@@ -18,6 +18,7 @@ import type { Command } from "commander";
 import { run } from "../../agent/run-state.js";
 import { ConfigError, ValidationError } from "../../core/errors.js";
 import { createLogger } from "../../core/logger.js";
+import { withoutKeyStandIns } from "../../core/required-key.js";
 import {
   SPEECH_FORMATS,
   SPEECH_PROVIDERS,
@@ -197,11 +198,17 @@ function registerGenerate(parent: Command): void {
       let chosen: SpeechRoute | undefined;
       for (const [i, route] of routes.entries()) {
         try {
-          SPEECH_ADAPTERS[route.provider].requireKey();
+          withoutKeyStandIns(() => SPEECH_ADAPTERS[route.provider].requireKey());
           chosen = route;
           break;
         } catch (error) {
-          if (!(error instanceof ConfigError) || i === routes.length - 1) throw error;
+          if (!(error instanceof ConfigError)) throw error;
+          if (i === routes.length - 1) {
+            if (!run.dryRun) throw error;
+            // No route has a key: the dry run shows the request of the one asked for first.
+            chosen = routes[0];
+            break;
+          }
           skipped.push({ provider: route.provider, model: route.model, reason: error.message });
         }
       }

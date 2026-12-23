@@ -462,10 +462,14 @@ describe("REST API jobs", () => {
 
     const missing = await post({});
     expect(missing.status).toBe(400);
-    expect((await body(missing)).error.message).toContain("Pass max_cost_usd");
+    const missingError = (await body(missing)).error;
+    expect(missingError.message).toContain("Pass max_cost_usd");
+    expect(missingError).toMatchObject({ code: "bad_request", reason: "BUDGET_REQUIRED" });
     const unknown = await post({ max_cost_usd: 1 });
     expect(unknown.status).toBe(400);
-    expect((await body(unknown)).error.message).toMatch(/^Refusing to run: cost of .* is unknown/);
+    const unknownError = (await body(unknown)).error;
+    expect(unknownError.message).toMatch(/^Refusing to run: cost of .* is unknown/);
+    expect(unknownError.reason).toBe("BUDGET_UNPROVEN");
     const text = await post({ max_cost_usd: "1" });
     expect(text.status).toBe(400);
     expect((await body(text)).error.message).toBe(

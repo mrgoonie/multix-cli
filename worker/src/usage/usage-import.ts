@@ -10,8 +10,10 @@ import {
   UsageInputError,
   clip,
   costValues,
+  isDateMs,
   nonNegative,
   outputsValues,
+  phaseSpans,
   providerIds,
   safeName,
   taskOf,
@@ -22,16 +24,22 @@ export const MAX_IMPORT_ENTRIES = 500;
 const HISTORY_ID_RE = /^h_[A-Za-z0-9_-]{1,64}$/;
 const EXT_RE = /^[a-z0-9]{1,10}$/;
 
-function importProblem(e: Partial<CliImportEntry>): string | null {
+/** How far ahead of this server a client's clock may run. */
+const MAX_CLOCK_SKEW_MS = 3_600_000;
+
+function importProblem(e: Partial<CliImportEntry>, now: number): string | null {
   if (typeof e.id !== "string" || !HISTORY_ID_RE.test(e.id)) return "invalid id";
-  if (typeof e.ts !== "string" || Number.isNaN(Date.parse(e.ts))) return "invalid ts";
+  const startedAt = typeof e.ts === "string" ? Date.parse(e.ts) : Number.NaN;
+  if (!isDateMs(startedAt)) return "invalid ts";
   if (safeName(e.command) === null) return "invalid command";
   if (typeof e.provider !== "string" || !/^[a-z0-9-]{1,64}$/.test(e.provider)) {
     return "invalid provider";
   }
   if (typeof e.ok !== "boolean") return "invalid ok";
   if (!Number.isInteger(e.exit_code)) return "invalid exit_code";
-  if (nonNegative(e.duration_ms) === null) return "invalid duration_ms";
+  const durationMs = nonNegative(e.duration_ms);
+  if (durationMs === null) return "invalid duration_ms";
+  if (startedAt + durationMs > now + MAX_CLOCK_SKEW_MS) return "starts or ends in the future";
   if (e.outputs !== undefined && (!Array.isArray(e.outputs) || e.outputs.length > 100)) {
     return "invalid outputs";
   }
@@ -56,7 +64,7 @@ function insertCli(store: LedgerStore, e: CliImportEntry, project: string | unde
     usageCredits: nonNegative(e.usage?.credits),
     cost: parseRunCost(e.cost),
   });
-  const durationMs = nonNegative(e.duration_ms) ?? 0;
+  const durationMs = Math.round(nonNegative(e.duration_ms) ?? 0);
   const model = safeName(e.model);
   const id = `cli_${e.id}`;
   store.insert({
@@ -68,6 +76,7 @@ function insertCli(store: LedgerStore, e: CliImportEntry, project: string | unde
     history_id: e.id,
     command: e.command,
     task: taskOf(e.command),
+    scene: safeName(e.scene),
     provider: e.provider,
     model_requested: model,
     model_resolved: model,
@@ -84,7 +93,10 @@ function insertCli(store: LedgerStore, e: CliImportEntry, project: string | unde
     provider_ids_json: providerIds(e.provider_ids),
     ...usageValues(e.usage),
     ...costValues(e.provider, outcome),
-    spans_json: JSON.stringify([{ name: "cli", start: startedAt, end: startedAt + durationMs }]),
+    spans_json: JSON.stringify([
+      { name: "cli", start: startedAt, end: startedAt + durationMs },
+      ...phaseSpans(http?.phases, startedAt, startedAt, startedAt + durationMs),
+    ]),
     http_requests: requests,
     http_errors: nonNegative(http?.errors),
     http_ms: nonNegative(http?.ms),
@@ -108,7 +120,7 @@ export function importCliEntries(
     for (const raw of entries) {
       const entry = (raw ?? {}) as Partial<CliImportEntry>;
       const id = typeof entry.id === "string" ? entry.id : "";
-      let reason = importProblem(entry);
+      let reason = importProblem(entry, store.now());
       if (!reason && Date.parse(entry.ts as string) < opts.oldestMs) {
         reason = "older than the retention period";
       }

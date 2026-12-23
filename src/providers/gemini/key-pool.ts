@@ -12,8 +12,9 @@
  * project share one quota, so rotating between them does not help.
  */
 
-import { ConfigError, HttpError } from "../../core/errors.js";
+import { HttpError } from "../../core/errors.js";
 import type { Logger } from "../../core/logger.js";
+import { requireKey } from "../../core/required-key.js";
 
 export const PRIMARY_KEY_ENV = "GEMINI_API_KEY";
 export const DEFAULT_COOLDOWN_MS = 60_000;
@@ -43,6 +44,18 @@ export function listGeminiKeys(env: NodeJS.ProcessEnv = process.env): GeminiKey[
     keys.push({ name, value });
   }
   return keys;
+}
+
+/** listGeminiKeys, or the missing-key rule of requireKey when none is configured. */
+export function requireGeminiKeys(env?: NodeJS.ProcessEnv): GeminiKey[] {
+  const keys = listGeminiKeys(env);
+  if (keys.length > 0) return keys;
+  const value = requireKey(
+    PRIMARY_KEY_ENV,
+    undefined,
+    `${PRIMARY_KEY_ENV} is not set. Get one at https://aistudio.google.com/apikey`,
+  );
+  return [{ name: PRIMARY_KEY_ENV, value }];
 }
 
 /**
@@ -86,12 +99,7 @@ export async function withGeminiKey<T>(
   opts: { logger?: Logger; env?: NodeJS.ProcessEnv; now?: () => number } = {},
 ): Promise<T> {
   const now = opts.now ?? Date.now;
-  const keys = listGeminiKeys(opts.env);
-  if (keys.length === 0) {
-    throw new ConfigError(
-      "GEMINI_API_KEY is not set. Get one at https://aistudio.google.com/apikey",
-    );
-  }
+  const keys = requireGeminiKeys(opts.env);
 
   const ordered = keysToTry(keys, now());
   let lastError: unknown;

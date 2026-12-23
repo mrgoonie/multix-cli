@@ -58,6 +58,18 @@ export function modelsPage(data: ModelsData, prefs: Preferences = DEFAULT_PREFER
         `<li><span class="mono">${escapeHtml(s.provider)}</span> <span class="mx-tag ${s.state === "fresh" ? "ok" : "warn"}">${escapeHtml(s.state)}</span> <span class="mono muted">${escapeHtml(s.url)}</span>${s.detail ? ` <span class="muted">(${escapeHtml(s.detail)})</span>` : ""}</li>`,
     )
     .join("");
+  const lists = data.discovery.sources
+    .map((s) => {
+      const read = s.state === "fresh" || s.state === "cached";
+      const about = [
+        m.listCount(s.models),
+        s.fetched_at ? `${s.fetched_at.slice(0, 16).replace("T", " ")} UTC` : "",
+        s.partial ? m.listPartial : "",
+        s.error ?? "",
+      ].filter(Boolean);
+      return `<li><span class="mono">${escapeHtml(s.provider)}</span> <span class="mx-tag ${read && !s.partial ? "ok" : "warn"}">${escapeHtml(s.state)}</span> <span class="mono muted">${escapeHtml(s.url)}</span> <span class="muted">(${escapeHtml(about.join(" · "))})</span></li>`;
+    })
+    .join("");
   return appShell(
     {
       title: m.title,
@@ -92,6 +104,11 @@ export function modelsPage(data: ModelsData, prefs: Preferences = DEFAULT_PREFER
     )
       .map(([k, v]) => option(k, v))
       .join("")}</select></label>
+<label>${escapeHtml(m.runLabel)} <select id="mx-run">${option("", m.anyRun)}${Object.entries(
+      m.client.runs,
+    )
+      .map(([k, v]) => option(k, v))
+      .join("")}</select></label>
 <label>${escapeHtml(m.priceLabel)} <select id="mx-pstat">${option("", m.anyPrice)}${option("verified", m.priceVerified)}${option("listed", m.priceListed)}${option("openrouter", m.priceOpenRouter)}${option("unknown", m.priceUnknown)}</select></label>
 <label>${escapeHtml(m.unitLabel)} <select id="mx-unit">${option("", m.anyUnit)}</select></label>
 <label>${escapeHtml(m.usdLabel)} <input type="number" id="mx-pmin" min="0" step="any" placeholder="min" aria-label="${escapeHtml(m.usdLabel)} min">–<input type="number" id="mx-pmax" min="0" step="any" placeholder="max" aria-label="${escapeHtml(m.usdLabel)} max"></label>
@@ -102,7 +119,7 @@ export function modelsPage(data: ModelsData, prefs: Preferences = DEFAULT_PREFER
 </div>
 <div id="mx-out"></div>
 </section>
-<section class="card"><h2>${escapeHtml(m.sourcesTitle)}</h2><ul class="small">${sources || `<li class="muted">${escapeHtml(m.liveNone)}</li>`}</ul></section>
+<section class="card"><h2>${escapeHtml(m.sourcesTitle)}</h2><ul class="small">${sources || `<li class="muted">${escapeHtml(m.liveNone)}</li>`}</ul>${lists ? `<h2>${escapeHtml(m.listsTitle)}</h2><p class="muted small">${escapeHtml(m.listsNote)}</p><ul class="small">${lists}</ul>` : ""}</section>
 <script type="application/json" id="mx-models-data">${scriptJson(data)}</script>
 <script type="application/json" id="mx-models-text">${scriptJson(m.client)}</script>
 <script>${MODELS_SCRIPT}</script>`,

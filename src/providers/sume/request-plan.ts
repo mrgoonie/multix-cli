@@ -3,15 +3,15 @@
  * body, before anything is uploaded, sent or billed. Runtime-neutral: shared
  * by the commands, the pre-flight price estimate and `sume estimate`.
  *
- * What a model takes comes from its row only: `kind`, `capabilities` and
- * (when present) `request_fields`. A flag the row does not confirm is
- * refused rather than sent on the chance that the model takes it.
+ * Use catalog fields and capabilities, plus the documented router fields
+ * for Topaz video. Reject unsupported controls before resolving the media.
  * Media flags are recorded as raw values (path or URL); the command layer
  * uploads local files and fills them in.
  */
 
 import { ValidationError } from "../../core/errors.js";
 import { routerFor, usesSpecialRoute } from "./models.js";
+import { withTopazFields } from "./topaz-video.js";
 import type { SumeModel, SumeRequestField } from "./types.js";
 
 export type SumeCommandKind = "image" | "video";
@@ -266,6 +266,13 @@ function applyParams(model: SumeModel, params: string[], body: Record<string, un
     if (spec.type === "integer") {
       parsed = parseWhole(value, `--param ${key}`);
       checkRange(model, key, `--param ${key}`, parsed as number);
+    } else if (spec.type === "number" && key === "upscale.factor") {
+      const factor = Number(value);
+      if (!/^\d+(?:\.\d+)?$/.test(value.trim()) || !Number.isFinite(factor)) {
+        fail(`--param ${key} must be a decimal number`);
+      }
+      checkRange(model, key, `--param ${key}`, factor);
+      parsed = factor;
     } else if (spec.type === "boolean") {
       if (value !== "true" && value !== "false") fail(`--param ${key} must be true or false`);
       parsed = value === "true";
@@ -552,7 +559,8 @@ export interface PlanInput {
 
 /** Validate every flag against the model's catalog row; throws ValidationError. */
 export function planSumeRequest(input: PlanInput): SumePlan {
-  const { command, model, flags } = input;
+  const { command, flags } = input;
+  const model = withTopazFields(input.model);
   const checkPrompt = input.checkPrompt ?? true;
   if (usesSpecialRoute(model)) {
     fail(

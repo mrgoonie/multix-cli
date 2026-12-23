@@ -1,6 +1,6 @@
 /**
  * Tests for buildVideoTaskBody — flag-in-prompt vs structured params modes,
- * image inputs, and references with roles.
+ * and references with roles.
  */
 
 import { describe, expect, it } from "vitest";
@@ -28,28 +28,15 @@ describe("buildVideoTaskBody — flags mode (default)", () => {
     expect(text).toContain("--rt 16:9");
     expect(text).toContain("--cf true");
     expect(text).toContain("--seed 42");
-    expect(body.parameters).toBeUndefined();
+    expect(Object.keys(body)).toEqual(["model", "content"]);
   });
 
-  it("appends image_url entries for imageInputs", () => {
-    const body = buildVideoTaskBody({
-      model: "dreamina-seedance-2-0-260128",
-      prompt: "p",
-      paramsMode: "flags",
-      imageInputs: [{ kind: "url", url: "https://x/y.jpg" }],
-    });
-    expect(body.content).toHaveLength(2);
-    expect(body.content[1]).toMatchObject({
-      type: "image_url",
-      image_url: { url: "https://x/y.jpg" },
-    });
-  });
-
-  it("appends multimodal refs ordered by kind", () => {
+  it("puts each reference's role beside its url, in order", () => {
     const refs: ResolvedRef[] = [
-      { kind: "image", url: "https://x/a.jpg", role: "subject" },
-      { kind: "video", url: "https://x/b.mp4", role: "style" },
-      { kind: "audio", url: "https://x/c.mp3", role: "audio" },
+      { kind: "image", url: "https://x/a.jpg", role: "reference_image" },
+      { kind: "video", url: "https://x/b.mp4", role: "reference_video" },
+      { kind: "audio", url: "https://x/c.mp3", role: "reference_audio" },
+      { kind: "image", url: "https://x/d.jpg" },
     ];
     const body = buildVideoTaskBody({
       model: "dreamina-seedance-2-0-260128",
@@ -57,19 +44,12 @@ describe("buildVideoTaskBody — flags mode (default)", () => {
       paramsMode: "flags",
       references: refs,
     });
-    expect(body.content).toHaveLength(4);
-    expect(body.content[1]).toMatchObject({
-      type: "image_url",
-      image_url: { url: "https://x/a.jpg", role: "subject" },
-    });
-    expect(body.content[2]).toMatchObject({
-      type: "video_url",
-      video_url: { url: "https://x/b.mp4", role: "style" },
-    });
-    expect(body.content[3]).toMatchObject({
-      type: "audio_url",
-      audio_url: { url: "https://x/c.mp3", role: "audio" },
-    });
+    expect(body.content.slice(1)).toEqual([
+      { type: "image_url", image_url: { url: "https://x/a.jpg" }, role: "reference_image" },
+      { type: "video_url", video_url: { url: "https://x/b.mp4" }, role: "reference_video" },
+      { type: "audio_url", audio_url: { url: "https://x/c.mp3" }, role: "reference_audio" },
+      { type: "image_url", image_url: { url: "https://x/d.jpg" } },
+    ]);
   });
 });
 
@@ -99,22 +79,36 @@ describe("buildVideoTaskBody — audio", () => {
 });
 
 describe("buildVideoTaskBody — structured mode", () => {
-  it("emits top-level parameters object", () => {
-    const body = buildVideoTaskBody({
+  it("sends the settings as the request fields BytePlus documents", () => {
+    expect(
+      buildVideoTaskBody({
+        model: "dreamina-seedance-2-0-260128",
+        prompt: "ocean waves",
+        resolution: "1080p",
+        duration: 8,
+        aspectRatio: "16:9",
+        audio: false,
+        seed: 42,
+        cameraFixed: true,
+        negativePrompt: "text",
+        paramsMode: "structured",
+      }),
+    ).toEqual({
       model: "dreamina-seedance-2-0-260128",
-      prompt: "ocean waves",
+      content: [{ type: "text", text: 'ocean waves negative: "text"' }],
       resolution: "1080p",
+      ratio: "16:9",
       duration: 8,
-      aspectRatio: "16:9",
       seed: 42,
-      paramsMode: "structured",
+      camera_fixed: true,
+      generate_audio: false,
     });
-    expect((body.content[0] as { text: string }).text).toBe("ocean waves");
-    expect(body.parameters).toEqual({
-      resolution: "1080p",
-      duration: 8,
-      aspect_ratio: "16:9",
-      seed: 42,
+  });
+
+  it("leaves out the settings that were not given", () => {
+    expect(buildVideoTaskBody({ model: "m", prompt: "p", paramsMode: "structured" })).toEqual({
+      model: "m",
+      content: [{ type: "text", text: "p" }],
     });
   });
 });

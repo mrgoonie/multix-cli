@@ -54,7 +54,8 @@ chỉ được tính một lần; mặc định là `<provider>:<job id>` hoặc
 lần chạy đó: một id cố định trong file của project sẽ gộp chi tiêu của mọi lần
 chạy vào một thao tác.
 
-`MULTIX_CACHE_DIR` (thư mục cache catalog của `multix models --live`, mặc định
+`MULTIX_CACHE_DIR` (thư mục cache danh sách của `multix models --live` và
+`multix catalog discover`, mặc định
 `~/.multix/cache`) cũng bị từ chối: repository không được chọn, hay gieo sẵn,
 cache catalog mà `multix models` dựa vào để báo cáo. Hãy đặt biến này trong
 shell hoặc `~/.multix/.env`.
