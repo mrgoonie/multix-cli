@@ -225,6 +225,18 @@ export const LIBRARY_VI: LibraryMessages = {
     collection_not_found: "Bộ sưu tập này không còn nữa.",
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
     version_not_found: "File này không có phiên bản đó.",
+    backup_not_found: "Bản sao lưu này không có trong bucket của bạn.",
+    restore_not_found: "Lần khôi phục này không còn trong danh sách.",
+    recovery_key_needed:
+      "Hãy tạo khóa khôi phục trước, hoặc nhập khóa đã dùng khi tạo bản sao lưu.",
+    recovery_key_exists: "Bạn đã có khóa khôi phục.",
+    wrong_recovery_key:
+      "Bản sao lưu này được tạo với một khóa khôi phục khác. Chưa khôi phục gì cả.",
+    backup_incomplete: "Bản sao lưu này thiếu file, nên chưa khôi phục gì cả.",
+    backup_corrupt: "Bản sao lưu này bị hỏng, nên chưa khôi phục gì cả. Hãy thử một bản cũ hơn.",
+    backup_unsupported: "Phiên bản multix này không đọc được bản sao lưu. Chưa khôi phục gì cả.",
+    storage_map_needed:
+      "File của bản sao lưu này nằm ở bucket khác. Hãy chọn bên dưới xem chúng hiện ở đâu.",
     alert_not_found: "Cảnh báo này không còn tồn tại.",
     share_not_found: "Liên kết công khai này không còn nữa.",
     share_empty:

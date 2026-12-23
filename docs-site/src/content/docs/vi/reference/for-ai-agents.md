@@ -399,6 +399,13 @@ người dùng xem, và chỉ chạy lại với `--plan` khi họ đồng ý đ
 hẳn không hoàn tác được: đừng tự chọn file để xóa, tự thêm `--skip-wait` hay tìm cách
 vượt qua blocker. Xem [Thùng rác và dọn dẹp](/vi/guides/media-library/#thùng-rác-và-dọn-dẹp).
 
+`multix library backups create` ghi một bản sao lưu đã mã hóa của các bản ghi trong thư
+viện. Khóa khôi phục chỉ dành cho người dùng: hãy để họ tạo bằng `backups key --save-to
+<file>`, không bao giờ in ra hay đọc file đó. Trước khi chạy `backups restore <backup>`, hãy
+chạy với `--preview`; khi gặp `storage_map_needed`, hãy hỏi file đang ở đâu thay vì tự chọn
+`--map`. Khôi phục `partial` thoát với mã `1`: hãy báo còn thiếu gì. Xem
+[Sao lưu thư viện](/vi/guides/library-backups/).
+
 Khi nhiều bước trả phí phụ thuộc nhau, hãy dùng
 [workflow](/vi/guides/workflows/) trên server thay vì một chuỗi lệnh:
 `multix workflow plan <skill> --input name=value` cho xem từng bước và giá của cả

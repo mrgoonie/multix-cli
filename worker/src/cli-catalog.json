@@ -20646,6 +20646,263 @@
           ]
         },
         {
+          "command": "library backups list",
+          "description": "List the backups in the connected bucket and the age of the newest",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups key",
+          "description": "Create the recovery key once, or enter the key of another server",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--save-to",
+              "flags": "--save-to <path>",
+              "description": "Write a new key to this new file instead of showing it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--recovery-key-file",
+              "flags": "--recovery-key-file <path>",
+              "description": "Use the key in this file, - for stdin, instead of a new one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--replace",
+              "flags": "--replace",
+              "description": "Replace the key in use; earlier backups still need the old one",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups create",
+          "description": "Back up the library's records, or those of one project, to the bucket",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project (prj_…)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups download",
+          "description": "Save a backup to a folder; run it again to continue",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <dir>",
+              "description": "Folder (default: the backup's id in the output directory)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--files",
+              "flags": "--files",
+              "description": "Save the media files it is about as well (not encrypted)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups restore",
+          "description": "Restore a backup from a folder, or by its id from the bucket; safe to repeat",
+          "positionals": [
+            {
+              "name": "backup",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--map",
+              "flags": "--map <where...>",
+              "description": "Made with another bucket: connected (the files are or will be in this one), keep (leave them where they are), or <storage id>=connected|keep",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": true,
+              "negatable": false
+            },
+            {
+              "long": "--path",
+              "flags": "--path <folder>",
+              "description": "Folder of the bucket the backup was copied to",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--recovery-key-file",
+              "flags": "--recovery-key-file <path>",
+              "description": "File with the recovery key, - for stdin (default: the key saved on the server)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--preview",
+              "flags": "--preview",
+              "description": "Only read and verify the backup",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups restores",
+          "description": "Show the last restores, or one",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--check",
+              "flags": "--check",
+              "description": "With an id: look for its missing files again",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups delete",
+          "description": "Delete a backup from the bucket; no media file is deleted",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
           "command": "library shares list",
           "description": "Show the public links; the links themselves are never shown again",
           "positionals": [],

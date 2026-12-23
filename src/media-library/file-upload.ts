@@ -70,7 +70,8 @@ function checkedLink(send: NonNullable<RemoteUpload["send"]>, server: string): s
   return send.url;
 }
 
-async function put(
+/** Stream a file to a link the server gave for it. */
+export async function sendFile(
   file: LocalFile,
   send: NonNullable<RemoteUpload["send"]>,
   server: string,
@@ -118,7 +119,8 @@ async function put(
   }
 }
 
-const retryable = (error: unknown): boolean =>
+/** Worth another try, with a new link: no answer, an expired link or a problem of the bucket. */
+export const retryable = (error: unknown): boolean =>
   error instanceof HttpError && (error.status === 0 || error.status === 403 || error.status >= 500);
 
 /** Upload a file, or return the library's copy when it already has this one. */
@@ -136,7 +138,7 @@ export async function uploadLocalFile(
   for (let attempt = 1; ; attempt++) {
     try {
       if (!upload.send) throw new ValidationError("The server returned no upload link");
-      await put(file, upload.send, library.url, doFetch);
+      await sendFile(file, upload.send, library.url, doFetch);
       return { asset: await library.finishUpload(id), sent: true };
     } catch (error) {
       if (attempt >= MAX_ATTEMPTS || !retryable(error)) throw error;

@@ -30,7 +30,8 @@
  *
  * lineage-api-handlers.ts has the routes about versions, origins and reruns,
  * library-cost-handlers.ts those about costs, trash-api-handlers.ts those about
- * the trash, cleanups and duplicates.
+ * the trash, cleanups and duplicates, library-backup-handlers.ts those about
+ * backups.
  */
 
 import { json } from "../http-responses.js";
@@ -38,6 +39,7 @@ import { editTarget } from "../library/library-organiser.js";
 import type { LibraryService } from "../library/library-service.js";
 import { type ApiCaller, logActivity } from "./account-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
+import { routeLibraryBackups } from "./library-backup-handlers.js";
 import { routeLibraryCosts } from "./library-cost-handlers.js";
 import { type RunContext, routeLineage } from "./lineage-api-handlers.js";
 import { routeTrash } from "./trash-api-handlers.js";
@@ -156,6 +158,7 @@ export async function routeLibrary(
   const answer =
     (await routeLineage(library, caller, request, parts, query(url), runs)) ??
     (await routeLibraryCosts(library, caller, request, parts, query(url))) ??
+    (await routeLibraryBackups(library, caller, request, parts, query(url))) ??
     (await routeTrash(library, caller, request, parts, query(url)));
   if (answer) return answer;
   if (!collection) {

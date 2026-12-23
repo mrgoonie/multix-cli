@@ -717,11 +717,18 @@ none is:
 - An AI assistant cannot do this over MCP. `multix_library_trash` offers everything
   else in this section.
 
+## Back it up
+
+The media files are in your bucket; what makes them a library (names, versions,
+folders, history) is kept by the server. An encrypted backup of that can be restored
+here or on another server with the same ids. See [Library backups](/guides/library-backups/).
+
 ## Access
 
 An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
 and open files, `library:write` to upload,
-label and sort files, use the trash or start a scan, `library:share` to make
+label and sort files, use the trash, start a scan, or make and restore
+[backups](/guides/library-backups/), `library:share` to make
 [public links](#share-files-with-a-public-link), and `library:purge` to
 [delete files for good](#delete-files-for-good). Using library files in a run needs `jobs`
 and `library:read`; making a file again also needs `library:write`. The cost

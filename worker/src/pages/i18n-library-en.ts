@@ -243,6 +243,16 @@ export const LIBRARY_EN = {
     collection_not_found: "This collection no longer exists.",
     wrong_collection_kind: "Files join this collection by its filters, not by hand.",
     version_not_found: "This file has no such version.",
+    backup_not_found: "This backup is not in your bucket.",
+    restore_not_found: "This restore is no longer listed.",
+    recovery_key_needed: "Create a recovery key first, or enter the one the backup was made with.",
+    recovery_key_exists: "You already have a recovery key.",
+    wrong_recovery_key: "This backup was made with another recovery key. Nothing was restored.",
+    backup_incomplete: "Files of this backup are missing, so nothing was restored.",
+    backup_corrupt: "This backup is damaged, so nothing was restored. Try an earlier one.",
+    backup_unsupported: "This version of multix cannot read this backup. Nothing was restored.",
+    storage_map_needed:
+      "The files of this backup are in another bucket. Choose below where they are now.",
     alert_not_found: "This alert no longer exists.",
     share_not_found: "This public link no longer exists.",
     share_empty:

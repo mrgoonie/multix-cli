@@ -57,7 +57,7 @@ scope under `security`.
 | `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
 | `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
 | `library:read` | Reading `/library`: listing files, and links to open them. With `jobs` or `workflows`: using library files in runs. |
-| `library:write` | Changes under `/library`: uploading, labelling and sorting files, and scanning for older ones. |
+| `library:write` | Changes under `/library`: uploading, labelling and sorting files, scanning for older ones, and [backups](/guides/library-backups/) and restores. |
 | `library:share` | Making and revoking [public links](/guides/media-library/#share-files-with-a-public-link), which let anyone open files. `library:write` does not include it. |
 | `library:purge` | Only `POST /library/purge`: previewing and doing the [permanent deletion](/guides/media-library/#delete-files-for-good) of files in the trash. `library:write` does not include it. |
 
@@ -178,6 +178,15 @@ All paths are relative to `/api/v1`.
 | `GET` `POST` | `/library/cost-alerts` | Your [alerts](/guides/media-library/#get-told-about-a-limit) and where they stand (also needs `usage`); create one (`name`, `metric`, `threshold`, `days`, `project_id`). |
 | `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Change an alert; delete it. |
 | `PUT` | `/library/storage-rate` | What a GB costs per month in the connected bucket (`usd_per_gb_month`; `null` for the list price). |
+| `POST` | `/library/recovery-key` | Create the [key backups are encrypted with](/guides/library-backups/#create-the-recovery-key), shown once; or enter one (`recovery_key`, `replace`). |
+| `GET` `POST` | `/library/backups` | Your [backups](/guides/library-backups/) and the age of the newest; make one (`project_id` for one project). |
+| `DELETE` | `/library/backups/{id}` | Delete a backup. No media file is deleted. |
+| `GET` | `/library/backups/{id}/download`, `/library/backups/{id}/files` | Links to its encrypted files; links to the media files it is about (`cursor`). |
+| `POST` | `/library/backups/{id}/upload` | Links to send the files of a backup you kept elsewhere (`files` with `name`, `bytes`, `sha256`). |
+| `GET` `POST` | `/library/restores` | The last restores; [restore a backup](/guides/library-backups/#restore) (`backup_id`, `recovery_key`, `storage_map`, `path`, `preview`). |
+| `GET` | `/library/restores/{id}` | What was restored, which files are there, and how long it took. |
+| `GET` | `/library/restores/{id}/missing` | Files the bucket lacks, with links to send them (`cursor`; needs `library:write`). |
+| `POST` | `/library/restores/{id}/check` | Look for the missing files again. |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
 | `POST` | `/events/subscriptions` | Subscribe a callback URL to job events; returns the signing secret once. |
@@ -645,6 +654,12 @@ submitted values:
 | `404` | `version_not_found` | The file has no such version. |
 | `410` | `file_missing` | The bucket no longer has the library file. |
 | `409` | `plan_changed` | The `plan` of a cleanup or purge is over an hour old, or something it was based on changed. Nothing was done: preview again. |
+| `404` | `backup_not_found`, `restore_not_found` | No such backup in the connected bucket, or no such restore. |
+| `409` | `recovery_key_needed`, `recovery_key_exists` | There is no recovery key yet; or there is one, and `replace` was not sent. |
+| `422` | `wrong_recovery_key` | The backup was made with another key. |
+| `409` | `backup_incomplete` | A file of the backup is not there. Nothing was restored. |
+| `422` | `backup_corrupt`, `backup_unsupported` | The backup is damaged, or of a version this server does not read. Nothing was restored. |
+| `409` | `storage_map_needed` | The files of the backup are in another bucket: [say where they are now](/guides/library-backups/#say-where-the-files-are-now). |
 | `409` | `purge_blocked` | The bucket has other content in the place of a file. Nothing was deleted. |
 | `502` | `storage_error` | The bucket did not answer. Nothing was done; try again. |
 | `409` | `upload_incomplete` | The file has not (fully) reached the bucket; send it, then finish again. |

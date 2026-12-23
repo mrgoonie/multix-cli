@@ -17,6 +17,8 @@ const src = (path: string) => JSON.stringify(fileURLToPath(new URL(path, import.
 const ENTRY = `
 import { importEncryptionKey } from ${src("../src/accounts/provider-secret-crypto.ts")};
 import { writeR2Settings } from ${src("../src/accounts/r2-settings.ts")};
+import { AccountStore } from ${src("../src/accounts/account-store.ts")};
+import { libraryServiceFor } from ${src("../src/library/library-service.ts")};
 import { storageBindingOf } from ${src("../src/library/storage-binding.ts")};
 import { jobPrefixOf } from ${src("../src/library/account-library.ts")};
 import { mockS3 } from ${src("./mock-s3.ts")};
@@ -41,6 +43,10 @@ const actions = {
   },
   async binding() {
     return storageBindingOf(SETTINGS);
+  },
+  backups(env, user, method, ...args) {
+    const accounts = new AccountStore(env.ACCOUNTS_KV, importEncryptionKey(env.SECRETS_ENCRYPTION_KEY));
+    return libraryServiceFor({ env, accounts }, {}, user).backups[method](...args);
   },
   library: (env, user, method, ...args) => env.MULTIX_LIBRARY.getByName(user)[method](...args),
 };
@@ -224,4 +230,21 @@ describe("media library on workerd", () => {
     expect(done.files).toMatchObject([{ id: ids[0], state: "purged" }]);
     expect((await library("stats")).assets).toBe(2);
   }, 60_000);
+
+  it("backs up, and restores into another account with the alarm looking up the files", async () => {
+    const { recovery_key: key } = await call("backups", "gh-1", "setRecoveryKey");
+    const backup = await call("backups", "gh-1", "create");
+    expect(backup).toMatchObject({ files: 2, counts: { assets: 2 } });
+    await call("connect", "gh-2");
+    const input = { backup_id: backup.id, path: backup.folder, recovery_key: key };
+    const { id } = await call("backups", "gh-2", "restore", input);
+    const restored = () => call("backups", "gh-2", "restored", id);
+    await until(async () => (await restored()).state !== "checking", "the files");
+    expect(await restored()).toMatchObject({ state: "complete", files: { total: 2, missing: 0 } });
+    const ids = async (user: string) =>
+      (await call("library", user, "list")).assets.map((a: { id: string }) => a.id);
+    expect(await ids("gh-2")).toEqual(await ids("gh-1"));
+    const again = await call("backups", "gh-2", "restore", input);
+    expect(again.report.tables.assets).toMatchObject({ added: 0, unchanged: 2 });
+  }, 30_000);
 });

@@ -399,6 +399,13 @@ and run the command again with `--plan` only when the user agrees to exactly tha
 purge cannot be undone: never choose files for it, add `--skip-wait` or work around a
 blocker yourself. See [Trash and cleanup](/guides/media-library/#trash-and-cleanup).
 
+`multix library backups create` writes an encrypted backup of the library's records.
+The recovery key is for the user alone: have them create it with `backups key --save-to
+<file>`, and never print it or read that file. Before `backups restore <backup>`, run it
+with `--preview`; on `storage_map_needed`, ask where the files are now instead of picking
+a `--map`. A `partial` restore exits with `1`: report what is missing. See
+[Library backups](/guides/library-backups/).
+
 When several paid steps depend on each other, use a
 [workflow](/guides/workflows/) on the server instead of a chain of commands:
 `multix workflow plan <skill> --input name=value` shows every step and the whole

@@ -23,7 +23,7 @@ export async function librarySetup(overrides = {}) {
   const account = async (user: { id: number; login: string }) => {
     const github = githubFetch(user).fetch;
     const browser = newBrowser(env, (async (input: string, init?: RequestInit) =>
-      new URL(input).host.endsWith(".r2.cloudflarestorage.com")
+      /\.(?:r2\.cloudflarestorage\.com|example\.net)$/.test(new URL(input).host)
         ? w.s3.fetch(input, init)
         : github(input, init)) as never);
     await signIn(browser);

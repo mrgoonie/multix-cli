@@ -20,7 +20,8 @@ import { CostReader } from "./cost-reader.js";
 import { LibraryCosts } from "./cost-report.js";
 import { LibraryCostWatch } from "./cost-watch.js";
 import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
-import { LibraryError, lineageError } from "./library-errors.js";
+import { type AccountSealer, LibraryBackups } from "./library-backups.js";
+import { LibraryError, lineageError, storageCall } from "./library-errors.js";
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE, isAssetCursor } from "./library-index.js";
 import { LibraryLineage } from "./library-lineage.js";
 import { LibraryOrganiser } from "./library-organiser.js";
@@ -70,6 +71,8 @@ export interface LibraryServiceDeps {
   linkMaxSeconds: number;
   /** The caller's saved provider keys, to tell which commands can run now. */
   keys?: ProviderKeys;
+  /** Keeps the account's recovery key. */
+  sealer: AccountSealer;
   /** Makes the public links of this account. */
   shareLinks: ShareLinks;
   /** Library files that workflows of this account still use; throws when that cannot be told. */
@@ -113,6 +116,8 @@ export class LibraryService {
   readonly costs: LibraryCosts;
   /** Unused files, limits and storage prices. */
   readonly watch: LibraryCostWatch;
+  /** Encrypted copies of the library, and restoring them. */
+  readonly backups: LibraryBackups;
   /** Public links. */
   readonly sharing: LibrarySharing;
   /** Trash, rules, cleanups, duplicates, missing files and deleting for good. */
@@ -134,6 +139,13 @@ export class LibraryService {
       this.now,
     );
     this.watch = new LibraryCostWatch(deps.index, reader, () => this.storage(), this.now);
+    this.backups = new LibraryBackups({
+      index: deps.index,
+      storage: () => this.requireStorage(),
+      folder: deps.folder,
+      sealer: deps.sealer,
+      now: this.now,
+    });
     const access = { connected: () => this.storage(), required: () => this.requireStorage() };
     this.trash = new LibraryTrash(deps.index, access, deps.activeWork);
     this.sharing = new LibrarySharing(
@@ -187,6 +199,16 @@ export class LibraryService {
       },
       trash: stats.trash,
       backfill: stats.backfill ? backfillView(stats.backfill) : null,
+      backup: {
+        recovery_key: stats.recoveryKey,
+        /** The newest one this server made; null without any. */
+        last: stats.lastBackup && {
+          id: stats.lastBackup.id,
+          created_at: iso(stats.lastBackup.createdAt),
+          age_seconds: Math.round((this.now() - stats.lastBackup.createdAt) / 1000),
+          project_id: stats.lastBackup.projectId,
+        },
+      },
       limits: {
         max_upload_bytes: MAX_UPLOAD_BYTES,
         upload_link_seconds: UPLOAD_LINK_SECONDS,
@@ -498,15 +520,6 @@ const fileMissing = () => new LibraryError("file_missing", "The bucket no longer
 const expired = () =>
   new LibraryError("upload_expired", "This upload was given up: start it again");
 
-async function storageCall<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof R2RequestError) throw new LibraryError("storage_error", error.message);
-    throw error;
-  }
-}
-
 /** The storage the account has configured now; null without any. */
 export async function accountStorage(
   app: AppContext,
@@ -539,6 +552,7 @@ export function libraryServiceFor(
     linkMaxSeconds: outputLinkMaxSecondsFrom(app.env),
     folder: (directory) => accountFolder(userId, directory),
     storage: () => accountStorage(app, userId),
+    sealer: app.accounts.sealerFor(userId),
     activeWork: () =>
       activeWorkflows((deps.skills ?? app.env.MULTIX_SKILLS)?.getByName(userId), userId),
     shareLinks: {

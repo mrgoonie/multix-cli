@@ -598,7 +598,7 @@ lượng từ bridge đó trong chain `INPUT`.
 
 Mọi thứ trừ secret đều nằm trong `/data`: `multix.sqlite` cùng các file
 `multix.sqlite-wal` và `multix.sqlite-shm` khi server đang chạy, mỗi tài khoản
-một file SQLite trong `/data/accounts` (sử dụng, ngân sách và hoạt động), và bản
+một file SQLite trong `/data/accounts` (sử dụng, ngân sách, hoạt động và thư viện media), và bản
 ghi job trong `/data/jobs`.
 
 - **Offline:** dừng server (hoặc scale về 0), sao chép toàn bộ thư mục `/data`,
@@ -613,6 +613,9 @@ ghi job trong `/data/jobs`.
 Sao lưu `SECRETS_ENCRYPTION_KEY` cùng với dữ liệu: thiếu nó, provider key đã
 lưu trong database được khôi phục sẽ không đọc được. Để khôi phục, dừng
 server, thay nội dung của `/data`, rồi khởi động lại.
+
+Để chỉ chuyển thư viện media của một tài khoản, hoặc khôi phục nó trên server khác với bucket
+khác, hãy dùng [bản sao lưu thư viện](/vi/guides/library-backups/).
 
 ## PostgreSQL (ghi chú thiết kế, chưa triển khai)
 

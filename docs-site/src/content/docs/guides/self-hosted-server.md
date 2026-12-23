@@ -603,8 +603,8 @@ the bridge in the `INPUT` chain.
 
 Everything except the secrets is in `/data`: `multix.sqlite` plus its
 `multix.sqlite-wal` and `multix.sqlite-shm` files while the server runs, one
-SQLite file per account in `/data/accounts` (usage, budgets and activities),
-and the job records in `/data/jobs`.
+SQLite file per account in `/data/accounts` (usage, budgets, activities and the media
+library), and the job records in `/data/jobs`.
 
 - **Offline:** stop the server (or scale to 0), copy the whole `/data`
   directory, start it again.
@@ -618,6 +618,9 @@ and the job records in `/data/jobs`.
 Back up `SECRETS_ENCRYPTION_KEY` with the data: without it the saved provider
 keys in a restored database cannot be read. To restore, stop the server,
 replace the contents of `/data`, and start it.
+
+To move only the media library of one account, or restore it on another server with
+another bucket, use a [library backup](/guides/library-backups/).
 
 ## PostgreSQL (design note, not implemented)
 

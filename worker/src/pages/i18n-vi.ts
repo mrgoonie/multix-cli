@@ -1,6 +1,7 @@
 /** Vietnamese UI strings of the HTML pages; same entries as i18n-en.ts. */
 
 import { escapeHtml } from "../http-responses.js";
+import { BACKUPS_VI } from "./i18n-backups-vi.js";
 import { COSTS_VI } from "./i18n-costs-vi.js";
 import type { Messages } from "./i18n-en.js";
 import { HISTORY_VI } from "./i18n-history-vi.js";
@@ -434,6 +435,7 @@ export const VI: Messages = {
   run: RUN_VI,
   history: HISTORY_VI,
   costs: COSTS_VI,
+  backups: BACKUPS_VI,
   share: SHARE_VI,
   trash: TRASH_VI,
   routes: ROUTES_VI,
@@ -450,6 +452,12 @@ export const VI: Messages = {
     "library-added": "Đã thêm file vào thư viện.",
     "cost-alert-saved": "Đã tạo cảnh báo.",
     "cost-alert-deleted": "Đã xóa cảnh báo.",
+    "recovery-key-saved": "Các bản sao lưu giờ dùng khóa này.",
+    "backup-created": "Đã sao lưu.",
+    "backup-deleted": "Đã xóa bản sao lưu. File media vẫn còn nguyên.",
+    "backup-restored":
+      "Đã khôi phục. Hệ thống đang tìm các file; tải lại trang này để xem tiến độ.",
+    "restore-checking": "Đang tìm lại các file; tải lại trang này để xem tiến độ.",
     "library-saved": "Đã lưu.",
     "library-not-reused":
       "Không có kết quả giống hệt nào từ trước để trả lại, nên đây là một lần chạy mới.",

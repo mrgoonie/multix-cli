@@ -719,11 +719,18 @@ nào bị xóa:
 - Trợ lý AI không làm được việc này qua MCP. `multix_library_trash` có mọi thao tác khác
   trong phần này.
 
+## Sao lưu thư viện
+
+File media nằm trong bucket của bạn; những gì làm nên thư viện (tên, phiên bản, thư mục,
+lịch sử) do server giữ. Bản sao lưu đã mã hóa của phần này khôi phục được ở đây hoặc
+trên server khác với id giữ nguyên. Xem [Sao lưu thư viện](/vi/guides/library-backups/).
+
 ## Quyền truy cập
 
 API key cần [scope](/vi/guides/rest-api/#scope) `library:read` để liệt kê và mở
 file, `library:write` để tải lên, gắn
-nhãn, sắp xếp file, dùng thùng rác hoặc bắt đầu quét, `library:share` để tạo
+nhãn, sắp xếp file, dùng thùng rác, bắt đầu quét hoặc tạo và khôi phục
+[bản sao lưu](/vi/guides/library-backups/), `library:share` để tạo
 [liên kết công khai](#chia-sẻ-file-bằng-liên-kết-công-khai), và `library:purge` để
 [xóa hẳn file](#xóa-hẳn-file). Dùng file của thư viện trong một lượt chạy cần
 `jobs` và `library:read`. Tạo lại một file cần `library:read`, `library:write` và `jobs`.

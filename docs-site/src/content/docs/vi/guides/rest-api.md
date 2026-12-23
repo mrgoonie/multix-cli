@@ -57,7 +57,7 @@ trong `security`.
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
 | `usage:manage` | Mọi thay đổi khác dưới `/usage` và `/budgets`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 | `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. Cùng với `jobs` hoặc `workflows`: dùng file của thư viện trong lượt chạy. |
-| `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file và quét file cũ. |
+| `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file, quét file cũ, và [sao lưu](/vi/guides/library-backups/), khôi phục. |
 | `library:share` | Tạo và thu hồi [liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai), cho phép bất kỳ ai mở file. `library:write` không bao gồm quyền này. |
 | `library:purge` | Chỉ `POST /library/purge`: xem trước và thực hiện việc [xóa hẳn](/vi/guides/media-library/#xóa-hẳn-file) file trong thùng rác. `library:write` không bao gồm quyền này. |
 
@@ -178,6 +178,15 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` `POST` | `/library/cost-alerts` | Các [cảnh báo](/vi/guides/media-library/#nhận-báo-khi-vượt-mức) và tình trạng của chúng (cần thêm `usage`); tạo cảnh báo (`name`, `metric`, `threshold`, `days`, `project_id`). |
 | `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Sửa một cảnh báo; xóa cảnh báo. |
 | `PUT` | `/library/storage-rate` | Giá mỗi GB mỗi tháng trong bucket đang kết nối (`usd_per_gb_month`; `null` là giá niêm yết). |
+| `POST` | `/library/recovery-key` | Tạo [khóa mã hóa bản sao lưu](/vi/guides/library-backups/#tạo-khóa-khôi-phục), chỉ hiện một lần; hoặc nhập khóa có sẵn (`recovery_key`, `replace`). |
+| `GET` `POST` | `/library/backups` | Các [bản sao lưu](/vi/guides/library-backups/) và tuổi của bản mới nhất; tạo một bản (`project_id` cho một dự án). |
+| `DELETE` | `/library/backups/{id}` | Xóa một bản sao lưu. Không xóa file media nào. |
+| `GET` | `/library/backups/{id}/download`, `/library/backups/{id}/files` | Liên kết tới các file đã mã hóa; liên kết tới các file media liên quan (`cursor`). |
+| `POST` | `/library/backups/{id}/upload` | Liên kết để gửi các file của bản sao lưu bạn giữ ở nơi khác (`files` với `name`, `bytes`, `sha256`). |
+| `GET` `POST` | `/library/restores` | Các lần khôi phục gần đây; [khôi phục một bản sao lưu](/vi/guides/library-backups/#khôi-phục) (`backup_id`, `recovery_key`, `storage_map`, `path`, `preview`). |
+| `GET` | `/library/restores/{id}` | Những gì đã khôi phục, file nào đã có, và mất bao lâu. |
+| `GET` | `/library/restores/{id}/missing` | Các file bucket còn thiếu, kèm liên kết để gửi (`cursor`; cần `library:write`). |
+| `POST` | `/library/restores/{id}/check` | Tìm lại các file còn thiếu. |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
 | `POST` | `/events/subscriptions` | Đăng ký một callback URL nhận sự kiện job; trả về secret ký một lần duy nhất. |
@@ -642,6 +651,12 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `404` | `version_not_found` | File không có phiên bản này. |
 | `410` | `file_missing` | Bucket không còn file này. |
 | `409` | `plan_changed` | `plan` của lần dọn dẹp hoặc xóa hẳn đã quá một giờ, hoặc điều làm căn cứ cho nó đã thay đổi. Chưa làm gì cả: hãy xem trước lại. |
+| `404` | `backup_not_found`, `restore_not_found` | Không có bản sao lưu này trong bucket đang kết nối, hoặc không có lần khôi phục này. |
+| `409` | `recovery_key_needed`, `recovery_key_exists` | Chưa có khóa khôi phục; hoặc đã có, mà không gửi `replace`. |
+| `422` | `wrong_recovery_key` | Bản sao lưu được tạo bằng khóa khác. |
+| `409` | `backup_incomplete` | Thiếu một file của bản sao lưu. Không có gì được khôi phục. |
+| `422` | `backup_corrupt`, `backup_unsupported` | Bản sao lưu bị hỏng, hoặc thuộc phiên bản mà server này không đọc. Không có gì được khôi phục. |
+| `409` | `storage_map_needed` | File của bản sao lưu nằm ở bucket khác: [hãy cho biết chúng đang ở đâu](/vi/guides/library-backups/#cho-biết-file-đang-ở-đâu). |
 | `409` | `purge_blocked` | Bucket có nội dung khác ở vị trí của một file. Không có gì bị xóa. |
 | `502` | `storage_error` | Bucket không phản hồi. Chưa làm gì cả; hãy thử lại. |
 | `409` | `upload_incomplete` | File chưa tới (hết) bucket; hãy gửi file rồi hoàn tất lại. |

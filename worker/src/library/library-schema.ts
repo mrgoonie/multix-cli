@@ -373,6 +373,41 @@ const MIGRATIONS: readonly Step[][] = [
     )`,
     "CREATE INDEX asset_versions_stored ON asset_versions (stored_at)",
   ],
+  [
+    // Backups and restores under way: rows as JSON, one part each (snapshot-store.ts).
+    `CREATE TABLE backup_parts (
+      stage_id TEXT NOT NULL,
+      part INTEGER NOT NULL,
+      json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (stage_id, part)
+    )`,
+    `CREATE TABLE restores (
+      id TEXT PRIMARY KEY,
+      backup_id TEXT NOT NULL,
+      binding_id TEXT NOT NULL,
+      snapshot_at INTEGER NOT NULL,
+      schema_version INTEGER NOT NULL,
+      project_json TEXT NOT NULL,
+      report_json TEXT NOT NULL,
+      state TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      restored_at INTEGER NOT NULL,
+      finished_at INTEGER,
+      due_at INTEGER,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      error TEXT
+    )`,
+    // Restored files and what the bucket had when they were looked up.
+    `CREATE TABLE restore_files (
+      restore_id TEXT NOT NULL,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      state TEXT NOT NULL,
+      PRIMARY KEY (restore_id, asset_id, version)
+    )`,
+    "CREATE INDEX restore_files_state ON restore_files (restore_id, state)",
+  ],
 ];
 
 /** One project for each label files carry already. */

@@ -227,7 +227,7 @@ export function libraryPage(ctx: UsagePageContext, view: LibraryPageView): strin
 ${filterForm(view, m, t.apply, t.reset)}
 ${smartPanel(places)}
 ${view.pendingJobs ? `<p class="muted">${escapeHtml(m.pending(count(view.pendingJobs)))}</p>` : ""}
-<div class="row spread lib-tools"><h2>${escapeHtml(m.files)}</h2><div class="row"><a class="btn secondary small" href="${LIBRARY_PATH}/costs">${escapeHtml(messagesFor(ctx.prefs.lang).costs.link)}</a><div class="seg" role="group" aria-label="${escapeHtml(m.view)}">${views}</div></div></div>
+<div class="row spread lib-tools"><h2>${escapeHtml(m.files)}</h2><div class="row"><a class="btn secondary small" href="${LIBRARY_PATH}/costs">${escapeHtml(messagesFor(ctx.prefs.lang).costs.link)}</a><a class="btn secondary small" href="${LIBRARY_PATH}/backups">${escapeHtml(messagesFor(ctx.prefs.lang).backups.link)}</a><div class="seg" role="group" aria-label="${escapeHtml(m.view)}">${views}</div></div></div>
 <div data-items>${part.html}</div>
 ${view.assets.length ? "" : `<p class="muted lib-empty">${escapeHtml(filtered ? m.noMatch : m.empty)}</p>`}
 <div class="pager">${newest}${more}</div>

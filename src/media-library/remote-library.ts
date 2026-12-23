@@ -9,6 +9,7 @@ import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
 import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
+import { RemoteBackups } from "./remote-backups.js";
 import { RemoteCosts } from "./remote-costs.js";
 import { RemoteLineage } from "./remote-lineage.js";
 import { RemoteSharing } from "./remote-sharing.js";
@@ -209,6 +210,8 @@ export class RemoteLibrary {
     (path, options) => this.call(path, options),
     (id, version) => this.filePath(id, version),
   );
+  /** Encrypted copies of the library and restoring them. */
+  readonly backups = new RemoteBackups((path, options) => this.call(path, options));
   /** Workflows of the account's skills, on the same server. */
   readonly workflows = new RemoteWorkflows((path, options) => this.call(path, options));
 
@@ -226,7 +229,11 @@ export class RemoteLibrary {
 
   private async call<T>(
     path: string,
-    options: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown } = {},
+    options: {
+      method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+      body?: unknown;
+      timeoutMs?: number;
+    } = {},
   ): Promise<T> {
     let answer: T | undefined;
     try {
@@ -235,7 +242,7 @@ export class RemoteLibrary {
         method: options.method,
         headers: { authorization: `Bearer ${this.apiKey}` },
         body: options.body,
-        timeoutMs: 60_000,
+        timeoutMs: options.timeoutMs ?? 60_000,
         maxBytes: 16 * 1024 * 1024,
         fetch: this.fetch,
       });

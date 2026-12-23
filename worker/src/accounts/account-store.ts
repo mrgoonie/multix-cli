@@ -251,6 +251,22 @@ export class AccountStore {
     await writeR2Settings(this.kv, await this.encryptionKey, userId, settings, now);
   }
 
+  /** Encrypts small values of one account that are kept outside KV. */
+  sealerFor(userId: string) {
+    return {
+      seal: async (name: string, value: string): Promise<string> =>
+        JSON.stringify(await encryptSecret(await this.encryptionKey, userId, name, value)),
+      open: async (name: string, sealed: string): Promise<string | null> => {
+        try {
+          return await decryptSecret(await this.encryptionKey, userId, name, JSON.parse(sealed));
+        } catch {
+          logEvent("warn", "account_value_unreadable", { user: userId, value: name });
+          return null;
+        }
+      },
+    };
+  }
+
   async deleteR2Settings(userId: string): Promise<void> {
     await removeR2Settings(this.kv, userId);
   }

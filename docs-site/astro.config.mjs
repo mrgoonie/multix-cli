@@ -193,6 +193,11 @@ export default defineConfig({
               slug: "guides/media-library",
             },
             {
+              label: "Library backups",
+              translations: { vi: "Sao lưu thư viện" },
+              slug: "guides/library-backups",
+            },
+            {
               label: "Provider routing",
               translations: { vi: "Định tuyến provider" },
               slug: "guides/provider-routing",
