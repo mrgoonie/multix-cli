@@ -22,6 +22,7 @@
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/validators/cf-worker";
 import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
+import type { PriceFeedDeps } from "../../src/catalog/feeds/price-feed.js";
 import { type ErrorInfo, classifyMessage } from "../../src/core/error-classify.js";
 import { BudgetError, MultixError } from "../../src/core/errors.js";
 import { type Env, limitsFrom, secretValues } from "./config.js";
@@ -72,6 +73,8 @@ export interface ServerDeps {
   library?: LibraryToolsContext;
   /** Provider discovery; multix_model_discovery only when present. */
   discovery?: DiscoveryDeps;
+  /** Third-party price quotes of multix_model_catalog; absent = turned off. */
+  priceFeed?: PriceFeedDeps;
 }
 
 function ok(payload: Record<string, unknown>): CallToolResult {
@@ -198,6 +201,7 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
     deps.reviews,
     (tool, fields, body) => runTool(env, tool, fields, body),
     deps.presets,
+    deps.priceFeed,
   );
   if (deps.discovery) {
     registerDiscoveryTool(server, deps.discovery, (tool, fields, body) =>

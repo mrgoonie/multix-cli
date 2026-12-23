@@ -265,6 +265,7 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "catalog schema",
   "catalog validate",
   "catalog changes",
+  "catalog quotes",
   "catalog usage",
   "catalog recommend",
   "catalog rate",

@@ -29,7 +29,8 @@ chỉ được đặt những biến mà chính `multix` đọc:
   `MULTIX_MODELS_TTL` (số giây cache catalog của `multix models --live` còn
   mới; mặc định `86400`, tối đa `604800`), `MULTIX_OPENROUTER_FALLBACK`
   (`off` bỏ qua [giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)
-  của `multix catalog models` và `show`), `MULTIX_WAIT_TIMEOUT` (giá trị
+  của `multix catalog models` và `show`), `MULTIX_PRICE_FEED` (`off` ngừng đọc
+  [báo giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba)), `MULTIX_WAIT_TIMEOUT` (giá trị
   mặc định của `multix generate --wait-timeout`, tính bằng mili giây) và `MULTIX_DISABLE_HOME_ENV` (không
   có tác dụng ở đó), cùng `NO_COLOR`.
 
@@ -55,7 +56,7 @@ lần chạy đó: một id cố định trong file của project sẽ gộp chi
 chạy vào một thao tác.
 
 `MULTIX_CACHE_DIR` (thư mục cache danh sách của `multix models --live` và
-`multix catalog discover`, mặc định
+`multix catalog discover` và feed của `multix catalog quotes`, mặc định
 `~/.multix/cache`) cũng bị từ chối: repository không được chọn, hay gieo sẵn,
 cache catalog mà `multix models` dựa vào để báo cáo. Hãy đặt biến này trong
 shell hoặc `~/.multix/.env`.

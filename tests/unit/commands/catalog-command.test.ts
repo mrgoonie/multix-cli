@@ -66,6 +66,7 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       "models",
       "show",
       "compare",
+      "quotes",
       "usage",
       "recommend",
       "rate",
@@ -94,6 +95,7 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     const body = await envelope([
       "catalog",
       "compare",
+      "quotes",
       "--task",
       "video",
       "--resolution",
@@ -125,6 +127,7 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     const args = [
       "catalog",
       "compare",
+      "quotes",
       "--task",
       "video",
       "--resolution",

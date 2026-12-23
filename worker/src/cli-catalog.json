@@ -20395,6 +20395,16 @@
               "valueOptional": false,
               "variadic": false,
               "negatable": true
+            },
+            {
+              "long": "--no-quotes",
+              "flags": "--no-quotes",
+              "description": "Do not add third-party price quotes (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
             }
           ]
         },
@@ -20867,8 +20877,8 @@
             },
             {
               "long": "--since",
-              "flags": "--since <date>",
-              "description": "Only changes observed at or after this ISO date",
+              "flags": "--since <age>",
+              "description": "Only changes newer than 30m, 12h, 7d or an ISO date",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -20912,6 +20922,179 @@
               "long": "--refresh",
               "flags": "--refresh",
               "description": "Read the providers again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog quotes",
+          "description": "Third-party image and video API prices at many providers (Jutsu Studio, CC BY 4.0): display only, not verified by multix and never used for budgets",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--query",
+              "flags": "-q, --query <text>",
+              "description": "Text in the model, provider or model id",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <name>",
+              "description": "Only this provider (multix group or the feed's name)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "Only video or image prices",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--task",
+              "flags": "-t, --task <task>",
+              "description": "Only this task: image, image-edit, video, image-to-video, video-edit, speech, transcription, music, sfx, voice, 3d, analysis, document, avatar-video, lipsync, upscale, any",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-t"
+            },
+            {
+              "long": "--feed-model",
+              "flags": "--feed-model <id>",
+              "description": "One exact model version (feed_model in the output); ranks quotes for the exact request",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "Feed mode, e.g. generate, \"video input\", edit",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <res>",
+              "description": "Output resolution, e.g. 1080p, 1k",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--audio",
+              "flags": "--audio <on|off>",
+              "description": "Generated audio on or off",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--quality",
+              "flags": "--quality <tier>",
+              "description": "Image quality tier, e.g. high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--duration",
+              "flags": "-d, --duration <seconds>",
+              "description": "Video length in seconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-d"
+            },
+            {
+              "long": "--images",
+              "flags": "--images <n>",
+              "description": "Images to return",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--changes",
+              "flags": "--changes",
+              "description": "Price changes, additions and removals since multix first read the feed",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--since",
+              "flags": "--since <age>",
+              "description": "With --changes: only those newer than 30m, 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows to return (max 100)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "50"
+            },
+            {
+              "long": "--offset",
+              "flags": "--offset <n>",
+              "description": "Rows to skip",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "0"
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the feed again instead of using today's copy on disk",
               "required": false,
               "takesValue": false,
               "valueOptional": false,

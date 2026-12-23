@@ -129,6 +129,8 @@ export interface WorkerEnv extends ServerSettings, LibrarySettings {
    * generation) for model discovery. Without it WaveSpeedAI's list is unavailable there.
    */
   MULTIX_DISCOVERY_WAVESPEED_KEY?: string;
+  /** "off" stops the server reading the third-party price feed (display-only quotes). */
+  MULTIX_PRICE_FEED?: string;
 
   /** Optional Workers Rate Limiting binding applied per account to /mcp. */
   MCP_RATE_LIMITER?: RateLimiter;

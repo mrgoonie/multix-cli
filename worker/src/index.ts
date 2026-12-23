@@ -42,6 +42,7 @@ import { eventsContextFor } from "./events/events-context.js";
 import { html, json, text } from "./http-responses.js";
 import { jobsContextFor } from "./jobs/job-context.js";
 import { serverDiscovery } from "./jobs/server-discovery.js";
+import { serverPriceFeed } from "./jobs/server-price-feed.js";
 import { libraryServiceFor } from "./library/library-service.js";
 import { handleMcpRequest } from "./mcp-api-handler.js";
 import { apiDocsPage } from "./pages/api-docs-page.js";
@@ -131,6 +132,7 @@ async function handleAuthenticatedMcp(
     presets,
     library,
     discovery: serverDiscovery(env, app.fetch as typeof fetch),
+    priceFeed: serverPriceFeed(env, app.fetch as typeof fetch),
   });
 }
 

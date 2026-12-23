@@ -97,6 +97,8 @@ const OWN_SETTINGS = [
   "MULTIX_MODELS_TTL",
   // `off` skips the OpenRouter price fallback of `multix catalog models|show`.
   "MULTIX_OPENROUTER_FALLBACK",
+  // `off` stops `multix catalog quotes|show` reading the third-party price feed.
+  "MULTIX_PRICE_FEED",
   // Default `multix generate --wait-timeout`, in milliseconds.
   "MULTIX_WAIT_TIMEOUT",
   // Which of the user's own model presets a run uses (or `none`); the presets file stays theirs.

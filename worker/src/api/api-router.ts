@@ -92,6 +92,7 @@ import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
 import { serverDiscovery } from "../jobs/server-discovery.js";
+import { serverPriceFeed } from "../jobs/server-price-feed.js";
 import { libraryServiceFor } from "../library/library-service.js";
 import { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
@@ -271,7 +272,11 @@ async function route(
     if (method !== "GET") methodNotAllowed("GET");
     // Reading usage takes its own scope; the rest of the catalogue does not.
     const usage = caller.scopes.includes("usage") ? caller.usage : undefined;
-    return getModelCatalog(keys, url, reviewsFor(app, deps, caller, keys), usage);
+    return getModelCatalog(keys, url, {
+      reviews: reviewsFor(app, deps, caller, keys),
+      feed: serverPriceFeed(app.env, app.fetch as typeof fetch),
+      usage,
+    });
   }
 
   if (resource === "model-discovery") {
