@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.10](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.9...v1.37.0-beta.10) (2026-12-23)
+
+
+### Added
+
+* **catalog:** show third-party price quotes with source, history and credit ([74cbc6d](https://github.com/mrgoonie/multix-cli/commit/74cbc6d007b7bbb760f33770566dfb0a2312e369))
+
 ## [1.37.0-beta.9](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.8...v1.37.0-beta.9) (2026-12-23)
 
 
