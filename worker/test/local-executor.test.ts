@@ -6,10 +6,20 @@
  */
 
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
+import { Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // biome-ignore lint/suspicious/noExplicitAny: untyped .mjs modules
 type Any = any;
@@ -278,6 +288,38 @@ describe("local executor", () => {
     expect(await readdir(other)).toEqual([]);
   });
 
+  it("checks the live owner when a competing Unix socket bind returns EEXIST", async () => {
+    const { ExecutorLockedError } = await mod();
+    const dir = await stateDir();
+    await create({ stateDir: dir });
+    // Make the macOS bind race deterministic. Both probes use the real listening socket.
+    const listen = vi.spyOn(Server.prototype, "listen").mockImplementationOnce(function (
+      this: Server,
+    ) {
+      this.emit("error", Object.assign(new Error("socket already exists"), { code: "EEXIST" }));
+      return this;
+    });
+    try {
+      await expect(create({ stateDir: dir })).rejects.toBeInstanceOf(ExecutorLockedError);
+    } finally {
+      listen.mockRestore();
+    }
+    await expect(create({ stateDir: dir })).rejects.toBeInstanceOf(ExecutorLockedError);
+  });
+
+  it("leaves a regular file or dangling symlink at the lock path untouched", async () => {
+    const dir = await stateDir();
+    const path = join(dir, "executor.sock");
+    await writeFile(path, "keep");
+    await expect(create({ stateDir: dir })).rejects.toMatchObject({ code: "ENOTSOCK" });
+    expect(await readFile(path, "utf8")).toBe("keep");
+    await rm(path);
+    await symlink("missing.sock", path);
+    await expect(create({ stateDir: dir })).rejects.toMatchObject({ code: "ENOTSOCK" });
+    expect(await readlink(path)).toBe("missing.sock");
+    expect(await readdir(dir)).toEqual(["executor.sock"]);
+  });
+
   it("lets exactly one of several processes starting together hold the directory", async () => {
     const dir = await stateDir();
     const script = local("./fixtures/lock-contender.mjs");
@@ -297,6 +339,18 @@ describe("local executor", () => {
       );
       expect(results.sort()).toEqual(["held", "locked", "locked", "locked"]);
     }
+  });
+
+  it.runIf(process.platform === "darwin")("checks the exact Darwin socket byte limit", async () => {
+    const { ExecutorLockedError } = await mod();
+    // Keep enough padding for the multibyte component even with a long custom TMPDIR.
+    const base = await mkdtemp("/tmp/multix-boundary-");
+    dirs.push(base);
+    const remaining = 104 - Buffer.byteLength(join(base, "é", "executor.sock"));
+    const stateDirPath = join(base, `é${"x".repeat(remaining)}`);
+    await create({ stateDir: stateDirPath });
+    await expect(create({ stateDir: stateDirPath })).rejects.toBeInstanceOf(ExecutorLockedError);
+    await expect(create({ stateDir: `${stateDirPath}x` })).rejects.toThrow(/too long/);
   });
 
   it("refuses a state directory too long for its socket instead of binding elsewhere", async () => {

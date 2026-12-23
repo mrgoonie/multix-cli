@@ -132,7 +132,7 @@ multix speech generate --provider fal --text "Welcome to multix." --async
 ```
 
 Route này gửi vào hàng đợi fal với cùng cách map input như
-[`multix fal tts`](/vi/commands/fal/) và dùng `FAL_KEY`. Route nhận các endpoint fal
+[`multix fal tts`](/vi/commands/fal/) và dùng `FAL_KEY` hoặc `FALAI_KEY`. Route nhận các endpoint fal
 mà `speech models -p fal` liệt kê (Gemini 3.8 Flash và Flash-Lite TTS,
 ElevenLabs v4 và v4 Turbo); voice là tên riêng của từng endpoint
 (`multix fal voices`). Không có `--async` thì lệnh chờ kết quả và lưu audio; có

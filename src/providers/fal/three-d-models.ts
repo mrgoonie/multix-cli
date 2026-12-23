@@ -1,3 +1,6 @@
+import type { InputSpec } from "../../capabilities/capability-types.js";
+import { MESHY_V75_OPTIONS } from "./meshy-v75-options.js";
+
 /**
  * fal.ai 3D presets, each checked against the endpoint's queue OpenAPI schema
  * (`https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=<id>`).
@@ -8,6 +11,9 @@ export interface Fal3dPreset {
   mode: "text" | "image" | "multi-image";
   field: "prompt" | "image_url" | "image_urls" | "input_image_url";
   maxImages: number;
+  maxPromptLength?: number;
+  options?: Readonly<Record<string, InputSpec>>;
+  verifiedAt?: string;
   output: "model_mesh" | "model_glb" | "model_obj";
   formats: readonly string[];
 }
@@ -21,6 +27,11 @@ const HI3D = {
 /** Hunyuan's `model_glb` holds GLB when available, otherwise OBJ. */
 const HUNYUAN = { output: "model_glb", formats: ["glb", "obj"] } as const;
 const MESHY = { output: "model_glb", formats: ["glb"] } as const;
+const MESHY_VERSIONS = [
+  { version: "v7" },
+  { version: "v7.1" },
+  { version: "v7.5", verifiedAt: "2026-12-21", maxPromptLength: 800, options: MESHY_V75_OPTIONS },
+];
 export const FAL_3D_PRESETS: readonly Fal3dPreset[] = [
   { id: "tripo3d/h3.1/image-to-3d", mode: "image", field: "image_url", maxImages: 1, ...TRIPO },
   {
@@ -63,12 +74,14 @@ export const FAL_3D_PRESETS: readonly Fal3dPreset[] = [
     maxImages: 0,
     ...HUNYUAN,
   },
-  ...(["v7", "v7.1"] as const).flatMap((version): Fal3dPreset[] => [
+  ...MESHY_VERSIONS.flatMap(({ version, verifiedAt, maxPromptLength, options }): Fal3dPreset[] => [
     {
       id: `meshy/${version}/image-to-3d`,
       mode: "image",
       field: "image_url",
       maxImages: 1,
+      options: options?.image,
+      verifiedAt,
       ...MESHY,
     },
     {
@@ -76,8 +89,19 @@ export const FAL_3D_PRESETS: readonly Fal3dPreset[] = [
       mode: "multi-image",
       field: "image_urls",
       maxImages: 4,
+      options: options?.multiImage,
+      verifiedAt,
       ...MESHY,
     },
-    { id: `meshy/${version}/text-to-3d`, mode: "text", field: "prompt", maxImages: 0, ...MESHY },
+    {
+      id: `meshy/${version}/text-to-3d`,
+      mode: "text",
+      field: "prompt",
+      maxImages: 0,
+      options: options?.text,
+      maxPromptLength,
+      verifiedAt,
+      ...MESHY,
+    },
   ]),
 ];

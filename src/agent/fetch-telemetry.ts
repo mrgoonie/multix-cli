@@ -476,8 +476,8 @@ function recordRead(
   const usage = extractUsage(body, response.headers);
   // A submit's id is kept past the cap once, so uploads before it never hide the job.
   let jobPastCap =
-    namesJob(run.calls[callIndex], true) &&
-    !run.ids.some((id) => namesJob(run.calls[run.idCalls.get(id) ?? -1], true));
+    namesJob(run.calls[callIndex], true, run.group) &&
+    !run.ids.some((id) => namesJob(run.calls[run.idCalls.get(id) ?? -1], true, run.group));
   for (const id of usage.ids) {
     if (run.ids.includes(id)) continue;
     if (run.ids.length >= 10) {

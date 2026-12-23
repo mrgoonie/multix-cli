@@ -1,6 +1,6 @@
 /**
  * fal.ai queue API client — thin wrapper over multix core/http-client.
- * Auth: `Authorization: Key <FAL_KEY>` header.
+ * Auth: `Authorization: Key <key>` header. FAL_KEY takes precedence over FALAI_KEY.
  * Base URL: https://queue.fal.run/{model_id}[/...]
  *
  * The queue's status/result URLs are keyed by "app id" — only the first two
@@ -74,10 +74,11 @@ export function assertTrustedFalUrl(url: string, baseUrl: string): void {
 }
 
 export function requireFalKey(): string {
+  const [primary, fallback] = FAL_ROUTING.keyEnvs;
   return requireKey(
-    "FAL_KEY",
+    primary,
     resolveRoutedKey(FAL_ROUTING),
-    "FAL_KEY is not set. Get one at https://fal.ai/dashboard/keys",
+    `${primary} is not set (${fallback} is also accepted). Get one at https://fal.ai/dashboard/keys`,
   );
 }
 

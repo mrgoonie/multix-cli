@@ -3,8 +3,8 @@ title: Lệnh fal.ai
 description: Chạy bất kỳ model queue nào của fal.ai với file cục bộ và job tách rời, hoặc dùng lệnh image, video và text-to-speech với input có kiểu và default hợp lý.
 ---
 
-Lệnh fal.ai cần `FAL_KEY`. `run` hoạt động với bất kỳ fal model id nào;
-`image`, `video` và `tts` đặt sẵn default hợp lý và tự động download media.
+Các lệnh fal.ai dùng `FAL_KEY` và chuyển sang `FALAI_KEY` nếu `FAL_KEY` chưa được đặt hoặc để trống.
+`run` chấp nhận mọi ID model của fal. Các lệnh `image`, `video`, `tts` và `3d` có sẵn giá trị mặc định và tự động tải tệp kết quả.
 
 ```bash
 multix fal run fal-ai/flux/schnell --input '{"prompt":"a cyberpunk cat"}'
@@ -55,7 +55,7 @@ Ai có URL fal storage cũng mở được file, và fal quyết định file đ
 lâu: multix không đặt được thời hạn hay xóa file. Đừng upload media mà bạn
 không muốn chia sẻ. Việc upload dùng cùng luồng với `@fal-ai/client` chính thức
 (initiate qua `rest.fal.ai`, rồi PUT lên một URL đã ký sẵn; file trên 90 MB
-được gửi theo từng phần 10 MB). `FAL_KEY` chỉ được gửi tới `https://rest.fal.ai`;
+được gửi theo từng phần 10 MB). Khóa fal chỉ được gửi tới `https://rest.fal.ai`;
 URL upload đã ký không bao giờ nhận key và không bao giờ được in ra.
 :::
 
@@ -236,7 +236,7 @@ cũng dùng được ở đây.
 
 ## Ghi chú
 
-- Auth header là `Authorization: Key <FAL_KEY>`; base URL là
+- Auth header là `Authorization: Key <key>`; base URL là
   `https://queue.fal.run` (ghi đè bằng `FAL_BASE_URL`).
 - Submit dùng model id đầy đủ; endpoint status/result của queue lại dùng app id
   (owner/alias).
@@ -259,11 +259,17 @@ cũng dùng được ở đây.
 
 ## Tạo mô hình 3D
 
-`multix fal 3d` hỗ trợ Tripo H3.1, Hi3D v3.0/v2.1, Hunyuan 3.1 Pro/Rapid và Meshy v7/v7.1. Các tùy chọn resolution, texture, geometry, PBR truyền qua JSON trong `--input`.
+`multix fal 3d` hỗ trợ Tripo H3.1, Hi3D v3.0/v2.1, Hunyuan 3.1 Pro/Rapid và Meshy v7, v7.1, v7.5. Dùng `--input` để truyền các tùy chọn riêng của model như độ phân giải, texture, hình học và PBR dưới dạng JSON.
+
+Meshy v7.5 nhận [một ảnh](https://fal.ai/models/meshy/v7.5/image-to-3d/api), [từ một đến bốn ảnh](https://fal.ai/models/meshy/v7.5/multi-image-to-3d/api) chụp cùng một vật thể từ các góc khác nhau hoặc [mô tả bằng chữ](https://fal.ai/models/meshy/v7.5/text-to-3d/api) dài tối đa 800 ký tự. Cả ba preset đều trả về mô hình chính ở định dạng GLB (`model_glb`).
 
 ```bash
 multix fal 3d --ref ./object.png --model hitem3d/hi3d/v3.0/image-to-3d
-multix fal 3d --ref ./object.png --model meshy/v7.1/image-to-3d
+multix fal 3d --ref ./object.png --model meshy/v7.5/image-to-3d --input '{"enable_pbr":true}'
+multix fal 3d --ref ./front.png --ref ./side.png --model meshy/v7.5/multi-image-to-3d
+multix fal 3d "a wooden chest" --model meshy/v7.5/text-to-3d
 ```
+
+Với [`multix generate 3d`](/vi/commands/generate/), chọn `--provider fal` và giữ nguyên ID của model. Dùng `--image` cho từng ảnh và `--output chest.glb` để lưu mô hình chính.
 
 Tham khảo [hướng dẫn tạo 3D qua các provider](/vi/commands/wavespeed/) và cách tiếp tục truy vấn job.
