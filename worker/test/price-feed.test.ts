@@ -3,12 +3,13 @@
  * copy of the feed with its credit, and the operator can turn it off.
  */
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FeedQuery, priceFeedQuery } from "../../src/catalog/feeds/price-feed-query.js";
 import {
   FEED_HOST,
   type FeedFetch,
   feedFetch,
+  neverAnswers,
   videoRow,
 } from "../../tests/helpers/price-feed-fixtures.js";
 import { ApiKeyStore } from "../src/accounts/api-key-store.js";
@@ -48,6 +49,8 @@ beforeEach(async () => {
   await signIn(browser);
   key = (await new ApiKeyStore(env.ACCOUNTS_KV).create("gh-1", "ci", ["jobs"])).key;
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 const rest = (path: string) =>
   browser.request(`/api/v1${path}`, { headers: { authorization: `Bearer ${key}` } });
@@ -131,6 +134,25 @@ describe("failures", () => {
     expect(page.rows.some((r: Json) => r.external_quotes)).toBe(false);
     const shown = await restJson(`/model-catalog?view=show&offering=fal:${MODEL}`);
     expect(shown.external_quotes).toMatchObject({ feed: { state: "unavailable" }, quotes: [] });
+  });
+
+  it("does not hold /models up for a feed that never answers", async () => {
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    const limitOf = new Map<AbortSignal, number>();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const signal = real(ms / 100);
+      limitOf.set(signal, ms);
+      return signal;
+    });
+    const limits: unknown[] = [];
+    http.intercept = (url, init) => {
+      limits.push(limitOf.get(init?.signal as AbortSignal));
+      return neverAnswers(url, init);
+    };
+    const page: Json = await (await browser.request("/models.json")).json();
+    expect(limits).toEqual([5_000, 5_000]);
+    expect(page.external_feed).toMatchObject({ state: "unavailable" });
+    expect(page.rows.length).toBeGreaterThan(0);
   });
 
   it("refuses bad parameters, and the quote views when the operator turned the feed off", async () => {

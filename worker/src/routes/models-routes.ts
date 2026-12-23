@@ -36,7 +36,7 @@ export async function handleModels(
   const [snap, listings, feed] = await Promise.all([
     liveSnapshot(fetchFn, key, env.ACCOUNTS_KV).catch(() => undefined),
     discovery ? loadListings(discovery) : [],
-    priceFeed ? loadPriceFeed(priceFeed) : undefined,
+    priceFeed ? loadPriceFeed({ ...priceFeed, brief: true }) : undefined,
   ]);
   const data = buildModelsData(snap, new Date(), listings, feed);
   const { pathname } = new URL(request.url);

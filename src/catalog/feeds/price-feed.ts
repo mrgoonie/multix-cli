@@ -37,6 +37,8 @@ const FILES: Readonly<Record<FeedKind, string>> = {
 };
 const KINDS = ["video", "image"] as const;
 const TIMEOUT_MS = 30_000;
+/** For answers the quotes are only an extra of (`show`, /models), as for the OpenRouter price. */
+const BRIEF_TIMEOUT_MS = 5_000;
 const MAX_CHARS = 12 * 1024 * 1024;
 
 export interface PriceFeedDeps {
@@ -45,6 +47,8 @@ export interface PriceFeedDeps {
   ttl_ms?: number;
   now?: () => number;
   refresh?: boolean;
+  /** The quotes are an extra: answer without them after BRIEF_TIMEOUT_MS. */
+  brief?: boolean;
   /** Why the feed is not read (turned off by the operator or the caller). */
   off?: string;
 }
@@ -70,9 +74,10 @@ export async function loadPriceFeed(deps: PriceFeedDeps): Promise<FeedView> {
     record_removed: true,
     ...(deps.now ? { now: deps.now } : {}),
     ...(deps.refresh ? { refresh: true } : {}),
+    ...(deps.brief ? { brief: true } : {}),
     read: async (previous) => {
       const files = await Promise.all(
-        KINDS.map((kind) => readFile(kind, deps.fetch, previous?.meta?.[`etag_${kind}`])),
+        KINDS.map((kind) => readFile(kind, deps, previous?.meta?.[`etag_${kind}`])),
       );
       const meta: Record<string, string> = {};
       const items: ExternalQuote[] = [];
@@ -112,10 +117,10 @@ interface FeedFile {
   body?: { updated?: string; rows: unknown[] };
 }
 
-async function readFile(kind: FeedKind, fetchFn: FetchFn, etag?: string): Promise<FeedFile> {
+async function readFile(kind: FeedKind, deps: PriceFeedDeps, etag?: string): Promise<FeedFile> {
   const url = FILES[kind];
-  const res = await fetchFn(url, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+  const res = await deps.fetch(url, {
+    signal: AbortSignal.timeout(deps.brief ? BRIEF_TIMEOUT_MS : TIMEOUT_MS),
     ...(etag ? { headers: { "if-none-match": etag } } : {}),
   });
   if (res.status === 304 && etag) {

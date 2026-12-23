@@ -252,7 +252,9 @@ confirmed. `MULTIX_PRICE_FEED=off` stops the reads.
 
 `catalog show` adds `external_quotes`: the quotes for the same provider and exact
 model id, with the multix rate card for the same configuration beside a quote
-when there is one (`--no-quotes` leaves them out). With `--json`, `data` of
+when there is one (`--no-quotes` leaves them out). It waits at most 5 seconds for
+the feed, then answers with the last copy or `feed.state: "unavailable"`; so does
+`/models`. With `--json`, `data` of
 `catalog quotes` carries `schema: "multix.price-feed/v1"`. The MCP tool
 `multix_model_catalog` and `GET /api/v1/model-catalog` return the same payload in
 the views `quotes` and `quote_changes`, and `/models` lists the quotes under

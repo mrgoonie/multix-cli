@@ -251,7 +251,8 @@ ngừng việc đọc.
 
 `catalog show` thêm `external_quotes`: các báo giá của cùng provider và đúng id
 model, kèm bảng giá multix cho cùng cấu hình bên cạnh báo giá khi có
-(`--no-quotes` để bỏ). Với `--json`, `data` của `catalog quotes` mang
+(`--no-quotes` để bỏ). Lệnh này chờ feed tối đa 5 giây, rồi trả lời với bản gần
+nhất hoặc `feed.state: "unavailable"`; `/models` cũng vậy. Với `--json`, `data` của `catalog quotes` mang
 `schema: "multix.price-feed/v1"`. MCP tool `multix_model_catalog` và
 `GET /api/v1/model-catalog` trả về cùng payload ở view `quotes` và
 `quote_changes`, còn `/models` liệt kê các báo giá trong mục "giá bên thứ ba" khi

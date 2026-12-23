@@ -95,6 +95,8 @@ interface FailureRecord {
   retry_at: string;
   /** The source itself asked for the pause (Retry-After), so a forced refresh honours it too. */
   asked: boolean;
+  /** The reader gave up early (`brief`), so the pause binds only other brief readers. */
+  brief?: true;
 }
 
 export type SnapshotState = "fresh" | "cached" | "stale" | "unavailable";
@@ -126,6 +128,8 @@ export interface RefreshOptions<T> {
   blocked?: string;
   /** Item fields that change without meaning (left out of revisions and changes). */
   volatile?: readonly string[];
+  /** This reader gives up early: its failure does not hold back one that can wait longer. */
+  brief?: boolean;
   /** Keep the last seen item in a removal's change record. */
   record_removed?: boolean;
 }
@@ -331,7 +335,8 @@ export async function loadSnapshot<T extends { id: string }>(
     ...(retry_at ? { retry_at } : {}),
   });
 
-  const paused = failure && now() < Date.parse(failure.retry_at) ? failure : undefined;
+  const binds = failure && (failure.asked || !failure.brief || opts.brief);
+  const paused = binds && now() < Date.parse(failure.retry_at) ? failure : undefined;
   // A partial copy asks again as soon as its pause ends, whatever the TTL.
   const current = usable && age < opts.ttl_ms && (!usable.partial || paused);
   if (current && !opts.refresh) {
@@ -356,6 +361,7 @@ export async function loadSnapshot<T extends { id: string }>(
       count,
       retry_at: new Date(now() + pause).toISOString(),
       asked: retryAfterMs !== undefined,
+      ...(opts.brief ? { brief: true as const } : {}),
     };
     await opts.store.put(failureKey, record).catch(() => undefined);
     return record.retry_at;

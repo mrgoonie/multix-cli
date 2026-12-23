@@ -430,12 +430,12 @@ export function quotesForOffering(
     });
 }
 
-/** What `show` adds for one offering: its third-party quotes with the feed's credit. */
+/** What `show` adds for one offering, without holding up its answer: its third-party quotes with the feed's credit. */
 export async function offeringQuotes(
   offering: Parameters<typeof quotesForOffering>[0],
   deps: PriceFeedDeps,
 ): Promise<{ feed: FeedSource; notice: string; quotes: OfferingQuote[] }> {
-  const view = await loadPriceFeed(deps);
+  const view = await loadPriceFeed({ ...deps, brief: true });
   return {
     feed: feedSource(view, (deps.now ?? Date.now)()),
     notice: FEED_NOTICE,

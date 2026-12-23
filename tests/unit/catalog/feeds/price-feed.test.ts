@@ -1,7 +1,7 @@
 /** The third-party price feed: normalization, exact comparison, history and fallbacks. */
 
 import { execFileSync } from "node:child_process";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildOfferings } from "../../../../src/catalog/catalog-build.js";
 import type { RateView } from "../../../../src/catalog/catalog-types.js";
 import type { JsonStore } from "../../../../src/catalog/discovery/snapshot.js";
@@ -26,6 +26,7 @@ import {
   type FeedFetch,
   feedFetch,
   imageRow,
+  neverAnswers,
   videoRow,
 } from "../../../helpers/price-feed-fixtures.js";
 
@@ -41,6 +42,8 @@ beforeEach(() => {
   now = Date.parse("2026-12-15T00:00:00Z");
   deps = { store, fetch: http.fetch, now: () => now };
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 // biome-ignore lint/suspicious/noExplicitAny: payloads are checked field by field
 type Json = any;
@@ -305,6 +308,34 @@ describe("failures", () => {
     expect(after.feed.fetched_at).toBe(good.feed.fetched_at);
     expect(after.quotes).toEqual(good.quotes);
     expect((await ask({ view: "quote_changes" })).changes).toEqual([]);
+  });
+
+  it("gives up on a feed that never answers after 5 s in `show`, without blocking `quotes`", async () => {
+    // Run each limit a hundred times faster and keep the limit that was asked for.
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    const limits: number[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      limits.push(ms);
+      return real(ms / 100);
+    });
+    const offering = { id: "fal:acme/clip-2/text-to-video", tasks: ["video"], rates: [] };
+    http.intercept = neverAnswers;
+    expect(await offeringQuotes(offering, deps)).toMatchObject({
+      feed: { state: "unavailable", error: expect.any(String) },
+      quotes: [],
+    });
+    expect(limits).toEqual([5_000, 5_000]);
+    // The pause holds for the next `show`, not for a reader that waits longer.
+    await offeringQuotes(offering, deps);
+    expect(limits).toHaveLength(2);
+    http.intercept = undefined;
+    expect((await ask({})).feed.state).toBe("fresh");
+    expect(limits.slice(2)).toEqual([30_000, 30_000]);
+    // Once there is a copy, a feed that hangs again leaves it in place.
+    now += DAY + 1;
+    http.intercept = neverAnswers;
+    const again = await offeringQuotes(offering, deps);
+    expect(again).toMatchObject({ feed: { state: "stale" }, quotes: [{ provider: "fal" }] });
   });
 
   it("answers without quotes when the feed was never read or is off", async () => {
