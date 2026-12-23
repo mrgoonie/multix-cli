@@ -226,9 +226,10 @@ export const LIBRARY_VI: LibraryMessages = {
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
     insufficient_scope: "API key này không được đọc thư viện của bạn.",
     ambiguous_reference:
-      "Hai dự án của bạn có cách viết giống nhau nên alias này có thể là nhiều file. Hãy chọn trực tiếp file.",
-    alias_taken: "Một file khác trong dự án đã dùng alias này. Hãy chọn alias khác.",
-    alias_needs_project: "Hãy đưa file vào một dự án trước: alias là tên của file bên trong dự án.",
+      "Hai dự án của bạn có cách viết giống nhau nên bí danh này có thể là nhiều file. Hãy chọn trực tiếp file.",
+    alias_taken: "Một file khác trong dự án đã dùng bí danh này. Hãy chọn bí danh khác.",
+    alias_needs_project:
+      "Hãy đưa file vào một dự án trước: bí danh là tên của file bên trong dự án.",
     incompatible_media: "Loại file này không dùng được ở đây. Hãy chọn file khác.",
     input_too_large: "File này quá lớn để dùng trong một lần chạy.",
     name_taken: "Tên này đã được dùng ở cùng vị trí. Hãy chọn tên khác.",

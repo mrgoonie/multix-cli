@@ -1,6 +1,6 @@
 ---
 title: Thư viện media
-description: Duyệt, tìm và sắp xếp mọi file mà tài khoản trên multix server đã tạo, mở bằng liên kết mới, và thêm file từ máy của bạn hoặc từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
+description: Duyệt, tìm và sắp xếp mọi file mà tài khoản trên multix server đã tạo, mở bằng liên kết mới, gọi tên file trong lệnh mới, và thêm file từ máy của bạn hoặc từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
 ---
 
 Multix server ([bản hosted](/vi/guides/mcp-server/) hoặc
@@ -148,7 +148,7 @@ Cả bốn cách đều cho cùng danh sách file với cùng id. Các bộ lọ
 | `collection_id` | File của [bộ sưu tập](#bộ-sưu-tập) này. |
 | `cost` | `known` hoặc `unknown`: đã biết hay chưa biết chi phí của lượt chạy tạo ra file. |
 | `min_cost_usd`, `max_cost_usd` | Chi phí đã biết của lượt chạy đó, tính bằng đô la Mỹ. File chưa rõ chi phí không bao giờ khớp. |
-| `used` | `known`: đã được mở hoặc tải xuống qua multix. `unknown`: chưa ghi nhận lần dùng nào. |
+| `used` | `known`: đã được mở, tải xuống hoặc dùng trong một lượt chạy qua multix. `unknown`: chưa ghi nhận lần dùng nào. |
 | `from`, `to` | Tạo trong khoảng ngày này (UTC). `to` gồm trọn ngày đó. |
 | `limit`, `cursor` | Tối đa 100 file mỗi trang (mặc định 50), mới nhất trước. Truyền `next_cursor` để lấy trang tiếp theo. |
 
@@ -171,7 +171,7 @@ Có hai thông tin có thể chưa rõ, và multix không bao giờ đoán:
 - **Chi phí** là chi phí của cả lượt chạy tại lúc kết thúc, nên các file của cùng
   một lượt chạy có cùng số tiền. Khi không biết giá, file ghi là chưa rõ, không bao
   giờ ghi $0.
-- **Mở lần cuối** được ghi khi file được mở hoặc tải xuống qua multix. File chưa có
+- **Mở lần cuối** được ghi khi file được mở, tải xuống hoặc dùng trong một lượt chạy qua multix. File chưa có
   thông tin này vẫn có thể đang được dùng ở đâu đó, ví dụ qua một liên kết cũ.
 
 `status` cho biết file có mở được không:
@@ -301,11 +301,90 @@ Trợ lý AI làm được các việc này bằng `multix_library_organize`, c�
 `/library/projects` và `/library/collections`
 ([mọi route](/vi/guides/rest-api/)).
 
+## Dùng file của bạn trong lệnh
+
+Ở bất cứ chỗ nào một lệnh nhận file media, bạn có thể gọi tên một file trong thư
+viện thay vì đi tìm liên kết cho nó:
+
+| Tham chiếu | Chỉ đến |
+|---|---|
+| `multix://media/med_…` | File này, ở phiên bản hiện tại. |
+| `multix://media/med_…@2` | Đúng phiên bản 2 của file. |
+| `@spring-launch/logo` | File có bí danh `logo` trong dự án "Spring launch". Thêm `@2` để chọn phiên bản. |
+
+**Trong Dashboard**, mở một file rồi chọn **Dùng file này**. multix cho biết bạn có
+thể tạo gì từ file đó, rồi mở biểu mẫu đã điền sẵn file. Thêm file khác bằng cách
+chọn, kéo từ thư viện, hoặc thả file từ máy tính của bạn. **Xem giá** ước tính chi
+phí trước khi bạn chọn **Chạy**. Các quy trình bạn đã cho phép và có nhận file cũng
+được gợi ý.
+
+**Từ terminal**, lệnh chạy trên máy của bạn và tải file về trước:
+
+```bash
+multix gemini image-to-image --prompt "Đặt logo lên một chiếc cốc giấy" --ref @spring-launch/logo
+multix media optimize --input multix://media/med_… --output small.mp4
+multix library actions med_…              # những lệnh nhận file này
+multix library resolve @spring-launch/logo # hiện đang chỉ đến file và phiên bản nào
+```
+
+Nếu trên máy có file hoặc thư mục thật trùng đường dẫn, nó được ưu tiên hơn tham
+chiếu bắt đầu bằng `@`.
+
+**Qua REST và từ trợ lý AI**, đặt tham chiếu vào `inputs` của `POST /jobs` hoặc
+`multix_run`, hoặc vào option nhận URL media:
+
+```bash
+curl -X POST https://mcp.multix.zuey.me/api/v1/jobs \
+  -H "Authorization: Bearer $MULTIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "command": "gemini analyze",
+        "options": { "prompt": "Mô tả logo này" },
+        "inputs": { "files": "@spring-launch/logo" } }'
+```
+
+Input `url` của [workflow trong skill](/vi/guides/mcp-server/#workflow-của-skill) cũng
+nhận tham chiếu. `media_inputs` trong kết quả liệt kê từng file đã dùng cùng
+`pinned_ref`, luôn chỉ đúng phiên bản đó.
+
+**Tham chiếu chỉ được đọc ở các input này.** Cùng đoạn chữ đó trong prompt vẫn chỉ
+là chữ. Mỗi lệnh nêu rõ nhận loại file nào, và tham chiếu tới loại khác bị từ chối
+trước khi tốn bất kỳ chi phí nào.
+
+**Phiên bản được chốt khi bạn gửi lệnh.** Nếu bạn đổi bí danh hoặc gán nó cho file
+khác trong lúc lượt chạy đang chờ, lượt chạy vẫn dùng file bạn đã chọn. Ngay trước
+khi bắt đầu, multix kiểm tra lại rằng file còn đó và là của bạn, rồi tạo một liên
+kết ngắn hạn không bao giờ được hiển thị hay lưu lại.
+
+### Đặt bí danh cho file
+
+```bash
+multix library edit med_… --project prj_… --alias logo
+multix library edit med_… --alias none     # gỡ bí danh
+```
+
+Trong một dự án, mỗi bí danh thuộc về một file, nên file phải nằm trong dự án. Bí
+danh viết thường, không dấu; khoảng trắng và ký hiệu khác thành `-`, nên `Hero Shot`
+là `hero-shot`. Tên dự án trong tham chiếu cũng viết theo cách đó. File chuyển sang
+dự án khác giữ nguyên bí danh; nếu ở đó bí danh đã có file dùng, việc chuyển bị từ chối.
+
+Tham chiếu không dùng được sẽ dừng lượt chạy trước khi tốn chi phí:
+
+| Lỗi | Ý nghĩa |
+|---|---|
+| `not_found` | Thư viện của bạn không có file, phiên bản, dự án hay bí danh đó. |
+| `ambiguous_reference` | Hai dự án của bạn có cách viết giống nhau. Đổi tên một dự án, hoặc dùng id: `@prj_…/logo`. |
+| `incompatible_media` | Input này nhận loại file khác. |
+| `input_too_large` | File lớn hơn mức 200 MB mà job nhận cho mỗi file. |
+| `file_missing`, `storage_disconnected` | File không còn trong bucket, hoặc nằm ở bucket hiện không kết nối. |
+| `insufficient_scope` | API key không có scope `library:read`. |
+| `alias_taken`, `alias_needs_project` | Khi đặt bí danh: file khác trong dự án đã dùng, hoặc file chưa thuộc dự án nào. |
+
 ## Quyền truy cập
 
 API key cần [scope](/vi/guides/rest-api/#scope) `library:read` để liệt kê và mở
 file, và `library:write` để tải lên, gắn
-nhãn, sắp xếp file hoặc bắt đầu quét. Cả hai không được tick sẵn, và key tạo
+nhãn, sắp xếp file hoặc bắt đầu quét. Dùng file của thư viện trong một lượt chạy cần
+`jobs` và `library:read`. Cả hai không được tick sẵn, và key tạo
 trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ thấy file của mình.
 
 ## Tắt thư viện

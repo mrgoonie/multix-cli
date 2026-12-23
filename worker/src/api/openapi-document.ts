@@ -1415,7 +1415,7 @@ function buildDocument(origin: string): Json {
         },
         post: {
           summary: "Run an authorized workflow",
-          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. Inputs that take a URL also take a library file as \`multix://media/<id>\` or \`@project/alias\`; every step reads the version the file had when the run started. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active. Starting a run, or listing runs, first fails every running run that has not advanced for ${RUN_IDLE_EXPIRY_MS / 3_600_000} hours (error \`expired: …\`) and cancels its job, freeing its slot.`,
+          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. Inputs that take a URL also take a library file as \`multix://media/med_…\` or \`@project/alias\`; every step reads the version the file had when the run started. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active. Starting a run, or listing runs, first fails every running run that has not advanced for ${RUN_IDLE_EXPIRY_MS / 3_600_000} hours (error \`expired: …\`) and cancels its job, freeing its slot.`,
           operationId: "startWorkflowRun",
           requestBody: jsonBody(
             {
@@ -1700,7 +1700,7 @@ function buildDocument(origin: string): Json {
             options: {
               type: "object",
               description:
-                "Options by long name without dashes. Options that take a media URL also take a library file as `multix://media/<id>` or `@project/alias`",
+                "Options by long name without dashes. Options that take a media URL also take a library file as `multix://media/med_…` or `@project/alias`",
               additionalProperties: {
                 oneOf: [
                   { type: "string" },
@@ -1713,7 +1713,7 @@ function buildDocument(origin: string): Json {
             inputs: {
               type: "object",
               description:
-                "Files for file options or positionals: https URLs, or library files as `multix://media/<id>` or `@project/alias` (needs the `library:read` scope). A library file is pinned to the version it has when the job is submitted, checked again right before the job starts, and never sent to the command as a reference. References in prompts stay text",
+                "Files for file options or positionals: https URLs, or library files as `multix://media/med_…` or `@project/alias` (needs the `library:read` scope). A library file is pinned to the version it has when the job is submitted, checked again right before the job starts, and never sent to the command as a reference. References in prompts stay text",
               additionalProperties: {
                 oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
               },
@@ -2102,7 +2102,7 @@ function buildDocument(origin: string): Json {
               type: "object",
               additionalProperties: { type: "string" },
               description:
-                "Library files named in the inputs, by reference, with the version every step reads (`multix://media/<id>@<version>`)",
+                "Library files named in the inputs, by reference, with the version every step reads (`multix://media/med_…@2`)",
             },
             current_step: { type: ["string", "null"] },
             steps: {

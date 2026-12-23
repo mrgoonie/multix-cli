@@ -363,6 +363,13 @@ khi bạn yêu cầu và không bao giờ gửi tham số, đường dẫn hay n
 `multix library list`, `get` và `download` tìm lại file cũ trong
 [thư viện media](/vi/guides/media-library/) của một multix server. Hãy giữ `ref`
 của file (`multix://media/med_…`): liên kết hết hạn, tham chiếu thì không.
+Truyền `ref` đó, hoặc `@project/alias`, ở bất cứ chỗ nào lệnh nhận file media
+(`--ref multix://media/med_…`); lệnh tải file về trước và liệt kê nó trong
+`media_inputs`. Trong prompt, nó chỉ là chữ. `multix library actions <id>` liệt kê
+các lệnh nhận một file, còn `multix library resolve <ref>` cho biết tham chiếu
+đang chỉ đến phiên bản nào. Xem
+[Dùng file của bạn trong lệnh](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh).
+
 `multix library edit`, `tags`, `folders`, `projects` và `collections` gắn nhãn và sắp
 xếp file,
 `multix library upload <files...>` thêm file, còn

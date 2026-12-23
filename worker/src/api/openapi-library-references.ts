@@ -31,7 +31,7 @@ export const REFERENCE_PATHS: Record<string, Json> = {
     get: {
       summary: "Find the file a reference names",
       description:
-        "`ref` is `multix://media/<id>`, `multix://media/<id>@<version>` or `@project/alias`. `pinned_ref` in the answer keeps naming the same version when the alias, the project or the file's current version change later.",
+        "`ref` is `multix://media/med_…`, `multix://media/med_…@2` or `@project/alias`. `pinned_ref` in the answer keeps naming the same version when the alias, the project or the file's current version change later.",
       operationId: "resolveLibraryReference",
       parameters: [
         { ...param("ref", { type: "string", maxLength: 512 }, "The reference"), required: true },
@@ -41,7 +41,7 @@ export const REFERENCE_PATHS: Record<string, Json> = {
         ...ERRORS,
         ...NOT_FOUND,
         "409": error(
-          "`ambiguous_reference`: two projects are written alike; name the project by id, as in `@prj_<id>/alias`",
+          "`ambiguous_reference`: two projects are written alike; name the project by id, as in `@prj_…/alias`",
         ),
         ...UNAVAILABLE,
       },
@@ -73,7 +73,7 @@ export const REFERENCE_SCHEMAS: Record<string, Json> = {
     required: ["ref", "pinned_ref", "asset"],
     properties: {
       ref: { type: "string", description: "As given" },
-      pinned_ref: { type: "string", description: "`multix://media/<id>@<version>`" },
+      pinned_ref: { type: "string", description: "`multix://media/med_…@2`" },
       asset: ref("LibraryAsset"),
     },
   },

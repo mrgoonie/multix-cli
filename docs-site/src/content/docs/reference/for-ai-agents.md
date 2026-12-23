@@ -364,6 +364,13 @@ never sends arguments, paths or error text.
 `multix library list`, `get` and `download` find earlier files in the
 [media library](/guides/media-library/) of a multix server. Keep a file's `ref`
 (`multix://media/med_…`): links expire, references do not.
+Pass that `ref`, or `@project/alias`, wherever a command takes a media file
+(`--ref multix://media/med_…`); the command downloads it first and lists it in
+`media_inputs`. In a prompt it is only text. `multix library actions <id>` lists
+the commands that take a file and `multix library resolve <ref>` shows which
+version a reference names. See
+[Use your files in commands](/guides/media-library/#use-your-files-in-commands).
+
 `multix library edit`, `tags`, `folders`, `projects` and `collections` label and sort
 them,
 `multix library upload <files...>` adds files, and

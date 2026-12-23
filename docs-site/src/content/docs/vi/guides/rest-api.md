@@ -56,7 +56,7 @@ trong `security`.
 | `usage` | Đọc `/usage`, `/budgets`, `/activities` và `/balances`, và xuất dữ liệu. |
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
 | `usage:manage` | Mọi thay đổi khác dưới `/usage`, `/budgets` và `/balances`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
-| `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. |
+| `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. Cùng với `jobs` hoặc `workflows`: dùng file của thư viện trong lượt chạy. |
 | `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file và quét file cũ. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
@@ -133,8 +133,10 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET`, `POST` | `/balances`, `/balances/refresh` | Số dư nhà cung cấp đã lưu; đọc lại từ nhà cung cấp. |
 | `GET` | `/library` | Trạng thái [thư viện media](/vi/guides/media-library/): số file, job đang được thêm, file không tới được bucket. |
 | `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. [Mọi bộ lọc](/vi/guides/media-library/#tìm-và-mở-file), cùng `limit` và `cursor`. |
-| `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600). |
-| `PATCH` | `/library/assets/{id}` | Sửa một file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` xóa giá trị. |
+| `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600; `version` để lấy phiên bản cũ). |
+| `GET` | `/library/assets/{id}/actions` | Các lệnh nhận file này, và nhận ở input nào (`task` để thu hẹp). |
+| `GET` | `/library/resolve?ref=` | File và phiên bản mà một [tham chiếu](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh) đang chỉ đến, kèm `pinned_ref`. |
+| `PATCH` | `/library/assets/{id}` | Sửa một file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` xóa giá trị. |
 | `POST` | `/library/assets/edit` | Cùng `changes` cho tối đa 100 `ids`, mỗi file một kết quả. |
 | `GET` | `/library/tags` | Các thẻ đang dùng và số file của mỗi thẻ. |
 | `GET` `POST` | `/library/folders` | Các thư mục của bạn; tạo thư mục (`name`, `parent_id`). |
@@ -319,6 +321,10 @@ preset); khi đó phản hồi có trường `preset`. Dùng
 `GET /catalog?group=gemini` để xem các option của một lệnh và option nào nhận
 file, `GET /catalog?task=speech` để tìm các lệnh và model đã xác minh cho một
 task, và `GET /catalog?model=<id>` để xem input của một model đã xác minh.
+
+Input cũng có thể là một file trong [thư viện media](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh)
+của bạn, như `multix://media/med_…` hoặc `@project/alias`; khi đó phản hồi liệt kê
+các file đã dùng trong `media_inputs`.
 
 ```bash
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \

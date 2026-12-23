@@ -1,6 +1,6 @@
 ---
 title: Media library
-description: Browse, search and sort every file your multix server account generated, open it with a fresh link, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
+description: Browse, search and sort every file your multix server account generated, open it with a fresh link, use it in new commands by name, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
 ---
 
 A multix server ([hosted](/guides/mcp-server/) or
@@ -149,7 +149,7 @@ All four show the same files with the same ids. The filters:
 | `collection_id` | Files of this [collection](#collections). |
 | `cost` | `known` or `unknown`: whether the cost of the run that made the file is known. |
 | `min_cost_usd`, `max_cost_usd` | Known cost of that run, in US dollars. Files with an unknown cost never match. |
-| `used` | `known`: opened or downloaded through multix. `unknown`: no use on record. |
+| `used` | `known`: opened, downloaded or used in a run through multix. `unknown`: no use on record. |
 | `from`, `to` | Created between these dates (UTC). `to` includes that whole day. |
 | `limit`, `cursor` | Up to 100 files per page (50 by default), newest first. Pass `next_cursor` to get the next page. |
 
@@ -171,7 +171,7 @@ Two facts can be unknown, and multix never guesses them:
 
 - **Cost** is what the whole run cost when it ended, so files of one run show the
   same amount. When the price is not known the file says unknown, never $0.
-- **Last opened** is set when a file is opened or downloaded through multix. A file
+- **Last opened** is set when a file is opened, downloaded or used in a run through multix. A file
   without it may still be in use somewhere, for example through an older link.
 
 `status` tells whether a file can be opened:
@@ -301,11 +301,91 @@ AI assistants do the same with `multix_library_organize`, and REST has
 `/library/projects` and `/library/collections`
 ([all routes](/guides/rest-api/)).
 
+## Use your files in commands
+
+Anywhere a command takes a media file, you can name a file of your library instead
+of finding a link for it:
+
+| Reference | Names |
+|---|---|
+| `multix://media/med_…` | This file, in its current version. |
+| `multix://media/med_…@2` | Exactly version 2 of it. |
+| `@spring-launch/logo` | The file with the alias `logo` in the project "Spring launch". Add `@2` for a version. |
+
+**In the Dashboard**, open a file and choose **Use this file**. multix shows what
+you can make with it, then a form with the file filled in. Add more files by
+choosing them, by dragging them from your library, or by dropping files from your
+computer. **Show the price** estimates the cost before you choose **Run**.
+Workflows you have authorized that take a file are offered too.
+
+**From your terminal**, the command runs on your machine and downloads the file
+first:
+
+```bash
+multix gemini image-to-image --prompt "Put the logo on a paper cup" --ref @spring-launch/logo
+multix media optimize --input multix://media/med_… --output small.mp4
+multix library actions med_…              # which commands take this file
+multix library resolve @spring-launch/logo # which file and version it names now
+```
+
+A real file or folder on your machine with the same path wins over a reference
+that starts with `@`.
+
+**Over REST and from an AI assistant**, put the reference in `inputs` of
+`POST /jobs` or `multix_run`, or in an option that takes a media URL:
+
+```bash
+curl -X POST https://mcp.multix.zuey.me/api/v1/jobs \
+  -H "Authorization: Bearer $MULTIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "command": "gemini analyze",
+        "options": { "prompt": "Describe this logo" },
+        "inputs": { "files": "@spring-launch/logo" } }'
+```
+
+`url` inputs of [skill workflows](/guides/mcp-server/#skill-workflows) take
+references as well. `media_inputs` in the answer lists each file used and its
+`pinned_ref`, which always names that version.
+
+**References are read only in these inputs.** The same text in a prompt stays
+text. Each command says which kinds of file it takes, and a reference to another
+kind is refused before anything is spent.
+
+**The version is fixed when you submit.** If you rename the alias or give it to
+another file while a run waits, the run still uses the file you named. Just before
+it starts, multix checks again that the file is there and is yours, then makes a
+short-lived link that it never shows or stores.
+
+### Give a file an alias
+
+```bash
+multix library edit med_… --project prj_… --alias logo
+multix library edit med_… --alias none     # remove it
+```
+
+An alias belongs to one file in a project, so the file must be in a project.
+Aliases are lower case; spaces and other signs become `-`, so `Hero Shot` is
+`hero-shot`. Project names in a reference are written the same way. A file moved to
+another project keeps its alias; the move is refused when the alias is taken there.
+
+A reference that cannot be used stops the run before it costs anything:
+
+| Error | Meaning |
+|---|---|
+| `not_found` | Your library has no such file, version, project or alias. |
+| `ambiguous_reference` | Two of your projects are written alike. Rename one, or use its id: `@prj_…/logo`. |
+| `incompatible_media` | The input takes another kind of file. |
+| `input_too_large` | The file is larger than the 200 MB a job takes for each file. |
+| `file_missing`, `storage_disconnected` | The file is no longer in the bucket, or is in a bucket that is not connected now. |
+| `insufficient_scope` | The API key has no `library:read` scope. |
+| `alias_taken`, `alias_needs_project` | When setting an alias: another file of the project has it, or the file is in no project. |
+
 ## Access
 
 An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
 and open files and `library:write` to upload,
-label and sort files or start a scan. Neither is ticked by
+label and sort files or start a scan. Using library files in a run needs `jobs`
+and `library:read`. Neither is ticked by
 default, and keys created earlier do not have them: create a new key. Each
 account sees only its own files.
 
