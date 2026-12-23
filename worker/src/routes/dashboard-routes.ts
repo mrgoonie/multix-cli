@@ -11,7 +11,7 @@
  *   POST /dashboard/api-keys              create (shown once) or revoke a REST API key
  *   POST /dashboard/connections/revoke    disconnect one MCP client (revoke its grant)
  *   POST /dashboard/logout                end every dashboard session of the account
- *   …/overview, /usage, /budgets, /traces, /activities and their POSTs: usage-dashboard-routes.ts
+ *   …/overview, /usage, /budgets, /traces, /activities: usage-dashboard-routes.ts, -posts.ts
  *
  * Every POST needs a same-origin Origin header, a valid session and the
  * account's CSRF token (local sign-in and setup: same-origin only, see
@@ -53,12 +53,8 @@ import {
   showSetup,
 } from "./local-sign-in-routes.js";
 import { handleR2SettingsPost } from "./r2-settings-routes.js";
-import {
-  handleUsageDashboardGet,
-  handleUsageDashboardPost,
-  isUsageDashboardGet,
-  isUsageDashboardPost,
-} from "./usage-dashboard-routes.js";
+import { handleUsageDashboardPost, isUsageDashboardPost } from "./usage-dashboard-posts.js";
+import { handleUsageDashboardGet, isUsageDashboardGet } from "./usage-dashboard-routes.js";
 
 /** The parts of an OAuth grant summary the revoke needs. */
 interface Grant {
@@ -168,7 +164,7 @@ async function handlePost(
     return text(403, "Forbidden");
   }
   if (isUsageDashboardPost(pathname)) {
-    return handleUsageDashboardPost(ctx, deps, signedIn, pathname, form);
+    return handleUsageDashboardPost(ctx, deps, request, signedIn, form);
   }
   const usage = usageLedgerFor(ctx.env, deps, account.id);
   const actor = `dashboard:${account.id}`;

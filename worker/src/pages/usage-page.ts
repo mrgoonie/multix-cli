@@ -1,21 +1,24 @@
 /**
- * Usage & Costs (filters, KPIs, time series, breakdowns, events, exports)
- * and the Traces list (the same filters over the event list).
+ * Usage & costs (filters, KPIs, time series, breakdowns, runs, exports,
+ * deletion) and the Traces list (the same filters over the runs).
  */
 
 import { escapeHtml } from "../http-responses.js";
-import { filterParams } from "../usage/usage-queries.js";
-import type { UsageEvent, UsageFilter, UsageSummary } from "../usage/usage-types.js";
-import { type PageNotice, dashboardShell } from "./dashboard-nav.js";
+import type { UsageEvent, UsageSummary } from "../usage/usage-types.js";
+import { messagesFor } from "./i18n.js";
 import { costBarChart } from "./svg-charts.js";
 import {
-  breakdownTable,
+  type Dimension,
+  type FilterView,
+  breakdownCard,
   eventTable,
   filterForm,
   kpiTiles,
   pager,
   seriesBars,
+  viewParams,
 } from "./usage-components.js";
+import { type UsagePageContext, hidden, usageShell } from "./usage-shell.js";
 
 export interface EventPage {
   items: UsageEvent[];
@@ -23,60 +26,68 @@ export interface EventPage {
   cursor: string | null;
 }
 
-export interface UsageView {
-  filter: UsageFilter;
-  range: string;
-  summary: UsageSummary;
-  events: EventPage;
-  notice?: PageNotice;
-}
+const DIMENSIONS: Dimension[] = [
+  "provider",
+  "model",
+  "task",
+  "command",
+  "client",
+  "project",
+  "source",
+  "status",
+];
 
-const BUCKET_LABEL = { hour: "Hourly", day: "Daily", week: "Weekly" } as const;
-
-export function usagePage(view: UsageView): string {
-  const { filter, summary } = view;
+export function usagePage(
+  ctx: UsagePageContext,
+  view: FilterView & { summary: UsageSummary; events: EventPage },
+): string {
+  const t = messagesFor(ctx.prefs.lang).usage;
+  const { summary, events } = view;
   const path = "/dashboard/usage";
-  const exportParams = (format: "csv" | "json") => {
-    const p = new URLSearchParams({ format });
-    for (const [k, v] of filterParams(filter)) p.set(k, v);
-    return `/dashboard/usage/export?${p}`;
+  const exportLink = (format: "csv" | "json", label: string) => {
+    const params = viewParams(view);
+    params.set("format", format);
+    return `<a class="btn secondary small" href="${escapeHtml(`${path}/export?${params}`)}" download>${escapeHtml(label)}</a>`;
   };
-  const dims: Array<[keyof UsageSummary["breakdown"], string, string]> = [
-    ["provider", "By provider", "Provider"],
-    ["model", "By model", "Model"],
-    ["source", "By source", "Source"],
-    ["command", "By command", "Command"],
-    ["client", "By client", "Client"],
-    ["project", "By project", "Project"],
-    ["status", "By status", "Status"],
-  ];
-  const body = `<h1>Usage &amp; Costs</h1>
-${filterForm(path, filter, view.range)}
-${kpiTiles(summary.kpis)}
-<section class="card"><h2>${BUCKET_LABEL[summary.bucket]} cost</h2>${costBarChart(seriesBars(summary), `${BUCKET_LABEL[summary.bucket]} cost for the selected range`)}</section>
+  const chartTitle = t.usage.bucket[summary.bucket];
+  const older = events.next ? { name: "cursor", value: events.next } : null;
+  return usageShell(
+    ctx,
+    "usage",
+    { title: t.usage.title },
+    `${filterForm(path, view, t)}
+${kpiTiles(summary.kpis, t)}
+<section class="card"><h2>${escapeHtml(chartTitle)}</h2>${costBarChart(seriesBars(summary, t), chartTitle, t)}</section>
 <div class="grid2">
-${dims.map(([d, title, column]) => breakdownTable(title, column, summary.breakdown[d], { path, filter, dimension: d })).join("\n")}
+${DIMENSIONS.map((d) => breakdownCard(t.breakdown.titles[d], d, summary.breakdown[d], t, { path, view })).join("\n")}
 </div>
-<section class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Runs</h2>
-<div class="row"><a class="btn secondary small" href="${escapeHtml(exportParams("csv"))}" download>Export CSV</a><a class="btn secondary small" href="${escapeHtml(exportParams("json"))}" download>Export JSON</a></div></div>
-<p class="muted"><small>Newest first. Exports hold up to 10,000 runs of the current filter; each export is recorded in Activities.</small></p>
-${eventTable(view.events.items)}
-${pager(path, filter, view.events.cursor, view.events.next)}
-</section>`;
-  return dashboardShell("Usage & Costs", "usage", body, view.notice);
+<section class="card"><div class="row spread"><h2>${escapeHtml(t.usage.runs)}</h2>
+<div class="row">${exportLink("csv", t.usage.exportCsv)}${exportLink("json", t.usage.exportJson)}</div></div>
+<p class="card-intro">${escapeHtml(t.usage.runsIntro)}</p>
+${eventTable(events.items, view.tz, t, t.usage.runs)}
+${pager(path, viewParams(view), older, events.cursor !== null, t)}
+</section>
+<section class="card"><details><summary>${escapeHtml(t.usage.deleteTitle)}</summary>
+<p class="card-intro">${escapeHtml(t.usage.deleteBody)}</p>
+<form method="post" action="/dashboard/usage/delete">${hidden("csrf", ctx.csrf)}
+<p><label><input type="checkbox" name="confirm" value="1" required> ${escapeHtml(t.usage.deleteConfirm)}</label></p>
+<button class="btn danger small">${escapeHtml(t.usage.deleteButton)}</button></form></details></section>`,
+  );
 }
 
-export interface TracesView {
-  filter: UsageFilter;
-  range: string;
-  events: EventPage;
-  notice?: PageNotice;
-}
-
-export function tracesPage(view: TracesView): string {
+export function tracesPage(
+  ctx: UsagePageContext,
+  view: FilterView & { events: EventPage },
+): string {
+  const t = messagesFor(ctx.prefs.lang).usage;
+  const { events } = view;
   const path = "/dashboard/traces";
-  const body = `<h1>Traces</h1><p class="muted">Every run with its timing and cost facts. Open one to see its span waterfall, outputs and adjustments.</p>
-${filterForm(path, view.filter, view.range)}
-<section class="card">${eventTable(view.events.items)}${pager(path, view.filter, view.events.cursor, view.events.next)}</section>`;
-  return dashboardShell("Traces", "traces", body, view.notice);
+  const older = events.next ? { name: "cursor", value: events.next } : null;
+  return usageShell(
+    ctx,
+    "traces",
+    { title: t.traces.title, lede: t.traces.lede },
+    `${filterForm(path, view, t)}
+<section class="card">${eventTable(events.items, view.tz, t, t.traces.title)}${pager(path, viewParams(view), older, events.cursor !== null, t)}</section>`,
+  );
 }

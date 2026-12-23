@@ -1,11 +1,12 @@
 /**
  * Formatting shared by the usage dashboard pages. Every helper returns HTML
  * that is already escaped (or plain text safe to embed). A cost nobody
- * measured is shown as "unknown", never as $0; estimates are marked "est.".
+ * measured is shown as unknown, never as $0; estimates are marked.
  */
 
 import { escapeHtml } from "../http-responses.js";
-import type { UsageEvent } from "../usage/usage-types.js";
+import type { UsageEvent, UsageStatus } from "../usage/usage-types.js";
+import type { UsageMessages } from "./i18n-usage-en.js";
 
 /**
  * USD with enough decimals to be meaningful: two at $1 and above, at least
@@ -48,40 +49,54 @@ export function percentText(n: number | null | undefined): string {
   return n === null || n === undefined ? "–" : `${n}%`;
 }
 
-/** Minute-precision UTC time, as on the rest of the dashboard. */
-export function utcTime(ms: number | null | undefined): string {
+/** Minute-precision time at `tzMinutes` east of UTC (default: UTC). */
+export function timeText(ms: number | null | undefined, tzMinutes = 0): string {
   if (ms === null || ms === undefined) return "–";
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")}`;
+  return new Date(ms + tzMinutes * 60_000).toISOString().slice(0, 16).replace("T", " ");
 }
 
-/** YYYY-MM-DD (UTC) for date inputs. */
-export function isoDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+/** YYYY-MM-DD at `tzMinutes` east of UTC, for date inputs. */
+export function isoDay(ms: number, tzMinutes = 0): string {
+  return new Date(ms + tzMinutes * 60_000).toISOString().slice(0, 10);
 }
 
-export const UNKNOWN_HTML = `<span class="unknown" title="The run may have cost money but no price is known">unknown</span>`;
-export const EST_HTML = ` <span class="est" title="Rate-card estimate, not a provider-reported amount">est.</span>`;
+/** `UTC`, `UTC+7` or `UTC−3:30`. */
+export function zoneLabel(tzMinutes: number): string {
+  if (tzMinutes === 0) return "UTC";
+  const abs = Math.abs(tzMinutes);
+  const minutes = abs % 60;
+  return `UTC${tzMinutes < 0 ? "−" : "+"}${Math.floor(abs / 60)}${minutes ? `:${String(minutes).padStart(2, "0")}` : ""}`;
+}
+
+function titled(className: string, label: string, help: string): string {
+  return `<span class="${className}" title="${escapeHtml(help)}">${escapeHtml(label)}</span>`;
+}
+
+export const unknownHtml = (t: UsageMessages) => titled("unknown", t.unknown, t.unknownHelp);
+export const estHtml = (t: UsageMessages) => ` ${titled("est", t.est, t.estHelp)}`;
 
 /** One event's cost as HTML: reported, estimated (marked), unknown, no charge or pending. */
-export function eventCostHtml(e: UsageEvent): string {
+export function eventCostHtml(e: UsageEvent, t: UsageMessages): string {
   if (e.actualCostUsd !== null) return escapeHtml(money(e.actualCostUsd + e.adjustmentUsd));
   if (e.estimatedCostUsd !== null) {
-    return `${escapeHtml(money(e.estimatedCostUsd + e.adjustmentUsd))}${EST_HTML}`;
+    return `${escapeHtml(money(e.estimatedCostUsd + e.adjustmentUsd))}${estHtml(t)}`;
   }
-  if (e.chargeState === "pending") return `<span class="muted">pending</span>`;
-  if (e.chargeState === "no_charge") return `<span class="muted">no charge</span>`;
-  if (e.adjustmentUsd !== 0)
-    return `${UNKNOWN_HTML} <small>(${escapeHtml(money(e.adjustmentUsd))} adj.)</small>`;
-  return UNKNOWN_HTML;
+  if (e.countedElsewhere) return titled("muted", t.countedElsewhere, t.countedElsewhereHelp);
+  if (e.chargeState === "pending") return `<span class="muted">${escapeHtml(t.pending)}</span>`;
+  if (e.chargeState === "no_charge") return `<span class="muted">${escapeHtml(t.noCharge)}</span>`;
+  if (e.adjustmentUsd !== 0) {
+    return `${unknownHtml(t)} <small>(${escapeHtml(t.adjusted(money(e.adjustmentUsd)))})</small>`;
+  }
+  return unknownHtml(t);
 }
 
 /** A known total followed by how many runs had no price, so a partial sum never reads as complete. */
-export function knownWithUnknown(usd: number, unknownRuns: number): string {
+export function knownWithUnknown(usd: number, unknownRuns: number, t: UsageMessages): string {
   const total = escapeHtml(money(usd));
   if (unknownRuns <= 0) return total;
-  return `${total} <small class="unknown">+ ${count(unknownRuns)} unknown</small>`;
+  return `${total} <small class="unknown">${escapeHtml(t.plusUnknown(count(unknownRuns)))}</small>`;
 }
 
-export function statusHtml(status: string): string {
-  return `<span class="status-${escapeHtml(status)}">${escapeHtml(status.replace("_", " "))}</span>`;
+export function statusHtml(status: UsageStatus, t: UsageMessages): string {
+  return `<span class="run-${escapeHtml(status)}">${escapeHtml(t.statuses[status] ?? status)}</span>`;
 }

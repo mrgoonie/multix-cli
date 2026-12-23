@@ -139,7 +139,7 @@ function where(filter: UsageFilter): { sql: string; params: SqlValue[] } {
   }
   if (filter.q) {
     parts.push(
-      "(instr(e.command, ?) > 0 OR instr(coalesce(e.model_resolved, e.model_requested, ''), ?) > 0 OR instr(e.provider, ?) > 0 OR instr(coalesce(e.error_code, ''), ?) > 0 OR e.id = ?)",
+      "(instr(e.command, ?) > 0 OR instr(coalesce(e.model_resolved, e.model_requested, ''), ?) > 0 OR instr(e.provider, ?) > 0 OR instr(coalesce(e.error_code, ''), ?) > 0 OR ? IN (e.id, e.trace_id, e.job_id, e.operation_id, e.history_id))",
     );
     params.push(filter.q, filter.q, filter.q, filter.q, filter.q);
   }

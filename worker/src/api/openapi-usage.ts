@@ -62,7 +62,8 @@ const USAGE_FILTERS: Json[] = [
     in: "query",
     required: false,
     schema: { type: "string", maxLength: 100 },
-    description: "Substring of command, model, provider or error code",
+    description:
+      "Substring of command, model, provider or error code, or an exact run, trace, job, operation or history id",
   },
 ];
 

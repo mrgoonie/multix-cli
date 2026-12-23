@@ -20,6 +20,13 @@ const USER_ID = "gh-583231";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+const NO_PRICE: BeginInput["price"] = {
+  free: false,
+  expectedUsd: null,
+  holdUsd: null,
+  upperBound: "none",
+};
+
 let seq = 0;
 const nextJobId = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
 
@@ -27,7 +34,14 @@ const nextJobId = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0
 function remoteJob(
   service: UsageService,
   at: number,
-  over: { provider: string; model: string; client: string; source?: "mcp" | "rest"; cost?: number },
+  over: {
+    provider: string;
+    model: string;
+    client: string;
+    source?: "mcp" | "rest";
+    cost?: number;
+    estimate?: number;
+  },
 ): string {
   const jobId = nextJobId();
   const begin: BeginInput = {
@@ -37,6 +51,15 @@ function remoteJob(
     command: `${over.provider} image`,
     provider: over.provider,
     modelRequested: over.model,
+    price:
+      over.estimate === undefined
+        ? NO_PRICE
+        : {
+            free: false,
+            expectedUsd: over.estimate,
+            holdUsd: over.estimate,
+            upperBound: "estimated",
+          },
     startedAt: at,
   };
   service.begin(begin);
@@ -66,13 +89,9 @@ function remoteJob(
   return jobId;
 }
 
-/** Three providers, two MCP clients, a rate-card estimate, an unknown cost and a CLI import. */
+/** Three providers, two MCP clients, an estimate, an unknown cost and a CLI import. */
 function seed(service: UsageService): { unknownJob: string; paidJob: string } {
   const now = Date.now();
-  service.replaceRateCard(
-    [{ provider: "openai", model: "*", unit: "job", usd: 0.02, effective_from: "2026-01-01" }],
-    "test",
-  );
   const paidJob = remoteJob(service, now - 3 * HOUR, {
     provider: "gemini",
     model: "gemini-3-pro-image",
@@ -84,6 +103,7 @@ function seed(service: UsageService): { unknownJob: string; paidJob: string } {
     model: "gpt-image-1",
     client: "client-b",
     source: "rest",
+    estimate: 0.02,
   });
   const unknownJob = remoteJob(service, now - 5 * DAY, {
     provider: "replicate",
@@ -123,9 +143,7 @@ async function signedIn(options: { ledger?: boolean } = {}) {
 
 /** Text of a KPI tile's value. */
 function tileValue(html: string, label: string): string {
-  const match = new RegExp(`<div class="label">${label}</div><div class="value">(.*?)</div>`).exec(
-    html,
-  );
+  const match = new RegExp(`<dt>${label}</dt><dd>(.*?)</dd>`).exec(html);
   return match?.[1] ?? "";
 }
 
@@ -145,12 +163,12 @@ describe("usage dashboard pages", () => {
       const response = await browser.request(path);
       expect(response.status, path).toBe(200);
       const page = await response.text();
-      expect(page).toContain(`<a href="${path}" aria-current="page">`);
-      expect(page).toContain('<a href="/dashboard">Settings</a>');
+      expect(page).toContain(`<a class="nav-link" href="${path}" aria-current="page">`);
+      expect(page).toMatch(/<a class="nav-link" href="\/dashboard">.*?<span>Settings<\/span>/);
       expect(withoutCopyScript(page)).not.toMatch(/<script|\son[a-z]+=/i);
     }
     const settings = await (await browser.request("/dashboard")).text();
-    expect(settings).toContain('<a href="/dashboard" aria-current="page">Settings</a>');
+    expect(settings).toMatch(/href="\/dashboard\/overview">.*?<span>Usage &#38; budgets<\/span>/);
   });
 
   it("shows the ledger's KPIs on the overview, with unknown cost never as $0", async () => {
@@ -185,7 +203,7 @@ describe("usage dashboard pages", () => {
     }
     expect(page).toContain("client-a");
     expect(page).toContain("client-b");
-    expect(page).toContain("/dashboard/usage/export?format=csv&#38;from=");
+    expect(page).toContain("/dashboard/usage/export?range=7d&#38;format=csv");
 
     const filtered = await (await browser.request("/dashboard/usage?provider=openai")).text();
     expect(tileValue(filtered, "Jobs")).toBe("1");
@@ -256,6 +274,87 @@ describe("usage dashboard pages", () => {
   });
 });
 
+describe("usage dashboard languages, time zones and data", () => {
+  it("renders every tab in Vietnamese and stores the switch", async () => {
+    const { browser, service } = await signedIn();
+    const { paidJob } = seed(service);
+    const headings: Record<string, string> = {
+      "/dashboard/overview": "Tổng quan sử dụng",
+      "/dashboard/usage": "Sử dụng &#38; chi phí",
+      "/dashboard/budgets": "Ngân sách",
+      "/dashboard/traces": "Lượt chạy",
+      "/dashboard/activities": "Hoạt động",
+    };
+    for (const [path, heading] of Object.entries(headings)) {
+      const response = await browser.request(`${path}?lang=vi&theme=dark`);
+      const page = await response.text();
+      expect(page, path).toContain('<html lang="vi" data-theme="dark">');
+      expect(page, path).toContain(`<h1>${heading}</h1>`);
+      expect(response.headers.getSetCookie().some((c) => c.startsWith("multix-lang=vi"))).toBe(
+        true,
+      );
+    }
+    const trace = await (await browser.request(`/dashboard/traces/${paidJob}`)).text();
+    expect(trace).toContain("Dòng thời gian");
+    expect(trace).toContain("nhà cung cấp báo");
+  });
+
+  it("shows days and times at the chosen UTC offset and keeps it in links", async () => {
+    const { browser, service } = await signedIn();
+    const at = Date.UTC(2026, 8, 10, 20, 0); // 03:00 the next day at UTC+7
+    const id = remoteJob(service, at, { provider: "gemini", model: "m", client: "c", cost: 1 });
+    const query = "range=custom&from=2026-09-11&to=2026-09-11";
+    const utc = await (await browser.request(`/dashboard/usage?${query}`)).text();
+    expect(tileValue(utc, "Jobs")).toBe("0");
+    const local = await (await browser.request(`/dashboard/usage?${query}&tz=420`)).text();
+    expect(tileValue(local, "Jobs")).toBe("1");
+    expect(local).toContain("Started (UTC+7)");
+    expect(local).toContain(`/dashboard/traces/${id}?tz=420">2026-09-11 03:00</a>`);
+    expect(local).toContain('type="date" name="from" value="2026-09-11"');
+    const csv = await browser.request(`/dashboard/usage/export?${query}&tz=420&format=csv`);
+    expect((await csv.text()).trim().split("\n")).toHaveLength(2);
+    const trace = await (await browser.request(`/dashboard/traces/${id}?tz=420`)).text();
+    expect(trace).toContain("2026-09-11 03:00 UTC+7");
+  });
+
+  it("finds every run of one workflow by its trace id", async () => {
+    const { browser, service } = await signedIn();
+    const traceId = "run_workflow_1";
+    for (const n of [1, 2]) {
+      service.begin({
+        jobId: nextJobId(),
+        source: "mcp",
+        command: "gemini image",
+        provider: "gemini",
+        traceId,
+        price: NO_PRICE,
+        startedAt: Date.now() - n * HOUR,
+      });
+    }
+    remoteJob(service, Date.now() - HOUR, { provider: "gemini", model: "m", client: "c" });
+    const page = await (await browser.request(`/dashboard/usage?q=${traceId}`)).text();
+    expect(tileValue(page, "Jobs")).toBe("2");
+    const first = service.events({ from: 0, to: Date.now(), q: traceId }, null, 10);
+    const id = first.ok ? first.value.items[0]?.id : "";
+    const trace = await (await browser.request(`/dashboard/traces/${id}`)).text();
+    expect(trace).toContain(`&#38;q=${traceId}">Other runs of this trace</a>`);
+  });
+
+  it("deletes usage records only when confirmed, and logs it", async () => {
+    const { browser, csrf, service } = await signedIn();
+    seed(service);
+    const path = "/dashboard/usage/delete";
+    const refused = await browser.post(path, { csrf });
+    expect(refused.headers.get("location")).toBe("/dashboard/usage?notice=usage-not-confirmed");
+    const range = { from: 0, to: Date.now() + 1 };
+    expect(service.summary(range).kpis.jobs).toBe(4);
+    const done = await browser.post(path, { csrf, confirm: "1" });
+    expect(done.headers.get("location")).toBe("/dashboard/usage?notice=usage-deleted");
+    expect(service.summary(range).kpis.jobs).toBe(0);
+    expect(service.activities({ kind: "usage.deleted" }).items[0]?.meta).toEqual({ events: 4 });
+  });
+});
+
 describe("usage dashboard traces", () => {
   it("shows a run's spans, facts and outputs", async () => {
     const { browser, service } = await signedIn();
@@ -263,14 +362,14 @@ describe("usage dashboard traces", () => {
     const response = await browser.request(`/dashboard/traces/${paidJob}`);
     expect(response.status).toBe(200);
     const page = await response.text();
-    for (const span of ["queue", "inputs", "cli", "upload"]) {
+    for (const span of ["queue", "inputs", "command", "upload"]) {
       expect(page).toContain(`>${span}</text>`);
     }
     expect(page).toMatch(/<svg [^>]*role="img"/);
     expect(page).toContain("gemini-3-pro-image");
     expect(page).toContain("resp_1");
     expect(page).toContain("b".repeat(64));
-    expect(page).toContain("provider reported");
+    expect(page).toContain("reported by the provider");
     expect(withoutCopyScript(page)).not.toMatch(/<script/i);
   });
 
@@ -327,6 +426,7 @@ describe("usage dashboard traces", () => {
       source: "mcp",
       command: "gemini image",
       provider: "gemini",
+      price: NO_PRICE,
       startedAt: at,
     });
     service.settle({
@@ -380,7 +480,7 @@ describe("usage dashboard budgets", () => {
     const page = await (await browser.request("/dashboard/budgets")).text();
     expect(page).toContain("Gemini monthly");
     expect(page).toContain(
-      "Blocking budgets only stop jobs Multix starts (MCP and REST). They cannot stop spend made directly with a provider or by local CLI runs.",
+      "A blocking budget only stops jobs multix starts (MCP and REST). It cannot stop spend made directly with a provider or by local CLI runs.",
     );
 
     const updated = await browser.post("/dashboard/budgets", {
@@ -428,25 +528,44 @@ describe("usage dashboard budgets", () => {
     expect(service.budgets()).toHaveLength(0);
   });
 
-  it("replaces the rate card from JSON and rejects invalid entries", async () => {
+  it("fails closed on unknown prices unless the owner chose otherwise", async () => {
     const { browser, csrf, service } = await signedIn();
-    const entries = JSON.stringify([
-      { provider: "gemini", model: "*", unit: "output", usd: 0.03, effective_from: "2026-01-01" },
-    ]);
-    const saved = await browser.post("/dashboard/rate-card", { csrf, entries });
-    expect(saved.headers.get("location")).toBe("/dashboard/budgets?notice=rate-card-saved");
-    expect(service.rateCard()).toHaveLength(1);
-    const bad = await browser.post("/dashboard/rate-card", { csrf, entries: "[{" });
-    expect(bad.status).toBe(400);
-    expect(await bad.text()).toContain("Rate card not saved: the text is not valid JSON.");
-    const invalid = await browser.post("/dashboard/rate-card", {
-      csrf,
-      entries: JSON.stringify([
-        { provider: "gemini", unit: "litre", usd: 1, effective_from: "2026-01-01" },
-      ]),
+    const form = { csrf, intent: "create", scope: "account", period: "day", limit_usd: "5" };
+    await browser.post("/dashboard/budgets", {
+      ...form,
+      name: "a",
+      mode: "block",
+      unknown_price: "auto",
     });
-    expect(invalid.status).toBe(400);
-    expect(service.rateCard()).toHaveLength(1);
+    await browser.post("/dashboard/budgets", {
+      ...form,
+      name: "b",
+      mode: "alert",
+      unknown_price: "auto",
+    });
+    expect(service.budgets().map((s) => s.budget.unknownPrice)).toEqual(["block", "allow"]);
+  });
+
+  it("keeps the typed values of a rejected edit in that budget's form", async () => {
+    const { browser, csrf, service } = await signedIn();
+    const form = { csrf, name: "Daily", scope: "account", period: "day", limit_usd: "5" };
+    await browser.post("/dashboard/budgets", { ...form, intent: "create" });
+    const id = service.budgets()[0]?.budget.id ?? "";
+    const rejected = await browser.post("/dashboard/budgets", {
+      ...form,
+      intent: "update",
+      id,
+      name: "Daily 2",
+      thresholds: "0",
+    });
+    expect(rejected.status).toBe(400);
+    const page = await rejected.text();
+    expect(page).toContain("Budget not saved: thresholds must be");
+    expect(page).toContain("<details open>");
+    expect(page).toContain('value="Daily 2"');
+    // The page answers a POST: a language link would reload and lose the typed values.
+    expect(page).not.toContain('class="prefs"');
+    expect(service.budgets()[0]?.budget.name).toBe("Daily");
   });
 
   it("refuses POSTs without the CSRF token or from another origin", async () => {
@@ -454,7 +573,7 @@ describe("usage dashboard budgets", () => {
     const form = { intent: "create", name: "x", scope: "account", period: "month", limit_usd: "5" };
     for (const path of [
       "/dashboard/budgets",
-      "/dashboard/rate-card",
+      "/dashboard/usage/delete",
       "/dashboard/debug-capture",
       "/dashboard/balances/refresh",
       "/dashboard/traces/abc/adjustments",
@@ -485,6 +604,7 @@ describe("usage dashboard activities", () => {
     const created = await browser.post("/dashboard/api-keys", {
       csrf,
       name: "ci",
+      scope: "account",
       intent: "create",
     });
     const apiKey = /readonly value="(mxk_[^"]+)"/.exec(await created.text())?.[1] ?? "";

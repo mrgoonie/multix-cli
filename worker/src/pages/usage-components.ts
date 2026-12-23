@@ -1,5 +1,5 @@
 /**
- * Building blocks shared by the Overview, Usage & Costs and Traces pages:
+ * Building blocks shared by the Overview, Usage & costs and Traces tabs:
  * KPI tiles, the GET filter form, breakdown tables and the event table.
  */
 
@@ -12,58 +12,105 @@ import {
   type UsageEvent,
   type UsageFilter,
   type UsageKpis,
+  type UsageSource,
+  type UsageStatus,
   type UsageSummary,
 } from "../usage/usage-types.js";
+import type { UsageMessages } from "./i18n-usage-en.js";
 import type { CostBar } from "./svg-charts.js";
 import {
-  EST_HTML,
   count,
   durationText,
+  estHtml,
   eventCostHtml,
   isoDay,
   knownWithUnknown,
   money,
   percentText,
   statusHtml,
-  utcTime,
+  timeText,
+  zoneLabel,
 } from "./usage-format.js";
+import { dataTable, selectOptions } from "./usage-shell.js";
 
 export const RANGE_PRESETS = ["24h", "7d", "30d", "90d"] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
+export type Range = RangePreset | "custom";
+
+/** The filtered view a page shows; every link on it keeps this state. */
+export interface FilterView {
+  filter: UsageFilter;
+  range: Range;
+  /** Minutes east of UTC for days, buckets and shown times. */
+  tz: number;
+}
+
+/** UTC offsets offered in the filter: whole hours and the fractional ones in use. */
+const ZONES: number[] = [
+  ...Array.from({ length: 27 }, (_, i) => (i - 12) * 60),
+  -570,
+  -210,
+  210,
+  270,
+  330,
+  345,
+  390,
+  525,
+  570,
+  630,
+  765,
+].sort((a, b) => a - b);
+
+/** Query parameters of a view; a preset range stays relative instead of freezing its dates. */
+export function viewParams({ filter, range, tz }: FilterView): URLSearchParams {
+  const params = filterParams(filter);
+  if (range !== "custom") {
+    params.delete("from");
+    params.delete("to");
+    params.set("range", range);
+  }
+  if (tz !== 0) params.set("tz", String(tz));
+  return params;
+}
 
 function tile(label: string, value: string, sub = ""): string {
-  return `<div class="kpi"><div class="label">${escapeHtml(label)}</div><div class="value">${value}</div>${
-    sub ? `<div class="sub">${sub}</div>` : ""
+  return `<div class="stat"><dt>${escapeHtml(label)}</dt><dd>${value}</dd>${
+    sub ? `<dd class="sub">${sub}</dd>` : ""
   }</div>`;
 }
 
 /** KPI tiles; values are the ledger's own numbers (usage-queries.ts). */
-export function kpiTiles(k: UsageKpis): string {
-  const split = `${escapeHtml(money(k.actualUsd))} reported · ${escapeHtml(money(k.estimatedUsd))}${EST_HTML}${
-    k.adjustmentsUsd !== 0 ? ` · ${escapeHtml(money(k.adjustmentsUsd))} adj.` : ""
+export function kpiTiles(k: UsageKpis, t: UsageMessages): string {
+  const m = t.kpi;
+  const split = `${escapeHtml(m.knownSplit(money(k.actualUsd)))} · ${escapeHtml(money(k.estimatedUsd))}${estHtml(t)}${
+    k.adjustmentsUsd !== 0 ? ` · ${escapeHtml(t.adjusted(money(k.adjustmentsUsd)))}` : ""
   }`;
-  const perOutput = k.costPerOutputUsd === null ? "–" : escapeHtml(money(k.costPerOutputUsd));
-  return `<div class="kpis">
-${tile("Known cost", escapeHtml(money(k.knownUsd)), split)}
-${tile(
-  "Unknown-cost runs",
-  k.unknownCostRuns > 0 ? `<span class="unknown">${count(k.unknownCostRuns)}</span>` : "0",
-  "May have cost money; no price known",
-)}
-${tile("Uncertain runs", count(k.uncertainRuns), "Reached a provider, then failed or stopped")}
-${tile("Jobs", count(k.jobs), `${count(k.succeeded)} ok · ${count(k.failed)} failed · ${count(k.rejected)} rejected`)}
-${tile("Success rate", percentText(k.successRate), "Of finished runs")}
-${tile("Duration p50 / p95", `${escapeHtml(durationText(k.p50Ms))} / ${escapeHtml(durationText(k.p95Ms))}`)}
-${tile("Credits", k.credits === null ? "–" : escapeHtml(count(k.credits)), "Provider credits reported")}
-${tile("Cost per output", perOutput, "Succeeded runs with a known cost")}
-</div>`;
+  const credits = k.credits.length
+    ? k.credits
+        .map((c) => `${escapeHtml(count(c.credits))} <small>${escapeHtml(c.provider)}</small>`)
+        .join("<br>")
+    : "–";
+  const unknown =
+    k.unknownCostRuns > 0 ? `<span class="unknown">${count(k.unknownCostRuns)}</span>` : "0";
+  return `<dl class="stats">
+${tile(m.known, escapeHtml(money(k.knownUsd)), split)}
+${tile(m.unknown, unknown, escapeHtml(m.unknownSub))}
+${tile(m.uncertain, count(k.uncertainRuns), escapeHtml(m.uncertainSub))}
+${tile(m.jobs, count(k.jobs), escapeHtml(m.jobsSub(count(k.succeeded), count(k.failed), count(k.rejected))))}
+${tile(m.success, percentText(k.successRate), escapeHtml(m.successSub))}
+${tile(m.duration, `${escapeHtml(durationText(k.p50Ms))} / ${escapeHtml(durationText(k.p95Ms))}`)}
+${tile(m.retries, count(k.retries), escapeHtml(m.retriesSub))}
+${tile(m.apiErrors, count(k.httpErrors), escapeHtml(m.apiErrorsSub(count(k.httpRequests))))}
+${tile(m.perOutput, k.costPerOutputUsd === null ? "–" : escapeHtml(money(k.costPerOutputUsd)), escapeHtml(m.perOutputSub))}
+${tile(m.credits, credits, escapeHtml(m.creditsSub))}
+</dl>`;
 }
 
 /** Series buckets as chart bars; `knownUsd` already includes estimates and adjustments. */
-export function seriesBars(summary: UsageSummary): CostBar[] {
+export function seriesBars(summary: UsageSummary, t: UsageMessages): CostBar[] {
   return summary.series.map((b) => ({
     label: summary.bucket === "hour" ? b.key.slice(11, 16) : b.key.slice(5, 10),
-    title: summary.bucket === "week" ? `Week of ${b.key}` : b.key,
+    title: summary.bucket === "week" ? t.chart.weekOf(b.key) : b.key.replace("T", " "),
     actualUsd: Math.max(0, Math.round((b.knownUsd - b.estimatedUsd) * 1e6) / 1e6),
     estimatedUsd: b.estimatedUsd,
     unknownCostRuns: b.unknownCostRuns,
@@ -71,108 +118,146 @@ export function seriesBars(summary: UsageSummary): CostBar[] {
   }));
 }
 
-/** Which query parameter narrows the view to one row of a breakdown. */
-const DIMENSION_PARAM: Record<keyof UsageSummary["breakdown"], string> = {
-  provider: "provider",
-  model: "model",
-  source: "source",
-  command: "command",
-  client: "client",
-  project: "project",
-  status: "status",
-};
+export type Dimension = keyof UsageSummary["breakdown"];
 
-export function breakdownTable(
+function dimensionLabel(dimension: Dimension, key: string, t: UsageMessages): string {
+  if (key === "(none)") return "–";
+  if (dimension === "status") return t.statuses[key as UsageStatus] ?? key;
+  if (dimension === "source") return t.sources[key as UsageSource] ?? key;
+  return key;
+}
+
+/** One breakdown as a card; with `link`, each row narrows that view to its value. */
+export function breakdownCard(
   title: string,
-  column: string,
+  dimension: Dimension,
   rows: UsageBreakdownRow[],
-  link?: { path: string; filter: UsageFilter; dimension: keyof UsageSummary["breakdown"] },
+  t: UsageMessages,
+  link?: { path: string; view: FilterView },
 ): string {
+  const m = t.breakdown;
   if (rows.length === 0) {
-    return `<section class="card"><h2>${escapeHtml(title)}</h2><p class="muted">No runs.</p></section>`;
+    return `<section class="card"><h2>${escapeHtml(title)}</h2><p class="muted">${escapeHtml(m.empty)}</p></section>`;
   }
   const body = rows
     .map((r) => {
-      let key = escapeHtml(r.key);
+      let key = escapeHtml(dimensionLabel(dimension, r.key, t));
       if (link && r.key !== "(none)") {
-        const params = filterParams(link.filter);
-        params.set(DIMENSION_PARAM[link.dimension], r.key);
+        const params = viewParams(link.view);
+        params.set(dimension, r.key);
         key = `<a href="${escapeHtml(`${link.path}?${params}`)}">${key}</a>`;
       }
-      return `<tr><td class="wrap">${key}</td><td class="num">${count(r.jobs)}</td><td class="num">${count(r.succeeded)}</td><td class="num">${knownWithUnknown(r.knownUsd, r.unknownCostRuns)}</td><td class="num">${escapeHtml(durationText(r.avgMs))}</td></tr>`;
+      const perOutput = r.costPerOutputUsd === null ? "–" : escapeHtml(money(r.costPerOutputUsd));
+      return `<tr><td class="wrap">${key}</td><td class="num">${count(r.jobs)}</td><td class="num">${count(r.succeeded)}</td><td class="num">${knownWithUnknown(r.knownUsd, r.unknownCostRuns, t)}</td><td class="num">${perOutput}</td><td class="num">${escapeHtml(durationText(r.avgMs))}</td></tr>`;
     })
     .join("");
-  return `<section class="card"><h2>${escapeHtml(title)}</h2><div class="scroll"><table class="data"><thead><tr><th scope="col">${escapeHtml(column)}</th><th scope="col" class="num">Jobs</th><th scope="col" class="num">OK</th><th scope="col" class="num">Known cost</th><th scope="col" class="num">Avg time</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
+  const table = dataTable(
+    title,
+    [
+      m.columns[dimension],
+      { num: m.jobs },
+      { num: m.ok },
+      { num: m.known },
+      { num: m.perOutput },
+      { num: m.avg },
+    ],
+    body,
+  );
+  return `<section class="card"><h2>${escapeHtml(title)}</h2>${table}</section>`;
 }
 
-function option(value: string, label: string, selected: boolean): string {
-  return `<option value="${escapeHtml(value)}"${selected ? " selected" : ""}>${escapeHtml(label)}</option>`;
-}
-
-function textInput(
-  name: string,
-  label: string,
-  value: string | undefined,
-  placeholder = "",
-): string {
-  return `<label>${escapeHtml(label)}<input type="text" name="${name}" value="${escapeHtml(value ?? "")}" maxlength="128" placeholder="${escapeHtml(placeholder)}" spellcheck="false"></label>`;
+function textInput(name: string, label: string, value: string | undefined, hint = ""): string {
+  return `<label>${escapeHtml(label)}<input type="text" name="${name}" value="${escapeHtml(value ?? "")}" maxlength="128" placeholder="${escapeHtml(hint)}" spellcheck="false" autocapitalize="off"></label>`;
 }
 
 /** GET filter form; `range` is a preset or `custom` (then from/to apply). */
-export function filterForm(path: string, filter: UsageFilter, range: string): string {
-  const presets: Array<[string, string]> = [
-    ["24h", "Last 24 hours"],
-    ["7d", "Last 7 days"],
-    ["30d", "Last 30 days"],
-    ["90d", "Last 90 days"],
-    ["custom", "Custom (from/to)"],
-  ];
-  return `<section class="card"><form method="get" action="${escapeHtml(path)}" class="filters" aria-label="Filters">
-<label>Range<select name="range">${presets.map(([v, l]) => option(v, l, v === range)).join("")}</select></label>
-<label>From (UTC)<input type="date" name="from" value="${isoDay(filter.from)}"></label>
-<label>To (UTC, inclusive)<input type="date" name="to" value="${isoDay(filter.to - 1)}"></label>
-${textInput("provider", "Provider", filter.provider, "gemini")}
-${textInput("model", "Model", filter.model)}
-<label>Source<select name="source">${option("", "Any", !filter.source)}${USAGE_SOURCES.map((s) => option(s, s, filter.source === s)).join("")}</select></label>
-${textInput("project", "Project", filter.project)}
-${textInput("client", "Client", filter.client)}
-<label>Status<select name="status">${option("", "Any", !filter.status)}${USAGE_STATUSES.map((s) => option(s, s.replace("_", " "), filter.status === s)).join("")}</select></label>
-${textInput("command", "Command", filter.command, "gemini image")}
-<label>Search<input type="search" name="q" value="${escapeHtml(filter.q ?? "")}" maxlength="100" placeholder="command, model, error, id"></label>
-<div class="row"><button class="btn small">Apply</button><a class="btn secondary small" href="${escapeHtml(path)}">Reset</a></div>
-</form><p class="muted" style="margin:8px 0 0"><small>Dates are UTC. Choose “Custom” to use the from/to dates.</small></p></section>`;
+export function filterForm(path: string, view: FilterView, t: UsageMessages): string {
+  const { filter, range, tz } = view;
+  const f = t.filter;
+  const zones = (ZONES.includes(tz) ? ZONES : [...ZONES, tz].sort((a, b) => a - b)).map(
+    (z) => [String(z), zoneLabel(z)] as const,
+  );
+  const select = (
+    name: string,
+    label: string,
+    options: ReadonlyArray<readonly [string, string]>,
+    selected: string | undefined,
+  ) =>
+    `<label>${escapeHtml(label)}<select name="${name}">${selectOptions(options, selected)}</select></label>`;
+  return `<section class="card"><form method="get" action="${escapeHtml(path)}" aria-label="${escapeHtml(f.label)}"><div class="form-grid">
+${select(
+  "range",
+  f.range,
+  [...RANGE_PRESETS, "custom" as const].map((r) => [r, f.ranges[r]]),
+  range,
+)}
+<label>${escapeHtml(f.from)}<input type="date" name="from" value="${isoDay(filter.from, tz)}"></label>
+<label>${escapeHtml(f.to)}<input type="date" name="to" value="${isoDay(filter.to - 1, tz)}"></label>
+${select("tz", f.timezone, zones, String(tz))}
+${textInput("provider", f.provider, filter.provider, "gemini")}
+${textInput("model", f.model, filter.model)}
+${textInput("task", f.task, filter.task, "image")}
+${textInput("command", f.command, filter.command, "gemini image")}
+${select("source", f.source, [["", f.any], ...USAGE_SOURCES.map((s) => [s, t.sources[s]] as const)], filter.source)}
+${select("status", f.status, [["", f.any], ...USAGE_STATUSES.map((s) => [s, t.statuses[s]] as const)], filter.status)}
+${textInput("client", f.client, filter.client)}
+${textInput("project", f.project, filter.project)}
+<label>${escapeHtml(f.search)}<input type="search" name="q" value="${escapeHtml(filter.q ?? "")}" maxlength="100" placeholder="${escapeHtml(f.searchHint)}"></label>
+</div><div class="row"><button class="btn small">${escapeHtml(t.apply)}</button><a class="btn secondary small" href="${escapeHtml(path)}">${escapeHtml(t.reset)}</a><small class="muted">${escapeHtml(f.hint)}</small></div></form></section>`;
 }
 
-export function eventTable(events: UsageEvent[]): string {
-  if (events.length === 0) return `<p class="muted">No runs match these filters.</p>`;
+export function eventTable(
+  events: UsageEvent[],
+  tz: number,
+  t: UsageMessages,
+  label: string,
+): string {
+  const m = t.events;
+  if (events.length === 0) return `<p class="muted">${escapeHtml(m.empty)}</p>`;
+  const zone = tz === 0 ? "" : `?tz=${tz}`;
   const rows = events
     .map((e) => {
       const model = e.modelResolved ?? e.modelRequested ?? "–";
       const where = [e.clientId, e.project].filter(Boolean).join(" · ") || "–";
-      return `<tr><td><a href="/dashboard/traces/${encodeURIComponent(e.id)}">${escapeHtml(utcTime(e.startedAt))}</a></td><td class="wrap">${escapeHtml(e.command)}</td><td class="wrap">${escapeHtml(model)}</td><td>${escapeHtml(e.source)}</td><td class="wrap">${escapeHtml(where)}</td><td>${statusHtml(e.status)}${e.chargeState === "uncertain" ? ' <small class="unknown" title="May or may not be billed">uncertain</small>' : ""}</td><td class="num">${escapeHtml(durationText(e.durationMs))}</td><td class="num">${eventCostHtml(e)}</td></tr>`;
+      const uncertain =
+        e.chargeState === "uncertain"
+          ? ` <small class="unknown" title="${escapeHtml(t.uncertainHelp)}">${escapeHtml(t.uncertain)}</small>`
+          : "";
+      return `<tr><td><a href="/dashboard/traces/${encodeURIComponent(e.id)}${zone}">${escapeHtml(timeText(e.startedAt, tz))}</a></td><td class="wrap">${escapeHtml(e.command)}</td><td class="wrap">${escapeHtml(model)}</td><td>${escapeHtml(t.sources[e.source] ?? e.source)}</td><td class="wrap">${escapeHtml(where)}</td><td>${statusHtml(e.status, t)}${uncertain}</td><td class="num">${escapeHtml(durationText(e.durationMs))}</td><td class="num">${eventCostHtml(e, t)}</td></tr>`;
     })
     .join("");
-  return `<div class="scroll"><table class="data"><thead><tr><th scope="col">Started (UTC)</th><th scope="col">Command</th><th scope="col">Model</th><th scope="col">Source</th><th scope="col">Client · project</th><th scope="col">Status</th><th scope="col" class="num">Duration</th><th scope="col" class="num">Cost</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return dataTable(
+    label,
+    [
+      m.started(zoneLabel(tz)),
+      m.command,
+      m.model,
+      m.source,
+      m.where,
+      m.status,
+      { num: m.duration },
+      { num: m.cost },
+    ],
+    rows,
+  );
 }
 
-/** "Newest" and "Older" links that keep the current filter. */
+/** "Newest" and "Older" links; `older` is the query that continues the list. */
 export function pager(
   path: string,
-  filter: UsageFilter,
-  cursor: string | null,
-  next: string | null,
+  params: URLSearchParams,
+  older: { name: string; value: string } | null,
+  paged: boolean,
+  t: UsageMessages,
 ): string {
+  const link = (query: URLSearchParams, label: string, rel = "") =>
+    `<a class="btn secondary small" href="${escapeHtml(query.size ? `${path}?${query}` : path)}"${rel}>${escapeHtml(label)}</a>`;
   const links: string[] = [];
-  const params = filterParams(filter);
-  if (cursor)
-    links.push(
-      `<a class="btn secondary small" href="${escapeHtml(`${path}?${params}`)}">Newest</a>`,
-    );
-  if (next) {
-    params.set("cursor", next);
-    links.push(
-      `<a class="btn secondary small" href="${escapeHtml(`${path}?${params}`)}" rel="next">Older</a>`,
-    );
+  if (paged) links.push(link(params, t.newest));
+  if (older) {
+    const next = new URLSearchParams(params);
+    next.set(older.name, older.value);
+    links.push(link(next, t.older, ' rel="next"'));
   }
   return links.length ? `<div class="pager">${links.join("")}</div>` : "";
 }

@@ -329,7 +329,7 @@ export interface UsageFilter {
   status?: UsageStatus;
   command?: string;
   task?: string;
-  /** Substring of command, model, provider or error code. */
+  /** Substring of command, model, provider or error code, or an exact run, trace, job, operation or history id. */
   q?: string;
 }
 

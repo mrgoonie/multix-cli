@@ -1,39 +1,52 @@
 /**
- * One run's trace: span waterfall, every recorded fact, adjustments (with a
- * form to add one) and, when captured, the redacted stderr tail behind a
- * POST (reading it is logged).
+ * One run's trace: timeline, every recorded fact, adjustments (with a form
+ * to add one) and, when captured, the redacted stderr tail behind a POST
+ * (reading it is logged).
  */
 
 import { escapeHtml } from "../http-responses.js";
 import type { EventDetail } from "../usage/usage-service.js";
 import type { UsageEvent, UsageSpan } from "../usage/usage-types.js";
-import { type PageNotice, dashboardShell, hidden } from "./dashboard-nav.js";
+import type { UsageMessages } from "./i18n-usage-en.js";
+import { messagesFor } from "./i18n.js";
 import { spanWaterfall } from "./svg-charts.js";
 import {
-  EST_HTML,
   bytesText,
   count,
   durationText,
+  estHtml,
   eventCostHtml,
   money,
   statusHtml,
-  utcTime,
+  timeText,
+  zoneLabel,
 } from "./usage-format.js";
+import {
+  type UsagePageContext,
+  dataTable,
+  hidden,
+  selectOptions,
+  usageShell,
+} from "./usage-shell.js";
+
+const DAY = 86_400_000;
 
 export interface TraceView {
-  csrf: string;
   detail: EventDetail;
+  /** Minutes east of UTC for the shown times. */
+  tz: number;
   /** Set on the response to "Show debug log" only. */
   debugLog?: string | null;
-  notice?: PageNotice;
-}
-
-function fact(label: string, valueHtml: string): string {
-  return `<dt>${escapeHtml(label)}</dt><dd>${valueHtml}</dd>`;
 }
 
 const text = (v: string | number | null | undefined) =>
   v === null || v === undefined || v === "" ? "–" : escapeHtml(String(v));
+const mono = (v: string | null) => (v ? `<span class="mono">${escapeHtml(v)}</span>` : "–");
+
+/** `<dl>` rows; values are trusted markup. */
+function facts(rows: Array<[label: string, valueHtml: string]>): string {
+  return `<dl class="facts">${rows.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("")}</dl>`;
+}
 
 function spansOf(e: UsageEvent): UsageSpan[] {
   if (e.spans.length > 0) return e.spans;
@@ -41,147 +54,198 @@ function spansOf(e: UsageEvent): UsageSpan[] {
   return [];
 }
 
-function costFacts(e: UsageEvent): string {
-  const reported = e.actualCostUsd === null ? "–" : escapeHtml(money(e.actualCostUsd));
-  const estimated =
-    e.estimatedCostUsd === null ? "–" : `${escapeHtml(money(e.estimatedCostUsd))}${EST_HTML}`;
-  const rate = [e.rateSource, e.rateVersion, e.rateEffective ? `from ${e.rateEffective}` : null]
-    .filter(Boolean)
-    .join(" · ");
-  return [
-    fact("Cost", eventCostHtml(e)),
-    fact("Provider-reported / billed", reported),
-    fact("Estimated", estimated),
-    fact("Adjustments", e.adjustmentUsd === 0 ? "–" : escapeHtml(money(e.adjustmentUsd))),
-    fact("Provenance", text(e.provenance.replace("_", " "))),
-    fact("Rate card", text(rate)),
-    fact(
-      "Charge state",
-      e.chargeState === "uncertain"
-        ? `<span class="unknown">uncertain</span> <small class="muted">(may or may not be billed)</small>`
-        : text(e.chargeState.replace("_", " ")),
-    ),
-  ].join("");
-}
-
-function usageFacts(e: UsageEvent): string {
-  const tokens =
-    e.tokensTotal === null && e.tokensInput === null && e.tokensOutput === null
-      ? "–"
-      : `${count(e.tokensInput)} in · ${count(e.tokensOutput)} out${e.tokensThinking !== null ? ` · ${count(e.tokensThinking)} thinking` : ""}${e.tokensTotal !== null ? ` · ${count(e.tokensTotal)} total` : ""}`;
-  const credits =
-    e.credits === null
-      ? "–"
-      : `${count(e.credits)}${e.creditsUnit ? ` ${escapeHtml(e.creditsUnit)}` : ""}`;
-  const http =
-    e.httpRequests === null
-      ? "–"
-      : `${count(e.httpRequests)} requests · ${count(e.httpErrors)} errors · ${escapeHtml(durationText(e.httpMs))}`;
-  const metrics = Object.entries(e.metrics)
-    .map(([k, v]) => `${escapeHtml(k)}=${escapeHtml(String(v))}`)
-    .join(", ");
-  return [
-    fact("Tokens", tokens),
-    fact("Characters", count(e.characters)),
-    fact("Audio seconds", count(e.audioSeconds)),
-    fact("Credits", credits),
-    fact("HTTP", http),
-    fact("Metrics", metrics || "–"),
-  ].join("");
-}
-
-function outputsTable(e: UsageEvent): string {
-  if (e.outputs.length === 0) return `<p class="muted">No outputs recorded.</p>`;
-  const rows = e.outputs
-    .map(
-      (o) =>
-        `<tr><td class="wrap">${escapeHtml(o.name)}</td><td>${text(o.mime)}</td><td class="num">${escapeHtml(bytesText(o.bytes))}</td><td class="num">${o.durationS === undefined ? "–" : escapeHtml(`${o.durationS} s`)}</td><td>${o.stored === undefined ? "–" : o.stored ? "yes" : "no"}</td><td class="mono wrap">${text(o.sha256)}</td></tr>`,
-    )
-    .join("");
-  return `<div class="scroll"><table class="data"><thead><tr><th scope="col">Name</th><th scope="col">MIME</th><th scope="col" class="num">Size</th><th scope="col" class="num">Length</th><th scope="col">Stored</th><th scope="col">SHA-256</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-}
-
-function adjustmentsCard(view: TraceView): string {
-  const { event, adjustments } = view.detail;
-  const rows = adjustments
-    .map(
-      (a) =>
-        `<tr><td>${escapeHtml(utcTime(a.createdAt))}</td><td>${escapeHtml(a.kind)}</td><td class="num">${escapeHtml(money(a.amountUsd))}</td><td class="wrap">${escapeHtml(a.reason)}</td><td class="wrap"><small class="muted">${escapeHtml(a.actor)}</small></td></tr>`,
-    )
-    .join("");
-  const list = rows
-    ? `<div class="scroll"><table class="data"><thead><tr><th scope="col">When (UTC)</th><th scope="col">Kind</th><th scope="col" class="num">Amount</th><th scope="col">Reason</th><th scope="col">By</th></tr></thead><tbody>${rows}</tbody></table></div>`
-    : `<p class="muted">No adjustments.</p>`;
-  return `<section class="card"><h2>Adjustments</h2>${list}
-<form method="post" action="/dashboard/traces/${encodeURIComponent(event.id)}/adjustments" style="margin-top:12px">${hidden("csrf", view.csrf)}
-<div class="form-grid">
-<label>Kind<select name="kind"><option value="refund">Refund (lowers the cost)</option><option value="correction">Correction (+ or −)</option><option value="billed">Billed amount (replaces the cost)</option></select></label>
-<label>Amount (USD)<input type="number" name="amount_usd" step="any" required></label>
-<label>Reason<input type="text" name="reason" required maxlength="200" placeholder="Invoice 2026-10, refund for failed run"></label>
-</div><button class="btn small">Add adjustment</button></form></section>`;
-}
-
-function debugCard(view: TraceView): string {
-  const { event, hasDebugLog } = view.detail;
-  if (view.debugLog !== undefined) {
-    const log =
-      view.debugLog === null
-        ? `<p class="muted">The debug log is no longer available (it expired or capture was turned off).</p>`
-        : `<pre>${escapeHtml(view.debugLog)}</pre>`;
-    return `<section class="card"><h2>Debug log</h2><p class="muted"><small>Redacted stderr tail. This view was recorded in Activities.</small></p>${log}</section>`;
-  }
-  if (!hasDebugLog) return "";
-  return `<section class="card"><h2>Debug log</h2><p class="muted"><small>A redacted stderr tail was captured for this run (kept 7 days). Opening it is recorded in Activities.</small></p>
-<form method="post" action="/dashboard/traces/${encodeURIComponent(event.id)}/debug-log">${hidden("csrf", view.csrf)}<button class="btn secondary small">Show debug log</button></form></section>`;
-}
-
-export function tracePage(view: TraceView): string {
-  const e = view.detail.event;
+function runFacts(e: UsageEvent, tz: number, t: UsageMessages): string {
+  const f = t.trace.facts;
   const model =
     e.modelResolved && e.modelRequested && e.modelResolved !== e.modelRequested
       ? `${escapeHtml(e.modelRequested)} → ${escapeHtml(e.modelResolved)}`
       : text(e.modelResolved ?? e.modelRequested);
-  const run = [
-    fact("Status", statusHtml(e.status)),
-    fact(
-      "Error",
-      e.errorCode || e.errorReason
-        ? `${text(e.errorCode)}${e.errorReason ? ` <small class="muted">${escapeHtml(e.errorReason)}</small>` : ""}`
+  const error =
+    e.errorCode || e.errorReason
+      ? `${text(e.errorCode)}${e.errorReason ? ` <small class="muted" lang="en">${escapeHtml(e.errorReason)}</small>` : ""}`
+      : "–";
+  return facts([
+    [f.status, statusHtml(e.status, t)],
+    [f.error, error],
+    [f.command, mono(e.command)],
+    [f.task, text(e.task)],
+    [f.provider, text(e.provider)],
+    [f.model, model],
+    [f.source, text(t.sources[e.source] ?? e.source)],
+    [f.client, text(e.clientId)],
+    [f.project, text(e.project)],
+    [f.started, text(timeText(e.startedAt, tz))],
+    [f.running, text(timeText(e.runningAt, tz))],
+    [f.finished, text(timeText(e.finishedAt, tz))],
+    [f.duration, text(durationText(e.durationMs))],
+    [f.attempt, text(e.attempt)],
+    [f.outputs, `${count(e.outputCount)} · ${escapeHtml(bytesText(e.outputBytes))}`],
+    [f.eventId, mono(e.id)],
+    [f.traceId, mono(e.traceId)],
+    [f.operationId, mono(e.operationId)],
+    [f.jobId, mono(e.jobId)],
+    [f.historyId, mono(e.historyId)],
+    [f.providerIds, mono(e.providerIds.join(", "))],
+  ]);
+}
+
+function costFacts(e: UsageEvent, t: UsageMessages): string {
+  const m = t.trace;
+  const f = m.facts;
+  const rate = [e.rateSource, e.rateVersion, e.rateEffective ? m.rateFrom(e.rateEffective) : null]
+    .filter(Boolean)
+    .join(" · ");
+  return facts([
+    [
+      f.charge,
+      `${text(m.charge[e.chargeState])}${e.chargeState === "uncertain" ? ` <small class="unknown">${escapeHtml(t.uncertainHelp)}</small>` : ""}`,
+    ],
+    [f.reported, e.actualCostUsd === null ? "–" : text(money(e.actualCostUsd))],
+    [
+      f.estimated,
+      e.estimatedCostUsd === null ? "–" : `${text(money(e.estimatedCostUsd))}${estHtml(t)}`,
+    ],
+    [
+      f.quote,
+      e.quote
+        ? text(m.quote(money(e.quote.expectedUsd), money(e.quote.highUsd), e.quote.proven))
         : "–",
-    ),
-    fact("Command", `<span class="mono">${escapeHtml(e.command)}</span>`),
-    fact("Provider", text(e.provider)),
-    fact("Model (requested → resolved)", model),
-    fact("Source", text(e.source)),
-    fact("Client", text(e.clientId)),
-    fact("Project", text(e.project)),
-    fact("Started (UTC)", text(utcTime(e.startedAt))),
-    fact("Running (UTC)", text(utcTime(e.runningAt))),
-    fact("Finished (UTC)", text(utcTime(e.finishedAt))),
-    fact("Duration", text(durationText(e.durationMs))),
-    fact("Attempt", text(e.attempt)),
-    fact("Event id", `<span class="mono">${escapeHtml(e.id)}</span>`),
-    fact("Trace id", `<span class="mono">${escapeHtml(e.traceId)}</span>`),
-    fact("Job id", e.jobId ? `<span class="mono">${escapeHtml(e.jobId)}</span>` : "–"),
-    fact("History id", e.historyId ? `<span class="mono">${escapeHtml(e.historyId)}</span>` : "–"),
-    fact(
-      "Provider ids",
-      e.providerIds.length
-        ? `<span class="mono">${e.providerIds.map(escapeHtml).join(", ")}</span>`
-        : "–",
-    ),
-    fact("Outputs", `${count(e.outputCount)} · ${escapeHtml(bytesText(e.outputBytes))}`),
-  ].join("");
-  const body = `<p><a href="/dashboard/traces">← All traces</a></p>
-<h1 class="mono">${escapeHtml(e.command)}</h1>
-<p class="muted">${statusHtml(e.status)} · ${escapeHtml(utcTime(e.startedAt))} UTC · cost ${eventCostHtml(e)}</p>
-<section class="card"><h2>Timeline</h2>${spanWaterfall(spansOf(e), `Timeline of run ${e.id}`)}</section>
+    ],
+    [f.adjustments, e.adjustmentUsd === 0 ? "–" : text(money(e.adjustmentUsd))],
+    [f.provenance, text(m.provenance[e.provenance])],
+    [f.rate, text(rate)],
+  ]);
+}
+
+function usageFacts(e: UsageEvent, t: UsageMessages): string {
+  const m = t.trace;
+  const f = m.facts;
+  const tokens =
+    e.tokensTotal === null && e.tokensInput === null && e.tokensOutput === null
+      ? null
+      : [
+          m.tokens(count(e.tokensInput), count(e.tokensOutput)),
+          e.tokensThinking === null ? "" : m.tokensThinking(count(e.tokensThinking)),
+          e.tokensTotal === null ? "" : m.tokensTotal(count(e.tokensTotal)),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+  const credits =
+    e.credits === null ? null : `${count(e.credits)}${e.creditsUnit ? ` ${e.creditsUnit}` : ""}`;
+  const http =
+    e.httpRequests === null
+      ? null
+      : m.http(count(e.httpRequests), count(e.httpErrors), durationText(e.httpMs));
+  const metrics = Object.entries(e.metrics)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(", ");
+  return facts([
+    [f.tokens, text(tokens)],
+    [f.characters, count(e.characters)],
+    [f.audioSeconds, count(e.audioSeconds)],
+    [f.credits, text(credits)],
+    [f.http, text(http)],
+    [f.metrics, text(metrics)],
+  ]);
+}
+
+function outputsTable(e: UsageEvent, t: UsageMessages): string {
+  const m = t.trace;
+  if (e.outputs.length === 0) return `<p class="muted">${escapeHtml(m.noOutputs)}</p>`;
+  const rows = e.outputs
+    .map(
+      (o) =>
+        `<tr><td class="wrap">${escapeHtml(o.name)}</td><td>${text(o.mime)}</td><td class="num">${escapeHtml(bytesText(o.bytes))}</td><td class="num">${o.durationS === undefined ? "–" : escapeHtml(`${o.durationS} s`)}</td><td>${o.stored === undefined ? "–" : escapeHtml(o.stored ? m.yes : m.no)}</td><td class="mono wrap">${text(o.sha256)}</td></tr>`,
+    )
+    .join("");
+  const c = m.outputColumns;
+  return dataTable(
+    m.outputs,
+    [c.name, c.mime, { num: c.size }, { num: c.length }, c.stored, c.hash],
+    rows,
+  );
+}
+
+function adjustmentsCard(view: TraceView, csrf: string, t: UsageMessages): string {
+  const m = t.trace;
+  const { event, adjustments } = view.detail;
+  const rows = adjustments
+    .map(
+      (a) =>
+        `<tr><td>${escapeHtml(timeText(a.createdAt, view.tz))}</td><td>${escapeHtml(m.kinds[a.kind] ?? a.kind)}</td><td class="num">${escapeHtml(money(a.amountUsd))}</td><td class="wrap">${escapeHtml(a.reason)}</td><td class="wrap"><small class="muted">${escapeHtml(a.actor)}</small></td></tr>`,
+    )
+    .join("");
+  const c = m.adjustmentColumns;
+  const list = rows
+    ? dataTable(m.adjustments, [c.when, c.kind, { num: c.amount }, c.reason, c.by], rows)
+    : `<p class="muted">${escapeHtml(m.noAdjustments)}</p>`;
+  const kinds = Object.entries(m.kindOptions);
+  return `<section class="card"><h2>${escapeHtml(m.adjustments)}</h2>${list}
+<form method="post" action="/dashboard/traces/${encodeURIComponent(event.id)}/adjustments">${hidden("csrf", csrf)}
+<div class="form-grid">
+<label>${escapeHtml(c.kind)}<select name="kind">${selectOptions(kinds, "refund")}</select></label>
+<label>${escapeHtml(m.amount)}<input type="number" name="amount_usd" step="any" required></label>
+<label>${escapeHtml(m.reason)}<input type="text" name="reason" required maxlength="200" placeholder="${escapeHtml(m.reasonHint)}"></label>
+</div><button class="btn small">${escapeHtml(m.addAdjustment)}</button></form></section>`;
+}
+
+function debugCard(view: TraceView, csrf: string, t: UsageMessages): string {
+  const m = t.trace;
+  const { event, hasDebugLog } = view.detail;
+  const card = (intro: string, body: string) =>
+    `<section class="card"><h2>${escapeHtml(m.debugTitle)}</h2><p class="card-intro">${escapeHtml(intro)}</p>${body}</section>`;
+  if (view.debugLog === null) return card(m.debugGone, "");
+  if (view.debugLog !== undefined) {
+    return card(m.debugShown, `<pre>${escapeHtml(view.debugLog)}</pre>`);
+  }
+  if (!hasDebugLog) return "";
+  return card(
+    m.debugOffer,
+    `<form method="post" action="/dashboard/traces/${encodeURIComponent(event.id)}/debug-log">${hidden("csrf", csrf)}<button class="btn secondary small">${escapeHtml(m.debugShow)}</button></form>`,
+  );
+}
+
+/** Runs that share the trace (one workflow run) are found by its id near this run's start. */
+function relatedLink(e: UsageEvent, t: UsageMessages): string {
+  if (e.traceId === e.id || e.traceId === e.jobId) return "";
+  const params = new URLSearchParams({
+    from: new Date(e.startedAt - 2 * DAY).toISOString(),
+    to: new Date(e.startedAt + 2 * DAY).toISOString(),
+    q: e.traceId,
+  });
+  return ` · <a href="${escapeHtml(`/dashboard/traces?${params}`)}">${escapeHtml(t.trace.related)}</a>`;
+}
+
+const allTraces = (t: UsageMessages) =>
+  `<p><a href="/dashboard/traces">← ${escapeHtml(t.trace.all)}</a></p>`;
+
+export function tracePage(ctx: UsagePageContext, view: TraceView): string {
+  const t = messagesFor(ctx.prefs.lang).usage;
+  const m = t.trace;
+  const e = view.detail.event;
+  return usageShell(
+    ctx,
+    "traces",
+    { title: e.command, before: allTraces(t) },
+    `<p>${statusHtml(e.status, t)} · ${escapeHtml(timeText(e.startedAt, view.tz))} ${zoneLabel(view.tz)} · ${eventCostHtml(e, t)}${relatedLink(e, t)}</p>
+<section class="card"><h2>${escapeHtml(m.timeline)}</h2>${spanWaterfall(spansOf(e), m.timelineChart(e.id), t)}</section>
 <div class="grid2">
-<section class="card"><h2>Run</h2><dl class="facts">${run}</dl></section>
-<section class="card"><h2>Cost</h2><dl class="facts">${costFacts(e)}</dl><h2 style="margin-top:16px">Usage</h2><dl class="facts">${usageFacts(e)}</dl></section>
+<section class="card"><h2>${escapeHtml(m.run)}</h2>${runFacts(e, view.tz, t)}</section>
+<div><section class="card"><h2>${escapeHtml(m.cost)}</h2>${costFacts(e, t)}</section>
+<section class="card"><h2>${escapeHtml(m.usage)}</h2>${usageFacts(e, t)}</section></div>
 </div>
-<section class="card" style="margin-top:16px"><h2>Outputs</h2>${outputsTable(e)}</section>
-${adjustmentsCard(view)}
-${debugCard(view)}`;
-  return dashboardShell(`Trace ${e.id}`, "traces", body, view.notice);
+<section class="card"><h2>${escapeHtml(m.outputs)}</h2>${outputsTable(e, t)}</section>
+${adjustmentsCard(view, ctx.csrf, t)}
+${debugCard(view, ctx.csrf, t)}`,
+  );
+}
+
+export function traceNotFoundPage(ctx: UsagePageContext): string {
+  const t = messagesFor(ctx.prefs.lang).usage;
+  return usageShell(
+    ctx,
+    "traces",
+    { title: t.trace.notFound, lede: t.trace.notFoundBody, before: allTraces(t) },
+    "",
+  );
 }
