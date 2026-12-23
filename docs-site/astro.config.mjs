@@ -187,6 +187,11 @@ export default defineConfig({
               translations: { vi: "Sử dụng và ngân sách" },
               slug: "guides/usage-and-budgets",
             },
+            {
+              label: "Media library",
+              translations: { vi: "Thư viện media" },
+              slug: "guides/media-library",
+            },
           ],
         },
         {

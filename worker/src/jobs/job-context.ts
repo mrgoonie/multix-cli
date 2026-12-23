@@ -7,7 +7,7 @@
 
 import { linkExpirySeconds } from "../accounts/r2-settings.js";
 import type { AppContext, AppDeps } from "../app-context.js";
-import { usageLedgerFor } from "../app-context.js";
+import { libraryIndexFor, usageLedgerFor } from "../app-context.js";
 import { type WorkerEnv, jobCapsFrom, outputLinkMaxSecondsFrom } from "../config.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { MAX_PRESIGN_SECONDS } from "../storage/r2-client.js";
@@ -50,6 +50,7 @@ export function jobsContextFor(
       return seconds < MAX_PRESIGN_SECONDS ? { ...rest, linkExpirySeconds: seconds } : rest;
     },
     usage: usageLedgerFor(env, deps, userId),
+    library: libraryIndexFor(env, deps, userId),
     source: caller?.source,
     clientId: caller?.clientId,
   };

@@ -56,6 +56,8 @@ trong `security`.
 | `usage` | Đọc `/usage`, `/budgets`, `/activities` và `/balances`, và xuất dữ liệu. |
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
 | `usage:manage` | Mọi thay đổi khác dưới `/usage`, `/budgets` và `/balances`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
+| `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. |
+| `library:write` | Các thay đổi dưới `/library`, như quét file cũ. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -68,6 +70,9 @@ scope đó.
 
 [Các scope về sử dụng](/vi/guides/usage-and-budgets/#rest-api) cũng không được
 tick sẵn. Đừng cấp `usage:manage` cho agent đang bị ngân sách giới hạn chi tiêu.
+
+Các scope của [thư viện media](/vi/guides/media-library/) không được tick sẵn, và
+key tạo trước khi có chúng không có quyền này.
 
 ## Xác thực
 
@@ -124,6 +129,10 @@ Mọi path đều tương đối với `/api/v1`.
 | `PATCH` `DELETE` | `/budgets/{id}` | Thay đổi hoặc xóa một ngân sách. |
 | `GET` | `/activities`, `/activities/verify` | Nhật ký hoạt động của tài khoản, và bước kiểm tra chuỗi mã băm. |
 | `GET`, `POST` | `/balances`, `/balances/refresh` | Số dư nhà cung cấp đã lưu; đọc lại từ nhà cung cấp. |
+| `GET` | `/library` | Trạng thái [thư viện media](/vi/guides/media-library/): số file, job đang được thêm, file không tới được bucket. |
+| `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. Bộ lọc: `q`, `kind`, `provider`, `project`, `job_id`, `limit`, `cursor`. |
+| `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600). |
+| `GET` `POST` | `/library/backfill` | Tiến độ lần quét file cũ gần nhất; bắt đầu hoặc chạy tiếp (`{ "dry_run"?, "directories"? }`). |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
 | `POST` | `/events/subscriptions` | Đăng ký một callback URL nhận sự kiện job; trả về secret ký một lần duy nhất. |
@@ -552,16 +561,20 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `402` | `budget_exceeded` | `POST /jobs` bị từ chối trước khi chạy: một [ngân sách](/vi/guides/usage-and-budgets/#ngân-sách) ở chế độ chặn sẽ bị vượt, hoặc không định giá được job. |
 | `403` | `forbidden` | Tài khoản không còn trong danh sách được phép đăng nhập, hoặc lần chạy workflow không có quyền khớp. |
 | `403` | `insufficient_scope` | API key thiếu [scope](#scope) mà route cần (nêu trong `WWW-Authenticate`). |
-| `404` | `not_found` | Path, job, API key, subscription sự kiện, skill, bản nháp, revision, file, workflow hoặc lần chạy workflow không tồn tại, hoặc thuộc tài khoản khác. |
+| `404` | `not_found` | Path, job, API key, subscription sự kiện, skill, bản nháp, revision, file, workflow, lần chạy workflow hoặc file trong thư viện không tồn tại, hoặc thuộc tài khoản khác. |
 | `405` | `method_not_allowed` | Sai method; header `Allow` liệt kê các method được chấp nhận. |
 | `413` | `payload_too_large` | Body lớn hơn 64 KiB (khoảng 11 MiB với `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body không gửi dưới dạng `application/json`. |
 | `409` | `limit_reached` | Tài khoản đã có 10 subscription sự kiện đang hoạt động. |
 | `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, hoặc quyền workflow nêu revision hay digest mà skill không phục vụ. |
+| `409` | `storage_not_configured` | [Thư viện media](/vi/guides/media-library/) cần nơi lưu đầu ra nhưng chưa cấu hình. |
+| `409` | `storage_disconnected` | File trong thư viện nằm ở bucket không còn là bucket đang kết nối. |
+| `410` | `file_missing` | Bucket không còn file này. |
 | `422` | `storage_check_failed` | Kiểm tra quyền truy cập bucket thất bại (hoặc endpoint không công khai); không có gì được lưu. |
 | `429` | `rate_limited` | Quá nhiều request; thử lại sau số giây trong `Retry-After`. |
 | `429` | `busy` | Đã chạm giới hạn job: số job đang chạy của tài khoản hoặc tổng số job của server, hoặc đã có 5 lần chạy workflow đang hoạt động. Chờ một job hay lần chạy kết thúc (hoặc hủy một cái) thay vì thử lại ngay. |
-| `503` | `unavailable` | Server không có job container, nên không chạy được job, hoặc không có binding sự kiện, nên các route sự kiện bị tắt, hoặc không có kho skill, nên các route skill và workflow bị tắt; hoặc không phân giải được host `callback_url` của subscription mới (thử lại sau `Retry-After`). |
+| `502` | `storage_error` | Bucket không trả lời hoặc từ chối yêu cầu của thư viện media; hãy thử lại, sau đó kiểm tra cấu hình lưu trữ. |
+| `503` | `unavailable` | Thư viện media đang tắt; hoặc server không có job container, nên không chạy được job, hoặc không có binding sự kiện, nên các route sự kiện bị tắt, hoặc không có kho skill, nên các route skill và workflow bị tắt; hoặc không phân giải được host `callback_url` của subscription mới (thử lại sau `Retry-After`). |
 | `500` | `internal` | Lỗi server không lường trước. |
 
 Tập mã lỗi được định nghĩa trong `worker/src/api/api-http.ts`.

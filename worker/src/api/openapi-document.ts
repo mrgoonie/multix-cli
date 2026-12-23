@@ -38,6 +38,7 @@ import {
   RUN_IDLE_EXPIRY_MS,
 } from "../skills/workflow-store.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+import { LIBRARY_PATHS, LIBRARY_SCHEMAS } from "./openapi-library.js";
 import { USAGE_PATHS, USAGE_SCHEMAS } from "./openapi-usage.js";
 
 /** Extra error of the job operations when the server has no job containers. */
@@ -230,7 +231,7 @@ function buildDocument(origin: string): Json {
     info: {
       title: "multix REST API",
       version: "1",
-      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow, and only keys created with a usage scope can use the usage, budget, activity and balance operations. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
+      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow, and only keys created with a usage scope can use the usage, budget, activity and balance operations; the library operations need a library scope. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
     },
     servers: [{ url: `${origin}/api/v1` }],
     security: [{ apiKey: [] }],
@@ -1383,6 +1384,7 @@ function buildDocument(origin: string): Json {
         },
       },
       ...USAGE_PATHS,
+      ...LIBRARY_PATHS,
     },
     components: {
       securitySchemes: {
@@ -1446,6 +1448,7 @@ function buildDocument(origin: string): Json {
       },
       schemas: {
         ...USAGE_SCHEMAS,
+        ...LIBRARY_SCHEMAS,
         Error: {
           type: "object",
           properties: {

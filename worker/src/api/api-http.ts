@@ -15,6 +15,7 @@ import {
   JobNotFoundError,
   LedgerUnavailableError,
 } from "../jobs/job-runner.js";
+import { LibraryError, type LibraryErrorCode } from "../library/library-errors.js";
 import { logEvent, sanitizeText } from "../redaction.js";
 import { SharedReviewError } from "../reviews/shared-review-service.js";
 import { registryRefusal } from "../skills/skill-registry.js";
@@ -37,6 +38,7 @@ export type ApiErrorCode =
   | "unavailable"
   | "storage_check_failed"
   | "budget_exceeded"
+  | LibraryErrorCode
   | "internal";
 
 const SHARED_REVIEW_STATUS: Record<SharedReviewError["reason"], [number, ApiErrorCode]> = {
@@ -116,6 +118,9 @@ export function errorResponse(
 ): Response {
   if (error instanceof ApiError) {
     return apiError(error.status, error.code, error.message, error.headers);
+  }
+  if (error instanceof LibraryError) {
+    return apiError(error.status, error.code, sanitizeText(error.message, secrets));
   }
   if (error instanceof JobNotFoundError) return apiError(404, "not_found", error.message);
   if (error instanceof JobCapacityError) {

@@ -1,0 +1,36 @@
+/**
+ * What can go wrong with a library request. Every client (REST, MCP, CLI,
+ * dashboard) reports the same `code`, so a caller can react to it without
+ * reading the message. An id of another account answers exactly like an id
+ * that does not exist.
+ */
+
+export const LIBRARY_ERRORS = {
+  bad_request: 400,
+  not_found: 404,
+  /** The account has no output storage at all. */
+  storage_not_configured: 409,
+  /** The file is in another bucket than the one configured now. */
+  storage_disconnected: 409,
+  /** The bucket no longer has the file. */
+  file_missing: 410,
+  /** The bucket did not answer, or refused the saved credentials. */
+  storage_error: 502,
+  /** This server has no library, or it is turned off. */
+  unavailable: 503,
+} as const;
+
+export type LibraryErrorCode = keyof typeof LIBRARY_ERRORS;
+
+export class LibraryError extends Error {
+  readonly status: number;
+
+  constructor(
+    readonly code: LibraryErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "LibraryError";
+    this.status = LIBRARY_ERRORS[code];
+  }
+}

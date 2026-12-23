@@ -66,11 +66,12 @@
  *   GET    /api/v1/activities/verify           check the activity log's hash chain
  *   GET    /api/v1/balances                    last stored provider balances
  *   POST   /api/v1/balances/refresh            read live balances with the saved keys
+ *   *      /api/v1/library[/…]                 media library (library-api-handlers.ts)
  *
  * Every authenticated request checks the key, the per-account rate limit
  * shared with /mcp, the sign-in allowlist and then the key's scopes
  * (accounts/api-key-scopes.ts): POST /workflow-authorizations needs
- * `workflows:authorize` and the usage ledger its own scopes, which no key
+ * `workflows:authorize`, the usage ledger and the library their own scopes, which no key
  * holds unless they were chosen at creation. Failed authentication is rate
  * limited per IP.
  */
@@ -87,6 +88,7 @@ import { type AppContext, type AppDeps, usageLedgerFor } from "../app-context.js
 import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
+import { libraryServiceFor } from "../library/library-service.js";
 import { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { type ReviewsContext, reviewsContextFor } from "../reviews/shared-review-service.js";
@@ -116,6 +118,7 @@ import {
   listSubscriptions,
 } from "./event-api-handlers.js";
 import { cancelJob, getCatalog, getJob, getModelCatalog, postJob } from "./job-api-handlers.js";
+import { routeLibrary } from "./library-api-handlers.js";
 import { openApiDocument } from "./openapi-document.js";
 import { routeModelPresets } from "./preset-api-handlers.js";
 import { routeModelNotes, routeModelReviews } from "./review-api-handlers.js";
@@ -321,6 +324,10 @@ async function route(
 
   if (resource === "workflow-runs") {
     return routeWorkflowRuns(workflowManager(app, deps, userId, keys), request, parts.slice(1));
+  }
+
+  if (resource === "library") {
+    return routeLibrary(libraryServiceFor(app, deps, userId), caller, request, parts.slice(1), url);
   }
 
   if (resource && USAGE_RESOURCES.has(resource)) {

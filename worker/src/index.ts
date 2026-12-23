@@ -224,6 +224,7 @@ export function createWorker(deps: AppDeps = {}): ExportedHandler<WorkerEnv> {
 export { AccountEvents } from "./events/account-events.js";
 export { AccountJobQuota } from "./jobs/account-job-quota.js";
 export { MultixJobContainer } from "./jobs/multix-job-container.js";
+export { AccountLibrary } from "./library/account-library.js";
 export { CatalogReviews } from "./reviews/catalog-reviews.js";
 export { AccountSkills } from "./skills/account-skills.js";
 export { AccountUsage } from "./usage/account-usage.js";

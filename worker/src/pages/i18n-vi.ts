@@ -175,6 +175,8 @@ export const VI: Messages = {
       "usage:import": "thêm lượt chạy CLI trên máy (multix history sync), ngoài ra không gì khác",
       "usage:manage":
         "sửa ngân sách, chỉnh chi phí, làm mới số dư và xóa bản ghi sử dụng; đừng cấp cho khóa của agent",
+      "library:read": "xem danh sách và mở tệp trong thư viện media",
+      "library:write": "thêm tệp vào thư viện media",
     },
   },
   clients: {
