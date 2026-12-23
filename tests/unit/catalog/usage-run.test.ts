@@ -206,4 +206,17 @@ describe("mergeRemoteRuns", () => {
     expect(row).toMatchObject({ requests: 3, operations: 2, completed: 2 });
     expect(row?.cost.known_usd).toBeCloseTo(1.0);
   });
+
+  it("lets a status read made here raise the cost of a server job, never lower it", () => {
+    const read = (op: string, usd: number) =>
+      entry({ command: "fal status", cost: { ...paid(op, usd, T0 + 5000), role: "observation" } });
+    const [job] = overTheWire([entry({ cost: paid("fal:job", 0.4) })]);
+    const remote = [{ ...(job as UsageRun), id: "job_1" }];
+    const known = (local: HistoryEntry[]) =>
+      aggregateUsage(mergeRemoteRuns(local, remote).entries, "provider")[0]?.cost.known_usd;
+    expect(known([read("fal:job", 0)])).toBe(0.4);
+    expect(known([read("fal:job", 0.9)])).toBe(0.9);
+    // An operation the server did not submit stays as this machine recorded it.
+    expect(known([entry({ cost: paid("fal:own", 2) }), read("fal:own", 0)])).toBe(0.4);
+  });
 });
