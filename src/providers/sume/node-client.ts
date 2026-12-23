@@ -8,7 +8,8 @@
  */
 
 import { resolveKey, resolveProviderBaseUrl } from "../../core/env-loader.js";
-import { ConfigError, ValidationError } from "../../core/errors.js";
+import { ValidationError } from "../../core/errors.js";
+import { requireKey } from "../../core/required-key.js";
 import { minUploadBytesPerSec } from "../gemini/local-files.js";
 import { SumeClient } from "./client.js";
 import {
@@ -23,13 +24,11 @@ import type { SumeCommandKind } from "./request-plan.js";
 export const [SUME_KEY_ENV] = SUME_ROUTING.keyEnvs;
 
 export function requireSumeKey(): string {
-  const key = resolveKey(SUME_KEY_ENV)?.trim();
-  if (!key) {
-    throw new ConfigError(
-      `${SUME_KEY_ENV} is not set. Create an API key at ${SUME_DASHBOARD_LINK} (Dashboard → API keys)`,
-    );
-  }
-  return key;
+  return requireKey(
+    SUME_KEY_ENV,
+    resolveKey(SUME_KEY_ENV)?.trim(),
+    `${SUME_KEY_ENV} is not set. Create an API key at ${SUME_DASHBOARD_LINK} (Dashboard → API keys)`,
+  );
 }
 
 export function sumeBaseUrl(): string {

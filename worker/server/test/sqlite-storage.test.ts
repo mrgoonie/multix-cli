@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -237,6 +237,28 @@ describe("DurableObjectHost", () => {
       .namespace("BROKEN", Broken as never)
       .getByName("acct-1") as unknown as { read(): Promise<unknown> };
     await expect(stub.read()).rejects.toThrow("database is corrupt");
+  });
+
+  it("starts, and serves every other account, when one account's file is damaged", async () => {
+    const { path, db } = tempDb();
+    const sqlDir = join(path, "..", "accounts");
+    const open = (database: MultixDatabase) => {
+      const host = new DurableObjectHost(database, () => ({}), log, Date.now, sqlDir);
+      const ns = host.namespace("MULTIX_USAGE", AccountUsage as never);
+      return { host, of: (id: string) => ns.getByName(id) as unknown as AccountUsageStub };
+    };
+    const range = { from: 0, to: Date.now() + 1 };
+    const first = open(db);
+    await first.of("alice").importCli([], undefined, "test"); // stores the daily alarm
+    await first.host.stop(100);
+    const dir = join(sqlDir, "MULTIX_USAGE");
+    for (const f of readdirSync(dir)) writeFileSync(join(dir, f), "not a database".repeat(100));
+
+    const second = open(db);
+    expect(second.host.resumeAlarms()).toBe(0);
+    await expect(second.of("alice").summary(range)).rejects.toThrow(/not a database/);
+    expect((await second.of("bob").summary(range)).kpis.jobs).toBe(0);
+    await second.host.stop(100);
   });
 
   it("undoes every write of a failed SQL transaction, nested ones included", () => {

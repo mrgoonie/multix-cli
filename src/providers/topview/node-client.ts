@@ -9,7 +9,7 @@
  */
 
 import { resolveKey, resolveProviderBaseUrl } from "../../core/env-loader.js";
-import { ConfigError } from "../../core/errors.js";
+import { requireKey } from "../../core/required-key.js";
 import { minUploadBytesPerSec } from "../gemini/local-files.js";
 import { TopviewLegacyClient } from "./legacy-client.js";
 import {
@@ -25,9 +25,7 @@ export const [TOPVIEW_API_KEY_ENV] = TOPVIEW_ROUTING.keyEnvs;
 export const [TOPVIEW_PLATFORM_API_KEY_ENV] = TOPVIEW_PLATFORM_ROUTING.keyEnvs;
 
 function required(name: string, where: string): string {
-  const value = resolveKey(name)?.trim();
-  if (!value) throw new ConfigError(`${name} is not set. ${where}`);
-  return value;
+  return requireKey(name, resolveKey(name)?.trim(), `${name} is not set. ${where}`);
 }
 
 export function topviewBaseUrl(): string {

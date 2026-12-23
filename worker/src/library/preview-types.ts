@@ -25,7 +25,7 @@ export type PreviewFamily = (typeof PREVIEW_FAMILIES)[number];
  * the viewers of text read only the beginning. The others need the whole file
  * in the browser's memory.
  */
-const MAX_BYTES: Record<PreviewFamily, number> = {
+export const MAX_PREVIEW_BYTES: Record<PreviewFamily, number> = {
   image: 60 * MIB,
   video: Number.POSITIVE_INFINITY,
   audio: Number.POSITIVE_INFINITY,
@@ -92,7 +92,7 @@ export function previewOf(asset: {
   const stored = baseType(asset.mime);
   const type = GENERIC.has(stored) ? baseType(mimeOfName(asset.name)) : stored;
   const known = Object.hasOwn(TYPES, type) ? TYPES[type] : undefined;
-  if (!known || asset.status !== "ready" || asset.bytes > MAX_BYTES[known[0]]) return null;
+  if (!known || asset.status !== "ready" || asset.bytes > MAX_PREVIEW_BYTES[known[0]]) return null;
   return { family: known[0], type: known[1] };
 }
 

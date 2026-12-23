@@ -16,6 +16,8 @@
  *   GET    /api/v1/catalog[?group=&task=&model=] CLI commands, task routes, verified models
  *   GET    /api/v1/model-catalog[?view=&task=…]  offerings, prices per configuration, comparisons,
  *                                       team/public reviews, recommendations, usage
+ *   GET    /api/v1/model-discovery[?view=&task=…] models providers list now, their schemas, changes
+ *   POST   /api/v1/model-discovery/validate     check an input against a listed model's schema (free)
  *   POST   /api/v1/model-reviews                save a team or public review (yours per offering + use case)
  *   PATCH|DELETE /api/v1/model-reviews/{id}     change or remove your own review
  *   POST   /api/v1/model-notes                  add a team or public use-case note
@@ -88,6 +90,7 @@ import { type AppContext, type AppDeps, usageLedgerFor } from "../app-context.js
 import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
+import { serverDiscovery } from "../jobs/server-discovery.js";
 import { libraryServiceFor } from "../library/library-service.js";
 import { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
@@ -107,6 +110,7 @@ import {
 } from "./account-api-handlers.js";
 import { ApiError, apiError, errorResponse } from "./api-http.js";
 import { BOOTSTRAP_CLAIM_PATH, handleBootstrapClaim } from "./bootstrap-claim.js";
+import { routeModelDiscovery } from "./discovery-api-handlers.js";
 import {
   createSubscription,
   deleteSubscription,
@@ -264,6 +268,12 @@ async function route(
   if (resource === "model-catalog" && !id) {
     if (method !== "GET") methodNotAllowed("GET");
     return getModelCatalog(keys, url, reviewsFor(app, deps, caller, keys));
+  }
+
+  if (resource === "model-discovery") {
+    const discovery = serverDiscovery(app.env, app.fetch as typeof fetch);
+    if (!discovery) throw new ApiError(503, "unavailable", "Discovery is not available");
+    return routeModelDiscovery(discovery, request, parts.slice(1), url);
   }
 
   if (resource === "model-reviews") {

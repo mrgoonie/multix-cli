@@ -31,26 +31,21 @@ export interface ImageGenerationResponse {
 
 export type VideoContentItem =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: { url: string; role?: string } }
-  | { type: "video_url"; video_url: { url: string; role?: string } }
-  | { type: "audio_url"; audio_url: { url: string; role?: string } };
-
-export interface VideoTaskParameters {
-  resolution?: string;
-  duration?: number;
-  aspect_ratio?: string;
-  audio?: boolean;
-  seed?: number;
-  negative_prompt?: string;
-  camera_fixed?: boolean;
-}
+  | { type: "image_url"; image_url: { url: string }; role?: string }
+  | { type: "video_url"; video_url: { url: string }; role?: string }
+  | { type: "audio_url"; audio_url: { url: string }; role?: string };
 
 export interface VideoTaskRequest {
   model: string;
   content: VideoContentItem[];
   /** Generate audio synchronized with the video (models that support it). */
   generate_audio?: boolean;
-  parameters?: VideoTaskParameters;
+  // Structured mode only: BytePlus validates these strictly.
+  resolution?: string;
+  ratio?: string;
+  duration?: number;
+  seed?: number;
+  camera_fixed?: boolean;
 }
 
 export interface VideoTaskResponse {

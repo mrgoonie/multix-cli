@@ -13,6 +13,11 @@ import type { JobIdentity, RunMediaInput, RunPreset, RunRoute, UsageSummary } fr
 
 export const ENVELOPE_SCHEMA = "multix.result/v1";
 
+/** A problem with an output, a warning the command printed, or a key a dry run went on without. */
+export type ResultWarning =
+  | OutputWarning
+  | { code: "LOG_WARNING" | "MISSING_KEY"; message: string };
+
 export interface ResultEnvelope {
   schema: typeof ENVELOPE_SCHEMA;
   ok: boolean;
@@ -37,7 +42,7 @@ export interface ResultEnvelope {
   outputs: OutputFile[];
   /** Library files the run read, with the version each reference named. */
   media_inputs?: RunMediaInput[];
-  warnings?: Array<OutputWarning | { code: "LOG_WARNING"; message: string }>;
+  warnings?: ResultWarning[];
   /** Parsed stdout when the command printed JSON. */
   data?: unknown;
   /** stdout text when it was not JSON (analysis, transcripts, ids). */
@@ -56,6 +61,8 @@ export interface ResultEnvelope {
   cost?: CostReceipt;
   /** The first request a dry run would have sent (query strings and secrets removed). */
   request?: DryRunRequest;
+  /** Variables the dry run went on without; the real run fails with MISSING_KEY until they are set. */
+  missing_keys?: string[];
   history_id?: string;
   /** Commands worth running next, most relevant first. */
   next: string[];

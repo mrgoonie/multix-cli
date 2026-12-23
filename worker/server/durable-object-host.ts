@@ -310,9 +310,17 @@ export class DurableObjectHost {
     for (const row of rows) {
       const ns = this.namespaces.get(row.ns);
       if (!ns) continue;
-      ns.instance(row.id);
-      ns.arm(row.id, Number(row.scheduled_at));
-      armed++;
+      try {
+        ns.arm(row.id, Number(row.scheduled_at));
+        armed++;
+      } catch (error) {
+        // One object with unreadable storage must not keep the server down; its
+        // alarm stays stored for the next start.
+        this.log("error", "durable_object_start_failed", {
+          binding: row.ns,
+          error: error instanceof Error ? error.name : "unknown",
+        });
+      }
     }
     return armed;
   }
@@ -385,7 +393,13 @@ export class DurableObjectNamespaceShim {
         this.host.track(Promise.resolve(promise)).catch(() => undefined);
       },
     } as unknown as DurableObjectState;
-    const object = new this.cls(ctx, this.host.envValue) as Instance["object"];
+    let object: Instance["object"];
+    try {
+      object = new this.cls(ctx, this.host.envValue) as Instance["object"];
+    } catch (error) {
+      storage.sql.close();
+      throw error;
+    }
     inst = { object, gate, storage, alarmAttempts: 0 };
     this.instances.set(name, inst);
     return inst;

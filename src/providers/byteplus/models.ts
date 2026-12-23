@@ -1,11 +1,12 @@
 /**
  * BytePlus ModelArk model registry and defaults.
  * - Seedream 4.0 — image generation (sync, OpenAI-compat /images/generations)
- * - Seedance 2.0 family — async video generation (/contents/generations/tasks)
+ * - Seedance 2.0, 2.5 and 2.6 series — async video generation (/contents/generations/tasks)
  * Sourced from BytePlus ModelArk docs; keep in sync when new model variants ship.
  */
 
 import { envDefault } from "../../core/env-default.js";
+import { ValidationError } from "../../core/errors.js";
 
 export const DEFAULT_BYTEPLUS_BASE_URL = "https://ark.ap-southeast.bytepluses.com/api/v3";
 
@@ -21,19 +22,162 @@ export const BYTEPLUS_ROUTING = {
 } as const;
 
 export const DEFAULT_BYTEPLUS_IMAGE_MODEL = "seedream-4-0-250828";
-/**
- * Seedance 2.0 model IDs as BytePlus documents them for the `model` field
- * (ModelArk model list https://docs.byteplus.com/en/docs/ModelArk/1330310,
- * Seedance 2.0 tutorial https://docs.byteplus.com/en/docs/ModelArk/seedance-2-0,
- * pricing https://docs.byteplus.com/en/docs/ModelArk/model-pricing; read 2026-12-16).
- */
 export const DEFAULT_BYTEPLUS_VIDEO_MODEL = "dreamina-seedance-2-0-260128";
 export const DEFAULT_BYTEPLUS_3D_MODEL = "hyper3d-gen2-260112";
 
-export const BYTEPLUS_VIDEO_MODELS = [
-  { id: "dreamina-seedance-2-0-fast-260128", name: "Seedance 2.0 Fast" },
-  { id: "dreamina-seedance-2-0-260128", name: "Seedance 2.0" },
-] as const;
+export interface BytePlusRefLimits {
+  image: number;
+  video: number;
+  audio: number;
+}
+
+export interface BytePlusVideoModel {
+  /** The model ID BytePlus documents for the `model` field. */
+  id: string;
+  name: string;
+  /** Output resolutions the model takes, lowest first. */
+  resolutions: readonly string[];
+  minSeconds: number;
+  maxSeconds: number;
+  /** Most reference assets one reference-to-video request takes. */
+  refs: BytePlusRefLimits;
+  /**
+   * First-frame and first-last-frame video always keeps the first frame's
+   * aspect ratio: BytePlus fails the task for any ratio but `adaptive`.
+   */
+  framesKeepRatio: boolean;
+}
+
+const SEEDANCE_20 = {
+  minSeconds: 4,
+  maxSeconds: 15,
+  refs: { image: 9, video: 3, audio: 3 },
+  framesKeepRatio: false,
+} as const;
+const SEEDANCE_25 = {
+  minSeconds: 4,
+  maxSeconds: 30,
+  refs: { image: 30, video: 10, audio: 10 },
+  framesKeepRatio: true,
+} as const;
+const SEEDANCE_25_FLASH = { ...SEEDANCE_25, refs: { image: 10, video: 5, audio: 5 } } as const;
+
+/**
+ * Seedance models with the IDs, resolutions, durations and reference limits
+ * BytePlus documents (read 2026-12-23): the model list
+ * https://docs.byteplus.com/en/docs/ModelArk/1330310, the create-task API
+ * https://docs.byteplus.com/en/docs/modelark/create-video-generation-task-api, the
+ * 2.0 tutorial https://docs.byteplus.com/en/docs/ModelArk/seedance-2-0 and the
+ * 2.6/2.5 tutorial https://docs.byteplus.com/en/docs/modelark/seedance-2-6.
+ */
+export const BYTEPLUS_VIDEO_MODELS: readonly BytePlusVideoModel[] = [
+  {
+    id: "dreamina-seedance-2-0-fast-260128",
+    name: "Seedance 2.0 Fast",
+    resolutions: ["480p", "720p"],
+    ...SEEDANCE_20,
+  },
+  {
+    id: "dreamina-seedance-2-0-260128",
+    name: "Seedance 2.0",
+    resolutions: ["480p", "720p", "1080p", "4k"],
+    ...SEEDANCE_20,
+  },
+  {
+    id: "dreamina-seedance-2-0-mini-260615",
+    name: "Seedance 2.0 Mini",
+    resolutions: ["480p", "720p"],
+    ...SEEDANCE_20,
+  },
+  {
+    id: "dreamina-seedance-2-5-260628",
+    name: "Seedance 2.5",
+    resolutions: ["480p", "720p", "1080p", "4k"],
+    ...SEEDANCE_25,
+  },
+  {
+    id: "dreamina-seedance-2-5-flash-261115",
+    name: "Seedance 2.5 Flash",
+    resolutions: ["480p", "720p"],
+    ...SEEDANCE_25_FLASH,
+  },
+  {
+    id: "dreamina-seedance-2-6-261215",
+    name: "Seedance 2.6",
+    resolutions: ["720p", "1080p", "4k"],
+    ...SEEDANCE_25,
+  },
+  {
+    id: "dreamina-seedance-2-6-flash-261215",
+    name: "Seedance 2.6 Flash",
+    resolutions: ["480p", "720p", "1080p"],
+    ...SEEDANCE_25_FLASH,
+  },
+];
+
+/** Reference limits for ids that are not listed above. */
+export const DEFAULT_BYTEPLUS_REF_LIMITS: BytePlusRefLimits = SEEDANCE_20.refs;
+
+/** The listed model, or undefined for an id multix passes through unchecked (an endpoint id). */
+export function findBytePlusVideoModel(id: string): BytePlusVideoModel | undefined {
+  return BYTEPLUS_VIDEO_MODELS.find((m) => m.id === id);
+}
+
+/** `--resolution` when it is omitted: 1080p, or the highest a listed model without 1080p takes. */
+export function defaultBytePlusResolution(model: string): string {
+  const { videoResolution } = BYTEPLUS_DEFAULTS;
+  const resolutions = findBytePlusVideoModel(model)?.resolutions;
+  if (!resolutions || resolutions.includes(videoResolution)) return videoResolution;
+  return resolutions[resolutions.length - 1] ?? videoResolution;
+}
+
+export interface BytePlusVideoSettings {
+  resolution: string;
+  duration: number;
+  aspectRatio: string;
+}
+
+/**
+ * Fill the settings a caller left out and refuse the ones a listed model does
+ * not take, before anything is submitted. In the prompt-flag encoding BytePlus
+ * may ignore an invalid value instead of failing, which would bill a video
+ * nobody asked for. Ids that are not listed pass through unchecked.
+ */
+export function bytePlusVideoSettings(
+  model: string,
+  given: { resolution?: string; duration?: string; aspectRatio?: string },
+  /** True when the request carries a first (and last) frame image. */
+  frames = false,
+): BytePlusVideoSettings {
+  const spec = findBytePlusVideoModel(model);
+  let resolution = given.resolution ?? defaultBytePlusResolution(model);
+  const seconds = given.duration ?? String(BYTEPLUS_DEFAULTS.videoDuration);
+  let duration = Number.parseInt(seconds, 10);
+  const keepsRatio = frames && spec?.framesKeepRatio === true;
+  const aspectRatio =
+    given.aspectRatio ?? (keepsRatio ? "adaptive" : BYTEPLUS_DEFAULTS.videoAspectRatio);
+  if (spec) {
+    resolution = resolution.trim().toLowerCase();
+    if (!spec.resolutions.includes(resolution)) {
+      throw new ValidationError(
+        `${model} does not support --resolution ${resolution}; use ${spec.resolutions.join(", ")}`,
+      );
+    }
+    duration = Number(seconds);
+    const { minSeconds: min, maxSeconds: max } = spec;
+    if (duration !== -1 && !(Number.isInteger(duration) && duration >= min && duration <= max)) {
+      throw new ValidationError(
+        `${model} takes --duration ${min}-${max} (whole seconds) or -1 (the model picks), got ${seconds}`,
+      );
+    }
+    if (keepsRatio && aspectRatio !== "adaptive") {
+      throw new ValidationError(
+        `${model} keeps the first frame's aspect ratio for image-to-video; omit --aspect-ratio or pass adaptive`,
+      );
+    }
+  }
+  return { resolution, duration, aspectRatio };
+}
 
 /**
  * Names older multix versions sent, which BytePlus does not document as model
@@ -97,7 +241,7 @@ export const BYTEPLUS_DEFAULTS = {
 /**
  * Video param encoding mode.
  *   "flags"      — append `--rs 1080p --dur 8 --rt 16:9 ...` inside content[0].text (default)
- *   "structured" — emit top-level `parameters` object
+ *   "structured" — send `resolution`, `ratio`, `duration`, ... as request fields
  * Override via env BYTEPLUS_VIDEO_PARAMS_MODE.
  */
 export type VideoParamsMode = "flags" | "structured";

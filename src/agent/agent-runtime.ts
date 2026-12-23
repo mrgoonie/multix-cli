@@ -25,6 +25,7 @@ import {
 import { ProviderJobFailedError } from "../core/errors.js";
 import { setExternalRunGuard } from "../core/external-run-guard.js";
 import { redactUrlsInText } from "../core/redact.js";
+import { acceptKeyStandIns, missingKeys } from "../core/required-key.js";
 import { costReceiptFor, formatEstimate, formatReceipt, preflightCost } from "./cost-preflight.js";
 import {
   type DryRunRequest,
@@ -40,12 +41,13 @@ import { installOutputFileTracker, producedFiles } from "./output-file-tracker.j
 import {
   ENVELOPE_SCHEMA,
   type ResultEnvelope,
+  type ResultWarning,
   nextForError,
   stdoutPayload,
   stripAnsi,
   suggestedCommands,
 } from "./result-envelope.js";
-import { jobIdentity, run, summarizeUsage } from "./run-state.js";
+import { httpPhases, jobIdentity, run, summarizeUsage } from "./run-state.js";
 
 /**
  * Top-level groups that are agent tooling or setup: never recorded in history,
@@ -337,6 +339,12 @@ export function finalizeRun(input: FinalizeInput): number {
   const jsonExitCode = info?.code === "UNKNOWN" ? input.exitCode || 1 : (info?.exit_code ?? 1);
   const exitCode = !failed ? 0 : run.json ? jsonExitCode : input.exitCode || 1;
 
+  // Keys a dry run went on without: reported, since the real run stops at the first one.
+  const keysNotSet = missingKeys();
+  const keyWarnings: ResultWarning[] = keysNotSet.map((name) => ({
+    code: "MISSING_KEY",
+    message: `${name} is not set; the real run needs it`,
+  }));
   const warnings: OutputWarning[] = [];
   const output = typeof run.options.output === "string" ? run.options.output : undefined;
   const extra = output ? [output] : [];
@@ -380,6 +388,7 @@ export function finalizeRun(input: FinalizeInput): number {
         ms: run.calls.reduce((s, c) => s + c.ms, 0),
       }
     : undefined;
+  const phases = httpPhases();
   const duration = Date.now() - run.startedAt;
   const cost = costReceiptFor({ failed, notSent, historyId, model, usage });
 
@@ -418,6 +427,7 @@ export function finalizeRun(input: FinalizeInput): number {
     const flag = estimateOnly ? "--estimate" : "--dry-run";
     const args = redactArgv(run.argv.filter((a) => a !== flag));
     next.unshift(`multix ${args.map(shellQuote).join(" ")}`);
+    if (keysNotSet.length > 0) next.unshift("multix check");
   }
 
   if (recorded && historyId) {
@@ -454,7 +464,8 @@ export function finalizeRun(input: FinalizeInput): number {
           }
         : {}),
       ...(usage ? { usage } : {}),
-      ...(http ? { http } : {}),
+      ...(http ? { http: { ...http, ...(phases ? { phases } : {}) } } : {}),
+      ...(run.scenes.size === 1 ? { scene: [...run.scenes][0] } : {}),
       ...(run.ids.length ? { provider_ids: run.ids } : {}),
       ...(run.mediaInputs.length ? { media_inputs: run.mediaInputs } : {}),
       ...(cost ? { cost } : {}),
@@ -462,7 +473,7 @@ export function finalizeRun(input: FinalizeInput): number {
   }
 
   if (run.json) {
-    const allWarnings = [...warnings, ...logWarnings()];
+    const allWarnings = [...keyWarnings, ...warnings, ...logWarnings()];
     const { exit_code: _drop, ...error } = info ?? ({} as ErrorInfo);
     const envelope: ResultEnvelope = {
       schema: ENVELOPE_SCHEMA,
@@ -491,6 +502,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(run.budget ? { budget: run.budget } : {}),
       ...(cost ? { cost } : {}),
       ...(input.dryRunRequest ? { request: input.dryRunRequest } : {}),
+      ...(keysNotSet.length ? { missing_keys: keysNotSet } : {}),
       ...(historyId ? { history_id: historyId } : {}),
       next: [...new Set(next)],
       ...(failed
@@ -525,6 +537,7 @@ export function finalizeRun(input: FinalizeInput): number {
         ? `Dry run: would send ${req.method} ${req.url}${req.body ? `\n${JSON.stringify(req.body, null, 2)}` : ""}\n`
         : `Dry run: ${run.command} runs locally; options are valid.\n`,
     );
+    for (const w of keyWarnings) realStderrWrite(`⚠ ${w.message}\n`);
   } else if (cost) {
     const line = formatReceipt(cost);
     if (line) realStderrWrite(line);
@@ -598,6 +611,8 @@ export function installAgentRuntime(
     if (await preflightCost(action.processedArgs)) {
       realExit(finalizeRun({ exitCode: 0, estimateOnly: true }));
     }
+    // After the cost preflight, which prices by what the environment really holds.
+    acceptKeyStandIns(run.dryRun);
   });
   program.hook("postAction", async () => {
     depth--;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { catalogQuery } from "../../src/catalog/catalog-query.js";
 import type { WorkerEnv } from "../src/config.js";
 import { HTML_SECURITY_HEADERS } from "../src/http-responses.js";
+import { LANGS, messagesFor } from "../src/pages/i18n.js";
 import { MODELS_SCRIPT, MODELS_SCRIPT_HASH } from "../src/pages/models-page-script.js";
 import {
   FAL_BOOK_KV_KEY,
@@ -52,6 +53,16 @@ describe("models page data", () => {
     });
     expect(listed?.price_link).toBeUndefined();
     expect(data.rows.some((r) => r.kind === "command" && r.provider === "leonardo")).toBe(true);
+  });
+
+  it("labels every task of every row, so no row is left out of the grouped list", () => {
+    const tasks = new Set(data.rows.flatMap((r) => r.tasks));
+    expect(tasks).toContain("upscale");
+    expect(tasks).toContain("lipsync");
+    for (const lang of LANGS) {
+      const labels: Record<string, string> = messagesFor(lang).models.client.tasks;
+      expect([...tasks].filter((t) => !labels[t])).toEqual([]);
+    }
   });
 
   it("links every row without a price to the provider instead of showing $0", () => {

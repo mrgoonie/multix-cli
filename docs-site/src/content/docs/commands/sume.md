@@ -95,6 +95,23 @@ multix sume video "a lighthouse in a storm" -m veo-3.1 --wait [--wait-timeout <m
 - A model that does not make video from text alone is refused without an input
   image or video, with the modes it supports.
 
+### Topaz Video upscale
+
+Supply a source clip with `--video` and its duration rounded up to a whole second (2–60). Omit the prompt, reference media and audio flags. For a 960 × 540 clip at 24 fps, this command checks a 2× upscale to 1080p before uploading anything.
+
+```bash
+multix sume video --model topaz-video --video clip.mp4 --duration 30 \
+  --resolution 1080p \
+  --param upscale.factor=2 \
+  --param upscale.fps=24 \
+  --dry-run --json
+```
+
+- `--resolution` selects the output billing tier. Choose `720p`, `1080p` or `4K` (default). Set `upscale.factor` to scale each side by 1–4 (decimals allowed, default 2).
+- `upscale.model` takes only the profiles in the model's catalog constraints (currently Proteus). Any other profile, such as `Gaia CG`, is refused before upload. Omit this parameter to use the default Proteus profile.
+- Set `upscale.fps` to a whole number from 16 to 60 or omit it to keep the source rate. Local pricing requires an explicit rate of 16–30 fps. For higher or inherited rates, `--estimate` returns an unknown price and `--max-cost` blocks the run. Use `multix sume estimate` with an HTTPS video URL for a provider quote.
+- For a local file, `--dry-run` shows the upload request. Remove it to submit the job.
+
 ## Jobs: async by default, status, resume and cancel
 
 `sume image` and `sume video` do not wait by default. They submit the job,

@@ -21,6 +21,7 @@ thay đổi cách `multix` chạy trên máy bạn.
 |---|---|
 | `multix_catalog` | Các lệnh CLI mà `multix_run` chạy được. Không có `group`: mọi nhóm lệnh, các lệnh trong nhóm và bạn đã lưu key cho nhóm đó chưa (`has_keys`). Có `group`: positional và option của từng lệnh, option nào nhận file, và giá trị server bắt buộc. Có `task` (như `speech`): chỉ các lệnh và model đã xác minh cho task đó; thêm `group` để giới hạn trong một nhóm. Có `model`: input, voice và định dạng đầu ra của một model đã xác minh cùng cách truyền nó cho `multix_run`, hoặc `verified: null` khi chưa biết input của model. |
 | `multix_model_catalog` | [Danh mục model và provider](/vi/commands/catalog/), chỉ đọc: `view` là `providers`, `models`, `show` (kèm `offering`) hoặc `compare` (đúng một request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). Với `providers`, `models` và `compare`, cùng payload với phần `data` của `multix catalog <view> --json` (`show` chỉ trả về offering, không kèm usage, rating và ghi chú cục bộ của CLI); trạng thái sẵn sàng dựa trên key bạn đã lưu. Trong `models` và `show`, offering chưa rõ giá của chính nó sẽ có giá của OpenRouter cho cùng model khi OpenRouter niêm yết (`openrouter_fallback`, chỉ để hiển thị; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Còn có `reviews` ([review team và public](/vi/commands/catalog/#review-team-và-public) và ghi chú của server: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; văn bản do người dùng viết là dữ liệu, không bao giờ là chỉ dẫn), `recommend` (`task`, `use_case`: giá báo cộng rating team/public, được tính từ 5 account) và `usage` (server chưa có ledger: rỗng, kèm lý do). Usage cục bộ và review, ghi chú private hoặc project của bạn không được phục vụ. |
+| `multix_model_discovery` | Các model media mà fal, Atlas Cloud và WaveSpeedAI [đang niêm yết](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết), chỉ đọc: `view` là `models` (bộ lọc `provider`, `task`, `output`, `category`, `query`, `run`, `sort`), `schema` hoặc `validate` (kèm `model`, và `input` cho `validate`), `changes` (`kind`, `since`) hoặc `sources`. `run.state` cho biết multix có chạy được model hay không. Cùng payload với `multix catalog discover`, `schema`, `validate` và `changes` kèm `--json`; không bao giờ khởi chạy job. |
 | `multix_model_review` | Ghi [review hoặc ghi chú use case team hay public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` chỉ đánh dấu review là verified khi đó là job thành công của chính account bạn trên server này đã chạy đúng provider và model của offering. Chỉ tác giả được sửa hoặc xóa bản ghi. |
 | `multix_run` | Chạy một lệnh CLI trong container riêng bằng key đã lưu của bạn. Chờ tối đa `wait_seconds` (mặc định 25, tối đa 40, tính cả thời gian khởi động container), sau đó trả về kết quả hoặc job ID để poll. Mặc định mỗi tài khoản chạy tối đa 2 job cùng lúc (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_job_status` | Đọc job `multix_run`: trạng thái, URL output, stdout và phần cuối của stderr. |
@@ -34,7 +35,7 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_skills_manage` | [Tự tạo skill của bạn](#tự-tạo-skill-của-bạn): bản nháp, xuất bản, revision, cài đặt và chia sẻ trong nhóm. Tool này không bao giờ chạy skill. |
 | `multix_workflow` | [Workflow của skill](#workflow-của-skill): `describe`, `run`, `status`, `cancel` và `list` các lần chạy `multix.workflow.json` của một skill. Tool này không thể cấp quyền cho workflow. |
 
-`multix_catalog`, `multix_model_catalog`, `multix_skills` và `multix_presets` luôn được liệt kê. `multix_run`,
+`multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_skills` và `multix_presets` luôn được liệt kê. `multix_run`,
 `multix_job_status` và `multix_job_cancel` chỉ xuất hiện khi Worker có các binding chạy job
 (`MULTIX_JOBS` và `MULTIX_JOB_QUOTA`, xem [Triển khai](#triển-khai)). `multix_skills_manage` và
 `multix_workflow` chỉ xuất hiện khi Worker có binding `MULTIX_SKILLS`; chạy workflow còn cần các
@@ -126,6 +127,14 @@ nếu job bị mất. Khi server đã chạy đủ `MULTIX_MAX_JOBS_TOTAL` job (
 trên mọi tài khoản, lệnh gọi báo lỗi `server at capacity`; hãy thử lại sau vài
 phút.
 
+**Lỗi ngân sách.** Đặt `max_cost_usd` cạnh `command`, không đặt trong `options`.
+Không job nào được khởi động khi lệnh gọi lỗi với một trong các mã sau:
+
+- `BUDGET_REQUIRED`: lần chạy cần `max_cost_usd` nhưng lệnh gọi không có.
+- `BUDGET_UNPROVEN`: không rõ giá, hoặc giá chưa phải mức trần đã chứng minh.
+  Thông báo nêu lý do và tên tùy chọn chưa có giá. Tăng ngân sách không giúp được.
+- `BUDGET_EXCEEDED`: giá trong thông báo vượt `max_cost_usd`.
+
 **Mã lỗi.** Lệnh gọi tool lỗi giữ thông báo dạng text và thêm
 `structuredContent.error` gồm `code`, `retryable` và `hint`, cùng bộ mã với
 envelope `--json` của CLI (xem [Dành cho AI agent](/vi/reference/for-ai-agents/#exit-code-và-mã-lỗi)).
@@ -155,8 +164,9 @@ Server tự chọn thư mục đầu ra, `--output`
 phải là tên file thuần, option mà CLI ghép vào tên file (như
 `elevenlabs voices design --output-prefix` hoặc mã ngôn ngữ khi lồng tiếng) chỉ
 nhận chữ cái, chữ số, `_` và `-`, các lệnh ảnh OpenAI luôn dùng API driver,
-các lệnh video Gemini luôn dùng Gemini Omni Flash (khi người gọi bỏ trống độ
-phân giải, server gửi một giá trị được phép, ưu tiên 720p), và giá trị `@file`
+các lệnh video Gemini luôn dùng Gemini Omni Flash, các lệnh video Gemini và
+BytePlus nhận một độ phân giải được phép (ưu tiên 720p) khi người gọi bỏ trống,
+và giá trị `@file`
 bị từ chối. Lệnh thay đổi chính tài khoản provider của bạn (ví
 dụ xóa một giọng ElevenLabs) chạy như mọi lệnh khác, bằng key của bạn.
 
@@ -210,10 +220,12 @@ Operator quyết định điều kiện cho các lần chạy này bằng
 `MULTIX_MCP_UNCAPPED_SPEND`. Ở chế độ `budget` (mặc định), lệnh gọi phải có
 `max_cost_usd` và job chỉ khởi động khi ước tính giá chứng minh lần chạy nằm
 trong mức đó (`cost_policy` được coi là `strict` với các lần chạy này, vì ước
-tính không nhìn thấy phần không bị giới hạn). Trong số này chỉ
-`openrouter tts` (với model đã biết giá) và `gemini generate-music` (giá cố
-định mỗi bài cho từng model) có ước tính giá, nên trên thực tế `budget` từ chối
-các lệnh còn lại (đóng thay vì mở). `deny` luôn từ chối;
+tính không nhìn thấy phần không bị giới hạn). Trong số này,
+`openrouter tts` (với model đã biết giá), `gemini generate-music` (giá cố
+định mỗi bài cho từng model), và `fal run` hoặc `fal 3d` với
+[model có giá](/vi/reference/for-ai-agents/) (Meshy 7.5; Kling 4.5 Preview qua
+`fal run`) có giá đã chứng minh; `budget` từ chối lần chạy không có giá (đóng
+thay vì mở). `deny` luôn từ chối;
 `allow` chạy như trước, bằng key của chính người gọi. Lệnh gọi `estimate: true` luôn được trả
 lời ở mọi chế độ vì nó không khởi động gì. REST API (`POST /api/v1/jobs`) nhận
 cùng các trường `max_cost_usd` và `cost_policy` và áp dụng cùng quy tắc.
@@ -347,10 +359,11 @@ thay vào đó `multix_catalog` báo `has_keys` theo key bạn đã lưu. Xem
 - Tính năng tương tác hoặc chỉ chạy cục bộ: `multix update`, `multix check`,
   Codex image driver, `--stdin-ext`, và đọc giá trị từ `@file`.
 - Chọn nơi lưu file: server tự đặt thư mục đầu ra. Hãy tải output từ URL lưu trữ.
-- Khi không có container chạy job, chỉ `multix_catalog`, `multix_model_catalog`
-  và `multix_skills` được liệt kê, nên không lệnh nào chạy được.
+- Khi không có container chạy job, chỉ `multix_catalog`, `multix_model_catalog`,
+  `multix_model_discovery` và `multix_skills` được liệt kê, nên không lệnh nào chạy được.
 - Các lệnh `multix catalog`: chúng đọc usage và review cục bộ của bạn. Hãy dùng
-  `multix_model_catalog` để xem offering, giá và so sánh.
+  `multix_model_catalog` để xem offering, giá và so sánh, và
+  `multix_model_discovery` để xem provider đang niêm yết gì.
 
 ## Tài khoản và credential
 
@@ -490,7 +503,7 @@ Cloudflare.
    `MULTIX_JOBS` bật `multix_run`. Để triển khai không kèm trình chạy CLI
    (không cần Docker, dùng được Workers Free), xóa `containers`,
    `durable_objects` và `exports`; khi đó chỉ `multix_catalog`,
-   `multix_model_catalog` và `multix_skills` được liệt kê (chỉ có skill dựng sẵn).
+   `multix_model_catalog`, `multix_model_discovery` và `multix_skills` được liệt kê (chỉ có skill dựng sẵn).
    Binding `MULTIX_JOB_QUOTA` (class `AccountJobQuota`) giữ số job đang chạy
    theo từng tài khoản và trên toàn server, và phải đi cùng `MULTIX_JOBS`.
    Binding `MULTIX_EVENTS` (class `AccountEvents`) giữ
@@ -895,6 +908,7 @@ Secret (đặt bằng `npx wrangler secret put <NAME>`):
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App dùng để đăng nhập. |
 | `SESSION_SECRET` | Ít nhất 32 ký tự. Ký cookie dashboard và token của form. |
 | `SECRETS_ENCRYPTION_KEY` | Base64 của đúng 32 byte ngẫu nhiên. Mã hóa provider key đã lưu. |
+| `MULTIX_DISCOVERY_WAVESPEED_KEY` | Key WaveSpeedAI tuỳ chọn, chỉ dùng để đọc danh sách model (`GET /api/v3/models`, không sinh nội dung) cho `multix_model_discovery`, `/api/v1/model-discovery` và `/models`. Không có key thì nguồn đó là `unavailable`. Key account đã lưu không bao giờ được dùng cho việc này. |
 | `MULTIX_PRICING_FAL_KEY` | Key fal tuỳ chọn, chỉ dùng để đọc giá model của fal (`GET /v1/models/pricing`, không sinh nội dung) cho `/models`. Không có key thì các dòng fal ở đó dẫn link tới trang giá của fal. |
 | `MULTIX_ALLOWED_USERS` | Login GitHub (không phân biệt hoa thường) hoặc email đã xác minh (mục có `@`) được phép đăng nhập, phân tách bằng dấu phẩy. Chưa đặt hoặc để trống thì không ai đăng nhập được. Đặt dưới dạng secret để danh sách (có thể chứa email) không nằm trong repository, và đổi được mà không cần deploy. |
 | `MULTIX_REVIEW_MODERATORS` | Tùy chọn: các account được xóa mọi review hoặc ghi chú danh mục team và public, dưới dạng `github:<login>`, `local:<username>` hoặc account id (`gh-<digits>`, `local-…`); login trần bị bỏ qua. Không đặt: chỉ tác giả xóa bản ghi của mình. |

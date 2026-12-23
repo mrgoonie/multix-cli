@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { importEncryptionKey } from "../src/accounts/provider-secret-crypto.js";
+import { writeR2Settings } from "../src/accounts/r2-settings.js";
 import { type JobCompletion, completionRecords } from "../src/jobs/job-completion.js";
 import type { JobResult, JobSpec, JobView } from "../src/jobs/job-protocol.js";
 import { JobRunner } from "../src/jobs/job-runner.js";
 import { JobStore } from "../src/jobs/job-store.js";
+import { connectedStorage } from "../src/library/account-library.js";
 import { EXPECTED_SCAN_DELAY_MS, RECHECK_DELAY_MS } from "../src/library/capture-queue.js";
 import { libraryCompletion } from "../src/library/library-completion.js";
 import type { ReportedFile } from "../src/library/library-types.js";
@@ -120,6 +123,48 @@ describe("capturing job outputs", () => {
     complete(w, [], BOB);
     await w.settle(BOB);
     expect(w.core(BOB).api.stats()).toMatchObject({ assets: 0, pendingJobs: 0 });
+  });
+
+  it("keeps a job whose registration was lost until the storage settings can be read again", async () => {
+    const w = world();
+    w.s3.seed(`media/${await jobKey(ALICE, JOB, "a.png")}`);
+    w.unreadable.add(ALICE);
+    complete(w, []);
+    w.core(ALICE).api.startBackfill(await storageBindingOf(SETTINGS), ["multix"], false);
+    await w.settle(ALICE);
+    expect(w.core(ALICE).api.stats()).toMatchObject({
+      assets: 0,
+      pendingJobs: 1,
+      failingJobs: 1,
+      lastError: "The storage settings could not be read",
+      backfill: { state: "running" },
+    });
+    w.unreadable.delete(ALICE);
+    w.clock.advance(DAY);
+    await w.settle(ALICE);
+    expect(w.core(ALICE).api.stats()).toMatchObject({
+      assets: 1,
+      failingJobs: 0,
+      backfill: { state: "done" },
+    });
+  });
+
+  it("tells settings that cannot be read from having none", async () => {
+    const kv = fakeKv();
+    const env = {
+      ACCOUNTS_KV: kv as never,
+      SECRETS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
+    };
+    expect(await connectedStorage(env, ALICE)).toBeNull();
+    await writeR2Settings(
+      kv as never,
+      await importEncryptionKey(env.SECRETS_ENCRYPTION_KEY),
+      ALICE,
+      SETTINGS,
+    );
+    expect((await connectedStorage(env, ALICE))?.binding.bucket).toBe("media");
+    const replaced = { ...env, SECRETS_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString("base64") };
+    await expect(connectedStorage(replaced, ALICE)).rejects.toThrow("could not be read");
   });
 
   it("waits out a storage failure and a disconnected bucket", async () => {

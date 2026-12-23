@@ -15,14 +15,18 @@
  * the caller's model presets, which multix_run applies when a run names no
  * model (presets/). multix_library and multix_library_manage read and add to
  * the caller's media library (library/), where this server has one.
+ * multix_model_discovery reads what providers list now
+ * (jobs/server-discovery.ts).
  */
 
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/validators/cf-worker";
+import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
 import { type ErrorInfo, classifyMessage } from "../../src/core/error-classify.js";
-import { MultixError } from "../../src/core/errors.js";
+import { BudgetError, MultixError } from "../../src/core/errors.js";
 import { type Env, limitsFrom, secretValues } from "./config.js";
 import { type EventsContext, registerEventMethods } from "./events/events-methods.js";
+import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
 import { LibraryError, type LibraryErrorCode } from "./library/library-errors.js";
@@ -66,6 +70,8 @@ export interface ServerDeps {
   presets?: PresetStore;
   /** The caller's media library; its two tools only when present. */
   library?: LibraryToolsContext;
+  /** Provider discovery; multix_model_discovery only when present. */
+  discovery?: DiscoveryDeps;
 }
 
 function ok(payload: Record<string, unknown>): CallToolResult {
@@ -96,22 +102,33 @@ function classifyToolError(message: string): ErrorInfo {
   return classifyMessage(message);
 }
 
+/** The CLI's budget hints name CLI flags; a tool caller sets multix_run's own fields. */
+const BUDGET_HINTS: Partial<Record<string, string>> = {
+  BUDGET_REQUIRED:
+    "Nothing was started. Call multix_run again with max_cost_usd, a number of USD next to command (not in options); estimate: true shows the price first.",
+  BUDGET_UNPROVEN:
+    'Nothing was started, and a higher max_cost_usd does not help: the price is unknown or is not a proven ceiling. The message says why; change the option it names, or for a run the caps bound pass cost_policy "estimate".',
+  BUDGET_EXCEEDED:
+    "Nothing was started: the price is over max_cost_usd. Raise it to the amount in the message, or pick cheaper options (estimate: true shows the price).",
+};
+
 /**
  * Tool error: the message stays the text content; structuredContent adds the
  * same classification the CLI's --json envelope uses (code, retryable, hint),
  * so agents branch on a code instead of parsing prose.
  */
-function toolError(message: string): CallToolResult {
+function toolError(message: string, budgetCode?: string): CallToolResult {
   const info = classifyToolError(message);
+  const code = budgetCode ?? info.code;
   return {
     isError: true,
     content: [{ type: "text", text: message }],
     structuredContent: {
       error: {
-        code: info.code,
+        code,
         message,
         retryable: info.retryable,
-        hint: info.hint,
+        hint: BUDGET_HINTS[code] ?? info.hint,
         ...(info.retry_after_s !== undefined ? { retry_after_s: info.retry_after_s } : {}),
       },
     },
@@ -149,7 +166,10 @@ async function runTool(
       detail: message,
     });
     if (error instanceof LibraryError) return libraryError(error);
-    return toolError(expected ? message : "Internal error while running the tool");
+    return toolError(
+      expected ? message : "Internal error while running the tool",
+      error instanceof BudgetError ? error.code : undefined,
+    );
   }
 }
 
@@ -179,6 +199,11 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
     (tool, fields, body) => runTool(env, tool, fields, body),
     deps.presets,
   );
+  if (deps.discovery) {
+    registerDiscoveryTool(server, deps.discovery, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+  }
   if (deps.presets) {
     registerPresetsTool(server, deps.presets, (tool, fields, body) =>
       runTool(env, tool, fields, body),
