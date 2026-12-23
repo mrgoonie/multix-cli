@@ -30,9 +30,23 @@ multix tự retry ở đó khi chat completions từ chối model. Endpoint đó
 
 ## Job image-to-video
 
-`image-to-video` (alias `i2v`) là bất đồng bộ. Khung hình đầu và cuối (nếu
-có) phải là HTTPS URL, không phải local path. Lưu job ID, sau đó gọi
-`video-status`; `--download` tự động đợi job xong.
+Lệnh `image-to-video` (viết tắt là `i2v`) chạy bất đồng bộ. Chọn một trong hai cách
+truyền ảnh sau.
+
+- Đặt khung hình đầu bằng `--image-url <HTTPS>`. Có thể thêm khung hình cuối
+  bằng `--last-frame-url <HTTPS>`.
+- Để hướng dẫn tạo hình, lặp `--ref-image <pathOrUrl>` theo thứ tự mong muốn.
+  CLI nhận tệp trên máy và URL HTTPS công khai rồi gửi qua `input_references`.
+
+Với `multix_run` trên máy chủ, truyền các URL HTTPS công khai theo thứ tự trong
+`inputs["ref-image"]`. Máy chủ không nhận đường dẫn cục bộ trong `options`.
+
+Nếu model hỗ trợ tùy chọn âm thanh, dùng `--generate-audio` để bật hoặc
+`--no-generate-audio` để tắt. Bỏ qua cả hai để dùng mặc định của nhà cung cấp.
+Lệnh `--dry-run` chỉ kiểm tra yêu cầu, không xác nhận quyền truy cập theo khu vực.
+
+Lưu mã tác vụ để kiểm tra bằng `video-status`. Tùy chọn `--download` chờ tác vụ
+hoàn tất rồi tải video về.
 
 ```bash
 multix openrouter i2v \
@@ -44,8 +58,19 @@ multix openrouter i2v \
 multix openrouter video-status <jobId> --download --output clip.mp4
 ```
 
-Để submit và đợi trong một lệnh, thêm `--wait`; `--download` sẽ đợi rồi tải
-video hoàn tất.
+Ví dụ sau dùng hai ảnh tham chiếu theo thứ tự.
+
+```bash
+multix openrouter i2v \
+  --model meta/muse-video-2 --duration 30 --resolution 720p --generate-audio \
+  --prompt "Product rotates slowly" \
+  --ref-image ./front.jpg --ref-image https://example.com/side.jpg
+```
+
+Thêm `--estimate` để xem chi phí dự kiến trước khi gửi. Với ảnh tham chiếu,
+Muse Video 2 tính theo số giây đầu ra ở 720p. Lệnh hỗ trợ dự toán từ 4 đến 30 giây.
+
+Thêm `--wait` để chờ kết quả ngay khi gửi lệnh.
 
 ## Chuyển văn bản thành giọng nói
 

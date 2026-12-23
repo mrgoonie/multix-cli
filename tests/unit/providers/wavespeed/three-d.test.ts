@@ -84,6 +84,45 @@ describe("fal.ai 3D presets", () => {
       ValidationError,
     );
   });
+
+  it("maps one Meshy v7.5 image and keeps the explicit reference over --input", () => {
+    const model = "meshy/v7.5/image-to-3d";
+    const extras = { image_url: "ignored.png", enable_pbr: true };
+    expect(buildFal3dInput(model, undefined, ["a.png"], extras)).toEqual({
+      image_url: "a.png",
+      enable_pbr: true,
+    });
+    expect(() => buildFal3dInput(model, undefined, [])).toThrow(/1-1 reference/);
+    expect(() => buildFal3dInput(model, undefined, ["a.png", "b.png"])).toThrow(/1-1 reference/);
+    expect(() => buildFal3dInput(model, "a chair", ["a.png"])).toThrow(/text prompt/);
+  });
+
+  it("accepts one to four ordered Meshy v7.5 views and refuses to drop extra views", () => {
+    const model = "meshy/v7.5/multi-image-to-3d";
+    const views = ["front.png", "side.png", "top.png", "back.png"];
+    expect(buildFal3dInput(model, undefined, ["a.png"])).toEqual({ image_urls: ["a.png"] });
+    expect(buildFal3dInput(model, undefined, views, { image_urls: [] })).toEqual({
+      image_urls: views,
+    });
+    expect(() => buildFal3dInput(model, undefined, [])).toThrow(/1-4 reference/);
+    expect(() => buildFal3dInput(model, undefined, [...views, "fifth.png"])).toThrow(
+      /1-4 reference/,
+    );
+  });
+
+  it("checks the Meshy v7.5 text limit in Unicode characters without changing older presets", () => {
+    const model = "meshy/v7.5/text-to-3d";
+    const prompt = "🪑".repeat(800);
+    expect(buildFal3dInput(model, prompt, [], { prompt: "ignored" })).toEqual({ prompt });
+    expect(() => buildFal3dInput(model, `${prompt}x`, [])).toThrow(/800 characters/);
+    expect(() => buildFal3dInput(model, undefined, [])).toThrow(/prompt/);
+    expect(() => buildFal3dInput(model, prompt, ["a.png"])).toThrow(/no --ref/);
+    for (const version of ["v7", "v7.1"]) {
+      expect(buildFal3dInput(`meshy/${version}/text-to-3d`, `${prompt}x`, [])).toEqual({
+        prompt: `${prompt}x`,
+      });
+    }
+  });
 });
 
 describe("fal.ai 3D result order", () => {
@@ -99,6 +138,13 @@ describe("fal.ai 3D result order", () => {
     expect(urls[0]).toBe("https://v3.fal.media/files/mesh.glb");
     expect(urls).toHaveLength(4);
     expect(new Set(urls).size).toBe(4);
+  });
+
+  it("saves the Meshy v7.5 GLB first and keeps auxiliary downloads without duplicates", () => {
+    const glb = { url: "https://v3.fal.media/files/model.glb" };
+    const fbx = { url: "https://v3.fal.media/files/model.fbx" };
+    const result = { model_urls: { fbx, glb }, model_glb: glb };
+    expect(fal3dResultUrls("meshy/v7.5/image-to-3d", result)).toEqual([glb.url, fbx.url]);
   });
 
   it("uses model_glb for Hunyuan and keeps the scan order without a primary field", () => {

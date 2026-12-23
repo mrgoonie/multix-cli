@@ -6,10 +6,14 @@
  */
 
 import type { Command } from "commander";
-import { trackInFlight } from "../../../agent/run-state.js";
+import { nameJob, trackInFlight } from "../../../agent/run-state.js";
 import { imageFormatOption, noWebpOption } from "../../../core/image-webp-finalize.js";
 import { createLogger } from "../../../core/logger.js";
-import { AtlasPredictionFailedError, assertPredictionSucceeded } from "../client.js";
+import {
+  AtlasPredictionFailedError,
+  assertPredictionSucceeded,
+  assertValidPredictionId,
+} from "../client.js";
 import { isFailureStatus } from "../prediction-output.js";
 import type { AtlasPrediction } from "../types.js";
 import { createAtlasClientFromEnv } from "./env.js";
@@ -43,6 +47,7 @@ export function registerAtlasStatusCommand(parent: Command): void {
     .action(async (predictionId: string, opts: StatusFlags) => {
       const logger = createLogger({ verbose: opts.verbose ?? false });
       const client = createAtlasClientFromEnv();
+      assertValidPredictionId(predictionId);
       const wait = Boolean(opts.wait || opts.download);
       // Without --download this command only reads the prediction: its resume does too.
       const resume = resumeCommand(predictionId, { ...opts, download: Boolean(opts.download) });
@@ -62,6 +67,7 @@ export function registerAtlasStatusCommand(parent: Command): void {
           },
         );
       } else {
+        nameJob(predictionId);
         prediction = await client.getPrediction(predictionId);
       }
 

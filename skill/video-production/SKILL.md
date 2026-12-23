@@ -1,7 +1,7 @@
 ---
 name: video-production
 description: Generate, edit and extend video with multix — text-to-video and image-to-video (i2v) on Gemini Omni Flash (plus legacy Veo), MiniMax Hailuo, OpenRouter (Veo, Seedance, Kling), Leonardo (Motion, Veo, Kling, Hailuo, Seedance, LTX), BytePlus Seedance reference-to-video, Cloudflare AI Gateway via Replicate, fal.ai and Runway Gen-4.5 / Gen-4 Turbo, plus HeyGen Video Agent, scripted avatar videos, video translation, dubbing and lipsync, and TopView product marketing videos, talking/product avatars, product photos and API Platform models (Seedance, Wan). Sume catalog video, ToAPIs reseller video and Meta Muse Video 2 (`multix meta video`) are in the root multix skill. Includes a provider decision tree and resume/cancel rules for async jobs.
-version: 1.36.0 # x-release-please-version
+version: 1.36.1-beta # x-release-please-version
 license: MIT
 metadata:
   tasks: video, image-to-video, video-edit, avatar-video
@@ -11,7 +11,7 @@ metadata:
 
 Check verified model capabilities before picking a model: `multix models --task video --ready` (or `--task image-to-video`, `video-edit`, `avatar-video`) lists each command with its default model and whether its key is set, and `multix models --model <id>` shows a verified model's inputs, formats and example. `multix generate video` (and `lipsync`) runs the same request on any video provider (`multix models --task video --live` lists them). are examples and defaults, not a complete list. Agent protocol, keys, output dir and the generic fal.ai / Atlas Cloud / Replicate runners (including `atlas video`, `replicate video`): [../SKILL.md](../SKILL.md).
 
-Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`: the default video models that `multix generate` routes to on minimax, fal, replicate, runway and cloudflare (`cloudflare generate-video`, billed by Replicate), and `atlas video` / `atlas image-to-video` (Atlas Cloud's live price list), are priced. Pass `--duration` for a per-second model whose length is otherwise unknown; Atlas re-quotes most models at submit, so their ceiling is an estimate and `--max-cost` needs `--cost-policy estimate`. A Replicate p-video run with an audio input (`--input` `audio`, or `--image-key audio`) takes the audio's length and stays unknown. OpenRouter `google/veo-3.1`, Gemini video with `--model gemini-omni-1.2-flash`, BytePlus video (default `dreamina-seedance-2-0-260128`) and `topview run` on per-second routes (resolution and duration from `--input`) are priced too. The default Gemini video model, Leonardo, HeyGen and TopView Seedance routes stay unknown, and `--max-cost` refuses them.
+Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`: the default video models that `multix generate` routes to on minimax, fal, replicate, runway and cloudflare (`cloudflare generate-video`, billed by Replicate), and `atlas video` / `atlas image-to-video` (Atlas Cloud's live price list), are priced. Pass `--duration` for a per-second model whose length is otherwise unknown; Atlas re-quotes most models at submit, so their ceiling is an estimate and `--max-cost` needs `--cost-policy estimate`. A Replicate p-video run with an audio input (`--input` `audio`, or `--image-key audio`) takes the audio's length and stays unknown. OpenRouter `google/veo-3.1` and `meta/muse-video-2` (image references at 720p for 4–30 seconds, no verified silent rate), Gemini video with `--model gemini-omni-1.2-flash`, BytePlus video (default `dreamina-seedance-2-0-260128`) and `topview run` on per-second routes (resolution and duration from `--input`) are priced too. The default Gemini video model, Leonardo, HeyGen and TopView Seedance routes stay unknown, and `--max-cost` refuses them.
 
 ## When to use
 
@@ -39,8 +39,10 @@ multix gemini video-cancel <id>                                   # finished int
 # MiniMax Hailuo — async with auto-poll
 multix minimax generate-video --prompt "A dancer" --duration 6 --resolution 1080P [--first-frame <url>]
 
-# OpenRouter — video via routed models (Veo, Seedance, Kling); async, URL input only
-multix openrouter i2v --prompt "<text>" --image-url https://... [--model google/veo-3.1] [--resolution 720p]
+# OpenRouter — asynchronous image-to-video; choose frame URLs or ordered references
+multix openrouter i2v --prompt "<text>" --image-url https://... [--last-frame-url https://...] [--model <id>]
+multix openrouter i2v --prompt "<text>" --ref-image ./front.jpg --ref-image https://... [--model <id>]
+multix openrouter i2v --prompt "<text>" --image-url https://... [--generate-audio|--no-generate-audio]
 multix openrouter video-models                       # list all available video models
 multix openrouter video-status <jobId> [--download] [--output <path>]
 
@@ -86,7 +88,7 @@ User wants to generate a video?
   │   └── BytePlus Seedance 2.0 (direct)                  → multix byteplus video
   ├── Image-to-video?
   │   ├── Gemini Omni Flash (local file, first/last frame) → multix gemini i2v
-  │   ├── OpenRouter (Veo, Seedance, Kling — URL input)   → multix openrouter i2v --image-url <url>
+  │   ├── OpenRouter frame or ordered-reference mode    → multix openrouter i2v
   │   ├── Leonardo (needs imageId from Leonardo upload)    → multix leonardo i2v
   │   └── BytePlus Seedance 2.0 (local file or URL)       → multix byteplus i2v
   ├── Edit or extend an existing video?                   → multix gemini edit-video / extend-video
@@ -95,7 +97,7 @@ User wants to generate a video?
 
 ### Provider selection hints for agents
 
-- **OpenRouter video** supports Veo, Seedance, Kling, and more via model routing. Image input must be a URL (not a local file). Run `multix openrouter video-models` to discover available models.
+- **OpenRouter video** routes to the models listed by `multix openrouter video-models`. Direct `i2v` accepts either one HTTPS first frame with an optional HTTPS last frame, or ordered `--ref-image` values (local path or public HTTPS URL); do not mix modes. Audio flags are model-dependent: omit both for the provider default. Generic `multix generate video --provider openrouter` stays frame-only with one HTTPS `--image` and optional `--end-image`; it does not infer references from repeated images. Model support and regional availability vary, and `--dry-run` cannot verify provider eligibility.
 - **BytePlus Seedance** is the best choice when `BYTEPLUS_API_KEY` is available and you need text-to-video, image-to-video (local file or URL), or multi-reference video.
 - **Leonardo** offers the widest model selection (Motion, Veo, Kling, Hailuo, Seedance, LTX) but requires a Leonardo API key.
 - If one provider's key is unavailable, fall back to another that supports the same capability.

@@ -99,6 +99,16 @@ describe("redactUrl", () => {
 });
 
 describe("redactUrlsInText", () => {
+  it("redacts complete, truncated and JSON-escaped inline image data in errors", () => {
+    const text = String.raw`{"error":"bad data:image/png;base64,ABC+/== or data:image\/jpeg;base64,\/9j\/PRIVATE"}`;
+    const safe = redactUrlsInText(text);
+    expect(JSON.parse(safe).error).toBe("bad data:[redacted] or data:[redacted]");
+    expect(redactUrlsInText(safe)).toBe(safe);
+    expect(redactUrlsInText("invalid data:image/webp;base64,PARTIAL")).toBe(
+      "invalid data:[redacted]",
+    );
+  });
+
   it("redacts the query of every URL in free text and keeps the rest", () => {
     expect(
       redactUrlsInText(
