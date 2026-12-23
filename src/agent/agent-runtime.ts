@@ -65,6 +65,7 @@ const TOOLING_GROUPS = [
   "catalog",
   "presets",
   "library",
+  "workflow",
 ];
 /** Commands that are themselves agent tooling or setup: not recorded in history. */
 const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b`);
@@ -629,9 +630,10 @@ export function installAgentRuntime(
       await resolveMediaReferences(action, names.join(" "));
       run.options = action.opts();
     }
-    // Throws BudgetError (classified, nothing sent) when --max-cost refuses. The limit of
-    // `library rerun` is for a run on the server, which prices it.
-    if (names[0] !== "library" && (await preflightCost(action.processedArgs))) {
+    // Throws BudgetError (classified, nothing sent) when --max-cost refuses. The limits of
+    // `library rerun` and `workflow` are for a run on the server, which prices it.
+    const remote = names[0] === "library" || names[0] === "workflow";
+    if (!remote && (await preflightCost(action.processedArgs))) {
       realExit(finalizeRun({ exitCode: 0, estimateOnly: true }));
     }
     // After the cost preflight, which prices by what the environment really holds.

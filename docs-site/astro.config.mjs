@@ -188,15 +188,16 @@ export default defineConfig({
               slug: "guides/usage-and-budgets",
             },
             {
-              label: "Provider routing",
-              translations: { vi: "Định tuyến provider" },
-              slug: "guides/provider-routing",
-            },
-            {
               label: "Media library",
               translations: { vi: "Thư viện media" },
               slug: "guides/media-library",
             },
+            {
+              label: "Provider routing",
+              translations: { vi: "Định tuyến provider" },
+              slug: "guides/provider-routing",
+            },
+            { label: "Workflows", translations: { vi: "Workflow" }, slug: "guides/workflows" },
           ],
         },
         {

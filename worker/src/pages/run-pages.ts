@@ -177,9 +177,11 @@ export function runFormPage(ctx: UsagePageContext, view: FormView): string {
   const priceNote = price
     ? `<p class="notice${known ? "" : " warn"}" role="status">${escapeHtml(known ? t.priceKnown(money(price.low ?? 0), money(price.high ?? 0)) : t.priceUnknown)}</p>`
     : "";
-  const cost = view.priced
-    ? `<div class="run-field"><label for="f-max">${escapeHtml(t.maxCost)}</label><input type="text" inputmode="decimal" id="f-max" name="max_cost_usd" value="${escapeHtml(view.maxCost)}" autocomplete="off" aria-describedby="f-max-help"><small id="f-max-help">${escapeHtml(t.maxCostHelp)}</small></div>`
-    : "";
+  // The cap of a workflow is part of what the account allowed.
+  const cost =
+    view.priced && !target.workflow
+      ? `<div class="run-field"><label for="f-max">${escapeHtml(t.maxCost)}</label><input type="text" inputmode="decimal" id="f-max" name="max_cost_usd" value="${escapeHtml(view.maxCost)}" autocomplete="off" aria-describedby="f-max-help"><small id="f-max-help">${escapeHtml(t.maxCostHelp)}</small></div>`
+      : "";
   const h = messagesFor(ctx.prefs.lang).history;
   const problems = view.problems?.length
     ? `<div class="notice${view.problems.some((p) => p.blocking) ? " warn" : ""}"><ul>${view.problems
@@ -255,11 +257,35 @@ export interface StateView {
   error?: string;
   note?: string;
   /** Steps of a workflow run. */
-  steps?: { id: string; command: string; status: string }[];
+  steps?: StepLine[];
+  /** Some steps finished although the run did not succeed. */
+  partial?: boolean;
+}
+
+export interface StepLine {
+  id: string;
+  command: string;
+  status: string;
+  job_id: string | null;
+  error?: string;
+  /** What a step of a graph adds. */
+  matrix?: Readonly<Record<string, string | number | boolean>>;
+  provider?: string | null;
+  charge?: string | null;
+  reuse?: unknown;
 }
 
 const FINAL: readonly string[] = ["succeeded", "failed", "timed_out", "canceled"];
 export const isOver = (status: string): boolean => FINAL.includes(status);
+
+function stepHtml(step: StepLine, status: string, t: RunMessages): string {
+  const about = [step.command, step.provider, ...Object.values(step.matrix ?? {})]
+    .filter((part) => part !== null && part !== undefined)
+    .join(", ");
+  const unclear = step.charge === "unknown" && isOver(step.status);
+  const link = `/dashboard/traces/${encodeURIComponent(step.job_id ?? "")}`;
+  return `<li>${escapeHtml(step.id)} <span class="muted">${escapeHtml(about)}</span>: ${escapeHtml(status)}${step.reuse ? ` <small>${escapeHtml(t.stepReused)}</small>` : ""}${step.error ? `<br><small>${escapeHtml(step.error)}</small>` : ""}${unclear && step.job_id ? `<br><a href="${escapeHtml(link)}">${escapeHtml(t.stepUnclear)}</a>` : ""}</li>`;
+}
 
 export function stateHtml(view: StateView, ctx: UsagePageContext): string {
   const t = messagesFor(ctx.prefs.lang).run;
@@ -273,7 +299,7 @@ export function stateHtml(view: StateView, ctx: UsagePageContext): string {
     })
     .join("");
   const steps = view.steps?.length
-    ? `<h2>${escapeHtml(t.steps)}</h2><ol>${view.steps.map((s) => `<li>${escapeHtml(s.id)} <span class="muted">${escapeHtml(s.command)}</span>: ${escapeHtml(word(s.status))}</li>`).join("")}</ol>`
+    ? `<h2>${escapeHtml(t.steps)}</h2>${view.partial ? `<p>${escapeHtml(t.partial)}</p>` : ""}<ol>${view.steps.map((s) => stepHtml(s, s.status === "skipped" ? t.stepSkipped : word(s.status), t)).join("")}</ol>`
     : "";
   const action = view.steps ? "stop-workflow" : "stop";
   const waiting = `<p class="muted">${escapeHtml(t.waiting)}</p><form method="post" action="${RUN_PATH}" class="row">${hidden("csrf", ctx.csrf)}${hidden("run_id", view.id)}<a class="btn secondary small" href="">${escapeHtml(t.checkAgain)}</a><button class="btn secondary small" name="intent" value="${action}">${escapeHtml(t.stop)}</button></form>`;

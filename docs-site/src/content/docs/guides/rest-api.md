@@ -201,9 +201,11 @@ All paths are relative to `/api/v1`.
 | `GET` | `/workflows?uri=` | A skill's [workflow](#workflows): steps, inputs, revision and digest, and whether you authorized it. |
 | `GET` `POST` | `/workflow-authorizations` | Your workflow authorizations; authorize one: `{ "uri", "revision", "digest", "max_cost_usd"?, "cost_policy"? }` (`201`). |
 | `DELETE` | `/workflow-authorizations/{owner}/{skill}` | Withdraw an authorization (`{owner}` is your own account id for a private skill). |
-| `GET` `POST` | `/workflow-runs` | Your runs and authorizations; start a run: `{ "uri", "inputs"? }` (`201`). |
+| `POST` | `/workflows/plan` | A dry run: `{ "uri", "inputs"?, "max_cost_usd"?, "cost_policy"? }` gives every step with its price, and whether a run would start. |
+| `GET` `POST` | `/workflow-runs` | Your runs and authorizations; start a run: `{ "uri", "inputs"?, "idempotency_key"?, "reuse"? }` (`201`, or `200` with `replayed: true` for a repeated key). |
 | `GET` | `/workflow-runs/{id}` | Read a run; reading advances it. |
-| `POST` | `/workflow-runs/{id}/cancel` | Stop a run and its current job. |
+| `GET` | `/workflow-runs/{id}/record` | What the run did, for keeping: digest, models, hashes, receipts and costs. |
+| `POST` | `/workflow-runs/{id}/cancel` | Stop a run and its jobs. |
 
 Provider key names are the env names the CLI reads (for example
 `GEMINI_API_KEY`), plus the Cloudflare Workers AI names; `GET /provider-keys`
@@ -578,7 +580,7 @@ curl -s -X POST https://multix.zuey.me/api/v1/skills/brand-voice/publish \
 The `/workflows`, `/workflow-authorizations` and `/workflow-runs` routes run a
 skill's `multix.workflow.json` with the same code as `multix_workflow`; the
 [MCP guide](/guides/mcp-server/#skill-workflows) explains the manifest and the
-rules. Authorizing is REST only and needs a key with the
+rules, and the [Workflows guide](/guides/workflows/) explains graphs. Authorizing is REST only and needs a key with the
 [`workflows:authorize` scope](#scopes): review the workflow, then authorize exactly
 the `revision` and `digest` that `GET /workflows` returns (another one is
 `409`). A new revision needs a new authorization.
@@ -594,12 +596,18 @@ curl -s -X POST https://multix.zuey.me/api/v1/workflow-authorizations \
 curl -s -X POST https://multix.zuey.me/api/v1/workflow-runs \
   -H "Authorization: Bearer $MULTIX_API_KEY" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: bicycle-1" \
   -d '{"uri":"'"$URI"'","inputs":{"subject":"a red bicycle"}}'
 ```
 
+`POST /workflows/plan` with the same `uri` and `inputs` shows the price first and
+starts nothing. Send an `idempotency_key` in the body, or an `Idempotency-Key`
+header, with every start: repeating it returns the same run instead of a second
+paid one.
+
 Poll `GET /workflow-runs/{id}` until `status` is `succeeded`, `failed` or
-`canceled`: each read collects the finished step's outputs and starts the
-next step, which runs as a normal job under the same caps and checks as
+`canceled`: each read collects finished steps' outputs and starts the steps
+that waited for them. Every step runs as a normal job under the same caps and checks as
 `POST /jobs`.
 
 ## Errors
@@ -623,7 +631,7 @@ submitted values:
 | `413` | `payload_too_large` | Body over 64 KiB (about 11 MiB for `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body not sent as `application/json`. |
 | `409` | `limit_reached` | The account already has 10 active event subscriptions. |
-| `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, or a workflow authorization names a revision or digest the skill does not serve. |
+| `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, a workflow authorization names a revision or digest the skill does not serve, or an idempotency key was used for another workflow run. |
 | `409` | `storage_not_configured` | The [media library](/guides/media-library/) needs output storage and none is set up. |
 | `404` | `folder_not_found`, `project_not_found`, `collection_not_found`, `alert_not_found` | Unknown media library folder, project, collection or cost alert, or one of another account. |
 | `409` | `name_taken` | Another media library folder in the same place, project or collection has this name. |
