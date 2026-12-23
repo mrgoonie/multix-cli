@@ -88,6 +88,11 @@ jobs still run and are recorded when they end, without their project and client.
 The forecast assumes that spending continues at the same rate to the end of the
 period. It is not a bill.
 
+A budget stops or warns about new jobs. To be told when spending, storage or runs of
+unknown cost pass a number without stopping anything, set a
+[library alert](/guides/media-library/#get-told-about-a-limit). The library also shows
+[what each file cost](/guides/media-library/#what-your-files-cost).
+
 ## Projects and clients
 
 Pass `project` to `multix_run` or `POST /jobs` (1 to 64 letters, digits, `.`,
