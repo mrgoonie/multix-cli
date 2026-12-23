@@ -2,7 +2,7 @@
  * multix vieneu status — what the VieNeu Cloud API offers now (GET /v1/engines,
  * no key) and, with VIENEU_API_KEY, what the key can spend (GET /v1/balance).
  * Neither call is billed. Token figures are VieNeu's own; multix converts
- * nothing to money.
+ * nothing to money. `--mode local` checks a self-hosted server instead.
  */
 
 import type { Command } from "commander";
@@ -10,6 +10,7 @@ import { run } from "../../../agent/run-state.js";
 import { createLogger } from "../../../core/logger.js";
 import { optionalVieneuClient } from "../client.js";
 import { getVieneuBalance, getVieneuEngines } from "../cloud-client.js";
+import { runVieneuLocalStatus } from "./local-status.js";
 import { parseVieneuMode } from "./options.js";
 
 interface StatusOptions {
@@ -41,13 +42,13 @@ export function registerVieneuStatusCommand(parent: Command): void {
   parent
     .command("status")
     .description(
-      "VieNeu Cloud engines and features, and the key's token balance when VIENEU_API_KEY is set (not billed)",
+      "VieNeu Cloud engines and the key's token balance (not billed), or with --mode local whether your own server is ready",
     )
-    .option("--mode <mode>", "Only cloud (hosted VieNeu Cloud API v4)", "cloud")
+    .option("--mode <mode>", "cloud (hosted v4) or local (your v3 Turbo server)", "cloud")
     .option("-v, --verbose", "Verbose logging")
     .action(async (opts: StatusOptions) => {
-      parseVieneuMode(opts.mode);
-      const logger = createLogger({ verbose: opts.verbose ?? false });
+      if (parseVieneuMode(opts.mode) === "local") return runVieneuLocalStatus();
+      const logger = createLogger({ verbose: opts.verbose ?? false, stderr: run.json });
       const client = optionalVieneuClient();
       const engines = await getVieneuEngines(client);
       const balance = client.apiKey ? pick(await getVieneuBalance(client)) : null;
