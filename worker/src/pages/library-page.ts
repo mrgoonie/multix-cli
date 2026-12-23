@@ -9,7 +9,7 @@ import { escapeHtml } from "../http-responses.js";
 import { ASSET_SOURCES, KNOWLEDGE, MAX_RATING, MEDIA_KINDS } from "../library/library-types.js";
 import type { AssetView } from "../library/library-views.js";
 import { MAX_DIRECT_UPLOAD_BYTES } from "../library/upload-input.js";
-import CLIENT_ASSETS from "./client-assets.json";
+import { VIEWER_FRAME_PATH, clientAssetUrl } from "./client-assets.js";
 import type { LibraryMessages } from "./i18n-library-en.js";
 import { messagesFor } from "./i18n.js";
 import {
@@ -41,9 +41,7 @@ import { LIBRARY_STYLES } from "./library-styles.js";
 import type { Preferences } from "./preferences.js";
 import { bytesText, count } from "./usage-format.js";
 import { type UsagePageContext, hidden, selectOptions, usageShell } from "./usage-shell.js";
-
-/** Scripts are served from here (routes/client-asset-routes.ts); the page's CSP allows no other. */
-export const CLIENT_ASSET_PATH = `${LIBRARY_PATH}/app/`;
+import { VIEWER_STYLES } from "./viewer-styles.js";
 
 export interface LibraryPageView {
   query: LibraryQuery;
@@ -142,6 +140,7 @@ ${hidden("csrf", csrf)}${hidden("back", queryText(view.query))}
 <div class="row"><strong data-selected-count>${escapeHtml(m.editSelected)}</strong>
 <button type="button" class="btn secondary small js-only" data-select-all>${escapeHtml(m.selectAll)}</button>
 <button type="button" class="btn secondary small js-only" data-clear>${escapeHtml(m.clearSelection)}</button>
+<button type="button" class="btn secondary small js-only" data-compare hidden>${escapeHtml(m.viewer.compare)}</button>
 ${quick("favorite:true", m.addFavorite)}${quick("favorite:false", m.removeFavorite)}${quick("review:approved", m.approve)}${quick("review:rejected", m.reject)}${open?.kind === "manual" ? quick(`remove_from_collections:${open.id}`, m.takeOut) : ""}</div>
 <details><summary>${escapeHtml(m.editMore)}</summary><div class="form-grid">
 ${label(m.rating, select("rating", ratingOptions(m)))}
@@ -202,13 +201,17 @@ export function libraryPage(ctx: UsagePageContext, view: LibraryPageView): strin
   const smart = view.places.collections.some(
     ({ id, kind }) => id === query.filter.collection_id && kind === "smart",
   );
-  const script = CLIENT_ASSETS["library.js"];
+  const viewer = {
+    script: clientAssetUrl("viewer.js"),
+    frame: `${VIEWER_FRAME_PATH}?theme=${ctx.prefs.theme}&lang=${ctx.prefs.lang}`,
+    texts: m.viewer,
+  };
   return usageShell(
     ctx,
     "library",
     { title: m.title, lede: m.lede },
-    `<style>${LIBRARY_STYLES}</style>
-<div class="lib${view.detail ? " has-detail" : ""}" data-library${smart ? " data-smart" : ""} data-view="${query.view}" data-text="${escapeHtml(JSON.stringify(m.script))}">
+    `<style>${LIBRARY_STYLES}${VIEWER_STYLES}</style>
+<div class="lib${view.detail ? " has-detail" : ""}" data-library${smart ? " data-smart" : ""} data-view="${query.view}" data-text="${escapeHtml(JSON.stringify(m.script))}" data-viewer="${escapeHtml(JSON.stringify(viewer))}">
 <div class="lib-side"><button type="button" class="btn secondary small lib-folders-btn" popovertarget="lib-tree">${escapeHtml(m.places)}</button><nav id="lib-tree" popover aria-label="${escapeHtml(m.places)}">${folderTree(places)}${projectList(places)}${collectionList(places)}</nav></div>
 <div class="lib-main">
 ${filterForm(view, m, t.apply, t.reset)}
@@ -227,6 +230,6 @@ ${view.assets.length ? bulkBar(view, m, ctx.csrf) : ""}
 <datalist id="lib-tags">${view.tags.map((tag) => `<option value="${escapeHtml(tag)}">`).join("")}</datalist>
 ${uploadCard(view, m, ctx.csrf, t.nav.settings)}
 <template data-copy></template>
-<script type="module" src="${CLIENT_ASSET_PATH}library.js?v=${script.hash}"></script>`,
+<script type="module" src="${clientAssetUrl("library.js")}"></script>`,
   );
 }

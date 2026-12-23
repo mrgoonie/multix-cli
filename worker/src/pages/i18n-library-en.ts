@@ -8,6 +8,7 @@ import type {
   MediaKind,
   ReviewState,
 } from "../library/library-types.js";
+import { VIEWER_EN } from "./i18n-viewer-en.js";
 import type { LibraryView } from "./library-query.js";
 
 export const LIBRARY_EN = {
@@ -168,7 +169,7 @@ export const LIBRARY_EN = {
   approve: "Approve",
   reject: "Reject",
   apply: "Apply to selected",
-  open: "Open file",
+  open: "Download",
   close: "Close",
   save: "Save",
   ref: "Reference",
@@ -197,6 +198,7 @@ export const LIBRARY_EN = {
     ["Space", "Select"],
     ["Shift + \u2190 \u2191 \u2192 \u2193", "Select several"],
     ["Ctrl/\u2318 + A", "Select all shown"],
+    ["V", "View full screen"],
     ["F", "Favorite on or off"],
     ["0\u20135", "Rate"],
     ["Esc", "Close the details, then clear the selection"],
@@ -214,6 +216,7 @@ export const LIBRARY_EN = {
     signedOut: "You are signed out. Reload the page to sign in again.",
     retryPreview: "Load preview again",
   },
+  viewer: VIEWER_EN,
   partly: (changed: number, failed: number) =>
     `${changed} file(s) changed, ${failed} not changed. Those are still selected below.`,
   disconnected: "in another bucket; connect it again to open this file",

@@ -52,18 +52,6 @@ export function libraryHref(query: LibraryQuery, change: Partial<LibraryQuery> =
   return text ? `${LIBRARY_PATH}?${text}` : LIBRARY_PATH;
 }
 
-/** Image types every browser draws and none can run code in. SVG is not one of them. */
-const SHOWN_IMAGES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]);
-/** Pictures are shown at full size as their own thumbnails, so very large ones are not. */
-export const MAX_PREVIEW_BYTES = 15 * 1024 * 1024;
-
-/** The type a file is previewed as; null when it is not. */
-export function previewType(asset: Pick<AssetView, "mime" | "bytes" | "status">): string | null {
-  const type = asset.mime?.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (asset.status !== "ready" || asset.bytes > MAX_PREVIEW_BYTES) return null;
-  return SHOWN_IMAGES.has(type) ? type : null;
-}
-
 /** Changes with the version, so a browser may keep what it has. */
 export const previewPath = (asset: Pick<AssetView, "id" | "version">): string =>
   `${LIBRARY_PATH}/${asset.id}/preview?v=${asset.version}`;

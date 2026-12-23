@@ -5,6 +5,8 @@
  * usable and offers the same step again.
  */
 
+import { startPreviews } from "./library/previews.js";
+
 type Texts = Record<
   | "selected"
   | "loading"
@@ -69,6 +71,7 @@ function start(root: HTMLElement): void {
   }
   const reason = (error: unknown, fallback: string) =>
     (error instanceof PageError && error.message) || fallback;
+  const previews = startPreviews(root, () => say(texts.loadFailed));
 
   // ---- Items, focus and selection
 
@@ -93,7 +96,9 @@ function start(root: HTMLElement): void {
   }
 
   function showSelection(): void {
-    const n = selected().length;
+    const picked = selected();
+    const n = picked.length;
+    previews.selected(picked);
     bulk?.classList.toggle("on", n > 0);
     const label = bulk?.querySelector("[data-selected-count]");
     if (label) label.textContent = fill(texts.selected, n);
@@ -208,6 +213,8 @@ function start(root: HTMLElement): void {
       showSelection();
     } else if (/^[0-5]$/.test(key)) {
       void quickEdit(item, `rating:${key}`);
+    } else if (key === "v" || key === "V") {
+      previews.view(item);
     } else if (key === "f" || key === "F") {
       void quickEdit(item, `favorite:${!item.querySelector(".lib-fav")}`);
     }
@@ -215,7 +222,7 @@ function start(root: HTMLElement): void {
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (document.querySelector("#lib-tree:popover-open")) return;
+    if (document.querySelector("#lib-tree:popover-open,dialog[open]")) return;
     if (!pane.hidden) closeDetail();
     else if (selected().length > 0) clearSelection();
   });

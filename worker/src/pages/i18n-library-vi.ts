@@ -1,6 +1,7 @@
 /** Vietnamese strings of the media library tab; same entries as i18n-library-en.ts. */
 
 import type { LibraryMessages } from "./i18n-library-en.js";
+import { VIEWER_VI } from "./i18n-viewer-vi.js";
 
 export const LIBRARY_VI: LibraryMessages = {
   title: "Thư viện media",
@@ -151,7 +152,7 @@ export const LIBRARY_VI: LibraryMessages = {
   approve: "Duyệt",
   reject: "Từ chối",
   apply: "Áp dụng cho file đã chọn",
-  open: "Mở file",
+  open: "Tải về",
   close: "Đóng",
   save: "Lưu",
   ref: "Mã tham chiếu",
@@ -180,6 +181,7 @@ export const LIBRARY_VI: LibraryMessages = {
     ["Space", "Chọn"],
     ["Shift + \u2190 \u2191 \u2192 \u2193", "Chọn nhiều file"],
     ["Ctrl/\u2318 + A", "Chọn tất cả đang hiện"],
+    ["V", "Xem toàn màn hình"],
     ["F", "Bật hoặc tắt yêu thích"],
     ["0\u20135", "Đánh giá"],
     ["Esc", "Đóng chi tiết, rồi bỏ chọn"],
@@ -196,6 +198,7 @@ export const LIBRARY_VI: LibraryMessages = {
     signedOut: "Bạn đã đăng xuất. Tải lại trang để đăng nhập.",
     retryPreview: "Tải lại ảnh",
   },
+  viewer: VIEWER_VI,
   partly: (changed, failed) =>
     `Đã sửa ${changed} file, ${failed} file chưa sửa được. Các file đó vẫn được chọn bên dưới.`,
   disconnected: "ở bucket khác; kết nối lại bucket đó để mở file này",
