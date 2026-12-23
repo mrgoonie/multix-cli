@@ -5,10 +5,15 @@
 
 import type { Command } from "commander";
 import { createLogger } from "../../../core/logger.js";
-import { type FileInput, labelError, resolveFileInputs } from "../../../core/stdin-file.js";
+import { type FileInput, labelError } from "../../../core/stdin-file.js";
 import { type ContentPart, extractText, generateContent } from "../client.js";
 import { withGeminiKey } from "../key-pool.js";
-import { inlinePart, shouldUseFileApi, uploadLocalFile } from "../local-files.js";
+import {
+  inlinePart,
+  resolveGeminiInputs,
+  shouldUseFileApi,
+  uploadLocalFile,
+} from "../local-files.js";
 import { getDefaultModel } from "../models.js";
 import { formatResults } from "../result-formatter.js";
 import type { AnalysisResult, OutputFormat } from "../result-formatter.js";
@@ -38,7 +43,7 @@ export function registerAnalyzeCommand(parent: Command): void {
         const logger = createLogger({ verbose: opts.verbose ?? false });
         const model = opts.model ?? getDefaultModel("analyze");
 
-        const { inputs, cleanup } = await resolveFileInputs(opts.files, {
+        const { inputs, cleanup } = await resolveGeminiInputs(opts.files, {
           stdinExt: opts.stdinExt,
         });
 

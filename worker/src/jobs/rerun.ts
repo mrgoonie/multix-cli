@@ -51,6 +51,8 @@ const PROBLEMS = {
   /** The command or this server does not take the request any more. */
   request_refused: true,
   model_deprecated: false,
+  /** The caller gave some parameters of a run that recorded none: the rest stays unknown. */
+  settings_unknown: false,
   /** A default changed since: the recorded value is passed on. */
   setting_kept: false,
   /** A default that the first run did not have: nothing recorded to pass on. */
@@ -147,6 +149,11 @@ class Rerun {
       this.note(
         "parameters_unknown",
         "What this run was asked for was not recorded: give its options and args to make the file again",
+      );
+    } else if (!recorded) {
+      this.note(
+        "settings_unknown",
+        "The other settings and the input files of this run were not recorded: only what you give is sent",
       );
     }
     const options: Record<string, RunOptionValue> = { ...recorded?.options };
@@ -251,18 +258,18 @@ class Rerun {
   }
 
   private async checkModel(prepared: PreparedRun): Promise<void> {
-    const { command, group, target, openModel, request } = prepared;
+    const { command, group, target, openModel, request, settings } = prepared;
     const positional = POSITIONAL_MODEL_COMMANDS.has(command);
     const field = positional ? "args.0" : "options.model";
     // A model the caller names now is the caller's choice, even one that is on its way out.
     const chosen = positional ? this.changes.args !== undefined : Boolean(this.options.model);
-    if (openModel && !chosen && request.options?.model === undefined) {
-      const ran = this.run.model ? `ran ${this.run.model}` : "did not record which one it ran";
-      this.note(
-        "model_unknown",
-        `The first run let the command pick a model and ${ran}: name the model to use`,
-        field,
-      );
+    // Without a recorded request, a default of the command is today's model and not the one that ran.
+    const guessed = openModel || (!this.run.request && settings.model !== undefined);
+    if (guessed && !chosen && request.options?.model === undefined) {
+      const { model, request: recorded } = this.run;
+      const ran = model ? `ran ${model}` : "did not record which one it ran";
+      const how = recorded ? "The first run let the command pick a model and" : "The first run";
+      this.note("model_unknown", `${how} ${ran}: name the model to use`, field);
       return;
     }
     const model = target?.model ?? (positional ? request.args?.[0] : undefined);

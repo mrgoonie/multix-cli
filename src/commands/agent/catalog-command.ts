@@ -52,9 +52,11 @@ import {
   aggregateUsage,
   resolvedModel,
 } from "../../catalog/usage-aggregate.js";
+import { mergeRemoteRuns } from "../../catalog/usage-run.js";
 import { ValidationError } from "../../core/errors.js";
 import { atlas3dCatalogCards } from "./atlas-3d-prices.js";
 import { registerDiscoveryCommands } from "./catalog-discovery-commands.js";
+import { fetchRemoteRuns } from "./catalog-remote-usage.js";
 import {
   addNote,
   locate,
@@ -380,24 +382,56 @@ function registerBrowse(catalog: Command): void {
   catalog
     .command("usage")
     .description(
-      "What went through multix (local run ledger only, not the provider account): requests, operations, retries, success, latency, spend",
+      "What went through multix (your run ledger, plus a multix server's with --remote; not the provider account): requests, operations, retries, success, latency, spend",
     )
     .option("--by <field>", `Group by ${USAGE_GROUPS.join(", ")}`, "offering")
     .option("-p, --provider <group>", "Only this provider")
     .option("--since <age>", "Only runs newer than 30m, 12h, 7d or an ISO date")
-    .action((opts: { by: string; provider?: string; since?: string }) => {
+    .option(
+      "--remote",
+      "Also count the runs your account has on a multix server; needs MULTIX_API_KEY with the usage scope",
+    )
+    .option("--url <origin>", "Server for --remote (default: MULTIX_REMOTE_URL or the hosted one)")
+    .action(async (opts: UsageFlags) => {
+      if (opts.url && !opts.remote) throw new ValidationError("--url needs --remote.");
       if (!(USAGE_GROUPS as readonly string[]).includes(opts.by)) {
         throw new ValidationError(`Invalid --by: ${opts.by}. Valid: ${USAGE_GROUPS.join(", ")}`);
       }
       const since = opts.since ? parseSince(opts.since) : undefined;
-      const entries = readHistory().filter(
+      const local = readHistory().filter(
         (e) =>
           (!opts.provider || e.provider === opts.provider) &&
           (since === undefined || Date.parse(e.ts) >= since),
       );
-      const rows = aggregateUsage(entries, opts.by as UsageGroup);
-      if (run.json)
-        return print({ by: opts.by, scope: "multix run ledger on this machine", usage: rows });
+      const server = opts.remote
+        ? await fetchRemoteRuns({ url: opts.url, since, provider: opts.provider })
+        : undefined;
+      const merged = mergeRemoteRuns(local, server?.runs ?? []);
+      const rows = aggregateUsage(merged.entries, opts.by as UsageGroup);
+      const here = "multix run ledger on this machine";
+      if (run.json) {
+        return print({
+          by: opts.by,
+          scope: server ? `${here} and ${server.url}` : here,
+          usage: rows,
+          ...(server
+            ? {
+                remote: {
+                  url: server.url,
+                  runs: server.runs.length,
+                  added: merged.added,
+                  duplicates: merged.duplicates,
+                  truncated: server.truncated,
+                },
+              }
+            : {}),
+        });
+      }
+      if (server) {
+        console.log(
+          `${server.url}: ${server.runs.length} runs, ${merged.duplicates} already in your ledger${server.truncated ? "; older runs were left out, narrow with --since" : ""}`,
+        );
+      }
       if (rows.length === 0) {
         console.log(
           "No runs recorded. The ledger is ~/.multix/history.jsonl (MULTIX_HISTORY=0 disables it).",
@@ -459,6 +493,14 @@ function registerBrowse(catalog: Command): void {
       for (const x of result.excluded) console.log(`excluded ${x.offering}: ${x.reason}`);
       console.log(`\n${result.note}`);
     });
+}
+
+interface UsageFlags {
+  by: string;
+  provider?: string;
+  since?: string;
+  remote?: boolean;
+  url?: string;
 }
 
 interface ReviewFlags {

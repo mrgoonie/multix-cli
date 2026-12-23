@@ -102,6 +102,7 @@ describe("toImportEntry", () => {
       command: "fal image",
       provider: "fal",
       model: "fal-ai/flux",
+      model_resolved: null,
       ok: false,
       exit_code: 4,
       error_code: "RATE_LIMITED",
@@ -153,6 +154,7 @@ describe("toImportEntry", () => {
       } as Partial<HistoryEntry>),
     );
     expect(mapped?.model).toBe("fal-ai/flux/dev");
+    expect(mapped?.model_resolved).toBe("fal-ai/flux/dev");
     // Unknown figures (credits, estimate) are left out, never sent as 0.
     expect(mapped?.cost).toEqual({
       operation_id: "fal:req-1",
@@ -160,6 +162,7 @@ describe("toImportEntry", () => {
       status: "settled",
       actual_usd: 0.04,
       actual_source: "provider_reported",
+      at: "2026-06-01T00:00:00.000Z",
     });
   });
 

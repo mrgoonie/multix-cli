@@ -116,6 +116,32 @@ describe("usage ledger on workerd", () => {
     expect(await rpc("PROBE", "p", "run", "SELECT 1")).toBe("ok");
   });
 
+  it("stores balance readings and compares them with the recorded spend", async () => {
+    const read = (checkedAt: number, remaining: number) => ({
+      provider: "gemini",
+      status: "ok",
+      checkedAt,
+      kind: "cash",
+      unit: "USD",
+      remaining,
+      used: null,
+      limit: null,
+      detail: null,
+      observedAt: checkedAt,
+      source: "example.test/balance",
+      keySavedAt: null,
+    });
+    const now = Date.now();
+    await usage("gh-balance", "saveBalances", [read(now - 2000, 5)], "t");
+    await usage("gh-balance", "saveBalances", [read(now - 1000, 4)], "t");
+    expect(await usage("gh-balance", "balances")).toMatchObject([
+      { remaining: 4, reconciliation: { spent: 1, recorded: 0, unattributed: 1, topUps: 0 } },
+    ]);
+    await usage("gh-balance", "prune");
+    await usage("gh-balance", "deleteUsage", "t");
+    expect(await usage("gh-balance", "balances")).toEqual([]);
+  });
+
   it("migrates, enforces a blocking budget atomically, settles and keeps data after a restart", async () => {
     const created = await usage(
       "gh-1",

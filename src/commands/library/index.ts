@@ -26,6 +26,7 @@ import {
 } from "../../media-library/sync-profiles.js";
 import { resolveRemoteUrl, validateProject } from "../agent/history-sync.js";
 import { type FilterOptions, addFilterOptions, filterFields } from "./filter-options.js";
+import { checkGivenValues } from "./given-values.js";
 import { registerGroupCommands } from "./groups.js";
 import { type ServerOptions, URL_OPTION, connect, megabytes, print } from "./library-client.js";
 import { registerLineageCommands } from "./lineage.js";
@@ -272,7 +273,8 @@ export function registerLibraryCommands(program: Command): void {
     .command("library")
     .description(
       "Media library of your account on a multix server: find, download, upload files and sync local outputs. Key: MULTIX_API_KEY",
-    );
+    )
+    .hook("preAction", (_library, action) => checkGivenValues(action));
 
   library
     .command("status", { isDefault: true })

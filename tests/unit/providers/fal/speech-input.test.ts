@@ -296,7 +296,10 @@ describe("listFalSpeechCatalog", () => {
         next_cursor: "c2",
       },
       {
-        models: [{ endpoint_id: "fal-ai/x-tts", metadata: { status: "active" } }],
+        models: [
+          { endpoint_id: "fal-ai/x-tts", metadata: { status: "active" } },
+          { endpoint_id: "fal-ai/old-tts", metadata: { status: "deprecated" } },
+        ],
         has_more: false,
       },
     ];
@@ -310,6 +313,7 @@ describe("listFalSpeechCatalog", () => {
       { endpoint_id: "fal-ai/x-tts", status: "active" },
     ]);
     expect(seen[0]?.url).toContain("category=text-to-speech");
+    for (const { url } of seen) expect(url).toContain("status=active");
     expect(seen[1]?.url).toContain("cursor=c2");
     expect(JSON.stringify(seen)).not.toMatch(/authorization/i);
   });
