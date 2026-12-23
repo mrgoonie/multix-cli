@@ -134,7 +134,7 @@ multix fal tts "hi" -m <other-fal-tts> --text-field <field> [--voice-field <fiel
 multix fal voices [<model>] [--live]   # verified models, voices, formats; <model> or --json prints typed inputs; --live lists fal's TTS catalog
 ```
 
-`fal tts` refuses a flag the model has no field for (`--style` on ElevenLabs, `--format` on Gemini) and a voice, format or language code outside the model's rules, before sending; `--input` values meet the same checks. Gemini dialogue goes in `--input` as exactly two `speakers` `{speaker_id, voice}` plus `turns` `{speaker_id, text}` naming them, without a text or `--voice`; fal currently rejects even a well-formed dialogue with HTTP 422 after queueing (#310). It saves `fal-<id>-01.<ext>` with the extension taken from the bytes (raw `pcm_*`/`ulaw_8000`/`alaw_8000` from the format) and refuses empty, error-page, sample-less WAV or mislabelled audio; `--detach` and `fal result --download` work as for `run` (see [../SKILL.md](../SKILL.md#falai)).
+`fal tts` refuses a flag the model has no field for (`--style` on ElevenLabs, `--format` on Gemini) and a voice, format or language code outside the model's rules, before sending; `--input` values meet the same checks. Gemini dialogue goes in `--input` as exactly two `speakers` `{speaker_id, voice}` plus `turns` `{speaker_id, text}` naming them, without a text or `--voice`; a malformed dialogue is refused before it is queued. It saves `fal-<id>-01.<ext>` with the extension taken from the bytes (raw `pcm_*`/`ulaw_8000`/`alaw_8000` from the format) and refuses empty, error-page, sample-less WAV or mislabelled audio; `--detach` and `fal result --download` work as for `run` (see [../SKILL.md](../SKILL.md#falai)).
 
 ### Cloudflare Workers AI speech
 
