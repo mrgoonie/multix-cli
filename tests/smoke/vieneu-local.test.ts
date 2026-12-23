@@ -80,6 +80,28 @@ describe("vieneu --mode local (built CLI)", () => {
     expect(files()).toEqual([]);
   }, 60_000);
 
+  it("keeps stdout one JSON document after waiting out a full queue", async () => {
+    server.behaviour.busy = 1;
+    const { code, json } = await speak();
+    expect(code).toBe(0);
+    expect(json.data).toMatchObject({
+      attempts: 2,
+      completion_proven: true,
+      sample_rate_hz: 48000,
+    });
+    expect(json).not.toHaveProperty("text");
+  }, 30_000);
+
+  it("says where to clone a hosted voice without a link the redactor cuts", async () => {
+    const clip = path.join(tmp, "clip.wav");
+    fs.writeFileSync(clip, "x");
+    const { code, json } = await start(["voices", "clone", "--name", "A", "--file", clip]).ended;
+    expect(code).toBe(2);
+    const { message } = json.error as { message: string };
+    expect(message).toContain("Clone page of vieneu.io");
+    expect(message).not.toContain("redacted");
+  });
+
   it("sends nothing in a dry run", async () => {
     const { code, json } = await speak(["--dry-run"]);
     expect(code).toBe(0);

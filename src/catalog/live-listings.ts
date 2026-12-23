@@ -70,7 +70,7 @@ const OPENROUTER_UNITS: Record<string, string> = {
   web_search: "search",
 };
 
-function positivePrices(entries: Array<[string, unknown, string | null]>): ListedPrice[] {
+export function positivePrices(entries: Array<[string, unknown, string | null]>): ListedPrice[] {
   const out: ListedPrice[] = [];
   for (const [label, value, unit] of entries) {
     const usd = typeof value === "number" ? value : Number(value);

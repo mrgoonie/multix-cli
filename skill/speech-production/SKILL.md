@@ -1,7 +1,7 @@
 ---
 name: speech-production
 description: Produce and transcribe audio with multix — text-to-speech on any provider through multix speech or provider commands (OpenAI, Gemini Flash TTS incl. Gemini 3.8 delivery style, OpenRouter, MiniMax, ElevenLabs v4, native Fish Audio Drama 3 with multi-speaker turns, pronunciation dictionaries and voice design, fal.ai, Cloudflare MeloTTS), voice cloning, speech-to-text and transcription (OpenAI, ElevenLabs Scribe, OpenRouter Whisper and others), music and sound effects, and multi-character dialogue audio with per-character voice profiles, cached takes and stem export (multix scene).
-version: 1.36.1-beta # x-release-please-version
+version: 1.37.0-beta.4 # x-release-please-version
 license: MIT
 metadata:
   tasks: speech, transcription, music, sfx, voice
@@ -147,7 +147,7 @@ multix fal tts "hi" -m <other-fal-tts> --text-field <field> [--voice-field <fiel
 multix fal voices [<model>] [--live]   # verified models, voices, formats; <model> or --json prints typed inputs; --live lists fal's TTS catalog
 ```
 
-`fal tts` refuses a flag the model has no field for (`--style` on ElevenLabs, `--format` on Gemini) and a voice, format or language code outside the model's rules, before sending; `--input` values meet the same checks. Gemini dialogue goes in `--input` as exactly two `speakers` `{speaker_id, voice}` plus `turns` `{speaker_id, text}` naming them, without a text or `--voice`; fal currently rejects even a well-formed dialogue with HTTP 422 after queueing (#310). It saves `fal-<id>-01.<ext>` with the extension taken from the bytes (raw `pcm_*`/`ulaw_8000`/`alaw_8000` from the format) and refuses empty, error-page, sample-less WAV or mislabelled audio; `--detach` and `fal result --download` work as for `run` (see [../SKILL.md](../SKILL.md#falai)).
+`fal tts` refuses a flag the model has no field for (`--style` on ElevenLabs, `--format` on Gemini) and a voice, format or language code outside the model's rules, before sending; `--input` values meet the same checks. Gemini dialogue goes in `--input` as exactly two `speakers` `{speaker_id, voice}` plus `turns` `{speaker_id, text}` naming them, without a text or `--voice`; a malformed dialogue is refused before it is queued. It saves `fal-<id>-01.<ext>` with the extension taken from the bytes (raw `pcm_*`/`ulaw_8000`/`alaw_8000` from the format) and refuses empty, error-page, sample-less WAV or mislabelled audio; `--detach` and `fal result --download` work as for `run` (see [../SKILL.md](../SKILL.md#falai)).
 
 ### Cloudflare Workers AI speech
 
@@ -196,7 +196,7 @@ Use `multix scene` when a script has several speakers who must keep the same voi
 multix scene voice add <id> --provider gemini|openai|elevenlabs --model <tts-model> --voice <voice> [--language vi-VN] [--style "..."] [--setting key=value] [--alias NAME]
 multix scene voice validate
 multix scene plan scripts/s01.txt [scripts/s02.txt ...] --json   # local, free: to_render, to_render_chars, invalidated
-multix scene render --dry-run --json                             # local checks + key preflight, shows the first request
+multix scene render --dry-run --json                             # local checks, shows the first request; keys not set are in missing_keys
 multix scene render --json [--scene s01] [--line s01/002] [--limit <n>] [--keep-going]
 multix scene status --lines --json
 multix scene approve s01/001 [--take <takeId>]   |   multix scene reject s01/002 --take <takeId>
@@ -204,7 +204,7 @@ multix scene export --out stems [--approved-only] [--allow-missing]
 ```
 
 - Script lines: `SPEAKER: text` or `SPEAKER (direction): text`; `# scene: <id>`, `# title: ...`; other lines continue the line above. The speaker matches a profile id, `--name` or `--alias`, ignoring case.
-- Run `plan` and then `render --dry-run` before the first paid render. They reject unsupported markup (SSML, `[audio tags]`, `(direction)` on models without style) and missing keys before any request is billed.
+- Run `plan` and then `render --dry-run` before the first paid render. They reject unsupported markup (SSML, `[audio tags]`, `(direction)` on models without style) before any request is billed; the dry run lists missing keys in `missing_keys`.
 - `render` sends one request per uncached line and never retries. On a failure it records the error and stops (or continues with `--keep-going`), then exits non-zero. Do not re-run it in a loop: read `failed[]`, fix the cause, then re-render; only failed and pending lines are sent again. `--new-take --line <id>` pays for a new variant.
 - Editing one line re-renders only that line, plus its neighbours for profiles with `--context`. Per-take `usage.cost_usd`/`credits` are `null` when the provider reported nothing; `plan.estimated_cost_usd` is always `null`, `--estimate` reports unknown and `--max-cost` refuses (`BUDGET_UNPROVEN`): scene has no estimator.
 - Profiles never hold keys. A cloned voice needs `--cloned --consent-by <name>`. Model limits table: <https://multix.zuey.me/commands/scene/>.

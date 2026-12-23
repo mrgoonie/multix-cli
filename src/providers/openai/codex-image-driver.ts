@@ -7,6 +7,7 @@ import { ConfigError, ProviderError } from "../../core/errors.js";
 import { guardExternalRun } from "../../core/external-run-guard.js";
 import { getOutputDir } from "../../core/output-dir.js";
 import { outputStamp } from "../../core/output-name.js";
+import { requireKey } from "../../core/required-key.js";
 import {
   type OpenAIImageDriver,
   type OpenAIImageOutputFormat,
@@ -48,7 +49,9 @@ export async function resolveImageDriver(opts: {
   const hasApiKey = opts.hasApiKey ?? Boolean(resolveKey("OPENAI_API_KEY"));
   const codexAuthCheck = opts.codexAuthCheck ?? (() => checkCodexAuthenticated());
   if (opts.requested === "api") {
-    if (!hasApiKey) throw new ConfigError("OPENAI_API_KEY is required for --driver api");
+    if (!hasApiKey) {
+      requireKey("OPENAI_API_KEY", undefined, "OPENAI_API_KEY is not set; --driver api needs it");
+    }
     return "api";
   }
   if (opts.requested === "codex") {
@@ -57,9 +60,13 @@ export async function resolveImageDriver(opts: {
   }
   if (hasApiKey) return "api";
   if (await codexAuthCheck()) return "codex";
-  throw new ConfigError(
+  // A dry run without either shows the API request.
+  requireKey(
+    "OPENAI_API_KEY",
+    undefined,
     "Set OPENAI_API_KEY or run `codex login` for the experimental image driver",
   );
+  return "api";
 }
 
 export function sanitizeCodexEnv(): NodeJS.ProcessEnv {

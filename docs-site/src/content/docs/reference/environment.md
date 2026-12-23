@@ -46,7 +46,8 @@ default is `<provider>:<job id>` or `run:<history id>`. It is per run, so set it
 in the shell for that run: one id in a project file would merge the spend of
 every run into one operation.
 
-`MULTIX_CACHE_DIR` (cache root for the `multix models --live` catalogs, default
+`MULTIX_CACHE_DIR` (cache root for the `multix models --live` and
+`multix catalog discover` lists, default
 `~/.multix/cache`) is refused as well: a repository must not choose, or seed,
 the catalog cache that `multix models` reports from. Set it in the shell or
 `~/.multix/.env`.
