@@ -21615,8 +21615,8 @@
             },
             {
               "long": "--since",
-              "flags": "--since <date>",
-              "description": "Only changes observed at or after this ISO date",
+              "flags": "--since <age>",
+              "description": "Only changes newer than 30m, 12h, 7d or an ISO date",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -21799,8 +21799,8 @@
             },
             {
               "long": "--since",
-              "flags": "--since <date>",
-              "description": "With --changes: observed at or after this ISO date",
+              "flags": "--since <age>",
+              "description": "With --changes: only those newer than 30m, 12h, 7d or an ISO date",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

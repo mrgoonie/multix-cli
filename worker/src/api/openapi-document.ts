@@ -63,6 +63,14 @@ function queryParam(name: string, schema: Json, example?: string): Json {
   return { name, in: "query", required: false, schema, ...(example ? { example } : {}) };
 }
 
+/** The one form of `since` in the catalogue views; src/core/parse-since.ts reads it. */
+function sinceParam(views: string): Json {
+  return {
+    ...queryParam("since", { type: "string", maxLength: 40 }, "7d"),
+    description: `${views}: only entries newer than an age (12h, 7d) or an ISO date`,
+  };
+}
+
 /** validate takes a body, so it has its own POST route. */
 const GET_DISCOVERY_VIEWS = DISCOVERY_VIEWS.filter((v) => v !== "validate");
 
@@ -492,15 +500,7 @@ function buildDocument(origin: string): Json {
             queryParam("feed_model", { type: "string", maxLength: 120 }, "seedance-2-0"),
             queryParam("mode", { type: "string", maxLength: 40 }, "generate"),
             queryParam("quality", { type: "string", maxLength: 40 }, "high"),
-            {
-              name: "since",
-              in: "query",
-              required: false,
-              description:
-                "usage: only runs newer than an age (12h, 7d) or an ISO date; quote_changes: from this ISO date",
-              schema: { type: "string" },
-              example: "7d",
-            },
+            sinceParam("usage, quote_changes"),
           ],
           responses: {
             ...ok("Catalogue view", { type: "object" }),
@@ -526,7 +526,7 @@ function buildDocument(origin: string): Json {
             queryParam("sort", { type: "string", enum: [...DISCOVERY_SORTS] }),
             queryParam("model", { type: "string", maxLength: 250 }, "fal:fal-ai/flux/schnell"),
             queryParam("kind", { type: "string", enum: [...CHANGE_KINDS] }),
-            queryParam("since", { type: "string", format: "date" }),
+            sinceParam("changes"),
             queryParam("limit", {
               type: "integer",
               minimum: 1,

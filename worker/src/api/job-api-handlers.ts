@@ -6,19 +6,17 @@
 
 import { COST_POLICIES, type CostPolicy } from "../../../src/budget/command-cost.js";
 import { isFeedView } from "../../../src/catalog/feeds/price-feed-query.js";
-import type { PriceFeedDeps } from "../../../src/catalog/feeds/price-feed.js";
 import type { Limits } from "../config.js";
 import { json } from "../http-responses.js";
 import { MODEL_ID_RE, catalogPayload } from "../jobs/catalog-view.js";
 import { type JobStatus, isTerminal } from "../jobs/job-protocol.js";
 import { JobRunner } from "../jobs/job-runner.js";
 import type { JobToolsContext } from "../jobs/job-runner.js";
-import { modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
+import { type CatalogSources, modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
 import { submitRun } from "../jobs/submit-run.js";
 import type { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
-import { MAX_PAGE, type ReviewsContext } from "../reviews/shared-review-service.js";
-import type { AccountUsageStub } from "../usage/account-usage.js";
+import { MAX_PAGE } from "../reviews/shared-review-service.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 import { runRequest, withIdempotencyHeader } from "./run-request.js";
 
@@ -74,9 +72,7 @@ function wholeParam(url: URL, name: string): number | undefined {
 export async function getModelCatalog(
   keys: ProviderKeys,
   url: URL,
-  reviews?: ReviewsContext,
-  feed?: PriceFeedDeps,
-  usage?: AccountUsageStub,
+  sources: Omit<CatalogSources, "fetchFn"> = {},
 ): Promise<Response> {
   const p = url.searchParams;
   const text = (name: string, max: number) => {
@@ -113,14 +109,11 @@ export async function getModelCatalog(
     quality: text("quality", 40),
     since: text("since", 40),
   };
-  if (isFeedView(query.view) && !feed) {
+  if (isFeedView(query.view) && !sources.feed) {
     throw new ApiError(503, "unavailable", "Third-party price quotes are off on this server");
   }
   const defined = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined));
-  return json(
-    200,
-    await modelCatalogPayloadAsync(keys, defined as typeof query, undefined, reviews, feed, usage),
-  );
+  return json(200, await modelCatalogPayloadAsync(keys, defined as typeof query, sources));
 }
 
 export function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {

@@ -240,6 +240,8 @@ for `generate + edit` is one price for both, so it matches either.
 
 `quotes --changes` lists price increases and decreases, additions and removals
 since multix first read the feed on this machine, each with the provider's page.
+`--since` takes an age (`12h`, `7d`) or an ISO date, here as in `catalog changes`
+and `catalog usage`.
 `check_official: true` marks a removal or a move of 5% or more at a provider
 multix runs: check that page before you rely on the new price. Nothing here
 updates a multix rate card.

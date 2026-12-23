@@ -278,13 +278,11 @@ async function route(
     if (method !== "GET") methodNotAllowed("GET");
     // Reading usage takes its own scope; the rest of the catalogue does not.
     const usage = caller.scopes.includes("usage") ? caller.usage : undefined;
-    return getModelCatalog(
-      keys,
-      url,
-      reviewsFor(app, deps, caller, keys),
-      serverPriceFeed(app.env, app.fetch as typeof fetch),
+    return getModelCatalog(keys, url, {
+      reviews: reviewsFor(app, deps, caller, keys),
+      feed: serverPriceFeed(app.env, app.fetch as typeof fetch),
       usage,
-    );
+    });
   }
 
   if (resource === "model-discovery") {
@@ -330,6 +328,7 @@ async function route(
     const jobs = jobsContextFor(app.env, app, userId, keys, deps, {
       source: "rest",
       clientId: `api_key:${caller.keyId}`,
+      scopes: caller.scopes,
     });
     const routeDeps = {
       keys,

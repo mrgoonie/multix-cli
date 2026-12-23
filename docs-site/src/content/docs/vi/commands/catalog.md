@@ -238,7 +238,9 @@ xếp hạng cho đến khi bạn cố định một mode (hoặc truyền `--ta
 vụ). Báo giá `generate + edit` là một giá cho cả hai, nên khớp với cả hai.
 
 `quotes --changes` liệt kê giá tăng, giá giảm, mục thêm và mục bị bỏ kể từ lần đầu
-multix đọc feed trên máy này, mỗi mục kèm trang của provider.
+multix đọc feed trên máy này, mỗi mục kèm trang của provider. `--since` nhận một
+khoảng thời gian (`12h`, `7d`) hoặc ngày ISO, giống như trong `catalog changes` và
+`catalog usage`.
 `check_official: true` đánh dấu mục bị bỏ hoặc giá đổi từ 5% trở lên ở provider mà
 multix chạy: hãy kiểm tra trang đó trước khi dựa vào giá mới. Không gì ở đây cập
 nhật bảng giá multix.

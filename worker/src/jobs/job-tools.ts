@@ -176,7 +176,7 @@ export function registerJobTools(
           .max(40)
           .optional()
           .describe(
-            "usage: only runs newer than 12h, 7d or an ISO date; quote_changes: from this ISO date",
+            "usage, quote_changes: only entries newer than an age (12h, 7d) or an ISO date",
           ),
         sort: z
           .enum(OFFERING_SORTS as [string, ...string[]])
@@ -191,7 +191,7 @@ export function registerJobTools(
       runTool(
         "multix_model_catalog",
         { view: args.view, task: args.task, provider: args.provider, offering: args.offering },
-        async () => modelCatalogPayloadAsync(keys, args, undefined, reviews, feed, jobs?.usage),
+        async () => modelCatalogPayloadAsync(keys, args, { reviews, feed, usage: jobs?.usage }),
       ),
   );
 

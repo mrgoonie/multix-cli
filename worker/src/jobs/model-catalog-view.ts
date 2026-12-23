@@ -58,6 +58,17 @@ export type ModelCatalogQuery = Omit<CatalogQuery, "view"> &
   Omit<FeedQuery, "view"> &
   RecommendQuery & { view: ModelCatalogView } & UsageViewQuery;
 
+/** What the server views read; a view whose source is absent says so. */
+export interface CatalogSources {
+  /** Reads public price and release listings; the global fetch by default. */
+  fetchFn?: typeof fetch;
+  reviews?: ReviewsContext;
+  /** Third-party prices; absent when the operator turned them off. */
+  feed?: PriceFeedDeps;
+  /** The account's ledger; absent when there is none or the caller may not read it. */
+  usage?: AccountUsageStub;
+}
+
 export function modelCatalogPayload(
   keys: ProviderKeys,
   query: CatalogQuery,
@@ -69,10 +80,7 @@ export function modelCatalogPayload(
 export async function modelCatalogPayloadAsync(
   keys: ProviderKeys,
   query: ModelCatalogQuery,
-  fetchFn?: typeof fetch,
-  reviews?: ReviewsContext,
-  feed?: PriceFeedDeps,
-  usage?: AccountUsageStub,
+  { fetchFn, reviews, feed, usage }: CatalogSources = {},
 ): Promise<Record<string, unknown>> {
   const ready = (provider: string) => hasGroupKeys(provider, keys);
   switch (query.view) {

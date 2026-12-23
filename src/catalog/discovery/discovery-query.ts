@@ -10,6 +10,7 @@ import { type Modality, TASKS, type Task, isTask } from "../../capabilities/capa
 import { verifiedModels } from "../../capabilities/model-registry.js";
 import { sortByReleased } from "../../capabilities/model-views.js";
 import { type MultixError, ProviderError, ValidationError } from "../../core/errors.js";
+import { sinceFilter } from "../../core/parse-since.js";
 import { CONTENT_FIELDS } from "../../providers/atlascloud/model-input.js";
 import {
   type DiscoveryDeps,
@@ -54,7 +55,7 @@ export interface DiscoveryQuery {
   input?: Record<string, unknown>;
   /** changes: only added, changed, deprecated or removed. */
   kind?: string;
-  /** changes: only those observed at or after this ISO date. */
+  /** changes: only those observed since an age (12h, 7d) or an ISO date. */
   since?: string;
   limit?: number;
   offset?: number;
@@ -163,12 +164,9 @@ function changeKind(c: SnapshotChange): (typeof CHANGE_KINDS)[number] {
   return c.kind === "changed" && ending ? "deprecated" : c.kind;
 }
 
-function changesView(q: DiscoveryQuery, listings: ProviderListing[]) {
+function changesView(q: DiscoveryQuery, listings: ProviderListing[], now: number) {
   const kind = oneOf("kind", q.kind, CHANGE_KINDS);
-  const since = q.since === undefined ? undefined : Date.parse(q.since);
-  if (since !== undefined && Number.isNaN(since)) {
-    throw new ValidationError(`Invalid since: ${q.since}. Use an ISO date.`);
-  }
+  const since = sinceFilter(q.since, now);
   const rows = listings
     .flatMap((l) => l.snapshot?.changes ?? [])
     .map((c) => ({ ...c, kind: changeKind(c) }))
@@ -311,6 +309,6 @@ export async function discoveryQuery(
   return {
     ...head,
     sources,
-    ...(view === "changes" ? changesView(q, listings) : modelsView(q, listings, now)),
+    ...(view === "changes" ? changesView(q, listings, now) : modelsView(q, listings, now)),
   };
 }

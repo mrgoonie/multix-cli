@@ -97,6 +97,44 @@ describe("one answer on every surface", () => {
     expect(http.calls).toHaveLength(2);
   });
 
+  it("reads `since` as an age or a date in quote_changes, as in usage", async () => {
+    const deps = serverPriceFeed(env, http.fetch);
+    if (!deps) throw new Error("feed is off");
+    const DAY = 86_400_000;
+    const start = Date.now();
+    const readAt = (daysAgo: number) =>
+      priceFeedQuery({ view: "quotes" }, { ...deps, now: () => start - daysAgo * DAY });
+    await readAt(20);
+    const fal = http.data.video.find((r) => r.provider === "fal");
+    if (!fal) throw new Error("no fal row");
+    Object.assign(fal, { usdPerSec: 0.12, listed: "0.12 USD per second" });
+    await readAt(10);
+    http.data.video = http.data.video.filter((r) => r.provider !== "Atlas Cloud");
+    await readAt(2);
+
+    const old = new Date(start - 15 * DAY).toISOString();
+    const recent = new Date(start - 5 * DAY).toISOString().slice(0, 10);
+    const cases: Array<[string, string[]]> = [
+      ["7d", ["removed"]],
+      [recent, ["removed"]],
+      ["2w", ["price_increase", "removed"]],
+      [old, ["price_increase", "removed"]],
+      ["12h", []],
+    ];
+    for (const [since, kinds] of cases) {
+      const query = `view=quote_changes&since=${encodeURIComponent(since)}`;
+      const answer = await restJson(`/model-catalog?${query}`);
+      expect(answer.changes.map((c: Json) => c.kind).sort(), since).toEqual(kinds);
+      const viaMcp = await tool({ view: "quote_changes", since });
+      expect(viaMcp.structuredContent.changes, since).toEqual(answer.changes);
+    }
+    for (const view of ["quote_changes", "usage"]) {
+      expect((await rest(`/model-catalog?view=${view}&since=soon`)).status, view).toBe(400);
+      expect((await rest(`/model-catalog?view=${view}&since=7d`)).status, view).toBe(200);
+      expect((await tool({ view, since: "soon" })).isError, view).toBe(true);
+    }
+  });
+
   it("adds quotes to one offering and to its /models row without touching its prices", async () => {
     const id = `fal:${MODEL}`;
     const shown = await restJson(`/model-catalog?view=show&offering=${id}`);

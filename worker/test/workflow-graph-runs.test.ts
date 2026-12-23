@@ -64,7 +64,7 @@ describe("workflow graph runs", () => {
     expect(stills[1]).toContain("--aspect-ratio=9:16");
     // Every run of the graph is one trace, and nothing stays held.
     const events = w.ledger.events(
-      { from: 0, to: Number.MAX_SAFE_INTEGER, traceId: done.run_id },
+      { from: 0, to: Number.MAX_SAFE_INTEGER, q: done.run_id },
       null,
       50,
     );
