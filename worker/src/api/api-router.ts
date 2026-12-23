@@ -49,11 +49,13 @@
  *   GET|POST /api/v1/skill-shares              list or add a team skill shared with you
  *   DELETE /api/v1/skill-shares/{owner}/{name} stop listing it
  *   GET    /api/v1/workflows?uri=              a skill's workflow and whether you authorized it
+ *   POST   /api/v1/workflows/plan              what a run would do and cost; starts nothing
  *   GET|POST /api/v1/workflow-authorizations    list or authorize a workflow revision
  *   DELETE /api/v1/workflow-authorizations/{owner}/{name} withdraw an authorization
  *   GET|POST /api/v1/workflow-runs              list runs or start one
  *   GET    /api/v1/workflow-runs/{id}          read a run (advances it)
  *   POST   /api/v1/workflow-runs/{id}/cancel   stop a run
+ *   GET    /api/v1/workflow-runs/{id}/record   what the run did, for keeping
  *   GET    /api/v1/api-keys                    the account's API keys (no values)
  *   DELETE /api/v1/api-keys/{id}               revoke an API key
  *   GET    /api/v1/usage/summary               KPIs, time series and breakdowns
@@ -354,7 +356,12 @@ async function route(
   }
 
   if (resource === "workflows") {
-    return routeWorkflows(workflowManager(app, deps, userId, keys), request, parts.slice(1), url);
+    // A plan reads library files, which the key has to be allowed to.
+    const manager = workflowManager(app, deps, userId, keys, {
+      source: "unknown",
+      scopes: caller.scopes,
+    });
+    return routeWorkflows(manager, request, parts.slice(1), url);
   }
 
   if (resource === "workflow-authorizations") {
@@ -540,7 +547,7 @@ export async function handleApi(
         "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${scope}"`,
       });
     }
-    // Only the catalogs, jobs, routes, workflow runs and file actions use the decrypted keys; the other routes
+    // Only the catalogs, jobs, routes, workflow plans and runs, and file actions use the decrypted keys; the other routes
     // must keep working (e.g. to revoke an API key) even if a stored key cannot be decrypted.
     const needsKeys =
       routeName === "catalog" ||
@@ -548,6 +555,7 @@ export async function handleApi(
       routeName === "jobs" ||
       routeName === "routes" ||
       routeName === "workflow-runs" ||
+      (routeName === "workflows" && parts[3] === "plan") ||
       // Which commands can take a file now depends on the keys that are saved.
       (routeName === "library" && /^(?:actions|rerun|rerun-preview)$/.test(parts[3] ?? ""));
     const keys: ProviderKeys = needsKeys ? await app.accounts.providerKeys(caller.account.id) : {};

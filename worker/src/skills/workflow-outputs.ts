@@ -122,7 +122,8 @@ export async function withLibraryOutputs(
   const known = new Map<string, { ref: string; kind: string }>();
   for (const step of run.steps) {
     if (!node.needs.includes(step.id) || !step.jobId) continue;
-    const made = await library.run(step.jobId);
+    // The library is a help here, not a need: without it the step reads the link.
+    const made = await library.run(step.jobId).catch(() => null);
     for (const { name, file } of made?.outputs ?? []) {
       const url = step.outputs?.find((o) => o.name === name)?.url;
       if (url && file) {

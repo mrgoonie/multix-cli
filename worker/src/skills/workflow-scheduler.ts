@@ -368,7 +368,7 @@ export class GraphScheduler {
           await this.recordReuse(run, claim, result, work);
           return;
         }
-        meta.reuse = result.miss as RunMeta["reuse"];
+        meta.reuse = result.miss;
       }
       const requestSha256 = await requestHash(work.prepared.request);
       const mine = await this.updateStep(run, claim, (step) => {
@@ -388,6 +388,7 @@ export class GraphScheduler {
   }
 
   private prepare(run: WorkflowRun, id: string) {
+    const { jobs } = this.ctx;
     const step = find(run, id);
     const node = nodeOf(run, id);
     const outputs = Object.fromEntries(
@@ -406,8 +407,9 @@ export class GraphScheduler {
         kinds,
         pins: run.media,
         routes: step.routes,
-        ...(run.reuse
-          ? { adjust: (request) => withLibraryOutputs(request, run, node, this.ctx.jobs?.library) }
+        // Also without reuse: a later run can only find a result whose inputs have a known hash.
+        ...(jobs?.library && jobs.media?.mayRead
+          ? { adjust: (request) => withLibraryOutputs(request, run, node, jobs.library) }
           : {}),
       },
       {
@@ -456,17 +458,17 @@ export class GraphScheduler {
   private async recordReuse(
     run: WorkflowRun,
     claim: Claim,
-    result: Record<string, unknown>,
+    { answer, hashes }: { answer: Record<string, unknown>; hashes: (string | null)[] },
     work: { provider: string; model: string | null },
   ) {
-    const outputs = result.outputs as StepOutput[];
-    const reuse = result.reuse as { run_id: string; from_run_id: string };
+    const outputs = answer.outputs as StepOutput[];
+    const reuse = answer.reuse as { run_id: string; from_run_id: string };
     await this.updateStep(run, claim, (step, next) => {
       Object.assign(step, {
         status: "succeeded",
         jobId: reuse.from_run_id,
         outputs,
-        files: filesOf(outputs),
+        files: filesOf(outputs).map((file, i) => ({ ...file, sha256: hashes[i] ?? null })),
         provider: work.provider,
         model: work.model,
         estimateUsd: 0,

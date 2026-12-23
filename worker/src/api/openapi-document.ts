@@ -42,18 +42,22 @@ import { MAX_WAIT_SECONDS } from "../jobs/job-runner.js";
 import { MODEL_CATALOG_VIEWS } from "../jobs/model-catalog-view.js";
 import { REVIEW_CAPS } from "../reviews/review-book.js";
 import { MAX_PAGE } from "../reviews/shared-review-service.js";
-import { MAX_WORKFLOW_COST_USD } from "../skills/workflow-manager.js";
 import {
-  MAX_ACTIVE_RUNS,
-  MAX_AUTHORIZATIONS,
-  RUN_IDLE_EXPIRY_MS,
-} from "../skills/workflow-store.js";
-import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+  BODY_ERRORS,
+  ERRORS,
+  type Json,
+  SKILL_ERRORS,
+  SKILL_NAME,
+  jsonBody,
+  ok,
+  ref,
+} from "./openapi-helpers.js";
 import { REPEAT_ANSWERS, REPEAT_FIELDS, RUN_CONFLICTS } from "./openapi-library-lineage.js";
 import { REFERENCE_ERRORS } from "./openapi-library-references.js";
 import { LIBRARY_PATHS, LIBRARY_SCHEMAS } from "./openapi-library.js";
 import { ROUTE_PATHS } from "./openapi-routes.js";
 import { USAGE_PATHS, USAGE_SCHEMAS } from "./openapi-usage.js";
+import { WORKFLOW_PATHS, WORKFLOW_SCHEMAS } from "./openapi-workflows.js";
 
 function queryParam(name: string, schema: Json, example?: string): Json {
   return { name, in: "query", required: false, schema, ...(example ? { example } : {}) };
@@ -67,21 +71,6 @@ const JOB_ERRORS: Json = { "503": { $ref: "#/components/responses/Unavailable" }
 
 /** Extra error of the event operations when the server has no event hub. */
 const EVENT_ERRORS: Json = { "503": { $ref: "#/components/responses/Unavailable" } };
-
-/** Extra errors of the skills operations: no skills store, a stale expected digest or revision. */
-const SKILL_ERRORS: Json = {
-  "404": { $ref: "#/components/responses/NotFound" },
-  "409": { $ref: "#/components/responses/Conflict" },
-  "503": { $ref: "#/components/responses/Unavailable" },
-};
-
-const SKILL_NAME = {
-  name: "skill",
-  in: "path",
-  required: true,
-  schema: { type: "string", pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$", maxLength: 64 },
-  description: "Skill name, as in its SKILL.md frontmatter",
-};
 
 const REVISION = {
   name: "revision",
@@ -122,14 +111,6 @@ const JOB_ID = {
   required: true,
   schema: { type: "string", format: "uuid" },
   description: "Job id returned by POST /api/v1/jobs",
-};
-
-const WORKFLOW_RUN_ID = {
-  name: "id",
-  in: "path",
-  required: true,
-  schema: { type: "string" },
-  description: "Run id returned by POST /api/v1/workflow-runs",
 };
 
 /** Extra errors of the shared review operations. */
@@ -1320,165 +1301,7 @@ function buildDocument(origin: string): Json {
           },
         },
       },
-      "/workflows": {
-        get: {
-          summary: "Describe a skill's workflow",
-          description:
-            "The workflow (`multix.workflow.json`) the skill serves to you: inputs, steps, revision and digest, and whether your account authorized exactly that revision and digest. Review the steps before authorizing them. 404 when the skill serves no workflow.",
-          operationId: "describeWorkflow",
-          parameters: [
-            {
-              name: "uri",
-              in: "query",
-              required: true,
-              schema: { type: "string", maxLength: 512 },
-              description:
-                "skill://private/<name>/SKILL.md or skill://team/<owner>/<name>/SKILL.md",
-            },
-          ],
-          responses: {
-            ...ok("Workflow", ref("Workflow")),
-            ...ERRORS,
-            ...SKILL_ERRORS,
-          },
-        },
-      },
-      "/workflow-authorizations": {
-        get: {
-          summary: "Workflows you authorized",
-          operationId: "listWorkflowAuthorizations",
-          responses: {
-            ...ok("Authorizations", {
-              type: "object",
-              properties: {
-                authorizations: { type: "array", items: ref("WorkflowAuthorization") },
-              },
-            }),
-            ...ERRORS,
-            ...SKILL_ERRORS,
-          },
-        },
-        post: {
-          summary: "Authorize a workflow",
-          description: `Lets your account run the workflow the skill serves now. revision and digest must be the ones GET /workflows returns (409 otherwise); a new revision, another digest or a recreated skill voids the authorization. Only this endpoint can authorize, and only with an API key created with the workflows:authorize scope: MCP clients and other keys cannot. Optional max_cost_usd (0 to ${MAX_WORKFLOW_COST_USD}) caps a whole run: each step then needs a known price that fits what is left. Replaces your earlier authorization of the same skill (at most ${MAX_AUTHORIZATIONS}).`,
-          operationId: "authorizeWorkflow",
-          requestBody: jsonBody(
-            {
-              type: "object",
-              required: ["uri", "revision", "digest"],
-              properties: {
-                uri: { type: "string" },
-                revision: { type: "integer", minimum: 1 },
-                digest: { type: "string", pattern: "^sha256:[0-9a-f]{64}$" },
-                max_cost_usd: { type: "number", minimum: 0, maximum: MAX_WORKFLOW_COST_USD },
-                cost_policy: { type: "string", enum: ["strict", "estimate"] },
-              },
-            },
-            {
-              uri: "skill://private/storyboard/SKILL.md",
-              revision: 3,
-              digest: `sha256:${"0".repeat(64)}`,
-              max_cost_usd: 2,
-            },
-          ),
-          responses: {
-            ...ok(
-              "Authorized",
-              { type: "object", properties: { authorization: ref("WorkflowAuthorization") } },
-              "201",
-            ),
-            ...ERRORS,
-            ...BODY_ERRORS,
-            ...SKILL_ERRORS,
-          },
-        },
-      },
-      "/workflow-authorizations/{owner}/{skill}": {
-        parameters: [
-          {
-            name: "owner",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-            description: "Owner account id (`gh-<digits>`); your own id for a private skill",
-          },
-          SKILL_NAME,
-        ],
-        delete: {
-          summary: "Withdraw an authorization",
-          description: "Runs under it stop before their next step.",
-          operationId: "revokeWorkflowAuthorization",
-          responses: {
-            ...ok("Revoked", { type: "object", properties: { revoked: { type: "boolean" } } }),
-            ...ERRORS,
-            ...SKILL_ERRORS,
-          },
-        },
-      },
-      "/workflow-runs": {
-        get: {
-          summary: "Your workflow runs and authorizations",
-          operationId: "listWorkflowRuns",
-          responses: {
-            ...ok("Runs", {
-              type: "object",
-              properties: {
-                runs: { type: "array", items: ref("WorkflowRunSummary") },
-                authorizations: { type: "array", items: ref("WorkflowAuthorization") },
-              },
-            }),
-            ...ERRORS,
-            ...SKILL_ERRORS,
-          },
-        },
-        post: {
-          summary: "Run an authorized workflow",
-          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. Inputs that take a URL also take a library file as \`multix://media/med_…\` or \`@project/alias\`; every step reads the version the file had when the run started. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active. Starting a run, or listing runs, first fails every running run that has not advanced for ${RUN_IDLE_EXPIRY_MS / 3_600_000} hours (error \`expired: …\`) and cancels its job, freeing its slot.`,
-          operationId: "startWorkflowRun",
-          requestBody: jsonBody(
-            {
-              type: "object",
-              required: ["uri"],
-              properties: { uri: { type: "string" }, inputs: { type: "object" } },
-            },
-            { uri: "skill://private/storyboard/SKILL.md", inputs: { subject: "a red fox" } },
-          ),
-          responses: {
-            ...ok("Run", ref("WorkflowRun"), "201"),
-            ...ERRORS,
-            ...BODY_ERRORS,
-            ...SKILL_ERRORS,
-            "422": REFERENCE_ERRORS["422"],
-          },
-        },
-      },
-      "/workflow-runs/{id}": {
-        parameters: [WORKFLOW_RUN_ID],
-        get: {
-          summary: "Read a run",
-          description:
-            "Advances the run first: collects a finished step's outputs and starts the next step.",
-          operationId: "getWorkflowRun",
-          responses: {
-            ...ok("Run", ref("WorkflowRun")),
-            ...ERRORS,
-            ...SKILL_ERRORS,
-          },
-        },
-      },
-      "/workflow-runs/{id}/cancel": {
-        parameters: [WORKFLOW_RUN_ID],
-        post: {
-          summary: "Cancel a run",
-          description: "Stops the run and the job of its current step.",
-          operationId: "cancelWorkflowRun",
-          responses: {
-            ...ok("Run", ref("WorkflowRun")),
-            ...ERRORS,
-            ...SKILL_ERRORS,
-          },
-        },
-      },
+      ...WORKFLOW_PATHS,
       ...ROUTE_PATHS,
       ...USAGE_PATHS,
       ...LIBRARY_PATHS,
@@ -2067,91 +1890,7 @@ function buildDocument(origin: string): Json {
           type: "object",
           properties: { skill: ref("Skill"), revision: ref("SkillRevisionSummary") },
         },
-        Workflow: {
-          type: "object",
-          properties: {
-            uri: { type: "string" },
-            owner: { type: "string" },
-            skill: { type: "string" },
-            revision: { type: "integer" },
-            digest: { type: "string" },
-            description: { type: ["string", "null"] },
-            inputs: { type: "object", description: "Declared inputs by name" },
-            steps: { type: "array", items: { type: "object" } },
-            authorized: { type: "boolean" },
-            authorization: { oneOf: [ref("WorkflowAuthorization"), { type: "null" }] },
-            authorize: {
-              type: "object",
-              description: "Present when not authorized: the request that would authorize it",
-            },
-          },
-        },
-        WorkflowAuthorization: {
-          type: "object",
-          properties: {
-            authorization_id: { type: "string" },
-            uri: { type: "string" },
-            owner: { type: "string" },
-            skill: { type: "string" },
-            revision: { type: "integer" },
-            digest: { type: "string" },
-            max_cost_usd: { type: ["number", "null"] },
-            cost_policy: { type: "string" },
-            granted_at: { type: "string", format: "date-time" },
-          },
-        },
-        WorkflowRunSummary: {
-          type: "object",
-          properties: {
-            run_id: { type: "string" },
-            status: { type: "string", enum: ["running", "succeeded", "failed", "canceled"] },
-            uri: { type: "string" },
-            current_step: { type: ["string", "null"] },
-            created_at: { type: "string", format: "date-time" },
-          },
-        },
-        WorkflowRun: {
-          type: "object",
-          properties: {
-            run_id: { type: "string" },
-            status: { type: "string", enum: ["running", "succeeded", "failed", "canceled"] },
-            uri: { type: "string" },
-            revision: { type: "integer" },
-            digest: { type: "string" },
-            inputs: { type: "object" },
-            media: {
-              type: "object",
-              additionalProperties: { type: "string" },
-              description:
-                "Library files named in the inputs, by reference, with the version every step reads (`multix://media/med_…@2`)",
-            },
-            current_step: { type: ["string", "null"] },
-            steps: {
-              type: "array",
-              items: {
-                type: "object",
-                properties: {
-                  id: { type: "string" },
-                  command: { type: "string" },
-                  status: { type: "string" },
-                  job_id: { type: ["string", "null"] },
-                  outputs: { type: "array", items: { type: "object" } },
-                  estimate_usd: { type: ["number", "null"] },
-                  error: { type: "string" },
-                  note: { type: "string" },
-                },
-              },
-            },
-            max_cost_usd: { type: ["number", "null"] },
-            spent_usd: {
-              type: "number",
-              description: "Sum of the started steps' price ceilings (only under max_cost_usd)",
-            },
-            error: { type: "string" },
-            created_at: { type: "string", format: "date-time" },
-            updated_at: { type: "string", format: "date-time" },
-          },
-        },
+        ...WORKFLOW_SCHEMAS,
       },
     },
   };

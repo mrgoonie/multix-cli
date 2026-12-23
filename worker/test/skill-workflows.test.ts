@@ -873,8 +873,10 @@ describe("multix_workflow MCP tool", () => {
     const tool = list.result.tools.find((t: { name: string }) => t.name === "multix_workflow");
     expect(tool.inputSchema.properties.action.enum).toEqual([
       "describe",
+      "plan",
       "run",
       "status",
+      "record",
       "cancel",
       "list",
     ]);
@@ -902,6 +904,41 @@ describe("multix_workflow MCP tool", () => {
     );
     const missing = await callTool(env, "multix_workflow", { action: "status" }, deps);
     expect(missing.content[0].text).toMatch(/run_id is required/);
+  });
+
+  it("plans before an authorization, starts once per key and gives the record of the run", async () => {
+    const { registries, jobs, backend } = setup("gh-1", 9);
+    const deps = { jobs, authoring: { userId: "gh-1", registries } };
+    await registries.getByName("gh-1").publish({
+      ownerId: "gh-1",
+      visibility: "private",
+      files: skillFiles("studio", "Image studio", { [WORKFLOW_FILE]: JSON.stringify(TWO_STEPS) }),
+    });
+    const call = async (args: object) =>
+      (await callTool(env, "multix_workflow", { uri: URI, ...args }, deps)).structuredContent;
+    const inputs = { subject: "a fox", style: "ink" };
+    const plan = await call({ action: "plan", inputs, max_cost_usd: 5, cost_policy: "estimate" });
+    expect(plan).toMatchObject({ plan_only: true, authorized: false, ok: true });
+    expect(plan.cost.high_usd).toBeGreaterThan(0);
+    expect(backend.started).toHaveLength(0);
+
+    const { revision, digest } = plan;
+    await new WorkflowManager({
+      userId: "gh-1",
+      registries,
+      jobs,
+      limits: limitsFrom(env),
+    }).authorize(URI, { revision, digest });
+    const start = { action: "run", inputs, idempotency_key: "studio-1" };
+    const run = await call(start);
+    expect(await call(start)).toMatchObject({ run_id: run.run_id, replayed: true });
+    expect(backend.started).toHaveLength(1);
+    expect(await call({ action: "record", run_id: run.run_id })).toMatchObject({
+      schema: "multix.workflow-run/v1",
+      workflow: { digest, manifest_version: 1 },
+    });
+    const reuse = await callTool(env, "multix_workflow", { ...start, uri: URI, reuse: true }, deps);
+    expect(reuse.isError).toBe(true);
   });
 
   it("is not offered without the authoring registry", async () => {

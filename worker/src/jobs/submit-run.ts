@@ -138,7 +138,7 @@ export async function reuseResult(
   prepared: PreparedRun,
   jobId: string,
   { project, rerun, traceId, step }: Pick<RunMeta, "project" | "rerun" | "traceId" | "step">,
-): Promise<Record<string, unknown> | { miss: ReuseMiss }> {
+): Promise<{ answer: Record<string, unknown>; hashes: (string | null)[] } | { miss: ReuseMiss }> {
   const { library, media, userId } = ctx;
   if (!library || !media) {
     throw new LibraryError("unavailable", "Results can only be reused on a server with a library");
@@ -176,7 +176,7 @@ export async function reuseResult(
     match.runId,
   );
   if (problem) throw lineageError(problem);
-  return {
+  const answer = {
     job_id: match.runId,
     status: "succeeded",
     outputs,
@@ -195,6 +195,8 @@ export async function reuseResult(
     },
     ...(prepared.media ? { media_inputs: mediaView(prepared.media) } : {}),
   };
+  // In the order of the outputs.
+  return { answer, hashes: match.outputs.map(({ sha256 }) => sha256) };
 }
 
 /**
@@ -225,8 +227,8 @@ export async function submitRun(
   let reuse: ReuseMiss | undefined;
   if (submission.reuse && !estimate) {
     const result = await reuseResult(ctx, prepared, jobId, submission);
-    if (!("miss" in result)) return { ...result, ...summary };
-    reuse = result.miss as ReuseMiss;
+    if (!("miss" in result)) return { ...result.answer, ...summary };
+    reuse = result.miss;
   }
   // An estimate starts nothing, so the guard does not apply to it.
   if (!estimate) assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, maxCostUsd);
