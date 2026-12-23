@@ -69,3 +69,9 @@ storage, same pattern as `AccountEvents` and `AccountJobQuota`.
   is created and lowers it only after the last one is gone. When the ledger
   cannot answer, a job is refused if the flag is set or unreadable, and runs
   otherwise.
+- **Provider balances.** `balance_snapshots` holds every successful reading and
+  `balances` the state of the latest check, so a failure never replaces an
+  amount. Neither is joined to `usage_events`: a balance is not spend. The
+  comparison with recorded spend is computed on read. The housekeeping alarm
+  reads balances with the account's saved keys, hourly while the account has
+  runs and daily otherwise, and only for an account that may still sign in.

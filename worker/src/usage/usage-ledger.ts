@@ -365,6 +365,7 @@ export class UsageLedger {
       );
       this.sql.exec("DELETE FROM usage_events WHERE started_at < ?", cutoff);
       this.sql.exec("DELETE FROM budget_alerts WHERE fired_at < ?", cutoff);
+      this.sql.exec("DELETE FROM balance_snapshots WHERE observed_at < ?", cutoff);
       this.activities.prune(cutoff);
       this.sql.exec("DELETE FROM debug_logs WHERE expires_at <= ?", at);
       this.sql.exec(
@@ -393,6 +394,7 @@ export class UsageLedger {
         "debug_logs",
         "budget_alerts",
         "balances",
+        "balance_snapshots",
       ]) {
         this.sql.exec(`DELETE FROM ${table}`);
       }

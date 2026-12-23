@@ -2,18 +2,24 @@
  * Durable Object holding one account's usage ledger in its own SQLite
  * database (`MULTIX_USAGE.getByName(userId)`), so no query can read another
  * account's usage (ADR 001). The logic lives in UsageService; this class
- * forwards RPC calls to it and runs the daily housekeeping alarm.
+ * forwards RPC calls to it and runs the alarm: housekeeping, and the provider
+ * balances, hourly while the account has runs and daily otherwise.
  */
 
 import { DurableObject } from "cloudflare:workers";
+import { accountAllowed } from "../accounts/allowlist.js";
+import { resolveAppContext } from "../app-context.js";
+import type { WorkerEnv } from "../config.js";
 import type { JobQuotaNamespace } from "../jobs/account-job-quota.js";
 import { logEvent } from "../redaction.js";
+import { readAccountBalances } from "./balance-refresh.js";
 import { durableSqlPort } from "./sql-port.js";
 import { UsageService } from "./usage-service.js";
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
-type Rpc = Omit<UsageService, "ledger" | "queries" | "hasBlockingBudget">;
+type Rpc = Omit<UsageService, "ledger" | "queries" | "balanceBook" | "hasBlockingBudget">;
 
 /** RPC surface of AccountUsage: every UsageService method, awaited. */
 export type AccountUsageStub = {
@@ -26,21 +32,47 @@ export interface AccountUsageNamespace {
   getByName(name: string): AccountUsageStub;
 }
 
-export interface AccountUsageEnv {
+export interface AccountUsageEnv extends Partial<Omit<WorkerEnv, "MULTIX_JOB_QUOTA">> {
   MULTIX_JOB_QUOTA?: JobQuotaNamespace;
 }
 
 export class AccountUsage extends DurableObject<AccountUsageEnv> implements AccountUsageStub {
   private readonly service = new UsageService(durableSqlPort(this.ctx.storage));
-  private alarmSet = false;
+  private alarmAt: number | null = null;
   private guardSynced = false;
 
-  /** Schedule the daily housekeeping once this account has written anything. */
+  /** Run the alarm within the hour: this account just recorded something. */
   private async keepAlarm(): Promise<void> {
-    if (this.alarmSet) return;
-    if ((await this.ctx.storage.getAlarm()) === null)
-      await this.ctx.storage.setAlarm(Date.now() + DAY);
-    this.alarmSet = true;
+    const now = Date.now();
+    if (this.alarmAt !== null && this.alarmAt > now && this.alarmAt <= now + HOUR) return;
+    if (this.ctx.id.name) this.service.balanceBook.rememberAccount(this.ctx.id.name);
+    const current = await this.ctx.storage.getAlarm();
+    this.alarmAt = current !== null && current <= now + HOUR ? current : now + HOUR;
+    if (this.alarmAt !== current) await this.ctx.storage.setAlarm(this.alarmAt);
+  }
+
+  /**
+   * Read the balances no one checked in the last hour, with the account's
+   * saved keys. An account that may no longer use the server is left alone,
+   * and a failure only leaves the last readings in place.
+   */
+  private async refreshBalances(): Promise<void> {
+    const account = this.ctx.id.name ?? this.service.balanceBook.account();
+    if (!account) return;
+    try {
+      const app = await resolveAppContext(this.env as WorkerEnv, {});
+      const owner = await app?.accounts.get(account);
+      if (!app || !owner || !(await accountAllowed(app.env, owner))) return;
+      const now = Date.now();
+      const fresh = this.service.balanceBook.checkedSince(now - HOUR);
+      const readings = await readAccountBalances(app.accounts, app.fetch, account, now, fresh);
+      this.service.balanceBook.save(readings, fresh);
+    } catch (error) {
+      logEvent("warn", "balances_refresh_failed", {
+        user: account,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+    }
   }
 
   /**
@@ -88,7 +120,10 @@ export class AccountUsage extends DurableObject<AccountUsageEnv> implements Acco
 
   override async alarm(): Promise<void> {
     this.service.prune();
-    await this.ctx.storage.setAlarm(Date.now() + DAY);
+    await this.refreshBalances();
+    const now = Date.now();
+    this.alarmAt = now + (this.service.queries.activeSince(now - DAY) ? HOUR : DAY);
+    await this.ctx.storage.setAlarm(this.alarmAt);
   }
 
   async begin(...a: Parameters<Rpc["begin"]>) {

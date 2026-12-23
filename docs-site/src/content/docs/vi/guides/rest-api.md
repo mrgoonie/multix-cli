@@ -53,9 +53,9 @@ trong `security`.
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
-| `usage` | Đọc `/usage`, `/budgets`, `/activities` và `/balances`, và xuất dữ liệu. |
+| `usage` | Đọc `/usage` (kèm số dư nhà cung cấp), `/budgets` và `/activities`, và xuất dữ liệu. |
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
-| `usage:manage` | Mọi thay đổi khác dưới `/usage`, `/budgets` và `/balances`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
+| `usage:manage` | Mọi thay đổi khác dưới `/usage` và `/budgets`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -123,7 +123,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` `POST` | `/budgets` | Các ngân sách kèm chi tiêu hiện tại và dự báo; tạo ngân sách. |
 | `PATCH` `DELETE` | `/budgets/{id}` | Thay đổi hoặc xóa một ngân sách. |
 | `GET` | `/activities`, `/activities/verify` | Nhật ký hoạt động của tài khoản, và bước kiểm tra chuỗi mã băm. |
-| `GET`, `POST` | `/balances`, `/balances/refresh` | Số dư nhà cung cấp đã lưu; đọc lại từ nhà cung cấp. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Số dư gần nhất của nhà cung cấp kèm đơn vị, thời điểm đọc và chi tiêu chưa rõ nguồn; đọc lại từ nhà cung cấp. Xem [Số dư nhà cung cấp](/vi/guides/usage-and-budgets/#số-dư-nhà-cung-cấp). |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
 | `POST` | `/events/subscriptions` | Đăng ký một callback URL nhận sự kiện job; trả về secret ký một lần duy nhất. |

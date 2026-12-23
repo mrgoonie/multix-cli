@@ -264,7 +264,7 @@ describe("usage reads", () => {
 
   it("answers 503 when the server keeps no usage ledger", async () => {
     const { a } = await setup({ MULTIX_USAGE: undefined });
-    for (const path of ["/usage/summary", "/budgets", "/activities", "/balances"]) {
+    for (const path of ["/usage/summary", "/budgets", "/activities", "/usage/balances"]) {
       const response = await api(a.browser, a.key, path);
       expect(response.status, path).toBe(503);
       expect(await body(response)).toMatchObject({ error: { code: "unavailable" } });
@@ -386,8 +386,8 @@ describe("balances", () => {
       },
       "PATCH",
     );
-    expect(await body(await api(a.browser, a.key, "/balances"))).toEqual({ balances: [] });
-    const refreshed = await api(a.browser, a.key, "/balances/refresh", { method: "POST" });
+    expect(await body(await api(a.browser, a.key, "/usage/balances"))).toEqual({ balances: [] });
+    const refreshed = await api(a.browser, a.key, "/usage/balances/refresh", { method: "POST" });
     expect(refreshed.status).toBe(200);
     const text = await refreshed.clone().text();
     const { balances } = await body(refreshed);
@@ -396,8 +396,18 @@ describe("balances", () => {
       ["gemini", "unsupported"],
       ["openrouter", "ok"],
     ]);
-    expect(balances[2]).toMatchObject({ kind: "cash", unit: "USD", remaining: 15, used: 5 });
-    const stored = await api(a.browser, a.key, "/balances");
+    expect(balances[2]).toMatchObject({
+      kind: "cash",
+      unit: "USD",
+      remaining: 15,
+      used: 5,
+      observedAt: balances[2].checkedAt,
+      source: "openrouter.ai/api/v1/credits",
+      reconciliation: null,
+    });
+    // A provider that never answered has no amount, not a zero.
+    expect(balances[0]).toMatchObject({ remaining: null, unit: null, observedAt: null });
+    const stored = await api(a.browser, a.key, "/usage/balances");
     expect((await body(stored)).balances).toEqual(balances);
 
     const activities = JSON.stringify(await usage.service("gh-1").activities({ limit: 100 }));
@@ -422,7 +432,7 @@ describe("API key scopes", () => {
     const budget = { name: "b", scope: "account", period: "day", limitUsd: 1 };
 
     const plain = await createApiKey(a.browser, "plain", DEFAULT_API_KEY_SCOPES);
-    for (const path of ["/usage/summary", "/budgets", "/activities", "/balances"]) {
+    for (const path of ["/usage/summary", "/budgets", "/activities", "/usage/balances"]) {
       expect(await status(plain, path), path).toBe(403);
     }
     expect(await status(plain, "/usage/import", "POST", { entries: [] })).toBe(403);

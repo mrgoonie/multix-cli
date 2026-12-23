@@ -17,7 +17,7 @@ import { BUDGET_FORM_FIELDS, type BudgetFormValues } from "../pages/budgets-page
 import { messagesFor } from "../pages/i18n.js";
 import type { NoticeCode } from "../pages/notice-codes.js";
 import { logEvent } from "../redaction.js";
-import { fetchProviderBalances } from "../usage/provider-balances.js";
+import { readAccountBalances } from "../usage/balance-refresh.js";
 import {
   RUN_ID_RE,
   type UsageRequest,
@@ -127,8 +127,7 @@ async function balancesPost(
   accountId: string,
 ): Promise<Response> {
   try {
-    const keys = await ctx.accounts.providerKeys(accountId);
-    const balances = await fetchProviderBalances(keys, ctx.fetch, Date.now());
+    const balances = await readAccountBalances(ctx.accounts, ctx.fetch, accountId, Date.now());
     await usage.saveBalances(balances, actor);
     return back("overview", "balances-refreshed");
   } catch (error) {

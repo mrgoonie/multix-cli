@@ -53,9 +53,9 @@ scope under `security`.
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
-| `usage` | Reading `/usage`, `/budgets`, `/activities` and `/balances`, and exports. |
+| `usage` | Reading `/usage` (with provider balances), `/budgets` and `/activities`, and exports. |
 | `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
-| `usage:manage` | Every other change under `/usage`, `/budgets` and `/balances`: budgets, adjustments, balance refresh and deletion. |
+| `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -123,7 +123,7 @@ All paths are relative to `/api/v1`.
 | `GET` `POST` | `/budgets` | Budgets with their current spend and forecast; create one. |
 | `PATCH` `DELETE` | `/budgets/{id}` | Change or delete a budget. |
 | `GET` | `/activities`, `/activities/verify` | The account's activity log, and a check of its hash chain. |
-| `GET`, `POST` | `/balances`, `/balances/refresh` | Stored provider balances; read them again from the providers. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Last known provider balances with unit, time read and unattributed spend; read them again from the providers. See [Provider balances](/guides/usage-and-budgets/#provider-balances). |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
 | `POST` | `/events/subscriptions` | Subscribe a callback URL to job events; returns the signing secret once. |
