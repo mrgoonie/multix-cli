@@ -84,6 +84,7 @@ import { accountAllowed } from "../accounts/allowlist.js";
 import {
   UNMAPPED_RESOURCE_SCOPE,
   USAGE_RESOURCES,
+  alsoRequiredScope,
   requiredScope,
 } from "../accounts/api-key-scopes.js";
 import { ApiKeyStore } from "../accounts/api-key-store.js";
@@ -507,9 +508,10 @@ export async function handleApi(
     const scope = requiredScope(parts, request.method, caller.keyId);
     // A resource without a scope is open to no key; it answers like any unknown path.
     if (scope === UNMAPPED_RESOURCE_SCOPE) throw new ApiError(404, "not_found", "Not found");
-    if (scope && !caller.scopes.includes(scope)) {
-      return apiError(403, "insufficient_scope", `This API key lacks the ${scope} scope`, {
-        "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${scope}"`,
+    for (const needed of [scope, alsoRequiredScope(parts, request.method)]) {
+      if (!needed || caller.scopes.includes(needed)) continue;
+      return apiError(403, "insufficient_scope", `This API key lacks the ${needed} scope`, {
+        "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${needed}"`,
       });
     }
     // Only the catalogs, jobs, workflow runs and file actions use the decrypted keys; the other routes

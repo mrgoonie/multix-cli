@@ -681,6 +681,7 @@ describe("REST API documentation", () => {
           .replace("{skill}", "brand-voice")
           .replace("{revision}", "1")
           .replace("{scope}", "default")
+          .replace("{action}", "pause")
           .replace("{account}", "gh-2")
           .replace("{owner}", "gh-2");
         const response = await api(browser, key, concrete, {
@@ -714,13 +715,14 @@ describe("REST API documentation", () => {
         for (const method of ["get", "put", "patch", "post", "delete"]) {
           const operation = item[method];
           if (!operation?.security[0].apiKey) continue;
-          const [needed] = operation.security[0].apiKey;
+          const needed: string[] = operation.security[0].apiKey;
           const concrete = path
             .replace("{name}", "GEMINI_API_KEY")
             .replace("{id}", "00000000-0000-4000-8000-000000000000")
             .replace("{skill}", "brand-voice")
             .replace("{revision}", "1")
             .replace("{scope}", "default")
+            .replace("{action}", "pause")
             .replace("{account}", "gh-2")
             .replace("{owner}", "gh-2");
           const response = await api(browser, key, concrete, {
@@ -729,7 +731,7 @@ describe("REST API documentation", () => {
           });
           const refused =
             response.status === 403 && (await body(response)).error.code === "insufficient_scope";
-          expect(refused, `${method} ${path} without ${missing}`).toBe(needed === missing);
+          expect(refused, `${method} ${path} without ${missing}`).toBe(needed.includes(missing));
         }
       }
     }

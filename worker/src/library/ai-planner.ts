@@ -107,7 +107,12 @@ export class AiPlanner {
     const known = this.store.progress(work, asset.id, asset.version, settings);
     if (known && (known === "queued" || !again)) return known;
     if (asset.missingAt !== null && parcel.image) return "not_readable";
-    return asset.description?.source === "user" && !again ? "described_by_you" : parcel;
+    if (again || !asset.description) return parcel;
+    const { source, version, provider, model } = asset.description;
+    if (source === "user") return "described_by_you";
+    // Also when another server asked for it, before a backup was restored here.
+    const same = version === asset.version && provider === settings.provider;
+    return same && model === settings.model ? "done" : parcel;
   }
 }
 

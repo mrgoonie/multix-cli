@@ -9,8 +9,8 @@
  *   DELETE /library/ai/results          take back what models wrote
  *
  * Reads and previews need `library:read`, because nothing is sent. Everything
- * else needs `library:ai`. The settings hold a budget, so a key that may not
- * change budgets (`usage:manage`) cannot change them either.
+ * else needs `library:ai`. The settings hold a budget, so changing them also
+ * needs `usage:manage` (alsoRequiredScope in accounts/api-key-scopes.ts).
  */
 
 import { json } from "../http-responses.js";
@@ -39,13 +39,6 @@ export async function routeLibraryAi(
     case "": {
       only("GET", "PATCH");
       if (method === "GET") return json(200, await ai.status());
-      if (!caller.scopes.includes("usage:manage")) {
-        throw new ApiError(
-          403,
-          "insufficient_scope",
-          "This API key lacks the usage:manage scope, which changing a budget needs",
-        );
-      }
       const settings = await ai.updateSettings(await readJsonObject(request));
       await log("ai_settings_changed", settings.enabled ? "on" : "off");
       return json(200, settings);

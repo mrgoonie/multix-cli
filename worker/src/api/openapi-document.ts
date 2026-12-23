@@ -27,6 +27,7 @@ import {
 import {
   API_KEY_SCOPES,
   LEGACY_API_KEY_SCOPES,
+  alsoRequiredScope,
   requiredScope,
 } from "../accounts/api-key-scopes.js";
 import { MAX_API_KEYS_PER_ACCOUNT } from "../accounts/api-key-store.js";
@@ -231,7 +232,8 @@ function withScopes(paths: Record<string, Json>): Record<string, Json> {
       const operation = item[method] as Json | undefined;
       if (!operation || operation.security) continue;
       const scope = requiredScope(parts, method.toUpperCase());
-      operation.security = [{ apiKey: scope ? [scope] : [] }];
+      const also = alsoRequiredScope(parts, method.toUpperCase());
+      operation.security = [{ apiKey: [scope, also].filter((needed) => needed !== null) }];
     }
   }
   return paths;

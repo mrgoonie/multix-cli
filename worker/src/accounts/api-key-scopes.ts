@@ -111,6 +111,17 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   library: "library:read",
 };
 
+/**
+ * A second scope a request needs, or null. The settings of AI descriptions
+ * hold a budget, which a key may only change with `usage:manage`.
+ */
+export function alsoRequiredScope(parts: readonly string[], method: string): ApiKeyScope | null {
+  const [resource, id, what] = parts;
+  return resource === "library" && id === "ai" && !what && method === "PATCH"
+    ? "usage:manage"
+    : null;
+}
+
 /** Resources of the usage ledger: reads need `usage`, every change `usage:manage`. */
 export const USAGE_RESOURCES: ReadonlySet<string> = new Set(["usage", "budgets", "activities"]);
 

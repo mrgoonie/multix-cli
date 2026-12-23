@@ -1,6 +1,7 @@
 /** Backups made on one server and restored on another one with its own bucket. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AiResults } from "../src/library/ai-results.js";
 import { backupTime, newRecoveryKey } from "../src/library/backup-format.js";
 import { migrateLibrary } from "../src/library/library-schema.js";
 import { NOT_IN_BACKUPS, SNAPSHOT_TABLES } from "../src/library/snapshot-tables.js";
@@ -469,6 +470,44 @@ describe("making a backup", () => {
     expect((await from.ok("/library")).backup.last).toBeNull();
     const again = await from.call(`/library/backups/${backup.id}`, { method: "DELETE" });
     expect(again.body.error.code).toBe("backup_not_found");
+  });
+
+  it("keeps descriptions and who wrote them, but no job, setting or cost of a model", async () => {
+    const { from, hero, second, recoveryKey } = await filled();
+    const core = from.core(from.a.userId);
+    const by = { provider: "gemini", model: "a-model", version: 1, runId: "library-ai:1" } as const;
+    new AiResults(core.index).save(second, { description: "A fox", tags: ["fox"] }, by);
+    await from.edit(hero, { description: "Mine" });
+    core.api.saveAiSettings({ ...core.api.aiSettings(), enabled: true });
+    const backup = await from.ok("/library/backups", post());
+
+    const to = await backupServer({ settings: ELSEWHERE });
+    await sendBackup(from, to, backup.id);
+    await copyFiles(from, to);
+    const request = { backup_id: backup.id, recovery_key: recoveryKey, storage_map: "connected" };
+    await to.ok("/library/restores", post(request));
+    await to.settle(to.a.userId);
+    const files = async (server: Server) => {
+      const found = await Promise.all(
+        [hero, second].map((id) => server.ok(`/library/assets/${id}`)),
+      );
+      return found.map(({ description, tags, ai_tags }) => ({ description, tags, ai_tags }));
+    };
+    const restored = await files(to);
+    expect(restored).toEqual(await files(from));
+    expect(restored).toMatchObject([
+      { description: { text: "Mine", source: "user" }, ai_tags: [] },
+      { description: { text: "A fox", source: "ai", model: "a-model" }, ai_tags: ["fox"] },
+    ]);
+    expect((await to.ok("/library/assets?q=fox")).assets).toHaveLength(1);
+    expect(to.core(to.a.userId).api.aiSettings().enabled).toBe(false);
+    expect(to.core(to.a.userId).api.aiJobs()).toEqual([]);
+    // What was described there is not paid for again here.
+    const there = to.core(to.a.userId).api;
+    const settings = { ...there.aiSettings(), enabled: true, model: "a-model" };
+    there.saveAiSettings(settings);
+    const plan = there.aiPlan({ work: "describe", ids: [second], again: false });
+    expect(plan).toMatchObject({ files: 0, skipped: { done: 1 } });
   });
 
   it("does not cross accounts", async () => {
