@@ -176,6 +176,25 @@ export const MIGRATIONS: readonly string[][] = [
     // nothing was sent or the run was recorded before this column existed.
     "ALTER TABLE usage_events ADD COLUMN run_json TEXT",
   ],
+  [
+    // Jobs a workflow run will start later. They hold their price in the budgets that cover
+    // them, but are no runs yet: usage and its counts never include them.
+    `CREATE TABLE planned_jobs (
+      job_id TEXT PRIMARY KEY,
+      trace_id TEXT NOT NULL,
+      client_id TEXT,
+      project TEXT,
+      command TEXT NOT NULL,
+      task TEXT,
+      provider TEXT NOT NULL,
+      model_requested TEXT,
+      model_resolved TEXT,
+      amount_usd REAL NOT NULL,
+      started_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX planned_jobs_started ON planned_jobs (started_at)",
+    "CREATE INDEX planned_jobs_trace ON planned_jobs (trace_id)",
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
