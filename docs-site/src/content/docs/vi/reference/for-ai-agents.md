@@ -346,6 +346,10 @@ khi có một trong hai thì `cost_usd` chỉ là cận dưới.
 `MULTIX_HISTORY=0` tắt ledger. `MULTIX_HISTORY_FILE` đổi vị trí file (chỉ trong
 shell hoặc `~/.multix/.env`, không nhận từ `.env` của project).
 
+`multix history sync` tải ledger lên một multix server để
+[báo cáo sử dụng](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli). Lệnh chỉ chạy
+khi bạn yêu cầu và không bao giờ gửi tham số, đường dẫn hay nội dung lỗi.
+
 `multix catalog usage` nhóm cùng ledger này theo offering, provider, model, task
 hoặc lệnh, còn `multix catalog compare` báo giá đúng một request trên nhiều
 offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).

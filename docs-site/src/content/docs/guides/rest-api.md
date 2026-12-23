@@ -53,6 +53,9 @@ scope under `security`.
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
+| `usage` | Reading `/usage`, `/budgets`, `/activities` and `/balances`, and exports. |
+| `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
+| `usage:manage` | Every other change under `/usage`, `/budgets` and `/balances`: budgets, adjustments, balance refresh and deletion. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -60,8 +63,11 @@ may always revoke itself with `DELETE /api-keys/{id}`.
 `workflows:authorize` is never ticked by default. Give it only to a key you use
 yourself, not to a key handed to an agent or CI: with it, a key that can also
 publish skills could approve a workflow it wrote. Keys created before scopes
-existed hold every scope except `workflows:authorize`; to authorize workflows,
+existed hold `account`, `jobs`, `skills` and `workflows`; for anything else,
 create a new key with that scope.
+
+The [usage scopes](/guides/usage-and-budgets/#rest-api) are not ticked by default
+either. Do not give `usage:manage` to an agent whose spending a budget limits.
 
 ## Authenticate
 
@@ -108,6 +114,16 @@ All paths are relative to `/api/v1`.
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
 | `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`), never the keys. |
 | `DELETE` | `/api-keys/{id}` | Revoke an API key. A key may revoke itself. |
+| `GET` | `/usage/summary` | [Usage](/guides/usage-and-budgets/) of a period: totals, series and breakdowns. Filters: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `source`, `status`, `q`. |
+| `GET` | `/usage/events`, `/usage/events/{id}` | The recorded runs, newest first, and one run with its timings and adjustments. |
+| `POST` | `/usage/events/{id}/adjustments` | Record a refund, a correction or the billed amount of a run. |
+| `GET` | `/usage/export` | The filtered runs as CSV or JSON (at most 10,000). |
+| `POST` | `/usage/import` | Import CLI history; what `multix history sync` sends. |
+| `DELETE` | `/usage?confirm=delete-all-usage` | Delete all usage records. |
+| `GET` `POST` | `/budgets` | Budgets with their current spend and forecast; create one. |
+| `PATCH` `DELETE` | `/budgets/{id}` | Change or delete a budget. |
+| `GET` | `/activities`, `/activities/verify` | The account's activity log, and a check of its hash chain. |
+| `GET`, `POST` | `/balances`, `/balances/refresh` | Stored provider balances; read them again from the providers. |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
 | `POST` | `/events/subscriptions` | Subscribe a callback URL to job events; returns the signing secret once. |
@@ -535,6 +551,7 @@ submitted values:
 |---|---|---|
 | `400` | `bad_request` | Invalid JSON, field or value, unknown provider key name, or a command, option or input `multix_run` would reject. |
 | `401` | `unauthorized` | Missing, malformed, unknown or revoked API key. |
+| `402` | `budget_exceeded` | `POST /jobs` was refused before anything started: a blocking [budget](/guides/usage-and-budgets/#budgets) would be exceeded, or cannot price the job. |
 | `403` | `forbidden` | The account is no longer in the sign-in allowlist, or a workflow run has no matching authorization. |
 | `403` | `insufficient_scope` | The API key lacks the [scope](#scopes) the route needs (named in `WWW-Authenticate`). |
 | `404` | `not_found` | Unknown path, job, API key, event subscription, skill, draft, revision, file, workflow or workflow run, or one of another account. |

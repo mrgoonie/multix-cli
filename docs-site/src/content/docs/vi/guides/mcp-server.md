@@ -26,6 +26,7 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_job_status` | Đọc job `multix_run`: trạng thái, URL output, stdout và phần cuối của stderr. |
 | `multix_job_cancel` | Dừng job đang chạy cùng container của nó. |
 | `multix_presets` | Các [preset model](/vi/guides/model-presets/) của bạn trên server này: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` dùng model của preset mặc định khi lệnh nhận `--model` mà bạn không truyền. |
+| `multix_usage` | Tóm tắt chỉ đọc về [sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/) của bạn: số lượt chạy, chi phí đã biết và chưa rõ, thời gian chạy, model và nhà cung cấp dùng nhiều nhất, chi tiêu và dự báo của ngân sách. Được liệt kê cùng các công cụ job. |
 | `multix_skills` | Đọc (chỉ đọc) [danh mục skill](#skill): `search` để tìm skill, `get` để lấy mục của một skill, `read` để đọc một file văn bản của skill. |
 | `multix_skills_manage` | [Tự tạo skill của bạn](#tự-tạo-skill-của-bạn): bản nháp, xuất bản, revision, cài đặt và chia sẻ trong nhóm. Tool này không bao giờ chạy skill. |
 | `multix_workflow` | [Workflow của skill](#workflow-của-skill): `describe`, `run`, `status`, `cancel` và `list` các lần chạy `multix.workflow.json` của một skill. Tool này không thể cấp quyền cho workflow. |
