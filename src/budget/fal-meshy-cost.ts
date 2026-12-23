@@ -143,7 +143,7 @@ export function estimateFalMeshyCost(e: FalMeshyEstimateInput): CostEstimate {
   if (!isMeshyV75(e.model)) {
     return unpriced(
       "no_price",
-      `multix has no verified price for ${e.model || "(no model)"}; priced models: ${[...(e.command === "fal run" ? ["Kling 4.5 Preview"] : []), ...Object.keys(ENDPOINTS)].join(", ")}`,
+      `multix has no verified price for ${e.model || "(no model)"}; priced models: ${[...(e.command === "fal run" ? ["Kling 4.5 Preview", "Kling v3", "Seedance 2.5", "Tripo H3.1"] : []), ...Object.keys(ENDPOINTS)].join(", ")}`,
     );
   }
   if (!e.input) {

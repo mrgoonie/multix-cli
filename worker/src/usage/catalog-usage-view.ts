@@ -11,7 +11,7 @@ import {
   type UsageGroup,
 } from "../../../src/catalog/catalog-types.js";
 import { ValidationError } from "../../../src/core/errors.js";
-import { parseSince } from "../../../src/core/parse-since.js";
+import { sinceFilter } from "../../../src/core/parse-since.js";
 import type { AccountUsageStub } from "./account-usage.js";
 
 export interface UsageViewQuery {
@@ -19,15 +19,6 @@ export interface UsageViewQuery {
   provider?: string;
   /** An age (12h, 7d) or an ISO date. */
   since?: string;
-}
-
-function sinceOf(value: string | undefined): number | undefined {
-  if (!value) return undefined;
-  try {
-    return parseSince(value);
-  } catch {
-    throw new ValidationError(`Invalid since: ${value}. Use 30m, 12h, 7d or an ISO date.`);
-  }
 }
 
 export async function usageView(
@@ -38,7 +29,7 @@ export async function usageView(
   if (!(USAGE_GROUPS as readonly string[]).includes(by)) {
     throw new ValidationError(`Invalid by: ${by}. Valid: ${USAGE_GROUPS.join(", ")}`);
   }
-  const since = sinceOf(query.since);
+  const since = sinceFilter(query.since);
   const head = { schema: CATALOG_SCHEMA, view: "usage", by, scope: "multix server" };
   if (!usage) {
     return {

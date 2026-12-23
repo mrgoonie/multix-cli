@@ -258,19 +258,24 @@ class Rerun {
   }
 
   private async checkModel(prepared: PreparedRun): Promise<void> {
-    const { command, group, target, openModel, request, settings } = prepared;
+    const { command, group, target, openModel, request } = prepared;
     const positional = POSITIONAL_MODEL_COMMANDS.has(command);
     const field = positional ? "args.0" : "options.model";
     // A model the caller names now is the caller's choice, even one that is on its way out.
     const chosen = positional ? this.changes.args !== undefined : Boolean(this.options.model);
-    // Without a recorded request, a default of the command is today's model and not the one that ran.
-    const guessed = openModel || (!this.run.request && settings.model !== undefined);
-    if (guessed && !chosen && request.options?.model === undefined) {
-      const { model, request: recorded } = this.run;
-      const ran = model ? `ran ${model}` : "did not record which one it ran";
-      const how = recorded ? "The first run let the command pick a model and" : "The first run";
-      this.note("model_unknown", `${how} ${ran}: name the model to use`, field);
-      return;
+    const named = positional ? request.args?.[0] : request.options?.model;
+    if (!chosen && named === undefined) {
+      // Nobody names a model, so the one this server picks now has to be the one that ran,
+      // wherever that pick comes from.
+      const { model: reported, request: recorded } = this.run;
+      const before = recorded?.applied.model ?? reported;
+      if (openModel || (target && target.model !== before)) {
+        const ran = before ? `ran ${String(before)}` : "did not record which one it ran";
+        const how = recorded ? "The first run let the command pick a model and" : "The first run";
+        const now = target ? `, this one would run ${target.model}` : "";
+        this.note("model_unknown", `${how} ${ran}${now}: name the model to use`, field);
+        return;
+      }
     }
     const model = target?.model ?? (positional ? request.args?.[0] : undefined);
     if (!model) return;

@@ -23,6 +23,7 @@ import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/co
 import { isMeshyV75 } from "../budget/fal-meshy-cost.js";
 import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
 import { klingPreviewRun } from "../budget/kling-preview-cost.js";
+import { isRateCardRun } from "../budget/rate-card-cost.js";
 import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
 import { atlasMediaPriceSnapshot } from "../commands/agent/atlas-media-prices.js";
 import { envDefault } from "../core/env-default.js";
@@ -353,6 +354,14 @@ async function atlasQuote(
   }
 }
 
+/** A run priced from its request body (rate cards, fal Meshy): its model and parsed body; an unreadable body stays unpriced. */
+function passThroughDefaults(options: Record<string, unknown>, model?: string): CommandDefaults {
+  const body = atlasRunInput(options.input) ?? (options.input === undefined ? {} : undefined);
+  const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
+  const input = body && { ...body, ...files };
+  return { ...(model ? { model } : {}), ...(input ? { falInput: input, atlasInput: input } : {}) };
+}
+
 /**
  * `fal run` / `atlas run` of a Kling 4.5 Preview endpoint: the parsed body,
  * and for Atlas, its quote when a price is asked for.
@@ -372,13 +381,6 @@ async function klingPreviewDefaults(
   if (!body) return { model };
   const quote = asked ? await atlasQuote(body, model) : undefined;
   return { model, atlasInput: body, ...(quote ? { atlasQuote: quote } : {}) };
-}
-
-/** The body `fal run` / `fal 3d` sends for a Meshy model; unreadable input stays unpriced. */
-function falMeshyDefaults(options: Record<string, unknown>, model?: string): CommandDefaults {
-  const body = options.input === undefined ? {} : atlasRunInput(options.input);
-  const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
-  return { ...(model ? { model } : {}), ...(body ? { falInput: { ...body, ...files } } : {}) };
 }
 
 /**
@@ -463,17 +465,23 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   const maxCost = hasMax ? parseMaxCost(o.maxCost) : undefined;
   const policy = parseCostPolicy(o.costPolicy);
   const asked = estimateOnly || hasMax;
-  const firstArg = typeof args[0] === "string" ? args[0].trim() : undefined;
-  const kling = klingPreviewRun(run.command, firstArg);
+  const positional = typeof args[0] === "string" ? args[0].trim() : undefined;
+  const kling = klingPreviewRun(run.command, positional);
+  // Atlas 3D models are priced from Atlas's live list below, which is fresher than the card.
+  const rateCardRun =
+    isRateCardRun(run.command, positional) &&
+    !(run.command === "atlas run" && /-to-3d$/i.test(positional ?? ""));
   const atlasKind = ATLAS_MEDIA_COMMANDS[run.command];
   if (kling) {
     // Priced on every run (no network unless asked), so the receipt carries the estimate.
     const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
     run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (rateCardRun) {
+    run.estimate = estimateCommand(run.command, o, passThroughDefaults(o, positional));
   } else if (run.command === "fal 3d") {
-    run.estimate = estimateCommand(run.command, o, falMeshyDefaults(o));
-  } else if (run.command === "fal run" && (asked || isMeshyV75(firstArg))) {
-    run.estimate = estimateCommand(run.command, o, falMeshyDefaults(o, firstArg));
+    run.estimate = estimateCommand(run.command, o, passThroughDefaults(o));
+  } else if (run.command === "fal run" && (asked || isMeshyV75(positional))) {
+    run.estimate = estimateCommand(run.command, o, passThroughDefaults(o, positional));
   } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
     if (priced) run.estimate = estimateCommand(run.command, o, defaults);

@@ -27,6 +27,9 @@
  *   POST   /api/v1/jobs                        run a CLI command (same input as multix_run)
  *   GET    /api/v1/jobs/{id}                   job status and outputs
  *   POST   /api/v1/jobs/{id}/cancel            stop a job
+ *   GET    /api/v1/routes                      portable models and provider guarantees for routing
+ *   POST   /api/v1/routes/plan                 compare the provider routes of one request (free)
+ *   POST   /api/v1/routes/run                  run it on an approved route (same as multix_route_run)
  *   GET    /api/v1/events                      job events the server publishes
  *   GET    /api/v1/events/subscriptions        the account's webhook subscriptions (no secrets)
  *   POST   /api/v1/events/subscriptions        subscribe a callback URL (secret shown once)
@@ -92,6 +95,7 @@ import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
 import { serverDiscovery } from "../jobs/server-discovery.js";
+import { serverPriceFeed } from "../jobs/server-price-feed.js";
 import { libraryServiceFor } from "../library/library-service.js";
 import { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
@@ -127,6 +131,7 @@ import { routeLibrary } from "./library-api-handlers.js";
 import { openApiDocument } from "./openapi-document.js";
 import { routeModelPresets } from "./preset-api-handlers.js";
 import { routeModelNotes, routeModelReviews } from "./review-api-handlers.js";
+import { routeRoutes } from "./route-api-handlers.js";
 import { routeSkillShares, routeSkills, skillManager } from "./skill-api-handlers.js";
 import {
   createBudget,
@@ -271,7 +276,11 @@ async function route(
     if (method !== "GET") methodNotAllowed("GET");
     // Reading usage takes its own scope; the rest of the catalogue does not.
     const usage = caller.scopes.includes("usage") ? caller.usage : undefined;
-    return getModelCatalog(keys, url, reviewsFor(app, deps, caller, keys), usage);
+    return getModelCatalog(keys, url, {
+      reviews: reviewsFor(app, deps, caller, keys),
+      feed: serverPriceFeed(app.env, app.fetch as typeof fetch),
+      usage,
+    });
   }
 
   if (resource === "model-discovery") {
@@ -311,6 +320,24 @@ async function route(
       if (method !== "POST") methodNotAllowed("POST");
       return cancelJob(jobs, id);
     }
+  }
+
+  if (resource === "routes") {
+    const jobs = jobsContextFor(app.env, app, userId, keys, deps, {
+      source: "rest",
+      clientId: `api_key:${caller.keyId}`,
+      scopes: caller.scopes,
+    });
+    const routeDeps = {
+      keys,
+      limits: limitsFrom(toolEnvFor(serverSettings(app.env), keys)),
+      // Success rates and costs are usage data, so a key without that scope gets none.
+      ...(caller.scopes.includes("usage")
+        ? { usage: usageLedgerFor(app.env, deps, userId) }
+        : { noEvidence: "this API key lacks the usage scope" }),
+      reviews: reviewsFor(app, deps, caller, keys),
+    };
+    return routeRoutes(routeDeps, jobs, request, parts.slice(1));
   }
 
   if (resource === "events") {
@@ -512,12 +539,13 @@ export async function handleApi(
         "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${scope}"`,
       });
     }
-    // Only the catalogs, jobs, workflow runs and file actions use the decrypted keys; the other routes
+    // Only the catalogs, jobs, routes, workflow runs and file actions use the decrypted keys; the other routes
     // must keep working (e.g. to revoke an API key) even if a stored key cannot be decrypted.
     const needsKeys =
       routeName === "catalog" ||
       routeName === "model-catalog" ||
       routeName === "jobs" ||
+      routeName === "routes" ||
       routeName === "workflow-runs" ||
       // Which commands can take a file now depends on the keys that are saved.
       (routeName === "library" && /^(?:actions|rerun|rerun-preview)$/.test(parts[3] ?? ""));

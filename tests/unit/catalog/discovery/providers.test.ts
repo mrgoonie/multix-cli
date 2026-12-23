@@ -310,6 +310,12 @@ describe("changes", () => {
     );
     const only = await ask({ view: "changes", kind: "removed" });
     expect(only.total).toBe(1);
+    // An age counts back from now; a date is taken as it is.
+    clock += 24 * HOUR;
+    expect((await ask({ view: "changes", since: "2d" })).total).toBe(4);
+    expect((await ask({ view: "changes", since: "12h" })).total).toBe(0);
+    expect((await ask({ view: "changes", since: "2026-12-01" })).total).toBe(4);
+    expect((await ask({ view: "changes", since: "2026-12-02" })).total).toBe(0);
     await expect(ask({ view: "schema", model: "fal:acme/shape" })).rejects.toThrow(
       /left the provider's list \(observed 2026-12-01\)/,
     );
