@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.17](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.16...v1.37.0-beta.17) (2026-12-23)
+
+
+### Fixed
+
+* **release:** stop a release PR from reverting merged lines ([25254b7](https://github.com/mrgoonie/multix-cli/commit/25254b793425ab07dcf4e5ec62f118c80e0298d8))
+
 ## [1.37.0-beta.16](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.15...v1.37.0-beta.16) (2026-12-23)
 
 
