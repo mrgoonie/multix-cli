@@ -130,7 +130,7 @@ export function startPreviews(root: HTMLElement, failed: () => void): Previews {
   root.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
     const large = root.querySelector<HTMLElement>(".lib-large");
-    if (event.target.closest("[data-view],.lib-large img") && large) void open([fileOf(large)]);
+    if (event.target.closest("[data-full],.lib-large img") && large) void open([fileOf(large)]);
     else if (event.target.closest("[data-compare]")) void open(pair);
   });
 

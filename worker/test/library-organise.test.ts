@@ -504,7 +504,7 @@ describe("dashboard browser", () => {
     for (const id of [
       put("a.svg", "image/svg+xml"),
       put("a.html", "text/html"),
-      put("big.png", "image/png", 16 * 1024 * 1024),
+      put("big.png", "image/png", 61 * 1024 * 1024),
       NOWHERE,
     ]) {
       expect((await preview(id)).status).toBe(404);

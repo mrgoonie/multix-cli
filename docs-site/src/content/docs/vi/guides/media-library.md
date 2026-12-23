@@ -100,12 +100,13 @@ Thiết lập áp dụng cho máy này và cho tài khoản của key trong `MUL
 
 **Trong Dashboard**, mở **Thư viện media**. Xem file dạng lưới, danh sách, tường
 ảnh hoặc theo ngày, tìm và lọc, rồi chọn một file để xem chi tiết. Bạn cũng có
-thể thêm file tối đa 15 MB tại đó. Ảnh (PNG, JPEG, WebP, GIF và AVIF tối đa
-15 MB) có hình xem trước; các file khác hiện loại file.
+thể thêm file tối đa 15 MB tại đó. Ảnh tối đa 15 MB và video có hình xem trước trong
+danh sách; các file khác hiện loại file. Phần còn lại ở mục
+[Xem file toàn màn hình](#xem-file-toàn-màn-hình).
 
 Với bàn phím: phím mũi tên để di chuyển, Enter mở chi tiết, Space để chọn, Shift
-cùng mũi tên để chọn nhiều file, `F` đánh dấu yêu thích, `0` đến `5` chấm điểm,
-và Esc đóng chi tiết hoặc bỏ chọn.
+cùng mũi tên để chọn nhiều file, `V` xem file toàn màn hình, `F` đánh dấu yêu
+thích, `0` đến `5` chấm điểm, và Esc đóng chi tiết hoặc bỏ chọn.
 
 **Từ terminal**, với API key trong `MULTIX_API_KEY`:
 
@@ -181,6 +182,37 @@ Có hai thông tin có thể chưa rõ, và multix không bao giờ đoán:
 `public: true` nghĩa là bucket của bạn còn có một địa chỉ công khai
 (`public_base_url`). Kiểm tra quyền của thư viện không bảo vệ được file mà bucket
 cho mọi người xem.
+
+## Xem file toàn màn hình
+
+Trong Dashboard, mở một file rồi chọn **Xem toàn màn hình**, hoặc nhấn `V` khi đang
+ở file đó. Bạn không cần tải file về trước.
+
+| File | Bạn làm được gì |
+|---|---|
+| Ảnh: PNG, JPEG, WebP, GIF, AVIF tối đa 60 MB | Phóng to, thu nhỏ và di chuyển. Muốn so sánh hai ảnh, chọn cả hai rồi bấm **So sánh**: chúng phóng to và di chuyển cùng nhau. |
+| Video: MP4, WebM, MOV | Phát, nhảy tới bất kỳ đoạn nào, đi từng khung hình, lặp lại. Trong danh sách, video phát không tiếng khi con trỏ ở trên nó. |
+| Âm thanh: MP3, WAV, OGG, M4A, FLAC | Phát, nhảy tới bất kỳ đoạn nào và lặp lại, trên hình vẽ của âm thanh. |
+| 3D: GLB và glTF tối đa 100 MB | Xoay, phóng to, thu nhỏ, phát chuyển động. |
+| PDF tối đa 60 MB | Đọc, phóng to, chọn chữ. |
+| Markdown, SRT, WebVTT, văn bản thuần, CSV, JSON | Đọc. File trên 1 MB chỉ hiện 1 MB đầu. |
+
+Mọi trình xem đều dùng được bằng chuột, cảm ứng và bàn phím; màn hình có ghi các
+phím. Nếu hệ thống của bạn đặt giảm chuyển động, video không tự phát.
+
+Khi một file không hiện được, trình xem cho biết lý do và để bạn tải về:
+
+- **SVG, HTML và XML** chỉ tải về được, vì chúng có thể chạy mã.
+- FBX, OBJ, USDZ và glTF nén bằng Draco hoặc KTX2 chưa có trình xem. File glTF để
+  texture hoặc hình khối ở file riêng sẽ hiện không có texture đó, hoặc không hiện
+  được khi thiếu hình khối.
+- PDF có mật khẩu phải tải về để mở.
+- Video hoặc âm thanh có phát được hay không tùy vào định dạng trình duyệt hỗ trợ.
+
+File vẫn riêng tư: mỗi phần của file chỉ được gửi sau khi kiểm tra đăng nhập của
+bạn. PDF, 3D và file văn bản mở trong một phần tách biệt của trang, phần này không
+đọc được tài khoản của bạn và không liên hệ được với trang khác, nên liên kết và ảnh
+từ xa trong file không được tải. Xem file không làm đổi **Mở lần cuối**; tải về thì có.
 
 ## Sắp xếp file
 

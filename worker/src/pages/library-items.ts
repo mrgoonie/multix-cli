@@ -21,11 +21,15 @@ export const fileData = (asset: AssetView, m: LibraryMessages): string =>
   escapeHtml(
     JSON.stringify({
       name: asset.name,
+      problem:
+        asset.status === "ready"
+          ? null
+          : m.problems[asset.status === "missing" ? "file_missing" : "storage_disconnected"],
       family: previewOf(asset)?.family ?? null,
       src: previewPath(asset),
       bytes: asset.bytes,
       info: `${m.kindOne[asset.kind]} · ${bytesText(asset.bytes)}`,
-      open: `${LIBRARY_PATH}/${asset.id}/open`,
+      open: asset.status === "ready" ? `${LIBRARY_PATH}/${asset.id}/open` : null,
     }),
   );
 

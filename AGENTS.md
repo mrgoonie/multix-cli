@@ -146,6 +146,12 @@ npm run check:mcp    # when worker/ or a client it imports changed
   the Worker serves itself; `npm run generate` runs it together with `skills`,
   and the same npm scripts run it first. A page works without its script, and
   only its own CSP allows it.
+  Each top-level `.ts` there is one bundle; shared modules go in subfolders and
+  their tests in `client/test/`. Large viewers (pdf.js, three.js) are a separate
+  JSON that is read only when a browser asks for one. Files a user stored are
+  shown only as the types in `src/library/preview-types.ts`; a viewer that parses
+  a file (PDF, 3D, text) belongs in the sandboxed page `src/pages/viewer-frame.ts`,
+  never in the Dashboard page.
 - `worker/server/` is the self-hosted Node runtime (`multix-server`): it runs
   the Worker's own handler with Node adapters for its bindings (SQLite KV and
   Durable Object storage, in-memory rate limits, a public-only `fetch`) and

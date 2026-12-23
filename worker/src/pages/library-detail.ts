@@ -90,7 +90,7 @@ function preview(asset: AssetView, m: LibraryMessages): string {
         ? `<audio controls preload="metadata" src="${source}" aria-label="${name}"></audio>`
         : thumbnail(asset, m);
   const view = family
-    ? `<button type="button" class="btn small js-only" data-view>${escapeHtml(m.viewer.view)}</button>`
+    ? `<button type="button" class="btn small js-only" data-full>${escapeHtml(m.viewer.view)}</button>`
     : "";
   const none =
     family || asset.status !== "ready"

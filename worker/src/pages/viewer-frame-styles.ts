@@ -38,13 +38,13 @@ p{margin:0 0 var(--mx-space-3)}
 .model canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 .model canvas:active{cursor:grabbing}
 .pages{flex:1;min-height:0;overflow:auto;position:relative;padding:12px;text-align:center}
-.sheet{position:relative;display:block;width:max-content;margin:0 auto 12px;background:#fff;color:#111;text-align:left;box-shadow:0 0 0 1px var(--mx-line-strong)}
+.sheet{position:relative;display:block;width:max-content;margin:0 auto 12px;background:white;color:black;text-align:left;box-shadow:0 0 0 1px var(--mx-line-strong)}
 .sheet>canvas{display:block;width:100%;height:100%}
-.sheet>p{padding:var(--mx-space-4);color:#444}
+.sheet>p{padding:var(--mx-space-4)}
 .textLayer{position:absolute;inset:0;overflow:clip;line-height:1;text-align:initial;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;color-scheme:only light;--scale-round-x:1px;--scale-round-y:1px;--min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor)*var(--min-font-size));--min-font-size-inv:calc(1/var(--min-font-size))}
 .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0}
 .textLayer>:not(.markedContent),.textLayer .markedContent span:not(.markedContent){--font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor)*var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}
 .textLayer .markedContent{display:contents}
-.textLayer ::selection{background:rgba(0,90,255,.3)}
+.textLayer ::selection{background:color-mix(in srgb,royalblue 35%,transparent)}
 @media (max-width:640px){.view-time{order:-1;width:100%;text-align:center}}
 `;

@@ -8,11 +8,15 @@ const RATES = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 120];
 export function frameRate(times: number[]): number | null {
   const sorted = [...new Set(times)].sort((a, b) => a - b);
   const gaps = sorted.slice(1).map((time, i) => time - (sorted[i] as number));
-  // Frames are skipped now and then, so the shortest gap is one frame.
+  // Frames are skipped now and then, so the shortest gap is about one frame. The
+  // times are rounded, so the rate comes from all frames between first and last.
   const shortest = Math.min(...gaps.filter((gap) => gap > 0.002));
   if (!Number.isFinite(shortest)) return null;
-  const fps = 1 / shortest;
-  return RATES.find((rate) => Math.abs(rate - fps) / rate < 0.004) ?? fps;
+  const frames = gaps.reduce((sum, gap) => sum + Math.round(gap / shortest), 0);
+  const fps = frames / ((sorted.at(-1) as number) - (sorted[0] as number));
+  const off = (rate: number) => Math.abs(rate - fps) / rate;
+  const nearest = RATES.reduce((best, rate) => (off(rate) < off(best) ? rate : best));
+  return off(nearest) < 0.004 ? nearest : fps;
 }
 
 /**

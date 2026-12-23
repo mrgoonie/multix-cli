@@ -146,6 +146,10 @@ export function openViewer(files: FileInfo[], { texts: t, frameUrl }: ViewerOpti
     if (!file) return;
     shown?.dispose();
     const { family } = file;
+    if (file.problem) {
+      problem(file.problem, false);
+      return;
+    }
     if (!family) {
       problem(t.unsupported, false);
       return;
@@ -173,14 +177,16 @@ export function openViewer(files: FileInfo[], { texts: t, frameUrl }: ViewerOpti
 }
 
 const download = (file: FileInfo, t: ViewerTexts) =>
-  el(
-    "a",
-    {
-      class: "btn secondary small",
-      href: file.open,
-      target: "_blank",
-      rel: "noopener",
-      "aria-label": fill(t.downloadName, { name: file.name }),
-    },
-    t.download,
-  );
+  file.open === null
+    ? null
+    : el(
+        "a",
+        {
+          class: "btn secondary small",
+          href: file.open,
+          target: "_blank",
+          rel: "noopener",
+          "aria-label": fill(t.downloadName, { name: file.name }),
+        },
+        t.download,
+      );

@@ -6,6 +6,8 @@ import type { ViewerMessages } from "../../src/pages/i18n-viewer-en.js";
 /** A file as an item or the details describe it. */
 export interface FileInfo {
   name: string;
+  /** Why the file cannot be opened at all, in words; null when it can. */
+  problem: string | null;
   /** Null: this file can only be downloaded. */
   family: PreviewFamily | null;
   /** Same-origin address of its bytes. */
@@ -14,7 +16,7 @@ export interface FileInfo {
   /** Type and size in words. */
   info: string;
   /** Address that downloads it. */
-  open: string;
+  open: string | null;
 }
 
 export type ViewerTexts = ViewerMessages;
