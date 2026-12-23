@@ -14,6 +14,9 @@ export interface ServerOptions {
   url?: string;
 }
 
+export const megabytes = (bytes: number): string =>
+  bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+
 export function print(value: unknown, lines: string[]): void {
   if (run.json) console.log(JSON.stringify(value));
   else for (const line of lines) console.log(line);
@@ -21,7 +24,7 @@ export function print(value: unknown, lines: string[]): void {
 
 export function connect(
   opts: ServerOptions,
-  scope: "library:read" | "library:write" | "library:share",
+  scope: "library:read" | "library:write" | "library:share" | "library:purge",
 ): RemoteLibrary {
   const url = resolveRemoteUrl(opts.url);
   return new RemoteLibrary(url, requireApiKey(url, scope));

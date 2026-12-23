@@ -39,7 +39,7 @@ describe("library schema", () => {
     const sql = memorySql();
     migrateLibrary(sql, 7);
     sql.exec(
-      `INSERT INTO backfills (id, binding_id, dry_run, state, prefixes, started_at, updated_at)
+      `INSERT INTO backfills (id, binding_id, dry_run, state, prefixes_json, started_at, updated_at)
        VALUES ('bf_1', 'sb_a', 0, 'running', '["multix/a"]', 1, 1)`,
     );
     migrateLibrary(sql);

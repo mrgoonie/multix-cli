@@ -11,6 +11,7 @@ import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 import { parseMediaReference } from "./media-reference.js";
 import { RemoteLineage } from "./remote-lineage.js";
 import { RemoteSharing } from "./remote-sharing.js";
+import { RemoteTrash } from "./remote-trash.js";
 
 export interface LibraryAsset {
   id: string;
@@ -205,6 +206,9 @@ export class RemoteLibrary {
   /** Public links. */
   readonly sharing = new RemoteSharing((path, options) => this.call(path, options));
 
+  /** The trash, its rules, cleanups, duplicates and missing files. */
+  readonly trash = new RemoteTrash((path, options) => this.call(path, options));
+
   constructor(
     readonly url: string,
     private readonly apiKey: string,
@@ -213,7 +217,7 @@ export class RemoteLibrary {
 
   private async call<T>(
     path: string,
-    options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {},
+    options: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown } = {},
   ): Promise<T> {
     let answer: T | undefined;
     try {
