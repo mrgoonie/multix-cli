@@ -131,6 +131,19 @@ describe("catalogue usage of synced runs", () => {
     const since = Date.parse((runs[5] as Run).ts);
     expect(usage.catalogUsage("provider", { since }).runs).toBe(2);
   });
+
+  it("rejects only the run that ends after the last date, and keeps the rest", () => {
+    const usage = new UsageService(memorySql(), now);
+    const cost = receipt("op-endless");
+    const endless = { ...synced(entry({ cost })), duration_ms: 1e20 };
+    (endless.cost as { at?: string }).at = undefined;
+    const good = synced(entry());
+    expect(usage.importCli([endless, good], undefined, "test")).toMatchObject({
+      ok: true,
+      value: { accepted: 1, rejected: [{ id: endless.id }] },
+    });
+    expect(usage.catalogUsage("provider", {}).runs).toBe(1);
+  });
 });
 
 describe("catalogue usage of jobs", () => {

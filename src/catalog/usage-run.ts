@@ -63,6 +63,7 @@ const STATUSES: readonly string[] = ["settled", "computed", "uncertain", "unknow
 const MAX_PROVIDER_IDS = 20;
 /** A run saves far fewer files; a larger count is not worth trusting. */
 const MAX_OUTPUTS = 1000;
+const MAX_TIME = Date.UTC(10_000, 0, 1) - 1;
 
 const name = (v: unknown): string | undefined =>
   typeof v === "string" && NAME_RE.test(v) && !v.includes("://") ? v : undefined;
@@ -70,8 +71,10 @@ const amount = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
 const count = (v: unknown): number | undefined =>
   Number.isInteger(v) && (v as number) >= 0 ? (v as number) : undefined;
+/** A time Date can write as a plain ISO date (1970 to year 9999). */
+const inRange = (ms: number): boolean => ms >= 0 && ms <= MAX_TIME;
 const time = (v: unknown): string | undefined =>
-  typeof v === "string" && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : undefined;
+  typeof v === "string" && inRange(Date.parse(v)) ? new Date(v).toISOString() : undefined;
 
 function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
@@ -108,6 +111,8 @@ export function parseUsageRun(value: unknown): UsageRun | undefined {
     return undefined;
   }
   if (duration_ms === undefined || typeof r.ok !== "boolean") return undefined;
+  // The end of the run is used as a date (toLedgerRun), so it must be one.
+  if (!inRange(Date.parse(ts) + duration_ms)) return undefined;
   const ids = Array.isArray(r.provider_ids)
     ? r.provider_ids.flatMap((id) => name(id) ?? []).slice(0, MAX_PROVIDER_IDS)
     : [];

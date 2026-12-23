@@ -164,6 +164,23 @@ describe("usage runs", () => {
       expect(parseUsageRun(bad)).toBeUndefined();
     }
   });
+
+  it("refuse a run whose start or end is not a date, and drop such a cost time", () => {
+    const good = toUsageRun(entry()) as UsageRun;
+    const cost = { operation_id: "op-1", role: "charge", status: "settled" } as const;
+    for (const bad of [
+      { duration_ms: 1e20 },
+      { duration_ms: Number.POSITIVE_INFINITY },
+      { ts: "+012026-01-01T00:00:00.000Z" },
+      { ts: "9999-12-31T23:59:59.000Z", duration_ms: 1_000 },
+    ]) {
+      expect(parseUsageRun({ ...good, cost, ...bad })).toBeUndefined();
+    }
+    const run = parseUsageRun({ ...good, cost: { ...cost, at: "+012026-01-01T00:00:00.000Z" } });
+    expect(run?.cost).toEqual(cost);
+    const end = new Date(Date.parse(good.ts) + good.duration_ms).toISOString();
+    expect(toLedgerRun(run as UsageRun).cost?.at).toBe(end);
+  });
 });
 
 describe("mergeRemoteRuns", () => {
