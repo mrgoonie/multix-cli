@@ -8,6 +8,7 @@
 import { ValidationError } from "../../../src/core/errors.js";
 import { DEFAULT_R2_PREFIX, type R2Settings, r2Prefix } from "../accounts/r2-settings.js";
 import type { AccountLibraryStub } from "../library/account-library.js";
+import type { MediaResolver } from "../library/media-resolver.js";
 import { storageBindingOf } from "../library/storage-binding.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { NON_SECRET_NAMES } from "../provider-secret-names.js";
@@ -30,6 +31,7 @@ import {
 } from "./job-protocol.js";
 import type { JobBackend, JobStore } from "./job-store.js";
 import type { PreparedRun } from "./run-argv-builder.js";
+import { mediaView, withSignedMedia } from "./run-media.js";
 
 /**
  * `wait_seconds` bounds the whole multix_run call, container start included,
@@ -63,6 +65,8 @@ export interface JobToolsContext {
   usage?: AccountUsageStub;
   /** The account's media library; when set, it is told where each job will store its outputs. */
   library?: AccountLibraryStub;
+  /** Turns references to library files in media inputs into files the job can read. */
+  media?: MediaResolver;
   /** Where jobs come from (`mcp`, `rest`) and which client sent them, for the ledger. */
   source?: UsageSource;
   clientId?: string;
@@ -199,11 +203,13 @@ export class JobRunner {
     meta: RunMeta = {},
   ): Promise<Record<string, unknown>> {
     const r2 = await this.ctx.r2Settings();
+    // Files may have been deleted since they were pinned, so nothing is recorded or started yet.
+    const { argv, inputs } = await withSignedMedia(prepared, this.ctx.media);
     const spec: JobSpec = {
       jobId,
-      argv: prepared.argv,
+      argv,
       env: jobEnv(prepared.keyGroups, this.ctx.keys),
-      inputs: prepared.inputs,
+      inputs,
       timeoutMs: JOB_TIMEOUT_MS,
     };
     if (r2)
@@ -258,6 +264,7 @@ export class JobRunner {
     }
     const payload = jobPayload(jobId, view, scrubList(this.ctx.keys, r2));
     if (!r2 && payload.note === undefined) payload.note = NO_STORAGE_NOTE;
+    if (prepared.media) payload.media_inputs = mediaView(prepared.media);
     return payload;
   }
 
@@ -321,7 +328,7 @@ export class JobRunner {
    * record it still finds the files from the job's final report.
    */
   private async registerOutputs(
-    { jobId, upload, argv }: JobSpec,
+    { jobId, upload }: JobSpec,
     prepared: PreparedRun,
     meta: RunMeta,
   ): Promise<void> {
@@ -335,7 +342,7 @@ export class JobRunner {
         keyPrefix: upload.keyPrefix,
         command: prepared.command,
         provider: prepared.target?.provider ?? prepared.group,
-        model: prepared.target?.model ?? requestedModel(argv) ?? null,
+        model: prepared.target?.model ?? requestedModel(prepared.argv) ?? null,
         project: meta.project ?? null,
         traceId: meta.traceId ?? null,
       });

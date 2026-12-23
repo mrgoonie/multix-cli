@@ -8,6 +8,8 @@
 import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
 import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
+import { parseMediaReference } from "./media-reference.js";
+
 export interface LibraryAsset {
   id: string;
   ref: string;
@@ -25,10 +27,40 @@ export interface LibraryAsset {
   tags: string[];
   folder_id: string | null;
   project_id: string | null;
+  alias: string | null;
+  /** `@project/alias`; null without an alias. */
+  alias_ref: string | null;
   collection_ids: string[];
+  version: number;
   created_at: string;
   status: string;
   [field: string]: unknown;
+}
+
+/** What a reference names now. */
+export interface ResolvedReference {
+  ref: string;
+  /** Keeps naming this version of the file. */
+  pinned_ref: string;
+  asset: LibraryAsset;
+}
+
+export interface LibraryAction {
+  command: string;
+  input: string;
+  field: "inputs" | "options";
+  required: boolean;
+  multiple: boolean;
+  tasks: string[];
+  has_keys: boolean;
+  description: string;
+}
+
+export interface LibraryActions {
+  ref: string;
+  alias_ref: string | null;
+  kind: string;
+  actions: LibraryAction[];
 }
 
 export interface UploadAnnouncement {
@@ -87,6 +119,7 @@ export interface AssetChanges {
   add_tags?: string[];
   remove_tags?: string[];
   project_id?: string;
+  alias?: string;
   add_to_collections?: string[];
   remove_from_collections?: string[];
 }
@@ -126,10 +159,6 @@ export interface LibraryCollection {
   files: number | null;
   filter_versions?: { version: number; filter: Record<string, unknown>; created_at: string }[];
 }
-
-const MEDIA_REF_PREFIX = "multix://media/";
-const bareId = (id: string) =>
-  id.startsWith(MEDIA_REF_PREFIX) ? id.slice(MEDIA_REF_PREFIX.length) : id;
 
 /** A request the media library refused, with the server's error code. */
 export class RemoteLibraryError extends HttpError {
@@ -209,15 +238,40 @@ export class RemoteLibrary {
     return this.call(`/library/assets${query.size ? `?${query}` : ""}`);
   }
 
-  /** `id` is a file id or a `multix://media/…` reference. */
-  asset(id: string): Promise<LibraryAsset> {
-    return this.call(`/library/assets/${encodeURIComponent(bareId(id))}`);
+  /** The file a reference names now; `ref` may also be a file id. */
+  resolve(ref: string): Promise<ResolvedReference> {
+    return this.call(`/library/resolve?${new URLSearchParams({ ref })}`);
+  }
+
+  /** Path of a file named by its id or any reference, and the version the reference asks for. */
+  private async filePath(id: string, version?: string): Promise<{ path: string; query: string }> {
+    const reference = parseMediaReference(id);
+    const file = reference?.type === "alias" ? (await this.resolve(id)).asset.id : reference?.id;
+    const wanted = version ?? (reference?.version ? String(reference.version) : "");
+    return {
+      path: `/library/assets/${encodeURIComponent(file ?? id)}`,
+      query: wanted && `version=${encodeURIComponent(wanted)}`,
+    };
+  }
+
+  /** `id` is a file id or any reference to a file. */
+  async asset(id: string, version?: string): Promise<LibraryAsset> {
+    const { path, query } = await this.filePath(id, version);
+    return this.call(query ? `${path}?${query}` : path);
+  }
+
+  /** The commands that take this file as an input. */
+  async actions(id: string, task?: string): Promise<LibraryActions> {
+    const { path } = await this.filePath(id);
+    return this.call(`${path}/actions${task ? `?task=${encodeURIComponent(task)}` : ""}`);
   }
 
   /** The link opens the file for anyone who has it: never log it. */
-  link(id: string, seconds?: string): Promise<DownloadLink> {
-    const query = seconds ? `?expires_seconds=${encodeURIComponent(seconds)}` : "";
-    return this.call(`/library/assets/${encodeURIComponent(bareId(id))}/download${query}`);
+  async link(id: string, seconds?: string, version?: string): Promise<DownloadLink> {
+    const { path, query } = await this.filePath(id, version);
+    const expires = seconds ? `expires_seconds=${encodeURIComponent(seconds)}` : "";
+    const search = [query, expires].filter(Boolean).join("&");
+    return this.call(`${path}/download${search && `?${search}`}`);
   }
 
   startUpload(file: UploadAnnouncement): Promise<RemoteUpload> {
@@ -232,7 +286,12 @@ export class RemoteLibrary {
     return this.call(`/library/uploads/${encodeURIComponent(id)}/finish`, { method: "POST" });
   }
 
-  edit(ids: string[], changes: AssetChanges): Promise<EditReport> {
+  async edit(files: string[], changes: AssetChanges): Promise<EditReport> {
+    const ids: string[] = [];
+    for (const file of files) {
+      const alias = parseMediaReference(file)?.type === "alias";
+      ids.push(alias ? (await this.resolve(file)).asset.id : file);
+    }
     return this.call("/library/assets/edit", { method: "POST", body: { ids, changes } });
   }
 

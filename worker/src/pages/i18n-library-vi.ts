@@ -156,6 +156,10 @@ export const LIBRARY_VI: LibraryMessages = {
   close: "Đóng",
   save: "Lưu",
   ref: "Mã tham chiếu",
+  alias: "Bí danh",
+  aliasHelp:
+    "Tên ngắn để dùng trong lệnh, không trùng trong cùng dự án: @project/alias. Đổi bí danh là đổi tham chiếu.",
+  aliasRef: "Tham chiếu theo bí danh",
   refHelp: "Dùng mã này với công cụ AI và lệnh multix. Mã không bao giờ hết hạn.",
   details: "Chi tiết file",
   facts: {
@@ -220,6 +224,14 @@ export const LIBRARY_VI: LibraryMessages = {
     project_not_found: "Dự án này không còn nữa.",
     collection_not_found: "Bộ sưu tập này không còn nữa.",
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
+    insufficient_scope: "API key này không được đọc thư viện của bạn.",
+    ambiguous_reference:
+      "Hai dự án của bạn có cách viết giống nhau nên bí danh này có thể là nhiều file. Hãy chọn trực tiếp file.",
+    alias_taken: "Một file khác trong dự án đã dùng bí danh này. Hãy chọn bí danh khác.",
+    alias_needs_project:
+      "Hãy đưa file vào một dự án trước: bí danh là tên của file bên trong dự án.",
+    incompatible_media: "Loại file này không dùng được ở đây. Hãy chọn file khác.",
+    input_too_large: "File này quá lớn để dùng trong một lần chạy.",
     name_taken: "Tên này đã được dùng ở cùng vị trí. Hãy chọn tên khác.",
     limit_reached: "Bạn đã đạt số lượng tối đa. Hãy bỏ bớt một mục.",
     too_many_tags: "File này có quá nhiều thẻ. Hãy bỏ bớt.",

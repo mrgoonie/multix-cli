@@ -173,6 +173,10 @@ export const LIBRARY_EN = {
   close: "Close",
   save: "Save",
   ref: "Reference",
+  alias: "Alias",
+  aliasHelp:
+    "A short name for commands, unique in its project: @project/alias. Changing it changes the reference.",
+  aliasRef: "Reference by alias",
   refHelp: "Use this reference with AI tools and the multix command. It never expires.",
   details: "File details",
   facts: {
@@ -238,6 +242,13 @@ export const LIBRARY_EN = {
     project_not_found: "This project no longer exists.",
     collection_not_found: "This collection no longer exists.",
     wrong_collection_kind: "Files join this collection by its filters, not by hand.",
+    insufficient_scope: "This API key may not read your library.",
+    ambiguous_reference:
+      "Two of your projects are written alike, so this alias could be more than one file. Pick the file instead.",
+    alias_taken: "Another file of this project already has this alias. Choose another one.",
+    alias_needs_project: "Put the file in a project first: an alias names a file inside a project.",
+    incompatible_media: "This kind of file does not fit there. Choose another file.",
+    input_too_large: "This file is too large to be used in a run.",
     name_taken: "This name is already used in the same place. Choose another one.",
     limit_reached: "You have as many of these as possible. Remove one first.",
     too_many_tags: "This file has too many tags. Remove some first.",

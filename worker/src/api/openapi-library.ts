@@ -23,11 +23,13 @@ import {
   NOT_FOUND,
   STORAGE_ERRORS,
   UNAVAILABLE,
+  VERSION,
   error,
   filterText,
   nullable,
   param,
 } from "./openapi-library-parts.js";
+import { REFERENCE_PATHS, REFERENCE_SCHEMAS } from "./openapi-library-references.js";
 
 const UPLOAD_ID: Json = {
   name: "id",
@@ -56,6 +58,7 @@ const EDIT_ERRORS: Json = {
 export const LIBRARY_PATHS: Record<string, Json> = {
   ...ORGANISE_PATHS,
   ...GROUP_PATHS,
+  ...REFERENCE_PATHS,
   "/library": {
     get: {
       summary: "Library status",
@@ -86,7 +89,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
     get: {
       summary: "Read one file's details",
       operationId: "getLibraryAsset",
-      parameters: [ASSET_ID],
+      parameters: [ASSET_ID, VERSION],
       responses: { ...ok("File", ref("LibraryAsset")), ...ERRORS, ...NOT_FOUND, ...UNAVAILABLE },
     },
     patch: {
@@ -102,7 +105,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
         ...BODY_ERRORS,
         ...EDIT_ERRORS,
         "409": error(
-          "`too_many_tags`: the file would have too many tags. `wrong_collection_kind`: files join a smart collection only by its filter",
+          "`too_many_tags`: the file would have too many tags. `wrong_collection_kind`: files join a smart collection only by its filter. `alias_taken`: another file of the project has this alias. `alias_needs_project`: the file is in no project",
         ),
         ...UNAVAILABLE,
       },
@@ -116,6 +119,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
       operationId: "downloadLibraryAsset",
       parameters: [
         ASSET_ID,
+        VERSION,
         param(
           "expires_seconds",
           { type: "integer", minimum: 60, maximum: 604_800, default: DOWNLOAD_LINK_SECONDS },
@@ -272,6 +276,7 @@ const skippedFile: Json = {
 export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...ORGANISE_SCHEMAS,
   ...GROUP_SCHEMAS,
+  ...REFERENCE_SCHEMAS,
   LibraryAsset: {
     type: "object",
     required: ["id", "ref", "name", "kind", "source", "bytes", "version", "created_at", "status"],
@@ -295,6 +300,15 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
       folder_id: nullable("string"),
       project_id: nullable("string"),
       project: { ...nullable("string"), description: "Present name of its project" },
+      alias: {
+        ...nullable("string"),
+        description: "Name of the file inside its project; set it with PATCH",
+      },
+      alias_ref: {
+        ...nullable("string"),
+        description:
+          "`@project/alias`. Inputs of runs take it in place of `ref`; it changes when the project or the alias is renamed",
+      },
       collection_ids: {
         type: "array",
         items: { type: "string" },
@@ -304,7 +318,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
         type: ["string", "null"],
         format: "date-time",
         description:
-          "Last opened or downloaded through multix. null: no use is known, which does not mean unused",
+          "Last opened, downloaded or read by a run through multix. null: no use is known, which does not mean unused",
       },
       kind: { type: "string", enum: [...MEDIA_KINDS] },
       mime: nullable("string"),

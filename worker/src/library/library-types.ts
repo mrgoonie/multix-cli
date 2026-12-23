@@ -7,8 +7,10 @@
  * Unknown metadata is null, never a guess or 0.
  */
 
-/** `multix://media/<id>`: the stable reference of an asset, whatever happens to links and names. */
-export const MEDIA_REF_PREFIX = "multix://media/";
+import type { MediaKind } from "../../../src/media-library/media-input-kinds.js";
+
+export { MEDIA_KINDS, type MediaKind } from "../../../src/media-library/media-input-kinds.js";
+export { MEDIA_REF_PREFIX } from "../../../src/media-library/media-reference.js";
 export const ASSET_ID_RE = /^med_[0-9a-f]{32}$/;
 /**
  * Format name of a private library snapshot: a JSON document with this
@@ -17,9 +19,6 @@ export const ASSET_ID_RE = /^med_[0-9a-f]{32}$/;
  * snapshot never contains credentials, signed URLs or upload tickets.
  */
 export const LIBRARY_SNAPSHOT_FORMAT = "multix.library/v1";
-
-export const MEDIA_KINDS = ["image", "video", "audio", "model", "document", "other"] as const;
-export type MediaKind = (typeof MEDIA_KINDS)[number];
 
 /** `generated`: written by a server job; `synced`: a local CLI output; `uploaded`: sent by a person or agent. */
 export const ASSET_SOURCES = ["generated", "synced", "uploaded"] as const;
@@ -36,6 +35,9 @@ export const MAX_RATING = 5;
 export const FOLDER_ID_RE = /^fld_[0-9a-f]{32}$/;
 export const PROJECT_ID_RE = /^prj_[0-9a-f]{32}$/;
 export const COLLECTION_ID_RE = /^col_[0-9a-f]{32}$/;
+
+/** How a file was used: somebody opened or downloaded it, or a run read it. */
+export type UseKind = "opened" | "run";
 
 /** Whether something is on record. `unknown` never means 0 or unused. */
 export const KNOWLEDGE = ["known", "unknown"] as const;
@@ -97,9 +99,11 @@ export interface Asset {
   /** The project it is in now; `project` below is the label it came with. */
   projectId: string | null;
   projectName: string | null;
+  /** What it is called in references inside its project; null without one, and always without a project. */
+  alias: string | null;
   /** Collections somebody put it in; smart collections find it by themselves. */
   collectionIds: string[];
-  /** When it was last opened or downloaded; null when no use is known. */
+  /** When it was last opened, downloaded or read by a run; null when no use is known. */
   lastUsedAt: number | null;
   kind: MediaKind;
   source: AssetSource;
@@ -164,6 +168,7 @@ export interface AssetChange {
   review?: ReviewState | null;
   folderId?: string | null;
   projectId?: string | null;
+  alias?: string | null;
   addToCollections?: string[];
   removeFromCollections?: string[];
   /** The complete list of tags. */
@@ -172,7 +177,11 @@ export interface AssetChange {
   removeTags?: string[];
 }
 
-export type EditProblem = "not_found" | "too_many_tags";
+export type EditProblem = "not_found" | "too_many_tags" | "alias_taken" | "alias_needs_project";
+
+export type ReferenceProblem = "not_found" | "ambiguous_reference";
+/** What a reference names, in the version it names. */
+export type ReferenceMatch = { asset: Asset } | { problem: ReferenceProblem };
 
 /** What became of one file of an edit; the others are not affected by its problem. */
 export interface EditResult {

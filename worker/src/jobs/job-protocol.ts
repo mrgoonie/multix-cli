@@ -9,6 +9,9 @@ import type { HttpPhases } from "../../../src/agent/run-state.js";
 import type { R2Settings } from "../accounts/r2-settings.js";
 import type { RunCost } from "../usage/run-cost.js";
 
+/** Largest input file a job downloads (MAX_INPUT_BYTES in container/job-inputs.mjs). */
+export const MAX_JOB_INPUT_BYTES = 200 * 1024 * 1024;
+
 export interface JobInputFile {
   /** Public https URL to download. */
   url: string;

@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CostReceipt } from "../budget/cost-receipt.js";
-import type { HttpPhases, JobIdentity, UsageSummary } from "./run-state.js";
+import type { HttpPhases, JobIdentity, RunMediaInput, UsageSummary } from "./run-state.js";
 
 export interface HistoryEntry {
   v: 1;
@@ -45,6 +45,8 @@ export interface HistoryEntry {
   /** The one scene a `scene render` run worked on; absent when it covered several. */
   scene?: string;
   provider_ids?: string[];
+  /** Library files the run read, with the version each reference named. */
+  media_inputs?: RunMediaInput[];
   /** Reconciled cost receipt (multix.cost/v1); absent on entries before it existed. */
   cost?: CostReceipt;
 }

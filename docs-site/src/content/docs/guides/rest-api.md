@@ -56,7 +56,7 @@ scope under `security`.
 | `usage` | Reading `/usage` (with provider balances), `/budgets` and `/activities`, and exports. |
 | `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
 | `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
-| `library:read` | Reading `/library`: listing files, and links to open them. |
+| `library:read` | Reading `/library`: listing files, and links to open them. With `jobs` or `workflows`: using library files in runs. |
 | `library:write` | Changes under `/library`: uploading, labelling and sorting files, and scanning for older ones. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
@@ -134,8 +134,10 @@ All paths are relative to `/api/v1`.
 | `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Last known provider balances with unit, time read and unattributed spend; read them again from the providers. See [Provider balances](/guides/usage-and-budgets/#provider-balances). |
 | `GET` | `/library` | [Media library](/guides/media-library/) status: file counts, jobs still being added, files that did not reach the bucket. |
 | `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. [All filters](/guides/media-library/#find-and-open-files), plus `limit` and `cursor`. |
-| `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600). |
-| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
+| `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600; `version` for an earlier version). |
+| `GET` | `/library/assets/{id}/actions` | The commands that take this file, and in which input (`task` narrows them). |
+| `GET` | `/library/resolve?ref=` | The file and version a [reference](/guides/media-library/#use-your-files-in-commands) names now, with its `pinned_ref`. |
+| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
 | `POST` | `/library/assets/edit` | The same `changes` for up to 100 `ids`, with one result for each file. |
 | `GET` | `/library/tags` | The tags in use and how many files have each. |
 | `GET` `POST` | `/library/folders` | Your folders; create one (`name`, `parent_id`). |
@@ -321,6 +323,10 @@ for no preset); the response then has a `preset` field. Use
 `GET /catalog?group=gemini` to see a command's options and which take files,
 `GET /catalog?task=speech` to find the commands and verified models for a
 task, and `GET /catalog?model=<id>` for a verified model's inputs.
+
+An input can also be a file of your [media library](/guides/media-library/#use-your-files-in-commands),
+such as `multix://media/med_…` or `@project/alias`; the response then lists the
+files used in `media_inputs`.
 
 ```bash
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \

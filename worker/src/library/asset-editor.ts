@@ -1,6 +1,6 @@
 /**
  * Changes what people say about files: name, favorite, rating, color, review
- * state, tags, folder, project and collections. It touches index rows only, never a stored object
+ * state, tags, folder, project, alias and collections. It touches index rows only, never a stored object
  * or its key. Each file is changed completely or not at all, and one that
  * cannot be changed does not stop the others.
  */
@@ -21,6 +21,7 @@ const FIELDS = [
   ["review", "review"],
   ["folderId", "folder_id"],
   ["projectId", "project_id"],
+  ["alias", "alias"],
 ] as const;
 
 export class AssetEditor {
@@ -38,7 +39,19 @@ export class AssetEditor {
     const asset = this.index.get(id);
     if (!asset) return "not_found";
     const change =
-      wanted.name === undefined ? wanted : { ...wanted, name: withExtension(wanted.name, asset) };
+      wanted.name === undefined
+        ? { ...wanted }
+        : { ...wanted, name: withExtension(wanted.name, asset) };
+    // An alias belongs to a project: it moves along with the file while it is free there.
+    const projectId = change.projectId === undefined ? asset.projectId : change.projectId;
+    if (projectId === null) {
+      if (change.alias) return "alias_needs_project";
+      change.alias = null;
+    } else {
+      const alias = change.alias === undefined ? asset.alias : change.alias;
+      const owner = alias && this.index.aliased(projectId, alias);
+      if (owner && owner !== id) return "alias_taken";
+    }
     const tags = this.tagsAfter(asset.tags, change);
     if (tags.length > MAX_TAGS_PER_ASSET) return "too_many_tags";
 

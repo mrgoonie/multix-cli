@@ -27,7 +27,7 @@ does not change how `multix` behaves on your machine.
 | `multix_job_cancel` | Stop a running job and its container. |
 | `multix_presets` | Your [model presets](/guides/model-presets/) on this server: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` uses the default preset's model when a command takes `--model` and you pass none. |
 | `multix_usage` | Read-only summary of your [usage, costs and budgets](/guides/usage-and-budgets/): run counts, known and unknown cost, durations, top models and providers, budget spend and forecast. Listed with the job tools. |
-| `multix_library` | Your [media library](/guides/media-library/), read-only: `status`, `list` (with filters and pages), `get`, `download` (a fresh link), `folders`, `projects`, `collections`, `collection`, `tags` and `upload_status`. A refusal has the same `error.code` as the REST API. |
+| `multix_library` | Your [media library](/guides/media-library/), read-only: `status`, `list` (with filters and pages), `get`, `download` (a fresh link), `resolve` (what a reference names), `actions` (commands that take a file), `folders`, `projects`, `collections`, `collection`, `tags` and `upload_status`. A refusal has the same `error.code` as the REST API. |
 | `multix_library_manage` | Add files to the library: `start_upload`, `renew_upload`, `finish_upload`, and `add_older_files` for jobs that ran before the library existed. It never deletes. |
 | `multix_library_organize` | Label and sort library files: `edit` up to 100 files at once (name, favorite, rating, color, review, tags, folder, project, collections), and create, rename or delete folders, projects and collections (`create_folder`, `move_folder`, `create_project`, `create_collection` and so on). Deleting one keeps its files. The stored files never change. |
 | `multix_skills` | Read-only access to the [skills catalogue](#skills): `search` for a skill, `get` its entry, `read` one of its text files. |
@@ -58,7 +58,9 @@ JSON:
   rejected. Where a provider accepts its own asset ID, `asset:<id>` can be
   given as the value instead. For `openrouter image-to-video` reference mode,
   pass an ordered public HTTPS array as `inputs["ref-image"]`; do not put paths
-  in `options`. Frame mode still uses `options["image-url"]` and optional
+  in `options`. A file of your [media library](/guides/media-library/#use-your-files-in-commands)
+  goes here as its reference, `multix://media/med_…` or `@project/alias`, never
+  as a link; the result lists it in `media_inputs`. Frame mode still uses `options["image-url"]` and optional
   `options["last-frame-url"]`. Use `true` for an explicit
   `options["generate-audio"]` or `options["no-generate-audio"]` only when the
   selected model supports it.
@@ -842,7 +844,8 @@ for your account. Built-in skills have no workflow.
   `boolean` or `url`) and optional `description`, `required`, `default`,
   `enum` (string, integer and number), `min` and `max` (integer and number),
   and `max_length` (string and url). A `url` input must be a public
-  `https://` URL.
+  `https://` URL or, when you start a run, a file of your
+  [media library](/guides/media-library/#use-your-files-in-commands).
 - `steps` (1 to 10) are `{ id, command, args?, options?, inputs? }`, in the
   form `multix_run` takes. `command` must be one the server runs.
 - Values may hold `{{inputs.<name>}}` and `{{steps.<id>.outputs[<n>]}}` (an

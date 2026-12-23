@@ -4,6 +4,7 @@
  * AccountLibrary runs it on Durable Object storage; tests run it in memory.
  */
 
+import type { MediaReference } from "../../../src/media-library/media-reference.js";
 import type { R2Settings } from "../accounts/r2-settings.js";
 import type { SqlPort } from "../usage/sql-port.js";
 import { AssetEditor } from "./asset-editor.js";
@@ -29,12 +30,14 @@ import type {
   JobRegistration,
   LibraryStats,
   Project,
+  ReferenceMatch,
   StorageBinding,
   StoredUpload,
   TagCount,
   TargetProblem,
   Upload,
   UploadRequest,
+  UseKind,
 } from "./library-types.js";
 import { NONE } from "./organise-input.js";
 import type { ProjectResult } from "./project-store.js";
@@ -57,8 +60,11 @@ export interface LibraryApi {
   /** Null when the collection to list does not exist. */
   list(filter?: AssetFilter, cursor?: string | null, limit?: number): AssetPage | null;
   get(id: string): Asset | null;
-  markMissing(id: string, missing: boolean): void;
-  markUsed(id: string): void;
+  /** One answer per reference, in the same order. */
+  resolve(references: MediaReference[]): ReferenceMatch[];
+  /** `version` left out: the current one. */
+  markMissing(id: string, missing: boolean, version?: number): void;
+  markUsed(id: string, kind?: UseKind): void;
   /** One result per id, or why files cannot be put there at all. */
   editAssets(ids: string[], change: AssetChange): EditResult[] | TargetProblem;
   tags(): TagCount[];
@@ -167,8 +173,9 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
       return index.list(filters, cursor, limit);
     },
     get: (id) => index.get(id),
-    markMissing: (id, missing) => index.markMissing(id, missing),
-    markUsed: (id) => index.markUsed(id),
+    resolve: (references) => index.resolve(references),
+    markMissing: (id, missing, version) => index.markMissing(id, missing, version),
+    markUsed: (id, kind) => index.markUsed(id, kind),
     editAssets: (ids, change) => targetProblem(change) ?? editor.edit(ids, change),
     tags: () => editor.tags(),
     folders: () => folders.list(),

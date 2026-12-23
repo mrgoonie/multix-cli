@@ -40,7 +40,13 @@ export const USAGE_VI: UsageMessages = {
     canceled: "đã hủy",
     rejected: "bị từ chối",
   },
-  sources: { mcp: "MCP", rest: "REST API", cli: "nhập từ CLI", unknown: "chưa rõ" },
+  sources: {
+    mcp: "MCP",
+    rest: "REST API",
+    dashboard: "Bảng điều khiển",
+    cli: "nhập từ CLI",
+    unknown: "chưa rõ",
+  },
   kpi: {
     known: "Chi phí đã biết",
     knownSplit: (actual) => `${actual} nhà cung cấp báo`,

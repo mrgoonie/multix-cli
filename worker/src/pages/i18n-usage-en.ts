@@ -60,6 +60,7 @@ export const USAGE_EN = {
   sources: {
     mcp: "MCP",
     rest: "REST API",
+    dashboard: "Dashboard",
     cli: "CLI import",
     unknown: "unknown",
   } as Record<UsageSource, string>,

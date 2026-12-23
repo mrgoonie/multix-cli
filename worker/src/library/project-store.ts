@@ -116,14 +116,14 @@ export class ProjectStore {
     return { project: { ...project, name } };
   }
 
-  /** Remove a project; its files stay and are in no project. */
+  /** Remove a project; its files stay, are in no project and lose their alias in it. */
   remove(id: string): ProjectResult {
     const project = this.get(id);
     if (!project) return { problem: "project_not_found" };
     this.sql.transaction(() => {
       this.sql.exec("DELETE FROM projects WHERE id = ?", id);
       this.sql.exec("DELETE FROM project_labels WHERE project_id = ?", id);
-      this.sql.exec("UPDATE assets SET project_id = NULL WHERE project_id = ?", id);
+      this.sql.exec("UPDATE assets SET project_id = NULL, alias = NULL WHERE project_id = ?", id);
     });
     return { project };
   }

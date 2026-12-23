@@ -35,6 +35,7 @@ import {
   shortenText,
 } from "./fetch-telemetry.js";
 import { appendHistory, historyEnabled, newHistoryId, redactArgv } from "./history-store.js";
+import { resolveMediaReferences } from "./media-references.js";
 import { type OutputFile, type OutputWarning, inspectOutput } from "./output-file-inspect.js";
 import { installOutputFileTracker, producedFiles } from "./output-file-tracker.js";
 import {
@@ -466,6 +467,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(http ? { http: { ...http, ...(phases ? { phases } : {}) } } : {}),
       ...(run.scenes.size === 1 ? { scene: [...run.scenes][0] } : {}),
       ...(run.ids.length ? { provider_ids: run.ids } : {}),
+      ...(run.mediaInputs.length ? { media_inputs: run.mediaInputs } : {}),
       ...(cost ? { cost } : {}),
     });
   }
@@ -488,6 +490,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(estimateOnly ? { estimate_only: true } : {}),
       duration_ms: duration,
       outputs,
+      ...(run.mediaInputs.length ? { media_inputs: run.mediaInputs } : {}),
       ...(allWarnings.length ? { warnings: allWarnings } : {}),
       ...(run.data !== undefined ? { data: run.data } : stdoutPayload(run.stdout)),
       ...(info ? { error } : {}),
@@ -599,6 +602,10 @@ export function installAgentRuntime(
     run.dryRun = Boolean(run.options.dryRun) && !ownDryRun.has(action);
     if (run.dryRun && LOCAL_GROUPS.has(names[0] ?? "")) {
       realExit(finalizeRun({ exitCode: 0, dryRunLocal: true }));
+    }
+    if (!TOOLING_GROUPS.includes(names[0] ?? "")) {
+      await resolveMediaReferences(action, names.join(" "));
+      run.options = action.opts();
     }
     // Throws BudgetError (classified, nothing sent) when --max-cost refuses.
     if (await preflightCost(action.processedArgs)) {

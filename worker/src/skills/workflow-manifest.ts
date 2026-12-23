@@ -17,10 +17,15 @@
  *
  * Templates appear only in values (`args`, option values, `inputs` URLs),
  * never in command paths or option names, and every rendered value stays one
- * argv element, so a value cannot add a flag or an argument.
+ * argv element, so a value cannot add a flag or an argument. A `url` input
+ * also takes a file of the media library, by reference.
  */
 
 import { ValidationError } from "../../../src/core/errors.js";
+import {
+  looksLikeReference,
+  parseMediaReference,
+} from "../../../src/media-library/media-reference.js";
 import { CatalogIndex, normaliseCommand } from "../jobs/cli-catalog.js";
 import { MAX_VALUE_CHARS, type RunOptionValue, type RunRequest } from "../jobs/run-argv-builder.js";
 import { MAX_INPUT_FILES } from "../jobs/run-input-files.js";
@@ -142,7 +147,12 @@ function checkTyped(value: unknown, input: WorkflowInput, where: string): InputV
       if (typeof value !== "string") fail(`${where} must be a string`);
       const max = input.max_length ?? MAX_VALUE_CHARS;
       if (value.length > max) fail(`${where} must be at most ${max} characters`);
-      if (input.type === "url") assertPublicHttpsUrl(value, where);
+      if (input.type === "url" && !parseMediaReference(value)) {
+        if (looksLikeReference(value)) {
+          fail(`${where} must be an https URL, multix://media/<id> or @project/alias`);
+        }
+        assertPublicHttpsUrl(value, where);
+      }
       break;
     }
     case "integer":
@@ -387,6 +397,25 @@ export function validateRunInputs(
     values[name] = checkTyped(value, input, `input "${name}"`);
   }
   return values;
+}
+
+/** A step without the values that wait for the output of an earlier one. */
+export function knownBeforeRun(step: WorkflowStep): WorkflowStep {
+  const waits = (raw: string) =>
+    [...raw.matchAll(TEMPLATE_RE)].some((m) => OUTPUT_REF_RE.test((m[1] as string).trim()));
+  const known = <T>(values: Record<string, T> | undefined) =>
+    Object.fromEntries(
+      Object.entries(values ?? {}).flatMap(([name, raw]): [string, unknown][] => {
+        if (Array.isArray(raw)) return [[name, raw.filter((v) => !waits(String(v)))]];
+        return typeof raw === "string" && waits(raw) ? [] : [[name, raw]];
+      }),
+    ) as Record<string, T>;
+  return {
+    id: step.id,
+    command: step.command,
+    options: known(step.options),
+    inputs: known(step.inputs),
+  };
 }
 
 /**

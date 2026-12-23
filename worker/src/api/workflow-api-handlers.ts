@@ -9,7 +9,7 @@ import { toolEnvFor } from "../accounts/account-store.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { limitsFrom, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
-import { jobsContextFor } from "../jobs/job-context.js";
+import { type JobCaller, jobsContextFor } from "../jobs/job-context.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { isValidSkillName } from "../skills/skill-frontmatter.js";
 import { ACCOUNT_ID_RE } from "../skills/skill-types.js";
@@ -31,6 +31,7 @@ export function workflowManager(
   deps: AppDeps,
   userId: string,
   keys: ProviderKeys,
+  caller?: JobCaller,
 ): WorkflowManager {
   const registries = deps.skills ?? app.env.MULTIX_SKILLS;
   if (!registries)
@@ -38,7 +39,7 @@ export function workflowManager(
   return new WorkflowManager({
     userId,
     registries,
-    jobs: jobsContextFor(app.env, app, userId, keys, deps),
+    jobs: jobsContextFor(app.env, app, userId, keys, deps, caller),
     limits: limitsFrom(toolEnvFor(serverSettings(app.env), keys)),
   });
 }

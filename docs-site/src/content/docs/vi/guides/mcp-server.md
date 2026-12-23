@@ -28,7 +28,7 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_job_cancel` | Dừng job đang chạy cùng container của nó. |
 | `multix_presets` | Các [preset model](/vi/guides/model-presets/) của bạn trên server này: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` dùng model của preset mặc định khi lệnh nhận `--model` mà bạn không truyền. |
 | `multix_usage` | Tóm tắt chỉ đọc về [sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/) của bạn: số lượt chạy, chi phí đã biết và chưa rõ, thời gian chạy, model và nhà cung cấp dùng nhiều nhất, chi tiêu và dự báo của ngân sách. Được liệt kê cùng các công cụ job. |
-| `multix_library` | [Thư viện media](/vi/guides/media-library/) của bạn, chỉ đọc: `status`, `list` (có bộ lọc và phân trang), `get`, `download` (liên kết mới), `folders`, `projects`, `collections`, `collection`, `tags` và `upload_status`. Khi từ chối, `error.code` giống hệt REST API. |
+| `multix_library` | [Thư viện media](/vi/guides/media-library/) của bạn, chỉ đọc: `status`, `list` (có bộ lọc và phân trang), `get`, `download` (liên kết mới), `resolve` (tham chiếu chỉ đến file nào), `actions` (các lệnh nhận một file), `folders`, `projects`, `collections`, `collection`, `tags` và `upload_status`. Khi từ chối, `error.code` giống hệt REST API. |
 | `multix_library_manage` | Thêm file vào thư viện: `start_upload`, `renew_upload`, `finish_upload`, và `add_older_files` cho các job chạy trước khi có thư viện. Không bao giờ xóa. |
 | `multix_library_organize` | Gắn nhãn và sắp xếp file trong thư viện: `edit` tối đa 100 file một lần (tên, yêu thích, điểm, màu, duyệt, tag, thư mục, dự án, bộ sưu tập), và tạo, đổi tên hoặc xóa thư mục, dự án và bộ sưu tập (`create_folder`, `move_folder`, `create_project`, `create_collection`...). Xóa các mục này vẫn giữ lại file. File đã lưu không bao giờ thay đổi. |
 | `multix_skills` | Đọc (chỉ đọc) [danh mục skill](#skill): `search` để tìm skill, `get` để lấy mục của một skill, `read` để đọc một file văn bản của skill. |
@@ -57,7 +57,10 @@ còn các tool thư viện chỉ có khi server có thư viện media.
   chối. Ở chỗ provider nhận asset ID của chính nó, có thể truyền `asset:<id>`
   làm giá trị. Với mode reference của `openrouter image-to-video`, truyền mảng
   HTTPS public có thứ tự ở `inputs["ref-image"]`; không đặt path vào
-  `options`. Mode frame vẫn dùng `options["image-url"]` và tùy chọn
+  `options`. File trong [thư viện media](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh)
+  của bạn được truyền ở đây bằng tham chiếu, `multix://media/med_…` hoặc
+  `@project/alias`, không bằng liên kết; kết quả liệt kê file đó trong
+  `media_inputs`. Mode frame vẫn dùng `options["image-url"]` và tùy chọn
   `options["last-frame-url"]`. Chỉ truyền `true` cho
   `options["generate-audio"]` hoặc `options["no-generate-audio"]` khi model
   được chọn hỗ trợ điều khiển đó.
@@ -849,7 +852,9 @@ bạn. Skill dựng sẵn không có workflow.
 - `inputs` (tối đa 20) có `type` (`string`, `integer`, `number`, `boolean`
   hoặc `url`) và các trường tùy chọn `description`, `required`, `default`,
   `enum` (string, integer và number), `min` và `max` (integer và number), và
-  `max_length` (string và url). Input `url` phải là URL `https://` công khai.
+  `max_length` (string và url). Input `url` phải là URL `https://` công khai
+  hoặc, khi bạn bắt đầu một lần chạy, một file trong
+  [thư viện media](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh).
 - `steps` (1 đến 10 bước) có dạng `{ id, command, args?, options?, inputs? }`,
   giống dạng `multix_run` nhận. `command` phải là lệnh server chạy được.
 - Giá trị có thể chứa `{{inputs.<name>}}` và `{{steps.<id>.outputs[<n>]}}`

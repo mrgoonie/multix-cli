@@ -12,6 +12,7 @@
  *   POST /dashboard/connections/revoke    disconnect one MCP client (revoke its grant)
  *   POST /dashboard/logout                end every dashboard session of the account
  *   …/library[/…]                         media library: library-dashboard-routes.ts, -posts.ts
+ *   …/library/run[/…]                     runs with library files: run-dashboard-routes.ts
  *   …/overview, /usage, /budgets, /traces, /activities: usage-dashboard-routes.ts, -posts.ts
  *
  * Every POST needs a same-origin Origin header, a valid session and the
@@ -39,6 +40,7 @@ import type { NewApiKey } from "../pages/api-keys-card.js";
 import { type ConnectedClient, dashboardPage, signInPage } from "../pages/dashboard-page.js";
 import { isNoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences, withPreferenceCookies } from "../pages/preferences.js";
+import { RUN_PATH } from "../pages/run-pages.js";
 import { logEvent } from "../redaction.js";
 import { recordActivity } from "../usage/record-activity.js";
 import { clientAssetResponse, isClientAsset } from "./client-asset-routes.js";
@@ -62,6 +64,7 @@ import {
   showSetup,
 } from "./local-sign-in-routes.js";
 import { handleR2SettingsPost } from "./r2-settings-routes.js";
+import { handleRunGet, handleRunPost, isRunPath } from "./run-dashboard-routes.js";
 import { handleUsageDashboardPost, isUsageDashboardPost } from "./usage-dashboard-posts.js";
 import { handleUsageDashboardGet, isUsageDashboardGet } from "./usage-dashboard-routes.js";
 
@@ -108,8 +111,13 @@ async function connectedClients(ctx: AppContext, account: Account): Promise<Conn
 async function showTab(ctx: AppContext, deps: AppDeps, request: Request): Promise<Response> {
   const signedIn = await signedInSession(ctx, request);
   if (!signedIn) return redirect("/dashboard");
-  const isLibrary = isLibraryGet(new URL(request.url).pathname);
-  return (isLibrary ? handleLibraryGet : handleUsageDashboardGet)(ctx, deps, request, signedIn);
+  const { pathname } = new URL(request.url);
+  const handle = isRunPath(pathname)
+    ? handleRunGet
+    : isLibraryGet(pathname)
+      ? handleLibraryGet
+      : handleUsageDashboardGet;
+  return handle(ctx, deps, request, signedIn);
 }
 
 async function showDashboard(
@@ -177,6 +185,7 @@ async function handlePost(
     return text(403, "Forbidden");
   }
   if (isLibraryPost(pathname)) return handleLibraryPost(ctx, deps, request, signedIn, form);
+  if (pathname === RUN_PATH) return handleRunPost(ctx, deps, request, signedIn, form);
   if (isUsageDashboardPost(pathname)) {
     return handleUsageDashboardPost(ctx, deps, request, signedIn, form);
   }
@@ -289,7 +298,9 @@ export async function handleDashboard(
       return showSetPassword(ctx, request, url.searchParams.get("token") ?? "");
     }
     if (isClientAsset(pathname)) return clientAssetResponse(url, ctx.origin);
-    if (isLibraryGet(pathname) || isUsageDashboardGet(pathname)) return showTab(ctx, deps, request);
+    if (isLibraryGet(pathname) || isRunPath(pathname) || isUsageDashboardGet(pathname)) {
+      return showTab(ctx, deps, request);
+    }
     return text(404, "Not Found");
   }
   if (request.method === "POST") {

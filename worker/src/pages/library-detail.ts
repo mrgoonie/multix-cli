@@ -1,12 +1,13 @@
 /** The detail pane of the library page: one file, its labels and where it came from. */
 
+import { ALIAS_MAX_CHARS } from "../../../src/media-library/media-reference.js";
 import { escapeHtml } from "../http-responses.js";
 import { COLORS, MAX_RATING, REVIEW_STATES } from "../library/library-types.js";
 import type { AssetView } from "../library/library-views.js";
 import { previewOf } from "../library/preview-types.js";
 import { copyField } from "./copy-button.js";
 import type { LibraryMessages } from "./i18n-library-en.js";
-import type { Lang } from "./i18n.js";
+import { type Lang, messagesFor } from "./i18n.js";
 import { folderOptions } from "./library-folders.js";
 import type { LibraryPlaces } from "./library-groups.js";
 import { fileData, thumbnail } from "./library-items.js";
@@ -17,6 +18,7 @@ import {
   previewPath,
   queryText,
 } from "./library-query.js";
+import { RUN_PATH } from "./run-pages.js";
 import { bytesText, durationText, money, timeText } from "./usage-format.js";
 import { hidden, selectOptions } from "./usage-shell.js";
 
@@ -79,7 +81,7 @@ function facts(asset: AssetView, m: LibraryMessages): string {
 }
 
 /** The file in the pane: video and audio with the browser's own controls, which need no script. */
-function preview(asset: AssetView, m: LibraryMessages): string {
+function preview(asset: AssetView, m: LibraryMessages, useText: string): string {
   const family = previewOf(asset)?.family;
   const source = escapeHtml(previewPath(asset));
   const name = escapeHtml(asset.name);
@@ -96,11 +98,15 @@ function preview(asset: AssetView, m: LibraryMessages): string {
     family || asset.status !== "ready"
       ? ""
       : `<p class="muted">${escapeHtml(m.viewer.unsupported)}</p>`;
+  const use =
+    asset.status === "ready"
+      ? `<a class="btn secondary small" href="${RUN_PATH}?file=${asset.id}">${escapeHtml(useText)}</a>`
+      : "";
   const open =
     asset.status === "ready"
       ? `<a class="btn${family ? " secondary" : ""} small" href="${LIBRARY_PATH}/${asset.id}/open" target="_blank" rel="noopener">${escapeHtml(m.open)}</a>`
       : "";
-  return `<div class="lib-large" data-file="${fileData(asset, m)}">${shown}</div>${none}<div class="row lib-actions">${view}${open}</div>`;
+  return `<div class="lib-large" data-file="${fileData(asset, m)}">${shown}</div>${none}<div class="row lib-actions">${view}${open}${use}</div>`;
 }
 
 export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: string): string {
@@ -119,7 +125,7 @@ export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: strin
     )
     .join("");
   return `<div class="lib-detail-head"><h2 id="lib-detail-title" tabindex="-1">${escapeHtml(asset.name)}</h2><a class="btn secondary small" data-close href="${escapeHtml(back)}">${escapeHtml(m.close)}</a></div>
-${preview(asset, m)}
+${preview(asset, m, messagesFor(lang).run.useFile)}
 ${ready ? "" : `<p class="unknown">${escapeHtml(asset.status === "missing" ? m.missing : m.disconnected)}</p>`}
 <form method="post" action="${LIBRARY_PATH}/edit" class="lib-fields" data-edit>
 ${hidden("csrf", csrf)}${hidden("back", queryText(query))}${hidden("id", asset.id)}
@@ -133,9 +139,11 @@ ${places.collections.length > 0 ? field(m.addToCollection, `<select name="add_to
 ${memberships}
 ${field(m.tags, `<input type="text" name="tags" value="${escapeHtml(asset.tags.join(", "))}" maxlength="1200" list="lib-tags" aria-describedby="lib-tags-help">`)}
 <small id="lib-tags-help" class="muted">${escapeHtml(m.tagsHelp)}</small>
+${field(m.alias, `<input type="text" name="alias" value="${escapeHtml(asset.alias ?? "")}" maxlength="${ALIAS_MAX_CHARS}" autocomplete="off" spellcheck="false" aria-describedby="lib-alias-help">`)}
+<small id="lib-alias-help" class="muted">${escapeHtml(m.aliasHelp)}</small>
 ${hidden("favorite", "false")}<label class="lib-check"><input type="checkbox" name="favorite" value="true"${asset.favorite ? " checked" : ""}> ${escapeHtml(m.favorite)}</label>
 <p class="lib-error" role="alert">${escapeHtml(problem ?? "")}</p>
 <button class="btn small">${escapeHtml(m.save)}</button></form>
 ${facts(asset, m)}
-<p class="muted">${escapeHtml(m.refHelp)}</p>${copyField(asset.ref, m.ref, undefined, lang)}`;
+<p class="muted">${escapeHtml(m.refHelp)}</p>${copyField(asset.ref, m.ref, undefined, lang)}${asset.alias_ref ? copyField(asset.alias_ref, m.aliasRef, undefined, lang) : ""}`;
 }

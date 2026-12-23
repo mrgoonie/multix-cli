@@ -296,6 +296,7 @@ async function route(
     const jobs = jobsContextFor(app.env, app, userId, keys, deps, {
       source: "rest",
       clientId: `api_key:${caller.keyId}`,
+      scopes: caller.scopes,
     });
     if (!id) {
       if (method !== "POST") methodNotAllowed("POST");
@@ -337,11 +338,21 @@ async function route(
   }
 
   if (resource === "workflow-runs") {
-    return routeWorkflowRuns(workflowManager(app, deps, userId, keys), request, parts.slice(1));
+    const manager = workflowManager(app, deps, userId, keys, {
+      source: "unknown",
+      scopes: caller.scopes,
+    });
+    return routeWorkflowRuns(manager, request, parts.slice(1));
   }
 
   if (resource === "library") {
-    return routeLibrary(libraryServiceFor(app, deps, userId), caller, request, parts.slice(1), url);
+    return routeLibrary(
+      libraryServiceFor(app, deps, userId, keys),
+      caller,
+      request,
+      parts.slice(1),
+      url,
+    );
   }
 
   if (resource && USAGE_RESOURCES.has(resource)) {
@@ -493,13 +504,15 @@ export async function handleApi(
         "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${scope}"`,
       });
     }
-    // Only the catalogs, jobs and workflow runs use the decrypted keys; the other routes
+    // Only the catalogs, jobs, workflow runs and file actions use the decrypted keys; the other routes
     // must keep working (e.g. to revoke an API key) even if a stored key cannot be decrypted.
     const needsKeys =
       routeName === "catalog" ||
       routeName === "model-catalog" ||
       routeName === "jobs" ||
-      routeName === "workflow-runs";
+      routeName === "workflow-runs" ||
+      // Which commands can take a file now depends on the keys that are saved.
+      (routeName === "library" && parts[3] === "actions");
     const keys: ProviderKeys = needsKeys ? await app.accounts.providerKeys(caller.account.id) : {};
     // Scrub the caller's own key values from any error message that echoes CLI output.
     secrets = secretValues(keys);

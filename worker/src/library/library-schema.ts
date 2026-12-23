@@ -238,6 +238,11 @@ const MIGRATIONS: readonly Step[][] = [
       PRIMARY KEY (asset_id, kind)
     )`,
   ],
+  [
+    // Part of `@project/alias`, so a file without a project has none.
+    "ALTER TABLE assets ADD COLUMN alias TEXT",
+    "CREATE UNIQUE INDEX assets_alias ON assets (project_id, alias) WHERE alias IS NOT NULL AND trashed_at IS NULL",
+  ],
 ];
 
 /** One project for each label files carry already. */

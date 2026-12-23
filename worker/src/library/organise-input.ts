@@ -1,5 +1,6 @@
 /** Checks and cleans filters, changes to files and folder names sent by a client. */
 
+import { ALIAS_MAX_CHARS, handleOf } from "../../../src/media-library/media-reference.js";
 import { bad, flag, isEmpty, oneOf, text, wholeNumber } from "./input-checks.js";
 import {
   ASSET_SOURCES,
@@ -62,6 +63,7 @@ export const CHANGE_FIELDS = [
   "add_tags",
   "remove_tags",
   "project_id",
+  "alias",
   "add_to_collections",
   "remove_from_collections",
 ] as const;
@@ -201,6 +203,15 @@ function fileName(value: unknown): string {
 
 const cleared = (value: unknown): boolean => value === null || value === NONE;
 
+/** Written the way references spell it, so "Hero Shot" is stored as `hero-shot`. */
+function aliasOf(value: unknown): string {
+  const alias = typeof value === "string" ? handleOf(value) : "";
+  if (alias === "" || [...alias].length > ALIAS_MAX_CHARS) {
+    bad(`alias must be 1 to ${ALIAS_MAX_CHARS} letters, digits, ".", "_" or "-"`);
+  }
+  return alias;
+}
+
 export function parseChange(input: ChangeInput): AssetChange {
   for (const field of Object.keys(input)) {
     if (!CHANGE_FIELDS.includes(field as (typeof CHANGE_FIELDS)[number])) {
@@ -208,7 +219,7 @@ export function parseChange(input: ChangeInput): AssetChange {
     }
   }
   const { name, favorite, rating, color, review, folder_id, tags, add_tags, remove_tags } = input;
-  const { project_id, add_to_collections, remove_from_collections } = input;
+  const { project_id, alias, add_to_collections, remove_from_collections } = input;
   const change: AssetChange = {};
   if (name !== undefined) change.name = fileName(name);
   if (favorite !== undefined) change.favorite = flag(favorite, "favorite");
@@ -231,6 +242,7 @@ export function parseChange(input: ChangeInput): AssetChange {
   if (project_id !== undefined) {
     change.projectId = cleared(project_id) ? null : parseProjectId(project_id);
   }
+  if (alias !== undefined) change.alias = cleared(alias) || alias === "" ? null : aliasOf(alias);
   if (add_to_collections !== undefined) {
     change.addToCollections = collectionList(add_to_collections, "add_to_collections");
   }

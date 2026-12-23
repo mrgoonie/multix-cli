@@ -58,6 +58,18 @@ export interface RunPreset {
   model: string;
 }
 
+/** A library file the run reads, as the server names it. */
+export interface RunMediaInput {
+  /** Option or positional it was given to. */
+  input: string;
+  ref: string;
+  /** The version the reference named when the run started. */
+  pinned_ref: string;
+  asset_id: string;
+  version: number;
+  name: string;
+}
+
 export interface RunState {
   startedAt: number;
   argv: string[];
@@ -86,6 +98,8 @@ export interface RunState {
    * charge comes from a later read of the job.
    */
   postAmountsReserved?: boolean;
+  /** Library files given to the run by reference. */
+  mediaInputs: RunMediaInput[];
   ids: string[];
   /** Index in calls[] of the response that first returned each id in ids. */
   idCalls: Map<string, number>;
@@ -178,6 +192,7 @@ export const run: RunState = {
   postUsage: [],
   getUsage: new Map(),
   ids: [],
+  mediaInputs: [],
   idCalls: new Map(),
   externalRuns: [],
   stdout: [],
