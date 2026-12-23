@@ -1,6 +1,6 @@
 # Plan: FinOps usage ledger, budgets, traces and activities (#294)
 
-Status: in progress · Branch: `claude/gracious-heisenberg-24hbl4` · Issue: #294
+Status: implemented, in review · Branch: `feat/294-usage-ledger` (continues `claude/gracious-heisenberg-24hbl4`) · Issue: #294
 
 ## Outcome
 `/dashboard` becomes a FinOps and observability console backed by a durable,
@@ -9,7 +9,7 @@ automatically; CLI history is imported only on request. Budgets track and,
 when set to block, reserve before a job starts.
 
 ## Constraints
-- Unknown cost is `null`, never `0`. Provider-reported, estimated (rate card)
+- Unknown cost is `null`, never `0`. Provider-reported, estimated (`src/budget` prices)
   and unknown are labelled separately.
 - Tenant isolation: one Durable Object per account; no cross-account query path.
 - No prompts, argv, stdout, output bodies, keys, bearer tokens or signed URLs
@@ -21,16 +21,17 @@ when set to block, reserve before a job starts.
 ## Non-goals
 - A generic telemetry stack (Cloudflare Observability stays as is).
 - Blocking spend made outside Multix (direct provider use, local CLI runs).
+- Scheduled balance snapshots and balance history (#312).
 
 ## Phases
 1. ADR + ledger core (`worker/src/usage/`): schema, idempotent ingest,
    settlement, adjustments, queries, budgets, reservations, alerts,
-   activities (hash chained), rate card, retention, export, deletion.
+   activities (hash chained), retention, export, deletion.
 2. Capture: container returns `timings` and a redacted `run` summary from a
-   job-local CLI history file; job DO relays a usage record through an
-   outbox; JobRunner begins/reserves before start and releases on rejection.
+   job-local CLI history file; job DO relays a usage record through the
+   generic completion outbox; JobRunner begins/reserves before start and releases on rejection.
 3. Surfaces: REST (`/api/v1/usage…`, `/budgets…`, `/activities`,
-   `/rate-card`, `/balances`), MCP `multix_usage` tool, dashboard tabs
+   `/balances`), MCP `multix_usage` tool, dashboard tabs
    (Overview, Usage & Costs, Budgets, Traces, Activities, Settings).
 4. CLI: `multix history sync` (opt-in import with dedup and redaction).
 5. Docs (README, docs-site EN+VI, skill), tests, review, PR.
