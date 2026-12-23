@@ -60,6 +60,74 @@ Atlas 3D offerings yet. Each 3D price is per run, one
 row per configuration; a model Atlas does not re-quote at submit time (Hi3D) is
 a list price, the others are estimates.
 
+## Discover what providers list now
+
+`multix catalog models` shows the offerings multix knows. `multix catalog
+discover` shows the media models fal, Atlas Cloud and WaveSpeedAI list at this
+moment, including ones multix has not verified, and says whether multix can run
+each one. These four commands only read lists and schemas: they never start a
+job or spend.
+
+```bash
+multix catalog discover -t image-to-video --sort released      # newest listed models first
+multix catalog discover -p atlas --run discovery_only          # listed, but not offered to run
+multix catalog schema fal:fal-ai/flux/schnell                  # required fields, limits, defaults, version
+multix catalog validate fal:fal-ai/flux/schnell --input '{"prompt":"a red bicycle"}'
+multix catalog changes --kind removed                          # what left a list on this machine
+```
+
+fal and Atlas Cloud need no key for this. WaveSpeedAI's list needs
+`WAVESPEED_API_KEY`; without it that source is `unavailable`, and only the
+WaveSpeedAI models multix verified are shown, marked unconfirmed. Text-only and
+training models are left out.
+
+Every row has a `run.state`:
+
+| State | Meaning |
+|---|---|
+| `verified` | multix checked this model. Use the command in `run.command`. |
+| `runnable` | The provider publishes a schema multix can read, and its submit call is the one the multix runner makes. Run it with `fal run`, `atlas run` or `wavespeed run`. |
+| `schema_unread` | Listed, but its schema has not been read yet. `catalog schema <id>` settles it. |
+| `discovery_only` | multix does not offer to run it: no usable schema, another kind of submit call, or the model is retired. `run.reasons` says why. |
+
+Being listed changes nothing else. A discovered model never becomes a verified
+model, a default or a rate card, and it is not a candidate in `compare` or
+`recommend`. Prices from a list are display only: `--max-cost` still refuses a
+run whose price multix cannot prove.
+
+`catalog validate` checks the input against the provider's schema: required
+fields, types, allowed values, ranges, lengths and unknown fields. When the
+input passes, it prints the run it is for, with cost unknown. When the schema
+refuses it, the command lists every problem and fails with `INVALID_INPUT`. A
+passing check does not prove that the provider will accept the request: rules
+that a provider states only in prose are not in its schema.
+
+Each source also says how fresh it is:
+
+- `fresh` or `cached`: read now, or read less than a day ago (six hours on a
+  server). `--refresh` reads again.
+- `stale`: the last read failed, so the last good copy is shown with the error.
+  A copy older than seven days is not used.
+- `unavailable`: there is no usable copy. Verified models stay listed, marked
+  unconfirmed.
+- `partial: true`: the list was not read to its end, so nothing is reported as
+  removed.
+
+`revision` is a hash of the list content, and `source_url` and `fetched_at` say
+where and when it was read. After a failed read or a `429`, multix waits before
+it asks again (at least as long as the provider's `Retry-After`, up to six
+hours), even with `--refresh`. `catalog changes` compares later reads with the
+first one, so a new machine starts with no changes. A model counts as removed
+only when a complete list lacks it and, on fal, when asking for that model by
+id finds nothing either. The copies are in `~/.multix/cache/discovery`
+(`MULTIX_CACHE_DIR` moves it).
+
+With `--json`, `data` carries `schema: "multix.discovery/v1"`. The MCP tool
+`multix_model_discovery` and the [REST API](/guides/rest-api/) endpoint
+`/api/v1/model-discovery` return the same payload. A server keeps its own copies,
+reads WaveSpeedAI only when its operator sets `MULTIX_DISCOVERY_WAVESPEED_KEY`,
+and does not let callers force a refresh.
+
 ## Prices on the web
 
 [multix.zuey.me/models](https://multix.zuey.me/models) lists every model multix
@@ -83,6 +151,12 @@ from the first source that has one:
    (see [OpenRouter price fallback](#openrouter-price-fallback)); OpenRouter's
    video models (`/api/v1/videos/models`, priced per SKU) are read too;
 4. otherwise "price unknown" with a link to the provider's own pricing page.
+
+Models that only [discovery](#discover-what-providers-list-now) knows are on the
+page too, tagged with what multix can do with them; a filter keeps only those
+multix can run. A model whose category names no single task is under "Other media
+models". "Provider model lists" on the page shows when each list was read and
+whether it is stale, and `/models.json` carries the same in `discovery`.
 
 ## OpenRouter price fallback
 
