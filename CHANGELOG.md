@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.13](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.12...v1.37.0-beta.13) (2026-12-23)
+
+
+### Added
+
+* **worker:** run skill workflows as a graph of steps ([1f30e22](https://github.com/mrgoonie/multix-cli/commit/1f30e227afc1c220666e832285cd193abe3175c0))
+
+
+### Fixed
+
+* **worker:** keep the favicon out of the pages that take their colours from the tokens ([dabbe99](https://github.com/mrgoonie/multix-cli/commit/dabbe99dee0e22cb3cb64fb3b25b11a935e678b6))
+* **worker:** refuse a workflow key whose run is gone, start nothing after a stop, and store graphs without copies ([abf5d9f](https://github.com/mrgoonie/multix-cli/commit/abf5d9f8aebb7eec29d1a6f330e6ac49990c44a2))
+
 ## [1.37.0-beta.12](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.11...v1.37.0-beta.12) (2026-12-23)
 
 
