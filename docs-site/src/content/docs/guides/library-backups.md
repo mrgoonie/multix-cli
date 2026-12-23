@@ -44,9 +44,9 @@ Delete old ones with `multix library backups delete <id>`; that never deletes a 
 | In a backup | Not in a backup |
 |---|---|
 | Files with their ids, names, all versions, checksums, and where they are stored | **The media files themselves** |
-| Folders, projects, collections, tags, aliases, ratings and reviews | Provider keys, storage credentials, API keys and sign-ins |
+| Folders, projects, collections, descriptions, tags, aliases, ratings and reviews | Provider keys, storage credentials, API keys and sign-ins |
 | How files were made: prompts, settings, inputs and costs of the runs | [Public links](/guides/media-library/#share-files-with-a-public-link) and their passwords |
-| The trash, cleanup rules, cost alerts and storage prices | Jobs and uploads under way, the usage history, budgets, activities and skills |
+| The trash, cleanup rules, cost alerts and storage prices | Jobs and uploads under way, the settings and jobs of [AI descriptions](/guides/media-library/#let-ai-describe-your-files) (off after a restore on another server), the usage history, budgets, activities and skills |
 
 A backup of one project holds its files with their folders, collections, runs and rules.
 [Smart collections](/guides/media-library/#collections) are only in a backup of the

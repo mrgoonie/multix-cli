@@ -141,7 +141,7 @@ All four show the same files with the same ids. The filters:
 
 | Parameter | Effect |
 |---|---|
-| `q` | Words in the name, tags, model, command or project; case and accents do not matter. |
+| `q` | Words in the name, description, tags, model, command or project; case and accents do not matter. |
 | `kind` | `image`, `video`, `audio`, `document`, `model` (3D) or `other`. |
 | `source` | `generated` (made by a job on the server), `synced` or `uploaded`. |
 | `provider`, `model`, `job_id` | Exact match. |
@@ -474,6 +474,70 @@ Results are never shared between accounts. To retry a request safely after a los
 connection, use an [idempotency key](/guides/rest-api/#run-a-job-and-poll-it) instead: it finds the job
 that request started, running or finished, and does not look at other runs.
 
+## Let AI describe your files
+
+An AI model can write a short description and tags for files, so that a search finds them
+by what they show. This is **off** until you turn it on. While it is off, nothing is sent
+to a model: not by uploads, runs, scans or restores.
+
+**In the Dashboard**, open **Library → AI descriptions**. Choose what you allow, look at a
+preview, then start a job. From the CLI:
+
+```bash
+multix library ai settings --on --content details,prompt --monthly-budget 0.50
+multix library ai preview --kind image --limit 20      # free, sends nothing
+multix library ai start --kind image --limit 20 --max-usd 0.01
+multix library ai job ai_…                             # how far it is
+```
+
+### What you decide
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Model | `gemini-3.5-flash-lite` | A Gemini or OpenAI model with a known price, paid with the [provider key](/guides/rest-api/#provider-keys) saved in your account. |
+| `details` | sent | Name, type, length, project and your tags. |
+| `prompt` | not sent | The prompt the file was made with. |
+| `image` | not sent | The picture itself, for image files. Gemini models only. |
+| Language | English | Or Vietnamese. |
+| Monthly budget | $1 | For all jobs together, in a calendar month (UTC). |
+| Batch size | 50 | The most files one job takes, up to 500. |
+| Kept out | none | Projects whose files are never sent. |
+
+The preview names the provider, shows exactly what would be sent for the first file, how
+many files are left out and why, and the expected and the highest cost.
+
+### What it can cost
+
+Before each request, multix reserves the most that request can cost. When that does not
+fit in the limit of the job (`--max-usd`), the monthly budget of this feature or one of
+your [budgets](/guides/usage-and-budgets/#budgets), the request is not sent and the job
+pauses with the reason. The same happens when nobody knows the price of the model. Jobs
+that run at the same time share these limits.
+
+- A version of a file is done once per model. A second job leaves it out, unless you add
+  `--again`.
+- What a description cost shows up in [What your files cost](#what-your-files-cost) as
+  `enrichment` of the file, and in your [usage](/guides/usage-and-budgets/).
+- When a request got no answer, the provider may have charged for it. It keeps its
+  reservation and is not sent again by itself; `retry` sends it again.
+
+### Pause, cancel and take back
+
+`multix library ai pause|resume|cancel|retry <job>` control a job; files that are done keep
+their description. Turning the feature off, or allowing less than a job was started with,
+pauses that job. `multix library ai clear` removes everything models wrote.
+
+### Your text stays yours
+
+- A model never replaces a description you wrote, and never removes your tags. Files you
+  described yourself are left out of jobs.
+- The page of a file shows which model wrote the description and which tags are its own.
+  Change the description to make it yours; add an AI tag yourself to keep it.
+- What a model writes can be wrong. Read it before you rely on it.
+
+An AI assistant can preview and start jobs with `multix_library_ai`, but cannot turn the
+feature on or raise a limit.
+
 ## What your files cost
 
 Open **Library → Costs** in the Dashboard, or ask from a terminal, over REST or MCP.
@@ -728,8 +792,10 @@ An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
 and open files, `library:write` to upload,
 label and sort files, use the trash, start a scan, or make and restore
 [backups](/guides/library-backups/), `library:share` to make
-[public links](#share-files-with-a-public-link), and `library:purge` to
-[delete files for good](#delete-files-for-good). Using library files in a run needs `jobs`
+[public links](#share-files-with-a-public-link), `library:purge` to
+[delete files for good](#delete-files-for-good), and `library:ai` to
+[let AI describe files](#let-ai-describe-your-files) (with `usage:manage` to change what
+it may send and spend). Using library files in a run needs `jobs`
 and `library:read`; making a file again also needs `library:write`. The cost
 report and the state of the alerts need `library:read` and `usage`. None is ticked
 by default, and keys created earlier do not have them: create a new key. Each

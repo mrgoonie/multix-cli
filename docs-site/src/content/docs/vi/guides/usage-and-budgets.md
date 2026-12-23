@@ -94,6 +94,10 @@ lượt chưa rõ chi phí vượt một mức mà không dừng gì cả, hãy 
 [cảnh báo của thư viện](/vi/guides/media-library/#nhận-báo-khi-vượt-mức). Thư viện cũng
 cho biết [mỗi file tốn bao nhiêu](/vi/guides/media-library/#file-của-bạn-tốn-bao-nhiêu).
 
+[Mô tả bằng AI](/vi/guides/media-library/#để-ai-mô-tả-file) cho file trong thư viện được ghi là
+lượt chạy `library-ai describe` và tính vào ngân sách của bạn. Chúng còn có giới hạn riêng
+theo tháng.
+
 ## Dự án và client
 
 Truyền `project` cho `multix_run` hoặc `POST /jobs` (1 đến 64 chữ cái, chữ số,

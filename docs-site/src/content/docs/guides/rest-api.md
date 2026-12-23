@@ -60,6 +60,7 @@ scope under `security`.
 | `library:write` | Changes under `/library`: uploading, labelling and sorting files, scanning for older ones, and [backups](/guides/library-backups/) and restores. |
 | `library:share` | Making and revoking [public links](/guides/media-library/#share-files-with-a-public-link), which let anyone open files. `library:write` does not include it. |
 | `library:purge` | Only `POST /library/purge`: previewing and doing the [permanent deletion](/guides/media-library/#delete-files-for-good) of files in the trash. `library:write` does not include it. |
+| `library:ai` | Sending library content to your AI provider to [describe files](/guides/media-library/#let-ai-describe-your-files), and taking that back. Changing its settings also needs `usage:manage`. No other scope includes it. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -146,7 +147,7 @@ All paths are relative to `/api/v1`.
 | `POST` | `/library/assets/{id}/rerun-preview` | What [making the file again](/guides/media-library/#make-a-file-again) would send and cost, and its `problems`. Starts nothing. |
 | `POST` | `/library/assets/{id}/rerun` | Make it again as a new version, with `options`, `args` or `inputs` to change. Takes the limits of `POST /jobs`; needs `library:write`, `library:read` and `jobs`. |
 | `GET` | `/library/resolve?ref=` | The file and version a [reference](/guides/media-library/#use-your-files-in-commands) names now, with its `pinned_ref`. |
-| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `version`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
+| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `description`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `version`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
 | `POST` | `/library/assets/edit` | The same `changes` for up to 100 `ids`, with one result for each file. |
 | `GET` | `/library/tags` | The tags in use and how many files have each. |
 | `GET` `POST` | `/library/folders` | Your folders; create one (`name`, `parent_id`). |
@@ -175,6 +176,12 @@ All paths are relative to `/api/v1`.
 | `GET` `POST` | `/library/cost-alerts` | Your [alerts](/guides/media-library/#get-told-about-a-limit) and where they stand (also needs `usage`); create one (`name`, `metric`, `threshold`, `days`, `project_id`). |
 | `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Change an alert; delete it. |
 | `PUT` | `/library/storage-rate` | What a GB costs per month in the connected bucket (`usd_per_gb_month`; `null` for the list price). |
+| `GET` `PATCH` | `/library/ai` | [AI descriptions](/guides/media-library/#let-ai-describe-your-files): settings, the budget left this month, models and jobs; change the settings (`enabled`, `provider`, `model`, `content`, `language`, `monthly_budget_usd`, `batch_size`, `exclude_projects`; needs `library:ai` and `usage:manage`). |
+| `POST` | `/library/ai/preview` | What a job would send and cost (`ids` or filters, `limit`, `again`), and `blocked_by`. Free, sends nothing. |
+| `POST` | `/library/ai/jobs` | Start that job; `max_usd` is the most it may cost. Needs `library:ai`. |
+| `GET` | `/library/ai/jobs/{id}` | A job and its files that are not done. |
+| `POST` | `/library/ai/jobs/{id}/{action}` | `pause`, `resume`, `cancel` or `retry` it. Needs `library:ai`. |
+| `DELETE` | `/library/ai/results` | Remove every description and tag a model wrote. Needs `library:ai`. |
 | `POST` | `/library/recovery-key` | Create the [key backups are encrypted with](/guides/library-backups/#create-the-recovery-key), shown once; or enter one (`recovery_key`, `replace`). |
 | `GET` `POST` | `/library/backups` | Your [backups](/guides/library-backups/) and the age of the newest; make one (`project_id` for one project). |
 | `DELETE` | `/library/backups/{id}` | Delete a backup. No media file is deleted. |
@@ -638,6 +645,8 @@ submitted values:
 | `409` | `limit_reached`, `too_many_tags` | The media library has 500 folders, projects or collections or 50 cost alerts, or the file would have more than 30 tags. |
 | `409` | `storage_disconnected` | The library file is in a bucket that is no longer the connected one. |
 | `409` | `rerun_blocked` | A [problem of the preview](/guides/media-library/#make-a-file-again) is not settled. Nothing was started. |
+| `409` | `ai_off`, `ai_key_missing`, `ai_price_unknown`, `ai_over_limit`, `ai_nothing_to_do`, `ai_job_finished` | [AI descriptions](/guides/media-library/#let-ai-describe-your-files) are off or allow less than the job needs, no key is saved, nobody knows the price, it may cost more than allowed, there is no file to send, or the job has ended. Nothing was sent. |
+| `404` | `ai_job_not_found` | Unknown AI job of the library, or one of another account. |
 | `409` | `idempotency_conflict` | The idempotency key was used for another request. Use a new key. |
 | `409` | `lineage_conflict`, `lineage_cycle` | An upload names a run that is already recorded differently, or that would have used its own result. |
 | `404` | `version_not_found` | The file has no such version. |

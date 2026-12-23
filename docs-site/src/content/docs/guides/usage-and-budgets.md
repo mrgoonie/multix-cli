@@ -93,6 +93,10 @@ unknown cost pass a number without stopping anything, set a
 [library alert](/guides/media-library/#get-told-about-a-limit). The library also shows
 [what each file cost](/guides/media-library/#what-your-files-cost).
 
+[AI descriptions](/guides/media-library/#let-ai-describe-your-files) of library files are
+recorded as runs of `library-ai describe` and count towards your budgets. They also have a
+monthly limit of their own.
+
 ## Projects and clients
 
 Pass `project` to `multix_run` or `POST /jobs` (1 to 64 letters, digits, `.`,
