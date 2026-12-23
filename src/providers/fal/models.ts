@@ -17,7 +17,7 @@ export const DEFAULT_FAL_BASE_URL = "https://queue.fal.run";
 export const FAL_ROUTING = {
   name: "FAL_BASE_URL",
   defaultUrl: DEFAULT_FAL_BASE_URL,
-  keyEnvs: ["FAL_KEY"],
+  keyEnvs: ["FAL_KEY", "FALAI_KEY"],
 } as const;
 
 // Getters, so the env is read when a command runs, after loadEnv().
