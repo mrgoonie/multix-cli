@@ -80,7 +80,8 @@ dùng giới hạn của Seedance 2.0). Hãy nói trong prompt mỗi tham
 chiếu dùng để làm gì: BytePlus đánh số theo thứ tự truyền vào (`Image 1`,
 `Video 1`, `Audio 1`). multix gửi vai trò duy nhất mà BytePlus có cho từng loại
 (`reference_image`, `reference_video`, `reference_audio`); nhãn `path:role` khác
-bị bỏ kèm cảnh báo. Escape dấu hai chấm literal, như trong URL, bằng `\:`.
+bị bỏ kèm cảnh báo. URL `https://` dùng nguyên như bạn gõ; dấu hai chấm trong
+đường dẫn file thì escape bằng `\:`.
 
 Mặc định các thiết lập được nối vào prompt (`--rs 1080p --dur 8`), nơi BytePlus
 có thể bỏ qua giá trị nó không nhận. Với

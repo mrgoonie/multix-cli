@@ -106,7 +106,7 @@ multix history sync --since 7d --project website
 ```
 
 Lệnh này gửi thời điểm, thời lượng, lệnh, nhà cung cấp, model, trạng thái, id
-cảnh, kích thước đầu ra, mức sử dụng và chi phí từ
+cảnh, kích thước đầu ra, id job của nhà cung cấp, mức sử dụng và chi phí từ
 [ledger lịch sử chạy](/vi/reference/for-ai-agents/) trên máy. Lệnh không gửi tham
 số, prompt, đường dẫn hay nội dung lỗi. Mỗi lượt chạy có khóa là id lịch sử của
 nó, nên bạn có thể chạy lại lệnh an toàn. Lượt chạy bắt đầu hoặc kết thúc muộn hơn
@@ -116,11 +116,39 @@ ngân sách đang giữ cho job. Với server của riêng bạn, truyền
 `--url <origin>` hoặc đặt `MULTIX_REMOTE_URL`. Cả hai biến được đọc từ shell hoặc
 `~/.multix/.env`, không bao giờ từ `.env` của project.
 
+Để so sánh offering giữa máy của bạn và server mà không gửi lượt chạy nào, dùng
+[`multix catalog usage --remote`](/vi/commands/catalog/#lần-chạy-trên-server).
+
 ## Số dư nhà cung cấp
 
-**Làm mới số dư** hỏi OpenRouter (credit) và ElevenLabs (hạn mức ký tự) bằng key
-bạn đã lưu. Các nhà cung cấp khác được ghi là không hỗ trợ. Request chỉ đọc, và
-multix giữ câu trả lời gần nhất.
+Tab Tổng quan cho biết còn lại bao nhiêu ở mỗi nhà cung cấp cho phép multix đọc
+bằng key bạn đã lưu:
+
+| Nhà cung cấp | Đơn vị |
+| --- | --- |
+| fal, Fish Audio, OpenRouter, WaveSpeed | USD |
+| HeyGen | USD hoặc credit, tùy gói |
+| Runway, Sume, TopView (key Legacy) | credit |
+| ElevenLabs | số ký tự còn lại trong kỳ thanh toán |
+| VieNeu | số token key còn dùng được |
+
+Key fal cần quyền `billing:usage:read`; key OpenRouter của một tổ chức phải là
+management key hoặc key của admin. Key bị từ chối được ghi là bị từ chối. Các nhà
+cung cấp khác được ghi là không hỗ trợ.
+
+multix đọc mỗi số dư nhiều nhất mỗi giờ một lần khi tài khoản có lượt chạy, còn
+lại mỗi ngày một lần, và đọc ngay khi bạn bấm **Làm mới số dư**. Các request này
+chỉ đọc và không tốn phí. Khi một lần đọc bị lỗi, số gần nhất vẫn giữ nguyên cùng
+thời điểm đọc ("Tính đến"); số dư multix chưa đọc được lần nào thì để trống, không
+phải 0.
+
+**Chưa rõ nguồn** so hai con số trong 30 ngày qua: số dư đã giảm bao nhiêu, và
+multix đã ghi nhận bao nhiêu chi tiêu cho nhà cung cấp đó trong cùng thời gian.
+Chênh lệch thường do key đó được dùng ở nơi khác, do lượt chạy chưa rõ chi phí,
+hoặc do ước tính khác với số tiền thật. ElevenLabs có thể tính nhiều hoặc ít ký tự
+hơn số ký tự của văn bản, tùy model. Những giờ số dư tăng lên (nạp tiền hoặc sang
+kỳ mới) được bỏ qua, và số đọc bằng hai key khác nhau không bao giờ được so với
+nhau. Phép so này không bao giờ sửa lượt chạy.
 
 ## Log gỡ lỗi
 
@@ -134,7 +162,7 @@ xóa sau 7 ngày, công tắc tự tắt sau 7 ngày, và mỗi lần xem log đ
 - Lượt chạy và hoạt động được giữ 400 ngày.
 - **Xuất CSV** và **Xuất JSON** ghi tối đa 10.000 lượt chạy của bộ lọc hiện tại.
 - **Xóa dữ liệu sử dụng** trong tab Sử dụng & chi phí xóa mọi lượt chạy, điều
-  chỉnh, khoản giữ, log gỡ lỗi và số dư. Ngân sách và nhật ký hoạt động vẫn còn.
+  chỉnh, khoản giữ, log gỡ lỗi và lịch sử số dư. Ngân sách và nhật ký hoạt động vẫn còn.
   Ngân sách khi đó bắt đầu lại từ 0.
 - Mỗi hoạt động mang mã băm của hoạt động trước nó. **Kiểm tra chuỗi** báo khi
   có mục bị sửa hoặc bị xóa. Nó không bảo vệ trước người có thể ghi lại toàn bộ

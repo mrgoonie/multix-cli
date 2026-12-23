@@ -61,6 +61,8 @@ export const HISTORY_EN = {
     budget_required: "Say how much this run may cost at most.",
     request_refused: "These settings cannot be used as they are.",
     model_deprecated: "The provider will stop offering this model.",
+    settings_unknown:
+      "Its other settings and input files were not recorded. Only what you fill in is used.",
     setting_kept: "A standard value changed since. The earlier one is used.",
     setting_added: "There is a new setting with a standard value.",
   } as Record<RerunProblem["code"], string>,

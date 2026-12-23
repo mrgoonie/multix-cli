@@ -609,7 +609,20 @@ describe("usage ledger: schema and ingestion", () => {
     const { input } = begin(usage, clock.now());
     const again = new UsageService(sql, clock.now);
     expect(again.event(input.jobId)?.event.id).toBe(input.jobId);
-    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 1 }]);
+    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 3 }]);
+  });
+
+  it("begins a job again that was refused a slot, under its id and with a new hold", () => {
+    const { clock, sql, usage } = setup();
+    const { input } = begin(usage, clock.now());
+    usage.release(input.jobId, "NO_CAPACITY", "no free slot");
+    expect(usage.event(input.jobId)?.event.status).toBe("rejected");
+    expect(usage.begin(input)).toMatchObject({ ok: true });
+    expect(usage.event(input.jobId)?.event).toMatchObject({
+      status: "submitted",
+      chargeState: "pending",
+    });
+    expect(sql.exec("SELECT op_role FROM usage_events")).toEqual([{ op_role: "charge" }]);
   });
 
   it("reports running, overdue and late jobs", () => {
@@ -853,24 +866,4 @@ describe("usage ledger: activities, retention, deletion", () => {
     expect(ms).toBeLessThan(5000);
     // Inserting the rows takes most of the time; only the reads above are measured.
   }, 30_000);
-});
-
-describe("usage ledger: provider balances", () => {
-  it("replaces the stored set on refresh, so a removed provider drops out", () => {
-    const { usage } = setup();
-    const row = (provider: string) => ({
-      provider,
-      status: "ok" as const,
-      checkedAt: 1,
-      kind: "cash" as const,
-      unit: "USD",
-      remaining: 5,
-      used: null,
-      limit: null,
-      detail: null,
-    });
-    usage.saveBalances([row("openrouter"), row("elevenlabs")], "t");
-    usage.saveBalances([row("openrouter")], "t");
-    expect(usage.balances().map((b) => b.provider)).toEqual(["openrouter"]);
-  });
 });

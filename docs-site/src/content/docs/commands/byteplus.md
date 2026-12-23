@@ -80,8 +80,8 @@ table; other IDs get the Seedance 2.0 limits). Say in the
 prompt what each one is for: BytePlus numbers them in the order given
 (`Image 1`, `Video 1`, `Audio 1`). multix sends the one role BytePlus has for
 each kind (`reference_image`, `reference_video`, `reference_audio`); any other
-`path:role` label is dropped with a warning. Escape a literal colon, as in a
-URL, as `\:`.
+`path:role` label is dropped with a warning. An `https://` URL works as typed;
+escape a colon in a file path as `\:`.
 
 By default the settings are appended to the prompt text (`--rs 1080p --dur 8`),
 where BytePlus may ignore a value it does not accept. With

@@ -202,15 +202,4 @@ export function findHistory(ref: string, entries = readHistory()): HistoryEntry 
   return [...entries].reverse().find((e) => e.id === ref || e.id.startsWith(ref));
 }
 
-/** Parse "30m", "12h", "7d" into a cutoff timestamp (ms). */
-export function parseSince(value: string, now = Date.now()): number {
-  const m = value.trim().match(/^(\d+(?:\.\d+)?)\s*([smhdw])$/i);
-  if (!m) {
-    const t = Date.parse(value);
-    if (Number.isNaN(t))
-      throw new Error(`Invalid --since: ${value}. Use 30m, 12h, 7d or an ISO date.`);
-    return t;
-  }
-  const unit = { s: 1e3, m: 6e4, h: 3.6e6, d: 8.64e7, w: 6.048e8 }[m[2]?.toLowerCase() as "s"];
-  return now - Number(m[1]) * unit;
-}
+export { parseSince } from "../core/parse-since.js";

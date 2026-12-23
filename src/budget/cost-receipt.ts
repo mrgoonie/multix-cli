@@ -290,6 +290,8 @@ export interface CompactReceipt {
   rate_id?: string;
   rate_source?: string;
   rate_checked?: string;
+  /** When the receipt was written: the latest status read of an operation settles it. */
+  at?: string;
 }
 
 /** Reduce a stored receipt; undefined when it is not one. Unknown figures are left out, never 0. */
@@ -307,6 +309,7 @@ export function compactReceipt(value: unknown): CompactReceipt | undefined {
     rate_id: text(r.estimate?.rate_id),
     rate_source: text(r.estimate?.source),
     rate_checked: text(r.estimate?.last_checked),
+    at: text(r.at),
   };
   return {
     operation_id: r.operation_id,
