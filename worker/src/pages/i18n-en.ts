@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
 
 /** A link lifetime in the largest whole unit, e.g. "7 days" or "90 minutes". */
@@ -48,6 +49,7 @@ export const EN = {
     endpoints: "Endpoints",
     gettingStarted: "Getting started",
     models: "Models & prices",
+    usage: "Usage & budgets",
   },
   account: {
     signedInAs: "Signed in as",
@@ -177,6 +179,10 @@ export const EN = {
       workflows: "describe workflows, start, read and cancel runs, withdraw authorizations",
       "workflows:authorize":
         "authorize a skill workflow to spend through your keys; give it only to a key you use yourself",
+      usage: "read usage, costs, budgets, activities and balances",
+      "usage:import": "add local CLI runs (multix history sync), nothing else",
+      "usage:manage":
+        "change budgets, correct costs, refresh balances and delete usage records; not for an agent's key",
     },
   },
   clients: {
@@ -414,7 +420,19 @@ export const EN = {
     notInvitedBody: (login: string) =>
       `The GitHub account ${login} is not on this server's access list.`,
   },
+  usage: USAGE_EN,
   notices: {
+    "balances-refreshed": "Balances refreshed.",
+    "balances-failed": "Balances could not be refreshed. Try again later.",
+    "budget-created": "Budget created.",
+    "budget-updated": "Budget saved.",
+    "budget-deleted": "Budget deleted.",
+    "budget-not-found": "That budget was not found; it may already be gone.",
+    "debug-on": "Debug capture is on for 7 days.",
+    "debug-off": "Debug capture is off and kept logs were deleted.",
+    adjusted: "Adjustment added.",
+    "usage-deleted": "Usage records deleted.",
+    "usage-not-confirmed": "Nothing was deleted: tick the confirmation first.",
     saved: "Key saved.",
     removed: "Key removed.",
     disconnected: "Client disconnected. It must sign in again to use your account.",

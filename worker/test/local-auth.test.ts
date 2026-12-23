@@ -13,6 +13,7 @@ import {
   oauthEnv,
   registerClient,
 } from "./oauth-harness.js";
+import { memoryUsageNamespace } from "./usage-sql.js";
 
 const BOOTSTRAP_TOKEN = "bootstrap-token-0123456789abcdef-0123456789";
 const PASSWORD = "correct horse battery staple";
@@ -70,6 +71,19 @@ async function withAdmin(overrides: Partial<WorkerEnv> = {}) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("activity log", () => {
+  it("records setup and password sign-ins of the account, not failed attempts", async () => {
+    const usage = memoryUsageNamespace();
+    const { env, browser } = await withAdmin({ MULTIX_USAGE: usage.namespace });
+    expect((await login(browser, { password: "wrong password here" })).status).toBe(401);
+    expect((await login(browser)).status).toBe(303);
+    const done = (await kvGet(env, "local-user:admin")) as { accountId: string };
+    const items = usage.service(done.accountId).activities({ kind: "auth." }).items;
+    expect(items.map((a) => a.kind)).toEqual(["auth.sign_in", "auth.sign_in"]);
+    expect(JSON.stringify(items)).not.toContain(PASSWORD);
+  });
 });
 
 describe("configuration", () => {

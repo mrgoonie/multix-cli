@@ -67,6 +67,7 @@ export function takeSlot(
 
 /** Storage key of the slot map; exported for the self-hosted server's start-up reconciliation. */
 export const SLOTS_KEY = "slots";
+const BLOCKING_BUDGET_KEY = "blockingBudget";
 
 export class AccountJobQuota extends DurableObject {
   /** Take a slot for `jobId`; false when `limit` slots are already taken. */
@@ -84,12 +85,29 @@ export class AccountJobQuota extends DurableObject {
     delete slots[jobId];
     await this.ctx.storage.put(SLOTS_KEY, slots);
   }
+
+  /** Remember whether the account has a blocking budget (written by its AccountUsage). */
+  async setBlockingBudget(exists: boolean): Promise<void> {
+    if ((await this.blockingBudget()) !== exists)
+      await this.ctx.storage.put(BLOCKING_BUDGET_KEY, exists);
+  }
+
+  /**
+   * Whether the account has a blocking budget. Kept here, outside the usage
+   * ledger, so a job can still start while the ledger is down when no budget
+   * needs it.
+   */
+  async blockingBudget(): Promise<boolean> {
+    return (await this.ctx.storage.get<boolean>(BLOCKING_BUDGET_KEY)) ?? false;
+  }
 }
 
 /** RPC surface of AccountJobQuota. */
 export interface AccountJobQuotaStub {
   acquire(jobId: string, limit?: number): Promise<boolean>;
   release(jobId: string): Promise<void>;
+  setBlockingBudget(exists: boolean): Promise<void>;
+  blockingBudget(): Promise<boolean>;
 }
 
 export interface JobQuotaNamespace {
@@ -105,6 +123,8 @@ export interface JobQuota {
   acquire(userId: string, jobId: string): Promise<AcquireResult>;
   /** Give back both slots of the job (idempotent). */
   release(userId: string, jobId: string): Promise<void>;
+  /** Whether a budget of the account may refuse jobs, readable while the usage ledger is down. */
+  blockingBudget(userId: string): Promise<boolean>;
 }
 
 export function durableJobQuota(
@@ -129,6 +149,7 @@ export function durableJobQuota(
     async release(userId, jobId) {
       await Promise.all([namespace.getByName(userId).release(jobId), server().release(jobId)]);
     },
+    blockingBudget: (userId) => namespace.getByName(userId).blockingBudget(),
   };
 }
 

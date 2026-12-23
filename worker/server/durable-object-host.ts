@@ -2,7 +2,8 @@
  * Runs the Worker's Durable Object classes in this process, one instance per
  * (binding, name), with their storage and alarm in SQLite (`do_storage`,
  * `do_alarm`). It implements what the classes use: `ctx.id.name`,
- * `ctx.storage` get/put/delete/list/getAlarm/setAlarm/deleteAlarm,
+ * `ctx.storage` get/put/delete/list/getAlarm/setAlarm/deleteAlarm, the SQL
+ * API (`sql.exec().toArray()`, `transactionSync`; sqlite-object-sql.ts),
  * `ctx.blockConcurrencyWhile`, `ctx.waitUntil` and the `alarm()` handler.
  *
  * Calls through `getByName(name).method(...)` behave like Workers RPC:
@@ -25,6 +26,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { deserialize, serialize } from "node:v8";
 import type { MultixDatabase } from "./sqlite-database.js";
+import { ObjectSql } from "./sqlite-object-sql.js";
 
 const MAX_KEYS_PER_CALL = 128;
 const ALARM_RETRIES = 6;
@@ -139,7 +141,17 @@ class SqliteDurableStorage {
     private readonly ns: string,
     private readonly id: string,
     private readonly onAlarmChange: (time: number | null) => void,
+    private readonly objectSql: ObjectSql,
   ) {}
+
+  /** The object's own SQLite database, opened on first use. */
+  get sql(): ObjectSql {
+    return this.objectSql;
+  }
+
+  transactionSync<T>(fn: () => T): T {
+    return this.objectSql.transaction(fn);
+  }
 
   async get(keyOrKeys: string | string[]): Promise<unknown> {
     const stmt = this.store.db.prepare(
@@ -191,6 +203,7 @@ class SqliteDurableStorage {
 
   async deleteAll(): Promise<void> {
     this.store.db.prepare("DELETE FROM do_storage WHERE ns = ? AND id = ?").run(this.ns, this.id);
+    this.objectSql.drop();
     await this.deleteAlarm();
   }
 
@@ -265,6 +278,7 @@ interface Instance {
 export class DurableObjectHost {
   private readonly namespaces = new Map<string, DurableObjectNamespaceShim>();
   private readonly pending = new Set<Promise<unknown>>();
+  private readonly databases: ObjectSql[] = [];
   private stopped = false;
 
   constructor(
@@ -272,6 +286,8 @@ export class DurableObjectHost {
     private readonly env: () => unknown,
     private readonly log: HostLogger,
     private readonly now: () => number = Date.now,
+    /** Where objects that use the SQL API keep their database files; in memory without it. */
+    private readonly sqlDir?: string,
   ) {}
 
   namespace(binding: string, cls: DurableObjectClass): DurableObjectNamespaceShim {
@@ -303,7 +319,9 @@ export class DurableObjectHost {
 
   /** @internal */
   storageFor(ns: DurableObjectNamespaceShim, id: string): SqliteDurableStorage {
-    return new SqliteDurableStorage(this.store, ns.binding, id, (time) => ns.arm(id, time));
+    const sql = new ObjectSql(this.sqlDir, ns.binding, id);
+    this.databases.push(sql);
+    return new SqliteDurableStorage(this.store, ns.binding, id, (time) => ns.arm(id, time), sql);
   }
 
   /** @internal Track background work so shutdown can wait for it. */
@@ -335,6 +353,7 @@ export class DurableObjectHost {
     for (const ns of this.namespaces.values()) ns.clearTimers();
     const all = Promise.allSettled([...this.pending]);
     await Promise.race([all, new Promise((resolve) => setTimeout(resolve, timeoutMs).unref())]);
+    for (const sql of this.databases) sql.close();
   }
 }
 
@@ -376,7 +395,23 @@ export class DurableObjectNamespaceShim {
   getByName(name: string): never {
     if (typeof name !== "string" || name.length === 0)
       throw new TypeError("Durable Object name must be a non-empty string");
-    const inst = this.instance(name);
+    let inst: Instance;
+    try {
+      inst = this.instance(name);
+    } catch (error) {
+      // As on Cloudflare: an object that cannot start fails its calls, not getByName.
+      return new Proxy(
+        {},
+        {
+          get: (_target, prop) =>
+            prop === "then" || typeof prop !== "string"
+              ? undefined
+              : async () => {
+                  throw error;
+                },
+        },
+      ) as never;
+    }
     const host = this.host;
     return new Proxy(
       {},

@@ -4,9 +4,9 @@
  * own microVM and nothing is shared between accounts. The job server in the
  * image (container/job-server.mjs) listens on 8080.
  *
- * When the job ends, its final view and lifecycle events (events/job-events.ts)
- * are stored in one write and relayed to the owner's AccountEvents object by
- * a scheduled call (events/event-outbox.ts).
+ * When the job ends, its final view, lifecycle events (events/job-events.ts)
+ * and one record per completion consumer (job-completion.ts: the usage
+ * ledger) are stored in one write and relayed by scheduled calls.
  *
  * The Worker talks to it over RPC only (startJob / jobStatus / cancelJob);
  * no route forwards outside requests to the container. Only startJob boots
@@ -21,6 +21,15 @@ import type { MultixEvent } from "../events/event-catalog.js";
 import { OUTBOX_PREFIX, outboxKey, relayOutbox } from "../events/event-outbox.js";
 import { jobEvents } from "../events/job-events.js";
 import { type JobQuotaNamespace, durableJobQuota } from "./account-job-quota.js";
+import {
+  COMPLETION_PREFIX,
+  type CompletionEnv,
+  type CompletionRecord,
+  completionKey,
+  completionRecords,
+  deliverCompletion,
+  relayCompletion,
+} from "./job-completion.js";
 import { ContainerCapacityError, JobController } from "./job-controller.js";
 import type { JobSpec, JobView } from "./job-protocol.js";
 import { JOB_RETENTION_SECONDS } from "./job-protocol.js";
@@ -32,7 +41,7 @@ const JOB_SERVER_PORT = 8080;
 /** A status or cancel request to the job server never waits longer than this. */
 const JOB_SERVER_TIMEOUT_MS = 10_000;
 
-interface JobContainerEnv {
+interface JobContainerEnv extends CompletionEnv {
   MULTIX_JOB_QUOTA?: JobQuotaNamespace;
   MULTIX_EVENTS?: AccountEventsNamespace;
 }
@@ -62,18 +71,22 @@ export class MultixJobContainer extends Container<JobContainerEnv> {
     save: (view) => this.ctx.storage.put(JOB_KEY, view),
     saveFinal: async (view) => {
       const slot = await this.ctx.storage.get<SlotRecord>(SLOT_KEY);
+      const command = slot?.command ?? "";
       const events =
-        slot && this.env.MULTIX_EVENTS
-          ? jobEvents({ jobId: slot.jobId, command: slot.command ?? "" }, view)
-          : [];
+        slot && this.env.MULTIX_EVENTS ? jobEvents({ jobId: slot.jobId, command }, view) : [];
+      const completions = slot
+        ? completionRecords(this.env, { jobId: slot.jobId, userId: slot.userId, command, view })
+        : new Map<string, CompletionRecord>();
       const writes: Record<string, unknown> = { [JOB_KEY]: view };
       for (const event of events) writes[outboxKey(event.id)] = event;
+      for (const [name, record] of completions) writes[completionKey(name)] = record;
       // No await between the write and schedule()'s synchronous SQL insert, so the
-      // view, the outbox entries and the relay schedule are committed together.
+      // view, the outbox entries and the relay schedules are committed together.
       const saved = this.ctx.storage.put(writes);
-      const relay = events.length > 0 ? this.scheduleRelay(1, 0) : undefined;
+      const relays = [...completions.keys()].map((name) => this.scheduleCompletion(name, 1, 0));
+      if (events.length > 0) relays.push(this.scheduleRelay(1, 0));
       await saved;
-      await relay;
+      await Promise.all(relays);
     },
     startContainer: async () => {
       try {
@@ -163,6 +176,33 @@ export class MultixJobContainer extends Container<JobContainerEnv> {
     );
   }
 
+  /** Scheduled: hand one completion consumer its stored record. */
+  async relayCompletion(relay: { consumer: string; attempt: number }): Promise<void> {
+    await relayCompletion(
+      {
+        load: (name) => this.ctx.storage.get<CompletionRecord>(completionKey(name)),
+        remove: async (name) => {
+          await this.ctx.storage.delete(completionKey(name));
+        },
+        deliver: (name, record) => deliverCompletion(this.env, name, record),
+        scheduleRelay: (name, next, seconds) => this.scheduleCompletion(name, next, seconds),
+      },
+      relay.consumer,
+      relay.attempt,
+    );
+  }
+
+  private async scheduleCompletion(
+    consumer: string,
+    attempt: number,
+    seconds: number,
+  ): Promise<void> {
+    await this.schedule(seconds, "relayCompletion" satisfies keyof MultixJobContainer, {
+      consumer,
+      attempt,
+    });
+  }
+
   private async scheduleRelay(attempt: number, seconds: number): Promise<void> {
     await this.schedule(seconds, "relayEvents" satisfies keyof MultixJobContainer, attempt);
   }
@@ -174,7 +214,8 @@ export class MultixJobContainer extends Container<JobContainerEnv> {
    */
   async expireJob(): Promise<void> {
     const outbox = await this.ctx.storage.list({ prefix: OUTBOX_PREFIX });
-    await this.ctx.storage.delete([JOB_KEY, SLOT_KEY, ...outbox.keys()]);
+    const completions = await this.ctx.storage.list({ prefix: COMPLETION_PREFIX });
+    await this.ctx.storage.delete([JOB_KEY, SLOT_KEY, ...outbox.keys(), ...completions.keys()]);
   }
 
   override async onStop(_params: StopParams): Promise<void> {

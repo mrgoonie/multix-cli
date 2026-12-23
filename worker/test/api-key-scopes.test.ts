@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   API_KEY_SCOPES,
+  DEFAULT_API_KEY_SCOPES,
+  LEGACY_API_KEY_SCOPES,
   RESOURCE_SCOPES,
   UNMAPPED_RESOURCE_SCOPE,
   effectiveScopes,
@@ -29,6 +31,21 @@ describe("API key scopes per resource", () => {
     expect(requiredScope(["api-keys", "key-2"], "DELETE", "key-1")).toBe("account");
     expect(requiredScope(["api-keys", "key-1"], "DELETE")).toBe("account");
     expect(requiredScope(["workflow-authorizations"], "POST")).toBe("workflows:authorize");
+  });
+
+  it("gives keys no usage scope unless it was chosen, and keeps the three apart", () => {
+    const chosenOnly = ["workflows:authorize", "usage", "usage:import", "usage:manage"];
+    for (const scope of chosenOnly) {
+      expect(LEGACY_API_KEY_SCOPES).not.toContain(scope);
+      expect(DEFAULT_API_KEY_SCOPES).not.toContain(scope);
+      expect(effectiveScopes(undefined)).not.toContain(scope);
+    }
+    expect(requiredScope(["usage", "summary"], "GET")).toBe("usage");
+    expect(requiredScope(["usage", "import"], "POST")).toBe("usage:import");
+    expect(requiredScope(["usage", "events", "e1", "adjustments"], "POST")).toBe("usage:manage");
+    expect(requiredScope(["usage"], "DELETE")).toBe("usage:manage");
+    expect(requiredScope(["budgets"], "GET")).toBe("usage");
+    expect(requiredScope(["budgets", "b1"], "PATCH")).toBe("usage:manage");
   });
 
   it("requires a scope no key can hold for resources without a mapping", () => {

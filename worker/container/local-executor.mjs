@@ -77,7 +77,7 @@ const LOCK_DEADLINE_MS = TAKEOVER_STALE_MS + 3_000;
 export const MAX_SOCKET_PATH_BYTES = process.platform === "darwin" ? 104 : 107;
 /** How long close() waits for running CLI processes to exit after stopping them. */
 export const DEFAULT_CLOSE_TIMEOUT_MS = 10_000;
-const PRUNE_INTERVAL_MS = 60 * 60_000;
+const DEFAULT_SWEEP_INTERVAL_MS = 10 * 60_000;
 const FINAL_WRITE_ATTEMPTS = 3;
 
 const JOB_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -269,17 +269,20 @@ async function acquireLock(stateDir) {
  *   maxConcurrent?: number,
  *   retentionMs?: number,
  *   closeTimeoutMs?: number,
+ *   sweepIntervalMs?: number,
  *   runJob?: (spec: object, options: { signal: AbortSignal, egressEnv: Record<string, string> }) => Promise<object>,
  *   startEgressProxy?: () => Promise<{ env: Record<string, string>, close(): Promise<void> }>,
  *   now?: () => number,
- *   onFinal?: (jobId: string, view: object, owner: { userId: string, command: string }) => unknown,
+ *   onFinal?: (jobId: string, view: object, owner: { userId: string, command: string }, acks: { has(receiver: string): boolean, add(receiver: string): Promise<void> }) => unknown,
  *   prepare?: () => Promise<unknown>,
  * }} options
  *   `runJob` is injected in tests; a replacement must pass `egressEnv` on to job-runner.mjs
- *   `runJob` so the CLI keeps going through the egress proxy. `onFinal` is told once about
- *   each job's final view (events, slot accounting) when the job no longer holds an executor
+ *   `runJob` so the CLI keeps going through the egress proxy. `onFinal` is told about
+ *   each job's final view (events, usage, slot accounting) when the job no longer holds an executor
  *   slot: at once for a job whose CLI never ran or has exited, otherwise (cancel, shutdown)
- *   only once its CLI process has exited. Its errors, sync or async, are ignored.
+ *   only once its CLI process has exited. When it fails, or the process stops first, it is told
+ *   again (every ten minutes, and at the next start), so it must tolerate repeats.
+ *   `acks` keeps, with the job record, which receivers already have the view.
  *   `prepare` runs once after this process holds the state directory and has recorded the
  *   previous process's jobs as interrupted, before any job can start (the Kubernetes runner
  *   removes the previous process's job pods there); when it throws, start-up fails.
@@ -312,11 +315,52 @@ export async function createLocalExecutor(options) {
 
   const fileOf = (jobId) => join(stateDir, `${jobId}.json`);
 
+  /** Jobs whose onFinal is running now. */
+  const notifying = new Set();
+  /** Marks a stored final view whose onFinal has not completed yet. */
+  const pendingFinal = options.onFinal ? { finalPending: true } : {};
+
+  /** Tell onFinal; its record stays marked, and the next sweep repeats the call, until it succeeds. */
   function notifyFinal(jobId, view, owner) {
-    if (!options.onFinal) return;
+    if (!options.onFinal || notifying.has(jobId)) return;
+    notifying.add(jobId);
     Promise.resolve()
-      .then(() => options.onFinal(jobId, view, owner))
-      .catch(() => {});
+      .then(async () => {
+        const acked = new Set((await loadRecord(jobId))?.finalAcks ?? []);
+        await options.onFinal(jobId, view, owner, {
+          has: (receiver) => acked.has(receiver),
+          add: (receiver) => acknowledge(jobId, receiver),
+        });
+      })
+      .then(() => clearPending(jobId))
+      .catch(() => {})
+      .finally(() => notifying.delete(jobId));
+  }
+
+  async function replaceRecord(jobId, record) {
+    if (unsaved.has(jobId)) unsaved.set(jobId, record);
+    else await writeAtomic(fileOf(jobId), JSON.stringify(record));
+  }
+
+  /** Remember that one receiver of the final view has it, so a repeat of onFinal skips it. */
+  function acknowledge(jobId, receiver) {
+    return serialized(jobId, async () => {
+      const record = await loadRecord(jobId);
+      if (!record?.finalPending || record.finalAcks?.includes(receiver)) return;
+      await replaceRecord(jobId, {
+        ...record,
+        finalAcks: [...(record.finalAcks ?? []), receiver],
+      });
+    });
+  }
+
+  function clearPending(jobId) {
+    return serialized(jobId, async () => {
+      const record = await loadRecord(jobId);
+      if (!record?.finalPending) return;
+      const { finalPending: _done, finalAcks: _acks, ...rest } = record;
+      await replaceRecord(jobId, rest);
+    });
   }
 
   async function loadRecord(jobId) {
@@ -348,12 +392,12 @@ export async function createLocalExecutor(options) {
       if (isTerminal(record.view.status)) return record.view;
       const view = { status, createdAt: record.view.createdAt, finishedAt: now(), ...fields };
       try {
-        await writeAtomic(fileOf(jobId), JSON.stringify({ ...record, view }));
+        await writeAtomic(fileOf(jobId), JSON.stringify({ ...record, view, ...pendingFinal }));
       } catch (error) {
         if (!keepInMemory) throw error;
         // The disk refuses the write: answer the final view from memory. The file still says
         // running, so a restart records the job as interrupted; it is never run again.
-        unsaved.set(jobId, { ...record, view });
+        unsaved.set(jobId, { ...record, view, ...pendingFinal });
       }
       const slot = running.get(jobId);
       if (slot?.done) {
@@ -401,6 +445,9 @@ export async function createLocalExecutor(options) {
       } else if (now() - (record.view.finishedAt ?? record.view.createdAt) > retentionMs) {
         // Only the job record expires; output files live in the caller's own bucket.
         await rm(fileOf(jobId), { force: true });
+      } else if (record.finalPending && !running.has(jobId)) {
+        // onFinal failed, or the process stopped before it finished.
+        notifyFinal(jobId, record.view, record.owner);
       }
     }
   }
@@ -430,7 +477,7 @@ export async function createLocalExecutor(options) {
   }
   const pruner = setInterval(() => {
     sweep({ recover: false }).catch(() => {});
-  }, PRUNE_INTERVAL_MS);
+  }, options.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS);
   pruner.unref();
 
   function resultToFinal(result) {

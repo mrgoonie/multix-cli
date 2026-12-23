@@ -11,6 +11,7 @@
  *   POST /dashboard/api-keys              create (shown once) or revoke a REST API key
  *   POST /dashboard/connections/revoke    disconnect one MCP client (revoke its grant)
  *   POST /dashboard/logout                end every dashboard session of the account
+ *   …/overview, /usage, /budgets, /traces, /activities: usage-dashboard-routes.ts, -posts.ts
  *
  * Every POST needs a same-origin Origin header, a valid session and the
  * account's CSRF token (local sign-in and setup: same-origin only, see
@@ -28,6 +29,7 @@ import {
   oauthHelpers,
   sameOriginPost,
   signedInSession,
+  usageLedgerFor,
 } from "../app-context.js";
 import { SESSION_COOKIE, clearCookie, csrfToken, csrfValid } from "../auth/signed-cookies.js";
 import { outputLinkMaxSecondsFrom } from "../config.js";
@@ -37,6 +39,7 @@ import { type ConnectedClient, dashboardPage, signInPage } from "../pages/dashbo
 import { isNoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences, withPreferenceCookies } from "../pages/preferences.js";
 import { logEvent } from "../redaction.js";
+import { recordActivity } from "../usage/record-activity.js";
 import { startGithubSignIn } from "./github-sign-in-routes.js";
 import {
   LOCAL_LOGIN_PATH,
@@ -50,6 +53,8 @@ import {
   showSetup,
 } from "./local-sign-in-routes.js";
 import { handleR2SettingsPost } from "./r2-settings-routes.js";
+import { handleUsageDashboardPost, isUsageDashboardPost } from "./usage-dashboard-posts.js";
+import { handleUsageDashboardGet, isUsageDashboardGet } from "./usage-dashboard-routes.js";
 
 /** The parts of an OAuth grant summary the revoke needs. */
 interface Grant {
@@ -88,6 +93,13 @@ async function connectedClients(ctx: AppContext, account: Account): Promise<Conn
       };
     }),
   );
+}
+
+/** Signed-out visitors of a dashboard tab go to the sign-in landing. */
+async function showUsageTab(ctx: AppContext, deps: AppDeps, request: Request): Promise<Response> {
+  const signedIn = await signedInSession(ctx, request);
+  if (!signedIn) return redirect("/dashboard");
+  return handleUsageDashboardGet(ctx, deps, request, signedIn);
 }
 
 async function showDashboard(
@@ -151,9 +163,15 @@ async function handlePost(
   if (!(await csrfValid(ctx.sessionSecret, session, form.get("csrf")))) {
     return text(403, "Forbidden");
   }
+  if (isUsageDashboardPost(pathname)) {
+    return handleUsageDashboardPost(ctx, deps, request, signedIn, form);
+  }
+  const usage = usageLedgerFor(ctx.env, deps, account.id);
+  const actor = `dashboard:${account.id}`;
 
   if (pathname === "/dashboard/logout") {
     await ctx.accounts.endSessions(account.id);
+    await recordActivity(usage, { actor, kind: "auth.sign_out" });
     return redirect("/dashboard", { "set-cookie": clearCookie(SESSION_COOKIE) });
   }
 
@@ -163,6 +181,7 @@ async function handlePost(
     if (form.get("intent") === "delete") {
       await ctx.accounts.deleteSecret(account.id, name);
       logEvent("info", "provider_key_removed", { user: account.id, name });
+      await recordActivity(usage, { actor, kind: "provider_key.removed", target: name });
       return redirect("/dashboard?notice=removed");
     }
     const value = String(form.get("value") ?? "").trim();
@@ -171,10 +190,11 @@ async function handlePost(
     }
     await ctx.accounts.setSecret(account.id, name, value);
     logEvent("info", "provider_key_saved", { user: account.id, name });
+    await recordActivity(usage, { actor, kind: "provider_key.saved", target: name });
     return redirect("/dashboard?notice=saved");
   }
 
-  if (pathname === "/dashboard/storage") return handleR2SettingsPost(ctx, account, form);
+  if (pathname === "/dashboard/storage") return handleR2SettingsPost(ctx, account, form, usage);
 
   if (pathname === "/dashboard/api-keys") {
     const store = new ApiKeyStore(ctx.env.ACCOUNTS_KV);
@@ -183,6 +203,7 @@ async function handlePost(
       const revoked = /^[A-Za-z0-9_-]{1,128}$/.test(id) && (await store.revoke(account.id, id));
       if (!revoked) return redirect("/dashboard?notice=api-key-not-found");
       logEvent("info", "api_key_revoked", { user: account.id });
+      await recordActivity(usage, { actor, kind: "api_key.revoked", target: id });
       return redirect("/dashboard?notice=api-key-revoked");
     }
     const name = String(form.get("name") ?? "").trim();
@@ -190,8 +211,14 @@ async function handlePost(
     const scopes = parseApiKeyScopes(form.getAll("scope"));
     if (!scopes) return redirect("/dashboard?notice=api-key-invalid-scopes");
     try {
-      const { key } = await store.create(account.id, name, scopes);
+      const { key, record } = await store.create(account.id, name, scopes);
       logEvent("info", "api_key_created", { user: account.id, scopes: scopes.join(",") });
+      await recordActivity(usage, {
+        actor,
+        kind: "api_key.created",
+        target: record.id,
+        meta: { name, scopes: scopes.join(",") },
+      });
       // Rendered in this response only: never stored, never put in a URL.
       return showDashboard(ctx, request, { name, key });
     } catch (error) {
@@ -212,6 +239,14 @@ async function handlePost(
     // revokeGrant is scoped to the account id, so another user's grant id does nothing.
     await oauth.revokeGrant(grantId, account.id);
     logEvent("info", "mcp_client_disconnected", { user: account.id, subscriptions: removed });
+    if (grant) {
+      await recordActivity(usage, {
+        actor,
+        kind: "client.disconnected",
+        target: grant.clientId,
+        meta: { subscriptions: removed },
+      });
+    }
     return redirect("/dashboard?notice=disconnected");
   }
 
@@ -239,12 +274,14 @@ export async function handleDashboard(
     if (pathname === SET_PASSWORD_PATH && ctx.localAuth) {
       return showSetPassword(ctx, request, url.searchParams.get("token") ?? "");
     }
+    if (isUsageDashboardGet(pathname)) return showUsageTab(ctx, deps, request);
     return text(404, "Not Found");
   }
   if (request.method === "POST") {
-    if (ctx.localAuth && pathname === LOCAL_LOGIN_PATH) return finishLocalLogin(ctx, request);
-    if (ctx.localAuth && pathname === SETUP_PATH) return finishSetup(ctx, request);
-    if (ctx.localAuth && pathname === SET_PASSWORD_PATH) return finishSetPassword(ctx, request);
+    if (ctx.localAuth && pathname === LOCAL_LOGIN_PATH) return finishLocalLogin(ctx, deps, request);
+    if (ctx.localAuth && pathname === SETUP_PATH) return finishSetup(ctx, deps, request);
+    if (ctx.localAuth && pathname === SET_PASSWORD_PATH)
+      return finishSetPassword(ctx, deps, request);
     return handlePost(ctx, deps, request, pathname);
   }
   return text(405, "Method Not Allowed", { allow: "GET, POST" });

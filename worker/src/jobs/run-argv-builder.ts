@@ -12,6 +12,7 @@ import { ValidationError } from "../../../src/core/errors.js";
 import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
 import type { Limits } from "../config.js";
 import { assertPublicHttpsUrl } from "../url-guard.js";
+import type { RunPrice } from "../usage/run-cost.js";
 import type { CliOption } from "./cli-catalog-types.js";
 import { CatalogIndex, isRepeatable, normaliseCommand, optionName } from "./cli-catalog.js";
 import {
@@ -29,6 +30,7 @@ import {
   assertAllowedModels,
   uncappedReason,
 } from "./run-option-caps.js";
+import { runPrice } from "./run-price.js";
 import { type RunTarget, runTarget } from "./run-target.js";
 
 export type RunOptionValue = string | number | boolean | string[];
@@ -52,6 +54,8 @@ export interface PreparedRun {
   costOptions?: Record<string, RunOptionValue>;
   /** Why the operator caps cannot bound this run (see assertSpendGuard); undefined when they do. */
   uncappedSpend?: string;
+  /** Pre-flight price, checked against the account's budgets before the job starts. */
+  price: RunPrice;
   /** Provider and model the request fixes (run-target.ts); recorded with the job. */
   target?: RunTarget;
 }
@@ -274,6 +278,7 @@ export function prepareRun(
     keyGroups,
     argv,
     inputs: resolved.files,
+    price: runPrice({ ...request, command: path, keyGroups, uncappedSpend }),
     ...(costOptions ? { costOptions } : {}),
     ...(uncappedSpend ? { uncappedSpend } : {}),
     ...(target ? { target } : {}),

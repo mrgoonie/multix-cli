@@ -11,7 +11,12 @@ import type { Limits } from "../config.js";
 import { json } from "../http-responses.js";
 import { MODEL_ID_RE, catalogPayload } from "../jobs/catalog-view.js";
 import { type JobStatus, isTerminal } from "../jobs/job-protocol.js";
-import { DEFAULT_WAIT_SECONDS, JobRunner, MAX_WAIT_SECONDS } from "../jobs/job-runner.js";
+import {
+  DEFAULT_WAIT_SECONDS,
+  JobRunner,
+  MAX_WAIT_SECONDS,
+  PROJECT_RE,
+} from "../jobs/job-runner.js";
 import type { JobToolsContext } from "../jobs/job-runner.js";
 import { costPreflight } from "../jobs/job-tools.js";
 import { modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
@@ -138,6 +143,7 @@ function runRequest(body: Record<string, unknown>): {
   wait: number;
   budget: RunBudget;
   preset?: string;
+  project?: string;
 } {
   const {
     command,
@@ -148,6 +154,7 @@ function runRequest(body: Record<string, unknown>): {
     max_cost_usd: maxCost,
     cost_policy: costPolicy,
     preset,
+    project,
   } = body;
   if (typeof command !== "string" || !command.trim() || command.length > 100) {
     throw new ApiError(400, "bad_request", 'command is required, e.g. "gemini generate"');
@@ -188,8 +195,16 @@ function runRequest(body: Record<string, unknown>): {
   if (preset !== undefined && (typeof preset !== "string" || preset.length > 64)) {
     throw new ApiError(400, "bad_request", 'preset must be a preset name or "none"');
   }
+  if (project !== undefined && (typeof project !== "string" || !PROJECT_RE.test(project))) {
+    throw new ApiError(
+      400,
+      "bad_request",
+      "project must be 1 to 64 letters, digits, '.', '_' or '-'",
+    );
+  }
   return {
     ...(preset !== undefined ? { preset: preset as string } : {}),
+    project: project as string | undefined,
     request: {
       command,
       args: args as string[] | undefined,
@@ -217,7 +232,13 @@ export async function postJob(
   presets?: PresetStore,
 ): Promise<Response> {
   const ctx = requireJobs(jobs);
-  const { request: given, wait, budget, preset } = runRequest(await readJsonObject(request));
+  const {
+    request: given,
+    wait,
+    budget,
+    preset,
+    project,
+  } = runRequest(await readJsonObject(request));
   // The preset's model goes through the same caps, guard and pre-flight as a given one.
   const { request: run, preset: choice } = await withPresetModel(given, presets, preset);
   const prepared = prepareRun(run, limits);
@@ -231,7 +252,7 @@ export async function postJob(
     ...(prepared.uncappedSpend ? { cost_policy: "strict" } : {}),
   });
   return jobResponse({
-    ...(await new JobRunner(ctx).run(prepared, wait)),
+    ...(await new JobRunner(ctx).run(prepared, wait, undefined, { project })),
     ...presetSummary(choice),
   });
 }

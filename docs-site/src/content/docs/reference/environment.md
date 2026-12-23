@@ -40,6 +40,11 @@ The opt-ins `MULTIX_ALLOW_PROJECT_BASE_URL` and `MULTIX_LEGACY_CLAUDE_ENV`, and
 `MULTIX_HISTORY_FILE` (where the run ledger is written), are refused: a repository must not widen what it can do with your keys or pull in
 the `.claude` credentials from your home folder.
 
+`MULTIX_API_KEY` (an account API key of a multix server) and `MULTIX_REMOTE_URL`
+(the server's origin, default `https://multix.zuey.me`) are used only by
+[`multix history sync`](/guides/usage-and-budgets/#add-runs-from-the-cli) and are
+refused as well.
+
 `MULTIX_OPERATION_ID` is refused too. It names the logical operation a run's
 [cost receipt](/reference/for-ai-agents/#cost-receipt) belongs to, so several
 runs (submit, status polls, downloads, webhook replays) are counted once; the

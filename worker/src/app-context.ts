@@ -18,6 +18,7 @@ import type { AccountEventsNamespace } from "./events/account-events.js";
 import type { JobBackend } from "./jobs/job-store.js";
 import type { ReviewBookNamespace } from "./reviews/review-book.js";
 import type { AccountSkillsNamespace } from "./skills/account-skills.js";
+import type { AccountUsageNamespace, AccountUsageStub } from "./usage/account-usage.js";
 
 export interface AppDeps {
   /** Injected for tests; defaults to the Worker's fetch (GitHub sign-in and R2 checks). */
@@ -30,6 +31,17 @@ export interface AppDeps {
   skills?: AccountSkillsNamespace;
   /** Injected for tests; defaults to the MULTIX_REVIEWS Durable Object namespace. */
   reviews?: ReviewBookNamespace;
+  /** Injected for tests; defaults to the MULTIX_USAGE Durable Object namespace. */
+  usage?: AccountUsageNamespace;
+}
+
+/** The account's usage ledger, or undefined when the Worker has no MULTIX_USAGE binding. */
+export function usageLedgerFor(
+  env: WorkerEnv,
+  deps: AppDeps,
+  userId: string,
+): AccountUsageStub | undefined {
+  return (deps.usage ?? env.MULTIX_USAGE)?.getByName(userId);
 }
 
 export interface AppContext {
