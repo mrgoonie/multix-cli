@@ -404,6 +404,7 @@ export const LINEAGE_SCHEMAS: Record<string, Json> = {
                 "budget_required",
                 "request_refused",
                 "model_deprecated",
+                "settings_unknown",
                 "setting_kept",
                 "setting_added",
               ],

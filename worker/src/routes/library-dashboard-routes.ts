@@ -6,6 +6,8 @@
  *   GET  /dashboard/library/{id}/open      redirect to a fresh link of one file
  *   GET  /dashboard/library/{id}/preview   the file itself or a part of it, for this page to show
  *   GET  /dashboard/library/{id}/history   its versions, the runs that made it and that used it
+ *   GET  /dashboard/library/shares         the public links
+ *   GET  /dashboard/library/trash, …/cleanup  see library-trash-routes.ts
  *   GET  /dashboard/library/compare?a=&b=  two files or versions side by side
  *   GET  /dashboard/library/costs          what files cost (library-costs-dashboard.ts)
  *
@@ -25,17 +27,21 @@ import { detailHtml } from "../pages/library-detail.js";
 import type { LibraryPlaces } from "../pages/library-groups.js";
 import { type LibraryPageView, itemsPart, libraryPage } from "../pages/library-page.js";
 import { LIBRARY_PATH, type LibraryQuery, readQuery } from "../pages/library-query.js";
+import { SHARES_PATH, type SharesView, sharesPage } from "../pages/library-shares.js";
+import { CLEANUP_PATH, TRASH_PATH } from "../pages/library-trash.js";
 import { withPreferenceCookies } from "../pages/preferences.js";
 import { type UsageNotice, usageShell } from "../pages/usage-shell.js";
 import { logEvent } from "../redaction.js";
 import { costsResponse } from "./library-costs-dashboard.js";
 import { previewResponse } from "./library-preview.js";
+import { cleanupResponse, trashResponse } from "./library-trash-routes.js";
 import { usagePageContext } from "./usage-dashboard-routes.js";
 
 const FILE_RE = /^\/dashboard\/library\/([^/]+)\/(open|preview|history)$/;
 
 export function isLibraryGet(pathname: string): boolean {
-  return [LIBRARY_PATH, COMPARE_PATH, COSTS_PATH].includes(pathname) || FILE_RE.test(pathname);
+  const pages = [LIBRARY_PATH, COMPARE_PATH, SHARES_PATH, TRASH_PATH, CLEANUP_PATH, COSTS_PATH];
+  return pages.includes(pathname) || FILE_RE.test(pathname);
 }
 
 /** What the page shows instead of plain success. */
@@ -72,6 +78,7 @@ async function pageView(library: LibraryService, query: LibraryQuery): Promise<L
     detail,
     problems: new Map(),
     storageConfigured: status.storage.configured,
+    originalsPublic: status.storage.public,
     pendingJobs: status.indexing.pending_jobs,
   };
 }
@@ -204,6 +211,21 @@ async function historyResponse(
   }
 }
 
+/** The public links; `created` shows a new one, which no later request can do again. */
+export async function sharesResponse(
+  ctx: AppContext,
+  deps: AppDeps,
+  request: Request,
+  signedIn: SignedIn,
+  view: Omit<SharesView, "shares"> = {},
+): Promise<Response> {
+  const { page, resolved } = await usagePageContext(ctx, request, signedIn);
+  const { shares } = await libraryServiceFor(ctx, deps, signedIn.account.id).sharing.list();
+  // Reloading the page of a new link would lose it, so that page has no switches.
+  const shown = view.created ? { ...page, here: undefined } : page;
+  return html(200, sharesPage(shown, { ...view, shares }), withPreferenceCookies(resolved));
+}
+
 export async function handleLibraryGet(
   ctx: AppContext,
   deps: AppDeps,
@@ -216,6 +238,16 @@ export async function handleLibraryGet(
   if (pathname === COSTS_PATH) return costsResponse(ctx, deps, request, signedIn);
   if (pathname === COMPARE_PATH || action === "history") {
     return historyResponse(ctx, deps, request, signedIn, id);
+  }
+  if ([SHARES_PATH, TRASH_PATH, CLEANUP_PATH].includes(pathname)) {
+    try {
+      if (pathname === TRASH_PATH) return await trashResponse([ctx, deps, request, signedIn]);
+      if (pathname === CLEANUP_PATH) return await cleanupResponse([ctx, deps, request, signedIn]);
+      return await sharesResponse(ctx, deps, request, signedIn);
+    } catch (error) {
+      if (!(error instanceof LibraryError)) throw error;
+      return libraryResponse(ctx, deps, request, signedIn, query, { code: error.code });
+    }
   }
   if (!id) {
     const part = searchParams.get("part");

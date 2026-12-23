@@ -229,6 +229,54 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async noteCostAlert(...a: Parameters<LibraryCore["api"]["noteCostAlert"]>) {
     return this.library().api.noteCostAlert(...a);
   }
+  async shares() {
+    return this.library().api.shares();
+  }
+  async createShare(...a: Parameters<LibraryCore["api"]["createShare"]>) {
+    return this.library().api.createShare(...a);
+  }
+  async revokeShare(...a: Parameters<LibraryCore["api"]["revokeShare"]>) {
+    return this.library().api.revokeShare(...a);
+  }
+  async sharedPage(...a: Parameters<LibraryCore["api"]["sharedPage"]>) {
+    return this.library().api.sharedPage(...a);
+  }
+  async sharedItem(...a: Parameters<LibraryCore["api"]["sharedItem"]>) {
+    return this.library().api.sharedItem(...a);
+  }
+  async unlockShare(...a: Parameters<LibraryCore["api"]["unlockShare"]>) {
+    return this.library().api.unlockShare(...a);
+  }
+  async trashAssets(...a: Parameters<LibraryCore["api"]["trashAssets"]>) {
+    return this.library().api.trashAssets(...a);
+  }
+  async restoreAssets(...a: Parameters<LibraryCore["api"]["restoreAssets"]>) {
+    return this.library().api.restoreAssets(...a);
+  }
+  async trash(...a: Parameters<LibraryCore["api"]["trash"]>) {
+    return this.library().api.trash(...a);
+  }
+  async duplicates(...a: Parameters<LibraryCore["api"]["duplicates"]>) {
+    return this.library().api.duplicates(...a);
+  }
+  async setPolicy(...a: Parameters<LibraryCore["api"]["setPolicy"]>) {
+    return this.library().api.setPolicy(...a);
+  }
+  async cleanup(...a: Parameters<LibraryCore["api"]["cleanup"]>) {
+    return this.library().api.cleanup(...a);
+  }
+  async purge(...a: Parameters<LibraryCore["api"]["purge"]>) {
+    return this.library().api.purge(...a);
+  }
+  async startCheck(...a: Parameters<LibraryCore["api"]["startCheck"]>) {
+    return this.write(await this.library().api.startCheck(...a));
+  }
+  async policies() {
+    return this.library().api.policies();
+  }
+  async check() {
+    return this.library().api.check();
+  }
   async stats() {
     return this.library().api.stats();
   }

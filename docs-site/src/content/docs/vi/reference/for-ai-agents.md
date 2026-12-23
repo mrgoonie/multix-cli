@@ -239,7 +239,7 @@ Không được tính giá, và lý do (`--estimate` báo `unknown` kèm lý do 
 | `cloudflare generate` | Workers AI tính flux-1-schnell theo ô 512x512 ($0.0000528) và theo step ($0.0001056), và Cloudflare không ghi kích thước ảnh đầu ra, nên không biết số ô. |
 | `heygen model-video`, `heygen lipsync` | Bảng giá API của HeyGen chỉ mở sau khi đăng nhập, bài viết giá công khai không có giá dạng văn bản, và endpoint báo giá trả lời theo từng tài khoản. |
 | `topview run` trên route Seedance | Tính theo completion token, mà TopView chỉ đếm sau khi chạy. Qua MCP, `topview run` không được tính giá. |
-| `vieneu tts` | VieNeu tính token của gói theo ký tự (nhân hệ số engine và hệ số chung) và không công bố giá USD; lệnh ghi lại `tokens_charged` của VieNeu. |
+| `vieneu tts` | VieNeu tính token của gói theo ký tự (nhân hệ số engine và hệ số chung) và không công bố giá USD; lệnh ghi lại `tokens_charged` của VieNeu. Lần chạy `--mode local` dùng server của bạn, multix không thể biết chi phí. |
 
 Biên nhận: khi provider báo khoản phí, biên nhận `cost` của lần chạy là `settled` với `actual_source: "provider_reported"`: `charged_usd` của TopView, và `usage.cost` của video OpenRouter ở lần đọc trạng thái (`openrouter video-status`), chốt operation mà lần submit đã bắt đầu.
 
@@ -386,6 +386,19 @@ xếp file,
 dùng yêu cầu. Khi server từ chối một request, `error.remote_code` giữ mã lỗi của
 chính server, như `storage_not_configured`.
 
+`multix library shares create <file>` tạo liên kết công khai mà bất kỳ ai cũng mở được.
+Chỉ làm khi người dùng yêu cầu chia sẻ file đó: nói rõ ai xem được và đến khi nào, rồi
+đưa cho họ `data.url`, chỉ hiện một lần. Khi `originals_public` là true, hãy báo
+rằng file vốn đã công khai ở địa chỉ của bucket, nên thu hồi liên kết không lấy lại
+được. Không bao giờ đặt mật khẩu vào đối số: dùng `--password-file`.
+
+`multix library trash add <ids...>` ẩn file và `trash restore` đưa file trở lại; hãy
+chạy với `--dry-run` trước và báo cho người dùng những liên kết công khai nào sẽ ngừng
+hiển thị file. `library cleanup` và `trash purge` in bản xem trước kèm `plan`. Hãy cho
+người dùng xem, và chỉ chạy lại với `--plan` khi họ đồng ý đúng những gì đã xem. Xóa
+hẳn không hoàn tác được: đừng tự chọn file để xóa, tự thêm `--skip-wait` hay tìm cách
+vượt qua blocker. Xem [Thùng rác và dọn dẹp](/vi/guides/media-library/#thùng-rác-và-dọn-dẹp).
+
 `multix catalog usage` nhóm cùng ledger này theo offering, provider, model, task
 hoặc lệnh, còn `multix catalog compare` báo giá đúng một request trên nhiều
 offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
@@ -410,7 +423,7 @@ offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
 | Workers AI image/speech hoặc AI Gateway video | [Cloudflare](/vi/commands/cloudflare/) |
 | Voice workflow, dubbing hoặc audio generation | [ElevenLabs](/vi/commands/elevenlabs/) |
 | Speech qua API gốc của Fish Audio: Drama 3, hội thoại nhiều giọng, từ điển phát âm | [Fish Audio](/vi/commands/fish/) |
-| Giọng nói tiếng Việt trên VieNeu Cloud API v4 (hosted), streaming hoặc job văn bản dài tiếp tục được | [VieNeu](/vi/commands/vieneu/) |
+| Giọng nói tiếng Việt trên VieNeu Cloud API v4 (hosted), streaming hoặc job văn bản dài tiếp tục được; hoặc trên server VieNeu-TTS của bạn | [VieNeu](/vi/commands/vieneu/) |
 | Bất kỳ model queue fal.ai, ảnh hoặc video | [fal.ai](/vi/commands/fal/) |
 | Tạo 3D bằng WaveSpeedAI Seed3D, Tripo, Hunyuan Rapid hoặc Meshy; hỗ trợ job bất đồng bộ | [WaveSpeedAI](/vi/commands/wavespeed/) |
 | Bất kỳ model Atlas Cloud nào, hoặc job ảnh/video/âm thanh/3D bất đồng bộ cần tiếp tục sau | [Atlas Cloud](/vi/commands/atlascloud/) |

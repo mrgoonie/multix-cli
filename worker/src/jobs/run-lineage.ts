@@ -44,6 +44,23 @@ export interface GivenInput {
 export const isMediaOption = (command: string, name: string): boolean =>
   Boolean(policyFor(command).urlOptions?.includes(name) && mediaKindsOf(command, name));
 
+const ADDRESS_RE = /\b[a-z][a-z0-9+.-]*:\/\//i;
+
+/**
+ * Whether a text or JSON value names a file somewhere else, such as an
+ * `image_url` in a request body that is passed on as it is. What is at that
+ * address can change while the text stays the same.
+ */
+function holdsAddress(value: string): boolean {
+  if (ADDRESS_RE.test(value)) return true;
+  try {
+    // JSON may write the same address with escapes.
+    return value.includes("\\") && ADDRESS_RE.test(JSON.stringify(JSON.parse(value)));
+  } catch {
+    return false;
+  }
+}
+
 /** Every input of a request, in the order it names them. */
 export function givenInputs({ command, inputs, options }: RunRequest): GivenInput[] {
   const found: GivenInput[] = [];
@@ -178,6 +195,10 @@ export async function runFingerprint(
     // The name of the output does not change what is in it, its type does.
     .map(([name, value]) => [name, name === "output" ? fileType(String(value)) : value])
     .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1));
+  const texts = [...(request.args ?? []), ...options.flatMap(([, value]) => value)];
+  if (texts.some((text) => typeof text === "string" && holdsAddress(text))) {
+    return { miss: "input_hash_unknown" };
+  }
   const fingerprint = await sha256Hex(
     JSON.stringify({
       v: FINGERPRINT_VERSION,

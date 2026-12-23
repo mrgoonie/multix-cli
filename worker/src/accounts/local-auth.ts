@@ -103,7 +103,12 @@ function credentialKey(username: string): string {
   return `local-user:${username}`;
 }
 
-async function pbkdf2(password: string, salt: Uint8Array, iterations: number): Promise<string> {
+/** base64url PBKDF2-SHA256 of a password. */
+export async function pbkdf2(
+  password: string,
+  salt: Uint8Array,
+  iterations: number,
+): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(password.normalize("NFC")),

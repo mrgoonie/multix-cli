@@ -2,8 +2,10 @@
  * `multix library`: files in the media library of an account on a multix
  * server. `status`, `list`, `get` and `download` answer with the server's own
  * ids, cursors and error codes; organise.ts has the commands that
- * label and sort, lineage.ts those about how files were made, costs.ts those about costs. `upload` sends
- * files you name; `sync` (off unless turned on) sends the outputs of local runs.
+ * label and sort, lineage.ts those about how files were made, costs.ts those
+ * about costs, shares.ts those for public links, trash.ts those for the trash
+ * and cleanups. `upload` sends files you name;
+ * `sync` (off unless turned on) sends the outputs of local runs.
  */
 
 import { existsSync } from "node:fs";
@@ -26,10 +28,13 @@ import {
 import { resolveRemoteUrl, validateProject } from "../agent/history-sync.js";
 import { registerCostCommands } from "./costs.js";
 import { type FilterOptions, addFilterOptions, filterFields } from "./filter-options.js";
+import { checkGivenValues } from "./given-values.js";
 import { registerGroupCommands } from "./groups.js";
-import { type ServerOptions, URL_OPTION, connect, print } from "./library-client.js";
+import { type ServerOptions, URL_OPTION, connect, megabytes, print } from "./library-client.js";
 import { registerLineageCommands } from "./lineage.js";
 import { registerOrganiseCommands } from "./organise.js";
+import { registerShareCommands } from "./shares.js";
+import { registerTrashCommands } from "./trash.js";
 
 const PROJECT_OPTION = [
   "--project <label>",
@@ -40,9 +45,6 @@ const VERSION_OPTION = [
   "--file-version <n>",
   "This version of the file instead of the current one",
 ] as const;
-
-const megabytes = (bytes: number): string =>
-  bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 /** A file the user named; a link to one counts, unlike in a sync. */
 async function namedFile(file: string): Promise<LocalFile> {
@@ -273,7 +275,8 @@ export function registerLibraryCommands(program: Command): void {
     .command("library")
     .description(
       "Media library of your account on a multix server: find, download, upload files and sync local outputs. Key: MULTIX_API_KEY",
-    );
+    )
+    .hook("preAction", (_library, action) => checkGivenValues(action));
 
   library
     .command("status", { isDefault: true })
@@ -331,6 +334,8 @@ export function registerLibraryCommands(program: Command): void {
   registerGroupCommands(library);
   registerLineageCommands(library);
   registerCostCommands(library);
+  registerShareCommands(library);
+  registerTrashCommands(library);
 
   const sync = library
     .command("sync")

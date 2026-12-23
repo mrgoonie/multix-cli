@@ -165,6 +165,19 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "library alerts create",
   "library alerts update",
   "library alerts delete",
+  "library shares list",
+  "library shares create",
+  "library shares revoke",
+  "library trash list",
+  "library trash add",
+  "library trash restore",
+  "library trash purge",
+  "library cleanup",
+  "library duplicates",
+  "library check",
+  "library policies list",
+  "library policies set",
+  "library policies reset",
   "library sync status",
   "library sync on",
   "library sync off",
@@ -220,6 +233,8 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "scene reject",
   "scene status",
   "scene export",
+  // Enrolls a voice in the memory of the user's own server, which a job container cannot reach.
+  "vieneu voices clone",
   // Retired: Google shut down Lyria RealTime on 2026-12-15, so the command only refuses.
   "gemini music-live",
 ]);
@@ -351,7 +366,15 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "fish clone": { fileOptions: { sample: "file", "transcript-file": "file" } },
   "fish dictionaries publish": { fileOptions: { "rules-file": "file" } },
   // Billed in VieNeu plan tokens per character of the text, which no USD cap bounds.
-  "vieneu tts": { fileOptions: { "text-file": "file" } },
+  // Only the hosted API runs remotely: a local server is an address in the operator's network.
+  "vieneu tts": {
+    fileOptions: { "text-file": "file" },
+    forced: { mode: "cloud" },
+    unsupported: ["temperature", "top-k", "top-p", "repetition-penalty", "max-chars"],
+  },
+  "vieneu voices list": { forced: { mode: "cloud" } },
+  "vieneu job status": { forced: { mode: "cloud" } },
+  "vieneu status": { forced: { mode: "cloud" } },
   "leonardo generate": {
     caps: { count: ["num"] },
     // --quality defaults to HIGH, the dearest tier, so it is not listed.

@@ -226,6 +226,16 @@ export const LIBRARY_VI: LibraryMessages = {
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
     version_not_found: "File này không có phiên bản đó.",
     alert_not_found: "Cảnh báo này không còn tồn tại.",
+    share_not_found: "Liên kết công khai này không còn nữa.",
+    share_empty:
+      "Bộ sưu tập này chưa có tệp nào. Hãy thêm tệp, hoặc cho liên kết hiển thị cả tệp bạn thêm sau.",
+    share_too_large:
+      "Bộ sưu tập này có quá nhiều tệp cho một liên kết cố định. Hãy cho liên kết hiển thị cả tệp bạn thêm sau.",
+    not_in_trash: "File này không có trong thùng rác.",
+    purge_running: "File này đang được xóa hẳn.",
+    purge_blocked: "Có thứ đang ngăn việc xóa nên chưa xóa gì.",
+    plan_changed:
+      "Có thay đổi từ lúc xem trước, hoặc bản xem trước đã quá một giờ, nên chưa làm gì. Hãy xem bản mới.",
     run_not_found: "Lần chạy này không có trong thư viện của bạn.",
     lineage_cycle: "Làm vậy thì file sẽ là nguồn của chính nó.",
     lineage_conflict: "Lần chạy này đã được ghi lại với các file đầu vào khác.",

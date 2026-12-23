@@ -4667,7 +4667,7 @@
         },
         {
           "command": "byteplus reference-to-video",
-          "description": "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Say in the prompt what each one is for (Image 1, Video 1, ...). Escape a literal colon as \\:.",
+          "description": "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Say in the prompt what each one is for (Image 1, Video 1, ...). Escape a colon in a file path as \\:.",
           "positionals": [],
           "options": [
             {
@@ -16249,17 +16249,17 @@
     },
     {
       "group": "vieneu",
-      "description": "VieNeu Cloud API v4: Vietnamese text-to-speech (sync, pcm/ulaw streaming, async jobs) and voices",
+      "description": "Vietnamese text-to-speech and voices: VieNeu Cloud API v4 (sync, pcm/ulaw streaming, async jobs), or your own VieNeu-TTS v3 Turbo server with --mode local",
       "commands": [
         {
           "command": "vieneu tts",
-          "description": "Vietnamese text-to-speech on the VieNeu Cloud API v4: one file, a pcm/ulaw stream, or an async job for long text",
+          "description": "Vietnamese text-to-speech on the VieNeu Cloud API v4 (one file, a pcm/ulaw stream, or an async job for long text) or, with --mode local, on your own VieNeu-TTS v3 Turbo server",
           "positionals": [],
           "options": [
             {
               "long": "--mode",
               "flags": "--mode <mode>",
-              "description": "Only cloud (hosted VieNeu Cloud API v4); never falls back",
+              "description": "cloud (hosted VieNeu Cloud API v4) or local (your server at VIENEU_LOCAL_BASE_URL); never falls back to the other",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16300,7 +16300,7 @@
             {
               "long": "--voice",
               "flags": "--voice <id>",
-              "description": "v4 voice id or display name (multix vieneu voices list), or your clone_… voice",
+              "description": "v4 voice id or display name (multix vieneu voices list), or your clone_… voice; with --mode local, a voice of that server",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16310,7 +16310,7 @@
             {
               "long": "--format",
               "flags": "--format <fmt>",
-              "description": "Output mp3|wav|opus|pcm|ulaw (default mp3; pcm with --stream; not with --async)",
+              "description": "Output mp3|wav|opus|pcm|ulaw (default mp3; pcm with --stream; not with --async). Self-hosted: wav (default) or pcm",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16320,7 +16320,7 @@
             {
               "long": "--sample-rate",
               "flags": "--sample-rate <hz>",
-              "description": "8000|16000|22050|24000|44100|48000 (opus is always 48000, ulaw 8000, pcm defaults to 24000)",
+              "description": "8000|16000|22050|24000|44100|48000 (opus is always 48000, ulaw 8000, pcm defaults to 24000). Self-hosted: 48000|24000|16000|8000 (default 48000)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16370,7 +16370,7 @@
             {
               "long": "--stream",
               "flags": "--stream [mode]",
-              "description": "Stream pcm/ulaw while it is generated: sse (default; proves the audio is whole) or audio",
+              "description": "Stream pcm/ulaw while it is generated: sse (default; proves the audio is whole) or audio. A self-hosted server always streams, over sse unless you ask for audio",
               "required": false,
               "takesValue": true,
               "valueOptional": true,
@@ -16400,7 +16400,7 @@
             {
               "long": "--wait-timeout",
               "flags": "--wait-timeout <ms>",
-              "description": "Polling timeout in milliseconds",
+              "description": "Polling timeout in milliseconds; on a self-hosted server, the limit for the whole run",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16412,6 +16412,56 @@
               "long": "--idempotency-key",
               "flags": "--idempotency-key <key>",
               "description": "With --async: resubmit an earlier request (same text and options) without paying twice",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--temperature",
+              "flags": "--temperature <n>",
+              "description": "Self-hosted only: sampling temperature, 0 to 2 (server default 0.8)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--top-k",
+              "flags": "--top-k <n>",
+              "description": "Self-hosted only: 1 to 1024 (server default 25)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--top-p",
+              "flags": "--top-p <n>",
+              "description": "Self-hosted only: above 0, up to 1 (server default 0.95)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--repetition-penalty",
+              "flags": "--repetition-penalty <n>",
+              "description": "Self-hosted only: 1 to 2 (server default 1.2)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-chars",
+              "flags": "--max-chars <n>",
+              "description": "Self-hosted only: longest text chunk, 64 to 512 (server default 256)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16510,13 +16560,13 @@
         },
         {
           "command": "vieneu voices list",
-          "description": "List v4 voices with region, gender, kind and engine (your clones too when VIENEU_API_KEY is set)",
+          "description": "List v4 voices with region, gender, kind and engine (your clones too when VIENEU_API_KEY is set), or a self-hosted server's voices with --mode local",
           "positionals": [],
           "options": [
             {
               "long": "--mode",
               "flags": "--mode <mode>",
-              "description": "Only cloud (hosted VieNeu Cloud API v4)",
+              "description": "cloud (hosted v4) or local (your v3 Turbo server)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16527,7 +16577,7 @@
             {
               "long": "--engine",
               "flags": "--engine <engine>",
-              "description": "Engine; only v4",
+              "description": "Engine; only v4 (cloud)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16537,7 +16587,7 @@
             {
               "long": "--kind",
               "flags": "--kind <kind>",
-              "description": "catalog or cloned",
+              "description": "catalog or cloned (cloud)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16557,7 +16607,7 @@
             {
               "long": "--region",
               "flags": "--region <region>",
-              "description": "Filter by region as VieNeu labels it",
+              "description": "Filter by region as VieNeu labels it (cloud)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16588,14 +16638,83 @@
           ]
         },
         {
-          "command": "vieneu status",
-          "description": "VieNeu Cloud engines and features, and the key's token balance when VIENEU_API_KEY is set (not billed)",
+          "command": "vieneu voices clone",
+          "description": "Enroll a voice from a 3-8 second clip on your own VieNeu-TTS server (--mode local); it is lost when that server restarts",
           "positionals": [],
           "options": [
             {
               "long": "--mode",
               "flags": "--mode <mode>",
-              "description": "Only cloud (hosted VieNeu Cloud API v4)",
+              "description": "Must be local: the hosted API has no cloning route",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "cloud"
+            },
+            {
+              "long": "--name",
+              "flags": "--name <name>",
+              "description": "Voice name to use with tts --voice",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file",
+              "flags": "--file <path>",
+              "description": "Reference clip (wav, mp3, flac, ogg, m4a; at most 20 MB; 3-8 seconds of one speaker)",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-denoise",
+              "flags": "--no-denoise",
+              "description": "Keep background noise instead of cleaning the clip first",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--description",
+              "flags": "--description <text>",
+              "description": "Short label shown in the voice list",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "vieneu status",
+          "description": "VieNeu Cloud engines and the key's token balance (not billed), or with --mode local whether your own server is ready",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "cloud (hosted v4) or local (your v3 Turbo server)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -20458,6 +20577,447 @@
           "positionals": [
             {
               "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library shares list",
+          "description": "Show the public links; the links themselves are never shown again",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library shares create",
+          "description": "Make a public link to a file (id or reference) or a collection",
+          "positionals": [
+            {
+              "name": "file",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--collection",
+              "flags": "--collection <id>",
+              "description": "Share this collection instead of a file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "This version of the file instead of the current one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--title",
+              "flags": "--title <text>",
+              "description": "Heading visitors see (default: the name)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--expires",
+              "flags": "--expires <time>",
+              "description": "How long it works, such as 12h, 7d or 4w, or never",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "7d"
+            },
+            {
+              "long": "--password-file",
+              "flags": "--password-file <path>",
+              "description": "Ask visitors for the password in this file (- = stdin)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--follow",
+              "flags": "--follow",
+              "description": "Show later changes too: the current version, or files added later",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library shares revoke",
+          "description": "End a public link at once",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library trash list",
+          "description": "Show the trash, newest first",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Files per page",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "next_cursor of the previous page",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library trash add",
+          "description": "Move files (id or multix://media/ reference) to the trash; they stay in your bucket",
+          "positionals": [
+            {
+              "name": "files",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--dry-run",
+              "flags": "--dry-run",
+              "description": "Only show what refers to them",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library trash restore",
+          "description": "Take files out of the trash again, under the same id",
+          "positionals": [
+            {
+              "name": "files",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library trash purge",
+          "description": "Delete files of the trash from your bucket for good; without --plan only a preview. Needs an API key with the library:purge scope",
+          "positionals": [
+            {
+              "name": "files",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--plan",
+              "flags": "--plan <plan>",
+              "description": "The plan the preview printed: delete exactly those files",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--skip-wait",
+              "flags": "--skip-wait",
+              "description": "Also files that have not been in the trash as long as the rules say",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library cleanup",
+          "description": "Find drafts by your rules; with --plan, move them to the trash",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project, or \"default\" for files without rules of their own",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--plan",
+              "flags": "--plan <plan>",
+              "description": "The plan the preview printed: move exactly those files",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library duplicates",
+          "description": "Files with the same content, by checksum",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--page",
+              "flags": "--page <n>",
+              "description": "Page of the result",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library check",
+          "description": "Files your bucket no longer has",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--start",
+              "flags": "--start",
+              "description": "Compare the library with the bucket now, in the background",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library policies list",
+          "description": "Show the rules",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library policies set",
+          "description": "Change the rules of a project (id), or \"default\" for all others",
+          "positionals": [
+            {
+              "name": "scope",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--trash-days",
+              "flags": "--trash-days <n>",
+              "description": "Days in the trash before a purge needs no --skip-wait",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--draft-days",
+              "flags": "--draft-days <n>",
+              "description": "Days without use after which unmarked files are drafts, or never",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library policies reset",
+          "description": "Remove the rules of a project, or reset the default",
+          "positionals": [
+            {
+              "name": "scope",
               "description": "",
               "required": true,
               "variadic": false

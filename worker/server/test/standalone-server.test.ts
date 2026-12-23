@@ -125,6 +125,15 @@ describe("standalone multix-server", () => {
     }
   });
 
+  it("answers public links without a sign-in, and tells nothing about a wrong one", async () => {
+    for (const path of ["/share/nothing", "/share/nothing/0123456789abcdef"]) {
+      const answer = await fetch(`${base}${path}`, { redirect: "manual" });
+      expect(answer.status).toBe(404);
+      expect(answer.headers.get("cache-control")).toBe("no-store");
+      expect(answer.headers.get("x-robots-tag")).toContain("noindex");
+    }
+  });
+
   it("saves an encrypted provider key and an API key through the dashboard session", async () => {
     // Sign in again in a fresh jar to obtain the session cookie.
     const login = await fetch(`${base}/dashboard/login`, {

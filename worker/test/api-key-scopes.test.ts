@@ -49,13 +49,16 @@ describe("API key scopes per resource", () => {
   });
 
   it("gives keys no library scope unless it was chosen, and separates reading from changing", () => {
-    for (const scope of ["library:read", "library:write"]) {
+    for (const scope of ["library:read", "library:write", "library:share"]) {
       expect(API_KEY_SCOPES).toContain(scope);
       expect(LEGACY_API_KEY_SCOPES).not.toContain(scope);
       expect(DEFAULT_API_KEY_SCOPES).not.toContain(scope);
       expect(effectiveScopes(undefined)).not.toContain(scope);
     }
     expect(requiredScope(["library", "assets"], "GET")).toBe("library:read");
+    expect(requiredScope(["library", "shares"], "GET")).toBe("library:read");
+    expect(requiredScope(["library", "shares"], "POST")).toBe("library:share");
+    expect(requiredScope(["library", "shares", "shr_1"], "DELETE")).toBe("library:share");
     expect(requiredScope(["library", "backfill"], "POST")).toBe("library:write");
     expect(requiredScope(["library", "assets", "a"], "DELETE")).toBe("library:write");
   });

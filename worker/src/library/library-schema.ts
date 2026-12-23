@@ -6,7 +6,7 @@
  *
  * An asset is the thing people name and organise; each of its versions is one
  * immutable stored object. Later features add to these tables by asset id:
- * `trashed_at` is reserved for the trash, new versions are rows of
+ * `trashed_at` puts one in the trash, new versions are rows of
  * `asset_versions`, and tags and lineage edges have their own tables keyed by
  * asset id (and version). None of them moves an object.
  */
@@ -292,6 +292,67 @@ const MIGRATIONS: readonly Step[][] = [
     "CREATE INDEX asset_versions_run ON asset_versions (run_id) WHERE run_id IS NOT NULL",
     // The run on somebody's machine that a synced file came from.
     "ALTER TABLE uploads ADD COLUMN run_id TEXT",
+  ],
+  [
+    // Public links. `token_hash` is a hash of the secret in the link, which is kept nowhere.
+    `CREATE TABLE shares (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL,
+      asset_id TEXT,
+      collection_id TEXT,
+      title TEXT NOT NULL,
+      pinned INTEGER NOT NULL,
+      password_hash TEXT,
+      password_salt TEXT,
+      password_iterations INTEGER,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      attempts_since INTEGER,
+      expires_at INTEGER,
+      revoked_at INTEGER,
+      created_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX shares_collection ON shares (collection_id) WHERE collection_id IS NOT NULL",
+    // `item` is what the file is called in the link; `version` null: the current one.
+    `CREATE TABLE share_items (
+      share_id TEXT NOT NULL,
+      item TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      asset_id TEXT NOT NULL,
+      version INTEGER,
+      PRIMARY KEY (share_id, item)
+    )`,
+    "CREATE UNIQUE INDEX share_items_asset ON share_items (share_id, asset_id)",
+    "CREATE INDEX share_items_of_asset ON share_items (asset_id)",
+  ],
+  [
+    // `user` or `cleanup`. A file in the trash keeps its id, its rows and its stored object.
+    "ALTER TABLE assets ADD COLUMN trash_reason TEXT",
+    "CREATE INDEX assets_trashed ON assets (trashed_at, id) WHERE trashed_at IS NOT NULL",
+    // How long files stay in the trash and which ones a cleanup suggests. `scope` is a project
+    // id, or `default` for files whose project has no row here. Null: the built-in value.
+    `CREATE TABLE library_policies (
+      scope TEXT PRIMARY KEY,
+      trash_days INTEGER,
+      draft_days INTEGER,
+      updated_at INTEGER NOT NULL
+    )`,
+    // Written before an object is deleted and kept afterwards, so that no scan adds it again.
+    `CREATE TABLE purged_objects (
+      binding_id TEXT NOT NULL,
+      object_key TEXT NOT NULL,
+      asset_id TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      state TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      finished_at INTEGER,
+      PRIMARY KEY (binding_id, object_key)
+    )`,
+    "CREATE INDEX purged_objects_asset ON purged_objects (asset_id)",
+    "CREATE INDEX asset_versions_key ON asset_versions (object_key)",
+    // `backfill` adds files that are in the bucket; `check` looks for files that are not any more.
+    "ALTER TABLE backfills ADD COLUMN kind TEXT NOT NULL DEFAULT 'backfill'",
+    "ALTER TABLE backfills ADD COLUMN missing INTEGER NOT NULL DEFAULT 0",
   ],
   [
     // Costs stay in the usage ledger. Here is only what people chose about them.

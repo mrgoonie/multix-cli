@@ -18,6 +18,19 @@ export const LIBRARY_ERRORS = {
   run_not_found: 404,
   version_not_found: 404,
   alert_not_found: 404,
+  share_not_found: 404,
+  /** A link that keeps today's files of a collection needs at least one. */
+  share_empty: 409,
+  /** The collection has more files than a link can keep. */
+  share_too_large: 409,
+  /** Only files in the trash can be restored or deleted for good. */
+  not_in_trash: 409,
+  /** The file is being deleted for good at this moment. */
+  purge_running: 409,
+  /** Something in the way of deleting files for good; none was deleted. */
+  purge_blocked: 409,
+  /** What a preview showed is not true any more, or the preview is too old; nothing was done. */
+  plan_changed: 409,
   /** The file would be made from itself, directly or through other runs. */
   lineage_cycle: 409,
   /** This run is recorded with other inputs. */

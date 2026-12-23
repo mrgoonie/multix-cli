@@ -19,6 +19,8 @@ import {
   previewPath,
   queryText,
 } from "./library-query.js";
+import { shareForm } from "./library-shares.js";
+import { TRASH_PATH } from "./library-trash.js";
 import { RUN_PATH } from "./run-pages.js";
 import { bytesText, durationText, money, timeText } from "./usage-format.js";
 import { hidden, selectOptions } from "./usage-shell.js";
@@ -114,6 +116,7 @@ function preview(asset: AssetView, m: LibraryMessages, lang: Lang): string {
 
 export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: string): string {
   const { query, places, m, csrf, lang } = ctx;
+  const { trash } = messagesFor(lang);
   const back = libraryHref(query, { file: undefined });
   const ready = asset.status === "ready";
   const none = ["none", m.none] as const;
@@ -147,6 +150,8 @@ ${field(m.alias, `<input type="text" name="alias" value="${escapeHtml(asset.alia
 ${hidden("favorite", "false")}<label class="lib-check"><input type="checkbox" name="favorite" value="true"${asset.favorite ? " checked" : ""}> ${escapeHtml(m.favorite)}</label>
 <p class="lib-error" role="alert">${escapeHtml(problem ?? "")}</p>
 <button class="btn small">${escapeHtml(m.save)}</button></form>
+${ready ? shareForm({ file: asset, title: asset.name }, { query, csrf, lang, originalsPublic: asset.public }) : ""}
 ${facts(asset, m)}
-<p class="muted">${escapeHtml(m.refHelp)}</p>${copyField(asset.ref, m.ref, undefined, lang)}${asset.alias_ref ? copyField(asset.alias_ref, m.aliasRef, undefined, lang) : ""}`;
+<p class="muted">${escapeHtml(m.refHelp)}</p>${copyField(asset.ref, m.ref, undefined, lang)}${asset.alias_ref ? copyField(asset.alias_ref, m.aliasRef, undefined, lang) : ""}
+<form method="post" action="${TRASH_PATH}" class="lib-fields">${hidden("csrf", csrf)}${hidden("back", queryText(query))}${hidden("id", asset.id)}${hidden("intent", "trash")}<p class="muted small">${escapeHtml(trash.moveHelp)}</p><button class="btn secondary small">${escapeHtml(trash.move)}</button></form>`;
 }

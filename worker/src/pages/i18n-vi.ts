@@ -6,6 +6,8 @@ import type { Messages } from "./i18n-en.js";
 import { HISTORY_VI } from "./i18n-history-vi.js";
 import { LIBRARY_VI } from "./i18n-library-vi.js";
 import { RUN_VI } from "./i18n-run-vi.js";
+import { SHARE_VI } from "./i18n-share-vi.js";
+import { TRASH_VI } from "./i18n-trash-vi.js";
 import { USAGE_VI } from "./i18n-usage-vi.js";
 
 /** Thời hạn link theo đơn vị nguyên lớn nhất, ví dụ "7 ngày" hoặc "90 phút". */
@@ -181,6 +183,10 @@ export const VI: Messages = {
         "sửa ngân sách, chỉnh chi phí, làm mới số dư và xóa bản ghi sử dụng; đừng cấp cho khóa của agent",
       "library:read": "xem danh sách và mở tệp trong thư viện media",
       "library:write": "thêm, gắn nhãn và sắp xếp tệp trong thư viện media",
+      "library:share":
+        "tạo và tắt liên kết công khai, cho phép bất kỳ ai mở tệp trong thư viện media của bạn",
+      "library:purge":
+        "xóa hẳn tệp trong thùng rác của thư viện khỏi bucket; đừng cấp cho khóa của agent",
     },
   },
   clients: {
@@ -199,6 +205,8 @@ export const VI: Messages = {
       "<strong>Quyền truy cập sẽ được gửi tới một ứng dụng trên máy tính của bạn.</strong> Chỉ tiếp tục nếu bạn vừa bắt đầu kết nối từ ứng dụng đó.",
     costs:
       "Ứng dụng sẽ có thể tạo ảnh và video bằng các khóa nhà cung cấp đã lưu trong tài khoản của bạn, việc này có thể tốn phí ở các nhà cung cấp đó.",
+    share: "Cho phép ứng dụng tạo cả liên kết công khai tới tệp trong thư viện của tôi",
+    shareHelp: "Ai có liên kết như vậy đều mở được tệp. Bạn có thể tắt liên kết trong thư viện.",
     scopes: "Phạm vi:",
     notYou: (login) =>
       `Đăng nhập với <strong>${escapeHtml(login)}</strong>. Không phải bạn? <a href="/dashboard">Mở bảng điều khiển</a> và đăng xuất trước.`,
@@ -408,6 +416,8 @@ export const VI: Messages = {
   run: RUN_VI,
   history: HISTORY_VI,
   costs: COSTS_VI,
+  share: SHARE_VI,
+  trash: TRASH_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
@@ -430,6 +440,12 @@ export const VI: Messages = {
     "project-deleted": "Đã bỏ dự án. Các file vẫn ở trong thư viện.",
     "collection-saved": "Đã lưu bộ sưu tập.",
     "collection-deleted": "Đã bỏ bộ sưu tập. Các file vẫn ở trong thư viện.",
+    "library-trashed": "Đã chuyển vào thùng rác. Bạn có thể khôi phục từ đó.",
+    "library-restored": "Đã khôi phục vào thư viện.",
+    "library-purged": "Đã xóa hẳn.",
+    "library-policy-saved": "Đã lưu quy tắc.",
+    "library-checking": "Đang kiểm tra bucket. Việc này có thể mất vài phút.",
+    "share-revoked": "Đã tắt liên kết. Liên kết này không còn mở được gì nữa.",
     "usage-deleted": "Đã xóa dữ liệu sử dụng.",
     "usage-not-confirmed": "Chưa xóa gì: hãy đánh dấu ô xác nhận trước.",
     saved: "Đã lưu khóa.",

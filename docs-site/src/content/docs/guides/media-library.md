@@ -1,6 +1,6 @@
 ---
 title: Media library
-description: Browse, search and sort every file your multix server account generated, open it with a fresh link, use it in new commands by name, see how it was made and make it again, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
+description: Browse, search and sort every file your multix server account generated, open it with a fresh link, use it in new commands by name, see how it was made and make it again, add files from your own machine or from before the library existed, and clean up with a trash that never deletes by itself. Works with your own R2 or S3-compatible bucket.
 ---
 
 A multix server ([hosted](/guides/mcp-server/) or
@@ -122,6 +122,9 @@ multix library download med_…            # save the file here
 multix library download med_… --link     # or print a link to share
 ```
 
+An option without a value is refused before anything is sent, for example when a
+shell variable in `--title "$TITLE"` or `--url $SERVER` is empty.
+
 **From an AI assistant** connected to the
 [MCP server](/guides/mcp-server/), just ask, for example "find the logo I made
 last week". It uses the `multix_library` tool, and `multix_library_manage` to add
@@ -184,7 +187,7 @@ Two facts can be unknown, and multix never guesses them:
 |---|---|
 | `ready` | It was in the bucket when last seen. |
 | `disconnected` | It is in another bucket than the one connected now. Connect that bucket again to open it; nothing is lost. |
-| `missing` | The bucket no longer has it, for example after a cleanup rule removed it. |
+| `missing` | The bucket no longer has it, for example after a lifecycle rule of the bucket removed it. [Check for missing files](#find-duplicates-and-missing-files). |
 
 `public: true` means your bucket also has a public address
 (`public_base_url`). The library's own access check does not protect files that
@@ -440,8 +443,10 @@ starts until you settle it:
 | `budget_required` | Set `--max-cost`. |
 | `command_unavailable`, `request_refused` | The server cannot run this request any more; the message says why. |
 
-`setting_kept`, `setting_added` and `model_deprecated` do not stop the run. They say
-what differs from the first run, such as a default that changed since.
+`setting_kept`, `setting_added`, `settings_unknown` and `model_deprecated` do not stop
+the run. They say what differs from the first run, such as a default that changed
+since. `settings_unknown` appears for files from before runs were recorded: only the
+options and inputs you give are sent, and you always name the model yourself.
 
 ### Reuse a result instead of paying again
 
@@ -461,7 +466,7 @@ Otherwise the job runs and costs as usual, and `reuse.reason` says why:
 |---|---|
 | `no_match` | You have no finished run with exactly this request. |
 | `output_missing`, `storage_disconnected` | The result, or your bucket, cannot be read now. |
-| `input_hash_unknown` | An input is a web link or a file without a checksum, so its content cannot be compared. |
+| `input_hash_unknown` | An input is a web link or a file without a checksum, or a web address stands in an argument, a prompt or the JSON of `--input`, so the content behind it cannot be compared. |
 | `model_not_fixed` | The command picks a model itself. Name one. |
 | `not_reusable` | Results of this command are not reused, such as those of `media` commands. |
 
@@ -548,14 +553,179 @@ alert never stops a run: to do that, set a [budget](/guides/usage-and-budgets/#b
 When a number is not known, the alert says so instead of staying quiet. An account can
 have 50 alerts.
 
+## Share files with a public link
+
+Your files are private. To show some of them to a person without an account, make a
+public link: whoever has it can see and download those files, and nothing else.
+
+**In the Dashboard**, open a file or a collection and choose **Share with a link**.
+Copy the link right away: it is shown once and only a hash of it is stored.
+**Public links** lists what you share and turns links off.
+
+```bash
+multix library shares create med_… --expires 7d
+multix library shares create --collection col_… --expires never --password-file ./password.txt
+multix library shares                      # what is shared; never the links themselves
+multix library shares revoke shr_…
+```
+
+`--password-file -` reads the password from standard input. In the terminal and the
+Dashboard a link ends after 7 days unless you choose otherwise. Over REST and MCP it
+has no end unless you send `expires_in_seconds` (60 seconds to 1 year).
+
+- **Visitors see** the files with their names, types, sizes and lengths, under the
+  title you gave. They never see prompts, settings, costs, tags, projects or ids, nor
+  any address of your bucket: the server checks the link and sends the file itself,
+  every time. Pictures, video and audio open on the page; other files are downloaded.
+- **A link shows what you shared**: that version of the file, or the files the
+  collection had. `--follow` makes it show later changes too: the file's current
+  version, or files you add to the collection afterwards. A smart collection then
+  shares new files by itself.
+- **A password** has 8 to 128 characters. After 10 wrong ones the link takes none for
+  15 minutes. A browser that got it right stays in for 12 hours.
+- **An expired or revoked link** stops at once, also for people who had it open, and
+  answers like one that never existed. Nothing of it stays in a cache. It cannot be
+  turned on again; make a new one. Removing a collection ends its links. Ended links
+  stay in the list for 30 days.
+
+What a link cannot do:
+
+- It cannot take back what somebody already downloaded.
+- If your bucket has a public address (`public_base_url`), whoever knows the address
+  of a file there opens it without the link, its password or its end date. multix
+  says so before you share and in the list (`originals_public: true`). Remove the
+  public address, or use a bucket without one, for files that must stay protected.
+- The link is the key: anyone it is forwarded to can use it. It is also in the
+  browser history and in the access logs of a proxy in front of a self-hosted server.
+- There are no accounts or roles for visitors, and a link cannot be changed. Revoke
+  it and make another.
+
+An account can have 500 working links, and a link that keeps the files of a
+collection can have 5,000. An API key needs the `library:share` scope to make or
+revoke links; `library:write` does not include it. An AI assistant uses
+`multix_library_share`, and only after you tick **Also let it make public links to my library files** when
+you connect it. For one connected before, disconnect it in the Dashboard and connect
+it again.
+
+## Trash and cleanup
+
+Nothing in your library is ever deleted by itself. You move files to the trash, and
+you alone decide whether any of them is deleted for good.
+
+### Move files to the trash and back
+
+A file in the trash disappears from the library, but keeps its id, versions, details
+and history, and stays in your bucket. Restoring it brings the same file back.
+
+**In the Dashboard**, open a file, or select several, and choose **Move to trash**.
+**Trash** lists them and restores them.
+
+```bash
+multix library trash add med_… --dry-run   # only what refers to the file
+multix library trash add med_…
+multix library trash                       # what is in the trash
+multix library trash restore med_…
+```
+
+You can move a file that is still in use: the answer names its public links and
+collections and how many runs read it. Until you restore it, those links do not show
+it and commands cannot use it. If another file took its alias in the meantime, it
+comes back without one (`alias_dropped`).
+
+### Clean up drafts
+
+A draft is a file that a command made and that nobody marked, sorted or used for a
+number of days you choose. A file you rejected becomes a draft after the same time,
+unless it is a favorite, has an alias or is in a collection. **No file counts as a
+draft until you choose the days.**
+
+**In the Dashboard**, open **Clean up**. In the terminal, set the rule once, look,
+then use the plan it prints:
+
+```bash
+multix library policies set default --draft-days 60
+multix library cleanup                     # which files, how much, and what stays
+multix library cleanup --plan pln_…        # move exactly those to the trash
+```
+
+Files stay when a public link shows them, a run read them, a job or workflow may
+still use them, or their bucket is not connected. A plan is valid for an hour. If
+anything it was based on changes, nothing is moved and you get `plan_changed`.
+
+### Rules
+
+| Rule | Default | Meaning |
+|---|---|---|
+| `trash_days` | 30 | Days in the trash before you can delete a file without extra consent (`--skip-wait`). Nothing happens when they are over. |
+| `draft_days` | never | Days without use after which an unmarked file is a draft. |
+
+`default` holds for every file whose project has no rules of its own:
+
+```bash
+multix library policies
+multix library policies set prj_… --trash-days 90 --draft-days never
+multix library policies reset prj_…
+```
+
+### Find duplicates and missing files
+
+`multix library duplicates` groups files with the same content, those that waste the
+most space first. Each copy can have its own name, tags and history, so you choose
+which to move to the trash. Files without a known checksum are only counted
+(`unchecked`).
+
+`multix library check --start` compares the library with your bucket in the
+background, and `multix library check` lists files the bucket no longer has. It
+changes nothing in the bucket. A file that comes back is found by the next check. A
+bucket that does not answer never makes a file count as missing.
+
+### Delete files for good
+
+This frees the space, and **nothing can bring the files back**. It works only for
+files you name that are already in the trash, 20 at a time.
+
+**In the Dashboard**, select files in **Trash**, choose **Delete for good…**, read
+what will be deleted and confirm. In the terminal you need an API key with the
+`library:purge` scope, which no other scope includes:
+
+```bash
+multix library trash purge med_…               # a preview; deletes nothing
+multix library trash purge med_… --plan pln_…  # deletes exactly that
+```
+
+Everything is checked again right before deleting. If one file cannot be deleted,
+none is:
+
+| `blockers` | What to do |
+|---|---|
+| `not_in_trash` | Move it to the trash first. |
+| `trash_window` | Wait until `kept_until`, or use `--skip-wait`. |
+| `shared` | Revoke the public link that shows it. |
+| `in_use` | A job, a workflow or the link of a recent upload may still use it. Try again in an hour. |
+| `shared_object` | Another file may be stored in the same place, or it is outside the folders of your account. It stays. |
+| `storage_disconnected` | Connect the bucket the file is in. |
+| `object_changed` | The bucket has other content in its place. multix does not delete what it did not store. |
+| `purge_running` | It is being deleted already. |
+
+- Runs that used the file stay in the history without it, and files made from it stay.
+- If the bucket stops answering half way, the rest stays in the trash as `failed`.
+  Nothing tries again by itself: preview it again, or restore it. A file is restored
+  with the versions the bucket still has; the others show as `missing`.
+- Copies your bucket keeps itself, such as object versions or backups, are not
+  deleted. Remove them at your storage provider.
+- An AI assistant cannot do this over MCP. `multix_library_trash` offers everything
+  else in this section.
+
 ## Access
 
 An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
-and open files and `library:write` to upload,
-label and sort files or start a scan. Using library files in a run needs `jobs`
-and `library:read`. Making a file again needs all three. Neither is ticked by
-default, and keys created earlier do not have them: create a new key. The cost
-report and the state of the alerts need `library:read` and `usage`. Each
+and open files, `library:write` to upload,
+label and sort files, use the trash or start a scan, `library:share` to make
+[public links](#share-files-with-a-public-link), and `library:purge` to
+[delete files for good](#delete-files-for-good). Using library files in a run needs `jobs`
+and `library:read`; making a file again also needs `library:write`. The cost
+report and the state of the alerts need `library:read` and `usage`. None is ticked
+by default, and keys created earlier do not have them: create a new key. Each
 account sees only its own files.
 
 ## Turn it off

@@ -22,6 +22,7 @@ import { MAX_COST_ALERTS } from "./cost-types.js";
 import type { MediaKind } from "./library-types.js";
 import { RUN_OF } from "./lineage-reader.js";
 import { nameKey, newId } from "./names.js";
+import { SHARED_FILES } from "./share-store.js";
 
 const MAX_STORED_RUNS = 10_000;
 /** Groups listed by size when nobody asked for them by name. */
@@ -224,7 +225,8 @@ export class CostStore {
   }
 
   /**
-   * Files nobody opened, downloaded or gave to a run for `days`. A file only
+   * Files nobody opened, downloaded or gave to a run for `days`, and that no
+   * public link shows. A file only
    * counts as unused when its whole time was watched; otherwise nobody knows.
    */
   unused(
@@ -252,6 +254,7 @@ export class CostStore {
     ), judged AS (
       SELECT *, CASE
         WHEN used_at >= ? THEN 'in_use'
+        WHEN id IN (${SHARED_FILES}) THEN 'in_use'
         WHEN there_since > ? OR used_at > ? THEN 'too_new'
         WHEN binding_id IS NOT ? THEN 'disconnected'
         WHEN ? THEN 'public'
@@ -260,6 +263,8 @@ export class CostStore {
     const params: SqlValue[] = [
       options.projectId ?? null,
       start,
+      this.now(),
+      this.now(),
       quietSince,
       quietSince,
       storage?.bindingId ?? null,

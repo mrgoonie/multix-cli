@@ -239,7 +239,7 @@ Not priced, and why (`--estimate` reports `unknown` with this reason; `--max-cos
 | `cloudflare generate` | Workers AI bills flux-1-schnell per 512x512 tile ($0.0000528) and per step ($0.0001056), and Cloudflare does not document the output size, so the tile count is not known. |
 | `heygen model-video`, `heygen lipsync` | HeyGen's API price table opens only after sign-in, its public pricing article carries no rates as text, and its quote endpoint answers per account. |
 | `topview run` on Seedance routes | Billed by completion tokens, which TopView counts only after the run. Over MCP, `topview run` is not priced. |
-| `vieneu tts` | VieNeu bills plan tokens per character (times its engine and global multipliers) and publishes no USD price; the run reports VieNeu's `tokens_charged`. |
+| `vieneu tts` | VieNeu bills plan tokens per character (times its engine and global multipliers) and publishes no USD price; the run reports VieNeu's `tokens_charged`. A `--mode local` run goes to your own server, whose cost multix cannot know. |
 
 Receipts: when the provider reports the charge, the run's `cost` receipt is `settled` with `actual_source: "provider_reported"`: TopView's `charged_usd`, and OpenRouter video's `usage.cost` on the status read (`openrouter video-status`), which settles the operation its submit started.
 
@@ -386,6 +386,19 @@ them,
 the user asks. When the server refuses a request, `error.remote_code` holds its own
 code, such as `storage_not_configured`.
 
+`multix library shares create <file>` makes a public link that anyone can open. Do it
+only when the user asks to share that file: say who can see it and until when, and
+give them `data.url`, which is shown once. When `originals_public` is true, tell
+them the file is already public at its bucket address, so revoking the link does not
+take it back. Never put a password in an argument: use `--password-file`.
+
+`multix library trash add <ids...>` hides files and `trash restore` brings them back;
+run it with `--dry-run` first and tell the user which public links stop showing them.
+`library cleanup` and `trash purge` print a preview with a `plan`. Show the preview,
+and run the command again with `--plan` only when the user agrees to exactly that. A
+purge cannot be undone: never choose files for it, add `--skip-wait` or work around a
+blocker yourself. See [Trash and cleanup](/guides/media-library/#trash-and-cleanup).
+
 `multix catalog usage` groups the same ledger by offering, provider, model, task
 or command, and `multix catalog compare` prices one exact request across
 offerings before you run it; see [Catalogue](/commands/catalog/).
@@ -412,7 +425,7 @@ offerings before you run it; see [Catalogue](/commands/catalog/).
 | Workers AI image/speech or AI Gateway video | [Cloudflare](/commands/cloudflare/) |
 | Voice workflows, dubbing, or generated audio | [ElevenLabs](/commands/elevenlabs/) |
 | Native Fish Audio speech: Drama 3, multi-speaker turns, pronunciation dictionaries | [Fish Audio](/commands/fish/) |
-| Vietnamese speech on the hosted VieNeu Cloud API v4, streaming, or resumable long-text jobs | [VieNeu](/commands/vieneu/) |
+| Vietnamese speech on the hosted VieNeu Cloud API v4, streaming, or resumable long-text jobs; or on your own VieNeu-TTS server | [VieNeu](/commands/vieneu/) |
 | Any fal.ai queue model, image, or video | [fal.ai](/commands/fal/) |
 | WaveSpeedAI 3D models such as Seed3D, Tripo H3.1, Hunyuan Rapid or Meshy, including resumable async jobs | [WaveSpeedAI](/commands/wavespeed/) |
 | Any Atlas Cloud model, or a resumable async image/video/audio/3D job | [Atlas Cloud](/commands/atlascloud/) |
