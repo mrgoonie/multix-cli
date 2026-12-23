@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.14](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.13...v1.37.0-beta.14) (2026-12-23)
+
+
+### Added
+
+* **library:** share files with revocable public links ([b68d31a](https://github.com/mrgoonie/multix-cli/commit/b68d31a0849a52609e2a021f5263d2b03a064c3e))
+* **library:** trash, cleanup rules, duplicates and guarded permanent deletion ([83d83b0](https://github.com/mrgoonie/multix-cli/commit/83d83b05e95cdc842caca8751abd3e8b77b5b884))
+* **library:** what files and storage cost, unused files and alerts ([90e6988](https://github.com/mrgoonie/multix-cli/commit/90e698844a0f197bd471e90540240acf17ad1dbb))
+
 ## [1.37.0-beta.13](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.12...v1.37.0-beta.13) (2026-12-23)
 
 
