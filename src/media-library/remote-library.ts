@@ -49,6 +49,28 @@ export interface RemoteAccount {
   api_key_scopes: string[];
 }
 
+export interface LibraryPage {
+  assets: LibraryAsset[];
+  next_cursor: string | null;
+}
+
+export interface LibraryStatus {
+  storage: { configured: boolean; bucket: string | null };
+  assets: { total: number };
+  indexing: { pending_jobs: number };
+  [field: string]: unknown;
+}
+
+export interface DownloadLink {
+  asset: LibraryAsset;
+  url: string;
+  expires_at: string;
+}
+
+const MEDIA_REF_PREFIX = "multix://media/";
+const bareId = (id: string) =>
+  id.startsWith(MEDIA_REF_PREFIX) ? id.slice(MEDIA_REF_PREFIX.length) : id;
+
 /** A request the media library refused, with the server's error code. */
 export class RemoteLibraryError extends HttpError {
   constructor(
@@ -117,8 +139,25 @@ export class RemoteLibrary {
     return this.call("/me");
   }
 
-  status(): Promise<Record<string, unknown> & { storage: { configured: boolean } }> {
+  status(): Promise<LibraryStatus> {
     return this.call("/library");
+  }
+
+  list(filter: Record<string, string | undefined>): Promise<LibraryPage> {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(filter)) if (value) query.set(name, value);
+    return this.call(`/library/assets${query.size ? `?${query}` : ""}`);
+  }
+
+  /** `id` is a file id or a `multix://media/…` reference. */
+  asset(id: string): Promise<LibraryAsset> {
+    return this.call(`/library/assets/${encodeURIComponent(bareId(id))}`);
+  }
+
+  /** The link opens the file for anyone who has it: never log it. */
+  link(id: string, seconds?: string): Promise<DownloadLink> {
+    const query = seconds ? `?expires_seconds=${encodeURIComponent(seconds)}` : "";
+    return this.call(`/library/assets/${encodeURIComponent(bareId(id))}/download${query}`);
   }
 
   startUpload(file: UploadAnnouncement): Promise<RemoteUpload> {

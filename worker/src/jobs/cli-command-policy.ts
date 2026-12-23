@@ -144,7 +144,12 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "history show",
   "history stats",
   "history sync",
-  // Files on the caller's machine; a job's own files reach the library by themselves.
+  // An account on a server; remote callers have multix_library and a job's own files are added
+  // by themselves.
+  "library status",
+  "library list",
+  "library get",
+  "library download",
   "library sync status",
   "library sync on",
   "library sync off",

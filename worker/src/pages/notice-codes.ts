@@ -63,6 +63,7 @@ const NOTICE_CODES = [
   "debug-off",
   "adjusted",
   "usage-deleted",
+  "library-added",
   ...WARNINGS,
 ] as const;
 

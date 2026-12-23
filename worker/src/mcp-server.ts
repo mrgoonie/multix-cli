@@ -13,7 +13,8 @@
  * the server's review store, multix_model_review writes team and public
  * catalogue reviews and notes (reviews/review-tool.ts). multix_presets keeps
  * the caller's model presets, which multix_run applies when a run names no
- * model (presets/).
+ * model (presets/). multix_library and multix_library_manage read and add to
+ * the caller's media library (library/), where this server has one.
  */
 
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
@@ -24,6 +25,8 @@ import { type Env, limitsFrom, secretValues } from "./config.js";
 import { type EventsContext, registerEventMethods } from "./events/events-methods.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
+import { LibraryError, type LibraryErrorCode } from "./library/library-errors.js";
+import { type LibraryToolsContext, registerLibraryTools } from "./library/library-tools.js";
 import type { PresetStore } from "./presets/preset-store.js";
 import { registerPresetsTool } from "./presets/presets-tool.js";
 import { logEvent, sanitizeText } from "./redaction.js";
@@ -61,12 +64,27 @@ export interface ServerDeps {
   reviews?: ReviewsContext;
   /** The caller's model presets; multix_presets only when present, and multix_run then applies them. */
   presets?: PresetStore;
+  /** The caller's media library; its two tools only when present. */
+  library?: LibraryToolsContext;
 }
 
 function ok(payload: Record<string, unknown>): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(payload) }],
     structuredContent: payload,
+  };
+}
+
+/** Library failures clear on their own (or by waiting) only for these codes. */
+const RETRYABLE_LIBRARY_ERRORS = new Set<LibraryErrorCode>(["busy", "storage_error"]);
+
+/** The library's own code, the same one its REST API answers with. */
+function libraryError({ code, message }: LibraryError): CallToolResult {
+  const retryable = RETRYABLE_LIBRARY_ERRORS.has(code);
+  return {
+    isError: true,
+    content: [{ type: "text", text: message }],
+    structuredContent: { error: { code, message, retryable, hint: message } },
   };
 }
 
@@ -119,7 +137,7 @@ async function runTool(
     return ok(payload);
   } catch (error) {
     const secrets = secretValues(env);
-    const expected = error instanceof MultixError;
+    const expected = error instanceof MultixError || error instanceof LibraryError;
     const raw = error instanceof Error ? error.message : String(error);
     const message = sanitizeText(raw, secrets);
     logEvent(expected ? "warn" : "error", "tool_call", {
@@ -130,6 +148,7 @@ async function runTool(
       error: error instanceof Error ? error.name : "unknown",
       detail: message,
     });
+    if (error instanceof LibraryError) return libraryError(error);
     return toolError(expected ? message : "Internal error while running the tool");
   }
 }
@@ -162,6 +181,11 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
   );
   if (deps.presets) {
     registerPresetsTool(server, deps.presets, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+  }
+  if (deps.library) {
+    registerLibraryTools(server, deps.library, (tool, fields, body) =>
       runTool(env, tool, fields, body),
     );
   }

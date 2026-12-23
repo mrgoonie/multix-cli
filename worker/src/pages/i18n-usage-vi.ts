@@ -6,6 +6,7 @@ export const USAGE_VI: UsageMessages = {
   nav: {
     label: "Mức sử dụng",
     overview: "Tổng quan",
+    library: "Thư viện media",
     usage: "Sử dụng & chi phí",
     budgets: "Ngân sách",
     traces: "Lượt chạy",
@@ -403,6 +404,7 @@ export const USAGE_VI: UsageMessages = {
       "provider_key.": "Khóa nhà cung cấp",
       "api_key.": "Khóa API",
       "storage.": "Lưu trữ",
+      "library.": "Thư viện media",
       "budget.": "Ngân sách",
       "usage.": "Nhập, xuất, điều chỉnh mức sử dụng",
       "balances.": "Số dư",

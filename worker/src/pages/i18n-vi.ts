@@ -2,6 +2,7 @@
 
 import { escapeHtml } from "../http-responses.js";
 import type { Messages } from "./i18n-en.js";
+import { LIBRARY_VI } from "./i18n-library-vi.js";
 import { USAGE_VI } from "./i18n-usage-vi.js";
 
 /** Thời hạn link theo đơn vị nguyên lớn nhất, ví dụ "7 ngày" hoặc "90 phút". */
@@ -380,6 +381,7 @@ export const VI: Messages = {
       `Tài khoản GitHub ${login} không có trong danh sách truy cập của server này.`,
   },
   usage: USAGE_VI,
+  library: LIBRARY_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
@@ -390,6 +392,7 @@ export const VI: Messages = {
     "debug-on": "Đã bật ghi log gỡ lỗi trong 7 ngày.",
     "debug-off": "Đã tắt ghi log gỡ lỗi và xóa các log đã giữ.",
     adjusted: "Đã thêm điều chỉnh.",
+    "library-added": "Đã thêm file vào thư viện.",
     "usage-deleted": "Đã xóa dữ liệu sử dụng.",
     "usage-not-confirmed": "Chưa xóa gì: hãy đánh dấu ô xác nhận trước.",
     saved: "Đã lưu khóa.",

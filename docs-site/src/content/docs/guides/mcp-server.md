@@ -26,6 +26,8 @@ does not change how `multix` behaves on your machine.
 | `multix_job_cancel` | Stop a running job and its container. |
 | `multix_presets` | Your [model presets](/guides/model-presets/) on this server: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` uses the default preset's model when a command takes `--model` and you pass none. |
 | `multix_usage` | Read-only summary of your [usage, costs and budgets](/guides/usage-and-budgets/): run counts, known and unknown cost, durations, top models and providers, budget spend and forecast. Listed with the job tools. |
+| `multix_library` | Your [media library](/guides/media-library/), read-only: `status`, `list` (with filters and pages), `get`, `download` (a fresh link) and `upload_status`. A refusal has the same `error.code` as the REST API. |
+| `multix_library_manage` | Add files to the library: `start_upload`, `renew_upload`, `finish_upload`, and `add_older_files` for jobs that ran before the library existed. It never deletes. |
 | `multix_skills` | Read-only access to the [skills catalogue](#skills): `search` for a skill, `get` its entry, `read` one of its text files. |
 | `multix_skills_manage` | [Author your own skills](#author-your-own-skills): drafts, publishing, revisions, settings and team sharing. It never runs a skill. |
 | `multix_workflow` | [Skill workflows](#skill-workflows): `describe`, `run`, `status`, `cancel` and `list` runs of a skill's `multix.workflow.json`. It cannot authorize a workflow. |
@@ -34,7 +36,8 @@ does not change how `multix` behaves on your machine.
 `multix_job_status` and `multix_job_cancel` appear only when the Worker has its job bindings
 (`MULTIX_JOBS` and `MULTIX_JOB_QUOTA`, see [Deploy](#deploy)). `multix_skills_manage` and
 `multix_workflow` appear only when the Worker has the `MULTIX_SKILLS` binding; a workflow run also
-needs the job bindings. `multix_model_review` appears only with the `MULTIX_REVIEWS` binding.
+needs the job bindings. `multix_model_review` appears only with the `MULTIX_REVIEWS` binding, and the two library tools
+only while the server has a media library.
 
 ## Running CLI commands
 

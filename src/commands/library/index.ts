@@ -1,15 +1,19 @@
 /**
  * `multix library`: files in the media library of an account on a multix
- * server. `upload` sends files you name; `sync` (off unless turned on) sends
+ * server. `status`, `list`, `get` and `download` answer with the server's own
+ * ids, cursors and error codes. `upload` sends files you name; `sync` (off unless turned on) sends
  * the outputs of local runs.
  */
 
+import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import type { Command } from "commander";
 import { historyEnabled, parseSince } from "../../agent/history-store.js";
 import { run } from "../../agent/run-state.js";
-import { ValidationError } from "../../core/errors.js";
+import { ProviderError, ValidationError } from "../../core/errors.js";
+import { downloadToFile, maxDownloadBytes } from "../../core/http-client.js";
+import { resolveOutputDir } from "../../core/output-dir.js";
 import { type LocalFile, describeFile, uploadLocalFile } from "../../media-library/file-upload.js";
 import {
   requireApiKey,
@@ -17,7 +21,7 @@ import {
   syncCandidates,
   syncOutputs,
 } from "../../media-library/output-sync.js";
-import { RemoteLibrary } from "../../media-library/remote-library.js";
+import { type LibraryAsset, RemoteLibrary } from "../../media-library/remote-library.js";
 import {
   type SyncProfile,
   readProfiles,
@@ -88,6 +92,76 @@ async function upload(
     if (!run.json) console.log(`${asset.ref}  ${file.path}${sent ? "" : " (already there)"}`);
   }
   if (run.json) console.log(JSON.stringify({ dry_run: false, files: uploaded }));
+}
+
+async function status(opts: ServerOptions): Promise<void> {
+  const library = connect(opts, "library:read");
+  const answer = await library.status();
+  const { storage, assets, indexing } = answer;
+  print(answer, [
+    storage.configured
+      ? `${assets.total} file(s) in the library of ${library.url}; bucket ${storage.bucket}.`
+      : `No bucket is connected yet. Add one at ${library.url}/dashboard`,
+    ...(indexing.pending_jobs ? [`${indexing.pending_jobs} job(s) still being added.`] : []),
+  ]);
+}
+
+const assetLine = (a: LibraryAsset): string =>
+  `${a.id}  ${a.created_at.slice(0, 16).replace("T", " ")}  ${a.kind}  ${megabytes(a.bytes)}  ${a.name}${a.status === "ready" ? "" : `  (${a.status})`}`;
+
+interface ListOptions extends ServerOptions {
+  search?: string;
+  kind?: string;
+  source?: string;
+  provider?: string;
+  project?: string;
+  job?: string;
+  limit?: string;
+  cursor?: string;
+}
+
+async function list(opts: ListOptions): Promise<void> {
+  const { url: _url, search: q, job: job_id, ...filter } = opts;
+  const page = await connect(opts, "library:read").list({ ...filter, q, job_id });
+  print(page, [
+    ...(page.assets.length ? page.assets.map(assetLine) : ["No files."]),
+    ...(page.next_cursor ? [`More: add --cursor ${page.next_cursor}`] : []),
+  ]);
+}
+
+async function get(id: string, opts: ServerOptions): Promise<void> {
+  const asset = await connect(opts, "library:read").asset(id);
+  print(asset, [JSON.stringify(asset, null, 2)]);
+}
+
+/** Its name in the output directory, with a part of its id when that name is taken. */
+function freePath(asset: LibraryAsset): string {
+  // The name comes from the server: only its last part, so the file stays in that directory.
+  const { name, ext } = path.parse(asset.name);
+  const file = path.join(resolveOutputDir(), `${name}${ext}`);
+  return existsSync(file) ? path.join(path.dirname(file), `${name}-${asset.id}${ext}`) : file;
+}
+
+async function download(
+  id: string,
+  opts: ServerOptions & { output?: string; link?: boolean; expires?: string },
+): Promise<void> {
+  const library = connect(opts, "library:read");
+  const link = await library.link(id, opts.expires);
+  if (opts.link) {
+    print(link, [link.url]);
+    return;
+  }
+  const { asset } = link;
+  const file = opts.output ?? freePath(asset);
+  const { bytes } = await downloadToFile(link.url, { dest: file, maxBytes: maxDownloadBytes() });
+  if (bytes !== asset.bytes) {
+    throw new ProviderError(
+      `${file} has ${bytes} bytes instead of ${asset.bytes}; download it again`,
+      "multix",
+    );
+  }
+  print({ asset, path: file }, [`Saved: ${file}`]);
 }
 
 function profileView(profile: SyncProfile) {
@@ -193,8 +267,40 @@ export function registerLibraryCommands(program: Command): void {
   const library = program
     .command("library")
     .description(
-      "Media library of your account on a multix server: upload files and sync local outputs. Key: MULTIX_API_KEY",
+      "Media library of your account on a multix server: find, download, upload files and sync local outputs. Key: MULTIX_API_KEY",
     );
+
+  library
+    .command("status", { isDefault: true })
+    .description("Show whether a bucket is connected, how many files there are, and limits")
+    .option(...URL_OPTION)
+    .action(status);
+  library
+    .command("list")
+    .description("List or search files, newest first")
+    .option(...URL_OPTION)
+    .option("-q, --search <words>", "Words in the file name")
+    .option("--kind <kind>", "image, video, audio, document, model (3D) or other")
+    .option("--source <source>", "generated, synced or uploaded")
+    .option("--provider <name>", "Provider that made the file")
+    .option("--project <label>", "Project label")
+    .option("--job <id>", "Files of one server job")
+    .option("--limit <n>", "Files per page, 1-100 (default 50)")
+    .option("--cursor <cursor>", "next_cursor of the previous page")
+    .action(list);
+  library
+    .command("get <id>")
+    .description("Show one file by id (med_…) or reference (multix://media/med_…)")
+    .option(...URL_OPTION)
+    .action(get);
+  library
+    .command("download <id>")
+    .description("Save a file from the library, or print a fresh link to it")
+    .option(...URL_OPTION)
+    .option("--output <path>", "Where to save it (default: its name in the output directory)")
+    .option("--link", "Print a link instead; anyone who has it can open the file until it expires")
+    .option("--expires <seconds>", "With --link: how long it works, 60-604800 (default 3600)")
+    .action(download);
 
   library
     .command("upload <files...>")

@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { LIBRARY_EN } from "./i18n-library-en.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
 
@@ -388,6 +389,7 @@ export const EN = {
       `The GitHub account ${login} is not on this server's access list.`,
   },
   usage: USAGE_EN,
+  library: LIBRARY_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
     "balances-failed": "Balances could not be refreshed. Try again later.",
@@ -398,6 +400,7 @@ export const EN = {
     "debug-on": "Debug capture is on for 7 days.",
     "debug-off": "Debug capture is off and kept logs were deleted.",
     adjusted: "Adjustment added.",
+    "library-added": "File added to your library.",
     "usage-deleted": "Usage records deleted.",
     "usage-not-confirmed": "Nothing was deleted: tick the confirmation first.",
     saved: "Key saved.",
