@@ -16,10 +16,10 @@ số liệu khớp nhau.
 | Tab | Nội dung |
 |---|---|
 | Tổng quan | 30 ngày gần nhất: chi phí đã biết, lượt chưa rõ chi phí và chưa chắc tính phí, tỷ lệ thành công, thời gian chạy, model và nhà cung cấp dùng nhiều nhất, ngân sách, số dư nhà cung cấp và tình trạng ghi nhận kết quả. |
-| Sử dụng & chi phí | Cùng các số liệu đó cho khoảng thời gian và múi giờ bất kỳ, lọc theo nhà cung cấp, model, tác vụ, lệnh, nguồn, trạng thái, client hoặc dự án, kèm bảng phân tích, danh sách lượt chạy và xuất CSV hoặc JSON. |
+| Sử dụng & chi phí | Cùng các số liệu đó cho khoảng thời gian và múi giờ bất kỳ, lọc theo nhà cung cấp, model, tác vụ, cảnh, lệnh, nguồn, trạng thái, client hoặc dự án, kèm bảng phân tích, danh sách lượt chạy và xuất CSV hoặc JSON. |
 | Ngân sách | Các giới hạn chi tiêu và công tắc ghi log gỡ lỗi. |
-| Lượt chạy | Chi tiết một lượt chạy: thời gian chờ, nạp đầu vào, chạy lệnh và tải lên, số request tới nhà cung cấp, báo giá trước khi chạy, chi phí và nguồn của chi phí. |
-| Hoạt động | Đăng nhập, client đã kết nối, thay đổi key, lưu trữ và ngân sách, các lần nhập, xuất và xóa dữ liệu. |
+| Lượt chạy | Chi tiết một lượt chạy: thời gian chờ, nạp đầu vào, chạy lệnh và tải lên, lúc gửi, chờ kết quả và tải xuống từ nhà cung cấp, báo giá trước khi chạy, chi phí và nguồn của chi phí. |
+| Hoạt động | Job đã bắt đầu và kết thúc, file job đã lưu, đăng nhập, client đã kết nối, thay đổi key, lưu trữ và ngân sách, các lần nhập, xuất và xóa dữ liệu. |
 
 ## Chi phí được tính thế nào
 
@@ -37,9 +37,19 @@ số liệu khớp nhau.
   chi phí.
 - Credit hiển thị theo từng nhà cung cấp và không bao giờ cộng gộp giữa các nhà
   cung cấp.
+- Các bảng phân tích cho biết chi phí trên mỗi đầu ra của từng tác vụ và từng
+  cảnh. Chỉ lượt `multix scene render` chạy cho đúng một cảnh (`--scene <id>`)
+  mới có cảnh. Các lệnh khác không cho biết chúng phục vụ cảnh nào: hãy dùng một
+  [dự án](#dự-án-và-client) cho mỗi cảnh để theo dõi chi phí.
 
 Để ghi khoản hoàn tiền, chỉnh sửa hoặc số tiền trên hóa đơn, mở lượt chạy trong
-tab **Lượt chạy** và dùng mục **Điều chỉnh**. Bản ghi gốc được giữ nguyên.
+tab **Lượt chạy** và dùng mục **Điều chỉnh**. Bản ghi gốc được giữ nguyên. Số
+tiền hóa đơn ghi trên lượt hỏi trạng thái hoặc lượt tải kết quả là số tiền của cả
+thao tác, nên nó thay chi phí của các lượt còn lại.
+
+Các bước với nhà cung cấp trong dòng thời gian do chính lệnh ghi lại. Chúng không
+có ở lượt chạy của phiên bản multix cũ và ở job bị dừng trước khi kịp ghi. Lệnh
+nhận kết quả theo luồng không có bước tải xuống riêng.
 
 ## Ngân sách
 
@@ -67,8 +77,9 @@ Những điều ngân sách chặn không làm được:
 - Ước tính không phải lúc nào cũng là mức trần. Khi nhà cung cấp tính cao hơn
   ước tính, giới hạn có thể bị vượt đúng phần chênh đó. Chi tiết lượt chạy cho
   biết báo giá có phải mức trần đã được chứng minh hay không.
-- Job không biết giá bị từ chối theo mặc định. Bạn có thể đặt số tiền giữ cho
-  mỗi job như vậy, hoặc chọn cho phép chúng.
+- Job không biết giá bị từ chối theo mặc định, kể cả khi bạn đổi một ngân sách
+  chỉ cảnh báo sang chặn. Bạn có thể đặt số tiền giữ cho mỗi job như vậy, hoặc
+  chọn cho phép chúng.
 - Ngân sách theo model chỉ áp dụng cho job có nêu tên model.
 
 Khi không truy cập được sổ ghi, tài khoản có ngân sách ở chế độ chặn nhận `503`
@@ -94,11 +105,14 @@ multix history sync --dry-run            # số lượng và một bản ghi m�
 multix history sync --since 7d --project website
 ```
 
-Lệnh này gửi thời điểm, thời lượng, lệnh, nhà cung cấp, model, trạng thái, kích
-thước đầu ra, mức sử dụng và chi phí từ
+Lệnh này gửi thời điểm, thời lượng, lệnh, nhà cung cấp, model, trạng thái, id
+cảnh, kích thước đầu ra, mức sử dụng và chi phí từ
 [ledger lịch sử chạy](/vi/reference/for-ai-agents/) trên máy. Lệnh không gửi tham
 số, prompt, đường dẫn hay nội dung lỗi. Mỗi lượt chạy có khóa là id lịch sử của
-nó, nên bạn có thể chạy lại lệnh an toàn. Với server của riêng bạn, truyền
+nó, nên bạn có thể chạy lại lệnh an toàn. Lượt chạy bắt đầu hoặc kết thúc muộn hơn
+hiện tại quá một giờ bị từ chối. Lượt đồng bộ có thể làm tăng chi phí của job mà
+server này đã chạy, nhưng không bao giờ làm giảm chi phí đó hay giải phóng khoản
+ngân sách đang giữ cho job. Với server của riêng bạn, truyền
 `--url <origin>` hoặc đặt `MULTIX_REMOTE_URL`. Cả hai biến được đọc từ shell hoặc
 `~/.multix/.env`, không bao giờ từ `.env` của project.
 
@@ -137,7 +151,7 @@ hiện có không có scope nào như vậy: hãy tạo key mới.
 | Scope | Cho phép |
 |---|---|
 | `usage` | Đọc mức sử dụng, ngân sách, hoạt động và số dư, và xuất dữ liệu. |
-| `usage:import` | Chỉ `POST /usage/import`, route mà `multix history sync` dùng. |
+| `usage:import` | Chỉ `POST /usage/import`, route mà `multix history sync` dùng. Key này chỉ thêm lượt chạy, không giảm được chi phí của job mà server đã ghi. |
 | `usage:manage` | Thay đổi ngân sách, thêm điều chỉnh, làm mới số dư và xóa dữ liệu sử dụng. |
 
 Đừng trao `usage:manage` cho agent đang bị ngân sách giới hạn chi tiêu: có scope

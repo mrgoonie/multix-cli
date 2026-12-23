@@ -47,7 +47,7 @@ import {
   getFile,
   getInteraction,
 } from "./client.js";
-import { listGeminiKeys, withGeminiKey } from "./key-pool.js";
+import { requireGeminiKeys, withGeminiKey } from "./key-pool.js";
 import { INLINE_MAX_BYTES, uploadLocalFile } from "./local-files.js";
 import {
   type Interaction,
@@ -250,12 +250,7 @@ export async function findInteractionKey(
 ): Promise<GeminiKeyChoice & { interaction: Interaction }> {
   const { timeoutMs = DOWNLOAD_TIMEOUT_MS, env = process.env, kind = OMNI_INTERACTION } = opts;
   const id = assertInteractionId(interactionId);
-  const keys = listGeminiKeys(env);
-  if (keys.length === 0) {
-    throw new ConfigError(
-      "GEMINI_API_KEY is not set. Get one at https://aistudio.google.com/apikey",
-    );
-  }
+  const keys = requireGeminiKeys(env);
   let lastError: unknown;
   for (const key of keys) {
     try {

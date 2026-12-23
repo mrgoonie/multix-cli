@@ -49,7 +49,7 @@ trong `security`.
 | Scope | Cho phép |
 |---|---|
 | `account` | `/provider-keys`, `/storage` và `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` và `/events` (tiêu credit provider). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` và `/events` (tiêu credit provider). |
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
@@ -108,6 +108,8 @@ Mọi path đều tương đối với `/api/v1`.
 | `DELETE` | `/storage` | Xóa cấu hình lưu trữ. |
 | `GET` | `/catalog[?group=&task=&model=]` | Các lệnh CLI server chạy được; cùng payload và bộ lọc với `multix_catalog`. |
 | `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=`), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
+| `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Các model media mà fal, Atlas Cloud và WaveSpeedAI đang niêm yết, và multix có chạy được không; cùng payload với `multix_model_discovery`. `view` là `models` (mặc định), `schema` (kèm `model`), `changes` hoặc `sources`. `503` `unavailable` khi chưa từng đọc được danh sách nào. Xem [Khám phá model provider đang niêm yết](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết). |
+| `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: kiểm tra input theo schema của model. Miễn phí, không khởi chạy job; `valid: false` liệt kê các lỗi. |
 | `POST` | `/model-reviews` | Lưu [review team hoặc public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering (một review cho mỗi offering và use case); cùng các trường với `multix_model_review`. |
 | `PATCH`, `DELETE` | `/model-reviews/{id}` | Sửa (`null` xóa một trường) hoặc xóa review của chính bạn; review của người khác trả về `404`. |
 | `POST` | `/model-notes` | Thêm ghi chú use case team hoặc public (`201`). |
@@ -119,7 +121,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
 | `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`), không bao giờ có chính key. |
 | `DELETE` | `/api-keys/{id}` | Thu hồi một API key. Một key có thể tự thu hồi chính nó. |
-| `GET` | `/usage/summary` | [Mức sử dụng](/vi/guides/usage-and-budgets/) của một khoảng thời gian: tổng, chuỗi theo thời gian và phân tích. Bộ lọc: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `source`, `status`, `q`. |
+| `GET` | `/usage/summary` | [Mức sử dụng](/vi/guides/usage-and-budgets/) của một khoảng thời gian: tổng, chuỗi theo thời gian và phân tích. Bộ lọc: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
 | `GET` | `/usage/events`, `/usage/events/{id}` | Các lượt chạy đã ghi, mới nhất trước, và một lượt chạy kèm thời gian từng bước và điều chỉnh. |
 | `POST` | `/usage/events/{id}/adjustments` | Ghi khoản hoàn tiền, chỉnh sửa hoặc số tiền trên hóa đơn của một lượt chạy. |
 | `GET` | `/usage/export` | Các lượt chạy theo bộ lọc dưới dạng CSV hoặc JSON (tối đa 10.000). |
@@ -556,7 +558,7 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 
 | Mã HTTP | `code` | Khi nào |
 |---|---|---|
-| `400` | `bad_request` | JSON, trường hoặc giá trị không hợp lệ, tên provider key không hợp lệ, hoặc lệnh, option hay input mà `multix_run` sẽ từ chối. |
+| `400` | `bad_request` | JSON, trường hoặc giá trị không hợp lệ, tên provider key không hợp lệ, hoặc lệnh, option hay input mà `multix_run` sẽ từ chối. Khi bị từ chối vì ngân sách, lỗi có thêm `error.reason`: `BUDGET_REQUIRED`, `BUDGET_UNPROVEN` hoặc `BUDGET_EXCEEDED` ([ý nghĩa](/vi/guides/mcp-server/)). |
 | `401` | `unauthorized` | Thiếu API key, sai định dạng, không tồn tại hoặc đã bị thu hồi. |
 | `402` | `budget_exceeded` | `POST /jobs` bị từ chối trước khi chạy: một [ngân sách](/vi/guides/usage-and-budgets/#ngân-sách) ở chế độ chặn sẽ bị vượt, hoặc không định giá được job. |
 | `403` | `forbidden` | Tài khoản không còn trong danh sách được phép đăng nhập, hoặc lần chạy workflow không có quyền khớp. |

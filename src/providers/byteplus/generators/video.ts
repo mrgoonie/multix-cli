@@ -5,13 +5,12 @@
  *
  * Param encoding:
  *   - flags (default): append `--rs 1080p --dur 8 --rt 16:9 ...` inside content[0].text
- *   - structured: emit top-level `parameters` object
+ *   - structured: the request fields `resolution`, `ratio`, `duration`, ...
  * Audio is always the top-level `generate_audio` field.
  */
 
 import { ProviderJobFailedError } from "../../../core/errors.js";
 import { downloadFile } from "../../../core/http-client.js";
-import { type ResolvedImage, refUrl } from "../../../core/image-input.js";
 import type { Logger } from "../../../core/logger.js";
 import { failureReason, poll, toPollJobError } from "../../leonardo/poll.js";
 import type { BytePlusClient } from "../client.js";
@@ -34,7 +33,6 @@ export interface BuildVideoBodyOptions {
   seed?: number;
   negativePrompt?: string;
   cameraFixed?: boolean;
-  imageInputs?: ResolvedImage[];
   references?: ResolvedRef[];
   paramsMode?: VideoParamsMode;
 }
@@ -51,32 +49,21 @@ function buildFlagSuffix(opts: BuildVideoBodyOptions): string {
 
 export function buildVideoTaskBody(opts: BuildVideoBodyOptions): VideoTaskRequest {
   const mode = opts.paramsMode ?? bytePlusVideoParamsMode();
-  const text =
-    mode === "flags"
-      ? `${opts.prompt}${buildFlagSuffix(opts)}${opts.negativePrompt ? ` negative: "${opts.negativePrompt}"` : ""}`
-      : opts.prompt;
+  // The API has no negative prompt field, so it is part of the text in both modes.
+  const negative = opts.negativePrompt ? ` negative: "${opts.negativePrompt}"` : "";
+  const text = `${opts.prompt}${mode === "flags" ? buildFlagSuffix(opts) : ""}${negative}`;
 
   const content: VideoContentItem[] = [{ type: "text", text }];
 
-  for (const img of opts.imageInputs ?? []) {
-    content.push({ type: "image_url", image_url: { url: refUrl(img) } });
-  }
   for (const ref of opts.references ?? []) {
+    // BytePlus reads `role` beside the media object, not inside it.
+    const role = ref.role ? { role: ref.role } : {};
     if (ref.kind === "image") {
-      content.push({
-        type: "image_url",
-        image_url: { url: ref.url, ...(ref.role ? { role: ref.role } : {}) },
-      });
+      content.push({ type: "image_url", image_url: { url: ref.url }, ...role });
     } else if (ref.kind === "video") {
-      content.push({
-        type: "video_url",
-        video_url: { url: ref.url, ...(ref.role ? { role: ref.role } : {}) },
-      });
+      content.push({ type: "video_url", video_url: { url: ref.url }, ...role });
     } else {
-      content.push({
-        type: "audio_url",
-        audio_url: { url: ref.url, ...(ref.role ? { role: ref.role } : {}) },
-      });
+      content.push({ type: "audio_url", audio_url: { url: ref.url }, ...role });
     }
   }
 
@@ -85,15 +72,11 @@ export function buildVideoTaskBody(opts: BuildVideoBodyOptions): VideoTaskReques
   if (opts.audio !== undefined) body.generate_audio = opts.audio;
 
   if (mode === "structured") {
-    body.parameters = {
-      ...(opts.resolution ? { resolution: opts.resolution } : {}),
-      ...(opts.duration !== undefined ? { duration: opts.duration } : {}),
-      ...(opts.aspectRatio ? { aspect_ratio: opts.aspectRatio } : {}),
-      ...(opts.audio !== undefined ? { audio: opts.audio } : {}),
-      ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
-      ...(opts.negativePrompt ? { negative_prompt: opts.negativePrompt } : {}),
-      ...(opts.cameraFixed !== undefined ? { camera_fixed: opts.cameraFixed } : {}),
-    };
+    if (opts.resolution) body.resolution = opts.resolution;
+    if (opts.aspectRatio) body.ratio = opts.aspectRatio;
+    if (opts.duration !== undefined) body.duration = opts.duration;
+    if (opts.seed !== undefined) body.seed = opts.seed;
+    if (opts.cameraFixed !== undefined) body.camera_fixed = opts.cameraFixed;
   }
 
   return body;

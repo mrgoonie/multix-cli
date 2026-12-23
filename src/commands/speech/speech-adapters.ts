@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { envDefault } from "../../core/env-default.js";
-import { ConfigError, ProviderError } from "../../core/errors.js";
+import { ProviderError } from "../../core/errors.js";
 import type { Logger } from "../../core/logger.js";
 import { atlasDefaultModel, requireAtlasKey } from "../../providers/atlascloud/commands/env.js";
 import { runGenerationCommand } from "../../providers/atlascloud/commands/generation-command.js";
@@ -32,7 +32,7 @@ import {
   type FishTtsModel,
 } from "../../providers/fish/models.js";
 import { generateGeminiSpeech } from "../../providers/gemini/generators/speech.js";
-import { listGeminiKeys } from "../../providers/gemini/key-pool.js";
+import { requireGeminiKeys } from "../../providers/gemini/key-pool.js";
 import { getDefaultModel } from "../../providers/gemini/models.js";
 import type { TtsOutputFormat } from "../../providers/gemini/voices.js";
 import { requireMinimaxKey } from "../../providers/minimax/client.js";
@@ -91,13 +91,7 @@ const ELEVENLABS_FORMAT: Readonly<Record<string, string>> = {
 
 const gemini: SpeechAdapter = {
   defaultModel: () => getDefaultModel("generate-speech"),
-  requireKey() {
-    if (listGeminiKeys().length === 0) {
-      throw new ConfigError(
-        "GEMINI_API_KEY is not set. Get one at https://aistudio.google.com/apikey",
-      );
-    }
-  },
+  requireKey: () => void requireGeminiKeys(),
   async generate(route, input, ctx) {
     const result = await generateGeminiSpeech({
       text: input.text,

@@ -24,6 +24,16 @@ export interface WavePrediction {
   timings?: unknown;
 }
 
+/** One entry of GET /models; every field is untrusted until read by a caller that checks it. */
+export interface WaveListedModel {
+  model_id?: unknown;
+  name?: unknown;
+  base_price?: unknown;
+  description?: unknown;
+  type?: unknown;
+  api_schema?: unknown;
+}
+
 /** Prediction IDs are used in API paths and output file names. */
 export const WAVE_PREDICTION_ID = /^[a-zA-Z0-9_-]{1,150}$/;
 interface WaveEnvelope<T> {
@@ -49,6 +59,7 @@ export class WaveSpeedClient {
     suffix: string,
     method: "GET" | "POST",
     body?: object,
+    limits: { timeoutMs?: number; maxBytes?: number } = {},
   ): Promise<WaveEnvelope<T> | undefined> {
     const url = `${this.baseUrl.replace(/\/$/, "")}/${suffix.replace(/^\//, "")}`;
     return fetchJson<WaveEnvelope<T> | undefined>({
@@ -57,9 +68,23 @@ export class WaveSpeedClient {
       body,
       headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json" },
       fetch: this.fetcher,
-      timeoutMs: 60_000,
-      maxBytes: 2 * 1024 * 1024,
+      timeoutMs: limits.timeoutMs ?? 60_000,
+      maxBytes: limits.maxBytes ?? 2 * 1024 * 1024,
     });
+  }
+
+  /**
+   * Every model WaveSpeedAI serves, with its input schema (GET /models, free;
+   * https://wavespeed.ai/docs/docs-common-api/models). One response, no paging.
+   */
+  async listModels(): Promise<WaveListedModel[]> {
+    const res = await this.send<WaveListedModel[]>("models", "GET", undefined, {
+      maxBytes: 40 * 1024 * 1024,
+    });
+    if (res?.code !== 200 || !Array.isArray(res.data)) {
+      throw new ProviderError("WaveSpeedAI model list has no data list", "wavespeed");
+    }
+    return res.data;
   }
 
   private async request<T>(suffix: string, method: "GET" | "POST", body?: object): Promise<T> {

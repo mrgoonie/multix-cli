@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.4](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.3...v1.37.0-beta.4) (2026-12-23)
+
+
+### Fixed
+
+* **fal:** price Meshy 7.5 runs before they start and separate budget errors ([cbc56fa](https://github.com/mrgoonie/multix-cli/commit/cbc56faf0e99468e12f584936e560cc050b4aeb0))
+
+## [1.37.0-beta.3](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.2...v1.37.0-beta.3) (2026-12-23)
+
+
+### Fixed
+
+* **byteplus:** match the ModelArk request shape for Seedance roles and structured settings ([c08ce97](https://github.com/mrgoonie/multix-cli/commit/c08ce970cafb0c2b2146fdeaf5fd541f6971d17c))
+
+## [1.37.0-beta.2](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.1...v1.37.0-beta.2) (2026-12-23)
+
+
+### Fixed
+
+* **atlas:** match generated preview filenames to image bytes ([cc9455e](https://github.com/mrgoonie/multix-cli/commit/cc9455e62a3d73d06f9cb9bfbdb621e6eeb91116))
+
+## [1.37.0-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta...v1.37.0-beta.1) (2026-12-23)
+
+
+### Fixed
+
+* **cli:** let --dry-run work without a provider key ([b754dc2](https://github.com/mrgoonie/multix-cli/commit/b754dc2210b1a422045436ddf8b9599b22abdb21))
+
+## [1.37.0-beta](https://github.com/mrgoonie/multix-cli/compare/v1.36.1-beta...v1.37.0-beta) (2026-12-23)
+
+
+### Added
+
+* **catalog:** discover provider models with schemas, run states and change records ([7a9e143](https://github.com/mrgoonie/multix-cli/commit/7a9e143b12a80403db9b25d681b3e8838d53b869))
+
 ## [1.36.1-beta](https://github.com/mrgoonie/multix-cli/compare/v1.36.0...v1.36.1-beta) (2026-12-23)
 
 

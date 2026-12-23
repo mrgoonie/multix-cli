@@ -74,7 +74,15 @@ export class LedgerStore {
     );
   }
 
-  /** Decide which run of an operation carries its cost and credits. Order of arrival does not matter. */
+  /**
+   * Decide which run of an operation carries its cost and credits. Order of
+   * arrival does not matter.
+   *
+   * Imported runs (`cli`) are the caller's word: a key that may only import
+   * must not lower what this server recorded. So a figure from an imported
+   * read can only raise the cost of an operation this server submitted, never
+   * frees its hold, and never moves a cost off a run the server recorded.
+   */
   reconcile(operationId: string | null): void {
     if (!operationId) return;
     const rows = this.sql.exec<EventRow>(
@@ -86,45 +94,144 @@ export class LedgerStore {
     charges.forEach((row, i) => {
       if (row.attempt !== i + 1) this.update(row.id, { attempt: i + 1 });
     });
-    const reads = rows.filter((r) => r.op_role === "observation");
-    const latest = (key: "reported_cost_usd" | "reported_credits") =>
-      reads
-        .filter((r) => r[key] !== null)
-        .sort((a, b) => (b.finished_at ?? b.started_at) - (a.finished_at ?? a.started_at))[0];
-    const billed = rows.find((r) => r.provenance === "billed");
+    this.reconcileCost(rows, charges);
+    this.reconcileCredits(rows, charges);
+  }
 
-    const cost = latest("reported_cost_usd");
-    if (cost) {
-      const carrier = billed ?? charges[0] ?? cost;
-      for (const row of rows) {
-        if (row.provenance === "billed") continue;
-        const carries = row.id === carrier.id;
-        this.update(row.id, {
-          actual_cost_usd: carries ? cost.reported_cost_usd : null,
-          estimated_cost_usd: null,
-          rate_source: null,
-          rate_version: null,
-          rate_effective: null,
-          provenance: carries || row.reported_cost_usd !== null ? "provider_reported" : "unknown",
-          charge_state:
-            row.op_role === "charge" && row.charge_state === "uncertain"
-              ? "charged"
-              : row.charge_state,
-          counted_elsewhere: carries ? 0 : 1,
-        });
-        this.setReservation(row.id, "settled");
-      }
+  private reconcileCost(rows: EventRow[], charges: EventRow[]): void {
+    const ownRead = latestRead(rows.filter(isOwn), "reported_cost_usd");
+    const ownCharge = charges.find(isOwn);
+    // An amount entered on a run that did not start the work is for the whole operation.
+    const billed = rows.filter((r) => r.provenance === "billed");
+    if (billed.some((r) => r.op_role !== "charge")) {
+      this.carryOn(rows, this.lastBilled(rows) ?? (billed[0] as EventRow), null);
+      return;
     }
-    const credits = latest("reported_credits");
-    if (credits) {
-      const carrier = charges[0] ?? credits;
+    const importedRead = latestRead(
+      rows.filter((r) => !isOwn(r)),
+      "reported_cost_usd",
+    );
+    const read = ownRead ?? (ownCharge ? undefined : importedRead);
+    if (read) {
+      this.carryOn(
+        rows.filter((r) => r.provenance !== "billed"),
+        billed.length ? null : (ownCharge ?? ownRead ?? charges[0] ?? read),
+        read.reported_cost_usd,
+      );
+    } else if (importedRead && ownCharge) {
+      this.raiseFromImport(rows, billed.length > 0);
+    }
+  }
+
+  /** `carrier` keeps the operation's cost (`usd`, or its own when null); every other row keeps none. */
+  private carryOn(rows: EventRow[], carrier: EventRow | null, usd: number | null): void {
+    for (const row of rows) {
+      const carries = row.id === carrier?.id;
+      if (carries && usd === null) continue;
+      this.update(row.id, {
+        actual_cost_usd: carries ? usd : null,
+        ...NO_ESTIMATE,
+        provenance:
+          row.provenance === "billed"
+            ? "billed"
+            : carries || row.reported_cost_usd !== null
+              ? "provider_reported"
+              : "unknown",
+        charge_state:
+          row.op_role === "charge" && row.charge_state === "uncertain"
+            ? "charged"
+            : row.charge_state,
+        counted_elsewhere: carries ? 0 : 1,
+      });
+      this.setReservation(row.id, "settled");
+    }
+  }
+
+  /** The run of the operation that got a billed amount last. */
+  private lastBilled(rows: EventRow[]): EventRow | undefined {
+    const last = this.sql.exec<{ event_id: string }>(
+      `SELECT a.event_id FROM adjustments a JOIN usage_events e ON e.id = a.event_id
+       WHERE a.kind = 'billed' AND e.operation_id = ? ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1`,
+      rows[0]?.operation_id ?? null,
+    )[0];
+    return rows.find((r) => r.id === last?.event_id);
+  }
+
+  /**
+   * An imported read of an operation this server submitted. A figure above
+   * what the server knows is added to its first run; any hold stays, less
+   * that cost (BudgetEngine.status), until the provider or the owner settles it.
+   */
+  private raiseFromImport(rows: EventRow[], billed: boolean): void {
+    const own = rows.filter((r) => isOwn(r) && r.op_role === "charge");
+    const costOf = (r: EventRow) => r.actual_cost_usd ?? r.estimated_cost_usd ?? 0;
+    const known = round6(own.reduce((sum, r) => sum + costOf(r), 0));
+    const claimed = round6(
+      Math.max(
+        ...rows
+          .filter((r) => !isOwn(r) && r.op_role === "observation")
+          .map((r) => r.reported_cost_usd ?? 0),
+      ),
+    );
+    const covers = !billed && claimed > 0 && claimed >= known;
+    const carrier = own[0] as EventRow;
+    if (covers && claimed > known) {
+      this.update(carrier.id, {
+        actual_cost_usd: round6(costOf(carrier) + claimed - known),
+        ...NO_ESTIMATE,
+        provenance: "provider_reported",
+        charge_state: "charged",
+      });
+    }
+    for (const row of rows) {
+      if (isOwn(row) || row.provenance === "billed") continue;
+      if (row.op_role !== "observation" && !covers) continue;
+      this.update(row.id, { actual_cost_usd: null, ...NO_ESTIMATE, counted_elsewhere: 1 });
+    }
+  }
+
+  private reconcileCredits(rows: EventRow[], charges: EventRow[]): void {
+    const own = rows.filter(isOwn);
+    const ownRead = latestRead(own, "reported_credits");
+    const ownKnown = own.some((r) => r.reported_credits !== null);
+    const imported = rows.filter((r) => !isOwn(r));
+    const read = ownRead ?? (ownKnown ? undefined : latestRead(imported, "reported_credits"));
+    if (read) {
+      const carrier = own.find((r) => r.op_role === "charge") ?? ownRead ?? charges[0] ?? read;
       for (const row of rows) {
         const carries = row.id === carrier.id;
         this.update(row.id, {
-          credits: carries ? credits.reported_credits : null,
+          credits: carries ? read.reported_credits : null,
           credits_unit: carries ? row.provider : null,
         });
       }
+      return;
+    }
+    if (!ownKnown) return;
+    for (const row of imported) {
+      if (row.op_role === "observation") this.update(row.id, { credits: null, credits_unit: null });
     }
   }
+}
+
+const NO_ESTIMATE = {
+  estimated_cost_usd: null,
+  rate_source: null,
+  rate_version: null,
+  rate_effective: null,
+} as const;
+
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** Recorded by this server, not uploaded by a client. */
+const isOwn = (row: EventRow) => row.source !== "cli";
+
+/** The status read that reported the figure last. */
+function latestRead(
+  rows: EventRow[],
+  key: "reported_cost_usd" | "reported_credits",
+): EventRow | undefined {
+  return rows
+    .filter((r) => r.op_role === "observation" && r[key] !== null)
+    .sort((a, b) => (b.finished_at ?? b.started_at) - (a.finished_at ?? a.started_at))[0];
 }

@@ -7,11 +7,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveKey } from "../../core/env-loader.js";
-import { ConfigError, ProviderError } from "../../core/errors.js";
+import { ProviderError } from "../../core/errors.js";
 import { fetchBytes, httpJson } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
 import { getOutputDir } from "../../core/output-dir.js";
 import { outputStamp } from "../../core/output-name.js";
+import { requireKey } from "../../core/required-key.js";
 import { isImagesEndpointRequired, requestOpenRouterImages } from "./images-endpoint.js";
 import {
   buildOpenRouterHeaders,
@@ -30,13 +31,11 @@ export function isOpenRouterModel(model: string): boolean {
 
 /** Resolve OPENROUTER_API_KEY or throw. */
 export function requireOpenRouterKey(): string {
-  const key = resolveKey("OPENROUTER_API_KEY");
-  if (!key) {
-    throw new ConfigError(
-      "OPENROUTER_API_KEY is not set. Get one at https://openrouter.ai/settings/keys",
-    );
-  }
-  return key;
+  return requireKey(
+    "OPENROUTER_API_KEY",
+    resolveKey("OPENROUTER_API_KEY"),
+    "OPENROUTER_API_KEY is not set. Get one at https://openrouter.ai/settings/keys",
+  );
 }
 
 export interface GeneratePayload {

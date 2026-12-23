@@ -86,6 +86,7 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   "api-keys": "account",
   catalog: "jobs",
   "model-catalog": "jobs",
+  "model-discovery": "jobs",
   "model-reviews": "jobs",
   "model-notes": "jobs",
   jobs: "jobs",
