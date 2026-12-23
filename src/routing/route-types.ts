@@ -50,6 +50,8 @@ export interface RouteConfig {
 /** What one provider run needs: the JSON body and the fields that upload a local file. */
 export interface RouteBody {
   input: Record<string, unknown>;
+  /** Atlas Cloud's endpoint for the model, so a run needs no model list to find it. */
+  endpoint?: "image" | "video";
   files?: Record<string, string>;
 }
 

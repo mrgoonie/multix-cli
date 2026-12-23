@@ -127,6 +127,7 @@ export function routeArgs(
 ): string[] {
   const has = (flag: string) => target.options.some((o) => o.long === flag);
   const out = [candidate.model, "--input", JSON.stringify(body.input)];
+  if (body.endpoint) out.push("--type", body.endpoint);
   for (const [field, file] of Object.entries(body.files ?? {})) {
     out.push("--file", `${field}=${file}`);
   }
@@ -194,12 +195,15 @@ export function attemptOf(
 ): RouteAttempt {
   const e = child.envelope;
   const receipt = compactReceipt(e?.cost);
+  // A finished run says so in its envelope and hands over a file or the provider's
+  // answer; a process that just ended (even with status 0) has proven neither.
+  const done = e?.ok === true && (e.outputs.length > 0 || e.data !== undefined);
   return {
     attempt,
     offering: candidate.offering,
     provider: candidate.provider,
     model: candidate.model,
-    state: e?.ok && child.exitCode === 0 ? "succeeded" : "failed",
+    state: done && child.exitCode === 0 ? "succeeded" : "failed",
     ...(e?.history_id ? { run_id: e.history_id } : {}),
     ...(e?.provider_ids?.length ? { provider_ids: e.provider_ids } : {}),
     ...(e?.error
@@ -210,7 +214,7 @@ export function attemptOf(
             ...(e.error.http_status ? { http_status: e.error.http_status } : {}),
           },
         }
-      : e?.ok
+      : done
         ? {}
         : { error: { code: "UNKNOWN", message: "The attempt gave no readable result" } }),
     ...(receipt

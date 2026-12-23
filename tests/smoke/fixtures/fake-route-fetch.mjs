@@ -21,6 +21,11 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.startsWith("https://queue.fal.run/")) {
     if (method === "POST") {
       if (mode === "refused") return json({ detail: "This field is not accepted" }, 422);
+      // The attempt's process ends with status 0 and prints no result.
+      if (mode === "silent") process.reallyExit(0);
+      // The attempt's process ends with status 0 before fal answered.
+      if (mode === "exit") process.exit(0);
+      if (mode === "gone") process.reallyExit(0);
       if (mode === "timeout") throw new TypeError("fetch failed: socket hang up");
       return json({
         request_id: "req-1",
@@ -38,6 +43,10 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.startsWith("https://api.wavespeed.ai/")) {
     if (method === "POST") return json({ code: 200, data: { id: "wave-1", status: "created" } });
     return json({ code: 200, data: { id: "wave-1", status: "completed", outputs: [asset] } });
+  }
+  // Atlas Cloud refuses a submit; its model list falls through to the error below.
+  if (url.startsWith("https://api.atlascloud.ai/api/v1/model/generate")) {
+    return json({ code: 401, msg: "invalid key" }, 401);
   }
   throw new TypeError(`fetch failed: unexpected ${url}`);
 };

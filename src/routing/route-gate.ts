@@ -1,8 +1,8 @@
 /**
  * The fallback gate (runtime-neutral): after one attempt of a routed run,
  * may the next route be tried? Only when it is proven that the attempt bought
- * nothing: no request left, or the provider refused every request that could
- * start paid work. A timeout, a lost answer, a job that was accepted and then
+ * nothing: no request that could start paid work was sent, or the provider
+ * refused every one. A timeout, a lost answer, a job that was accepted and then
  * failed, or a charge multix cannot read all stop the run: trying elsewhere
  * could pay twice. The gate never decides on a guess; a missing receipt stops.
  */
@@ -63,12 +63,28 @@ const RETRYABLE_ELSEWHERE: ReadonlySet<string> = new Set([
   "PROVIDER_REJECTED",
 ]);
 
+/**
+ * Failures that leave a submit in doubt, but prove nothing more than a
+ * provider out of reach when no submit was sent.
+ */
+const RETRYABLE_UNSENT: ReadonlySet<string> = new Set([
+  "NETWORK_ERROR",
+  "PROVIDER_UNAVAILABLE",
+  "TIMEOUT",
+]);
+
 /** What one finished attempt proved about money, and whether the next route may run. */
 export function judgeAttempt(attempt: RouteAttempt): AttemptVerdict {
   const receipt = attempt.receipt;
   const source = receipt?.actual_source;
   const settled = receipt?.status === "settled";
-  const nothing = settled && (source === "no_request" || source === "refused");
+  // A failed run whose requests only read (a model list, a schema) submitted nothing.
+  const unsent =
+    (settled && source === "no_request") ||
+    (attempt.state === "failed" &&
+      receipt?.role === "observation" &&
+      receipt.actual_usd === undefined);
+  const nothing = unsent || (settled && source === "refused");
   const amount =
     !nothing && (settled || receipt?.status === "computed") && receipt?.actual_usd !== undefined
       ? receipt.actual_usd
@@ -98,7 +114,7 @@ export function judgeAttempt(attempt: RouteAttempt): AttemptVerdict {
     return stop("The provider charged this failed run; multix does not buy it a second time.");
   }
   const code = attempt.error?.code ?? "UNKNOWN";
-  if (!RETRYABLE_ELSEWHERE.has(code)) {
+  if (!RETRYABLE_ELSEWHERE.has(code) && !(unsent && RETRYABLE_UNSENT.has(code))) {
     return stop(`${code} is not a reason to try another provider.`);
   }
   if (source === "refused") {
@@ -121,7 +137,7 @@ export function judgeAttempt(attempt: RouteAttempt): AttemptVerdict {
     reason:
       source === "refused"
         ? "The provider refused the request, so nothing was bought."
-        : "Nothing was sent to the provider.",
+        : "Nothing was submitted to the provider.",
   };
 }
 

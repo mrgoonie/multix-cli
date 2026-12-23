@@ -102,6 +102,8 @@ function route(
       const m = media(mediaFields(req));
       return {
         input: present({ ...fields(req, config), ...m.body }),
+        // Atlas Cloud serves its 3D models from the image endpoint.
+        ...(provider === "atlas" ? { endpoint: task === "3d" ? "image" : "video" } : {}),
         ...(Object.keys(m.files).length ? { files: m.files } : {}),
       };
     },

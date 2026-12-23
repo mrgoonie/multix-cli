@@ -240,6 +240,27 @@ describe("multix_route_run", () => {
     expect(JSON.stringify(r)).not.toContain(KEYS.FAL_KEY);
   });
 
+  it("names the Atlas Cloud endpoint, so the job needs no model list to start", async () => {
+    const { jobs, specs } = setup();
+    jobs.keys = { ...KEYS, ATLASCLOUD_API_KEY: "atlas-secret-value-123456789" };
+    const e = env({
+      ATLASCLOUD_API_KEY: "atlas-secret-value-123456789",
+      MULTIX_MCP_UNCAPPED_SPEND: "allow",
+    });
+    const args = { providers: ["atlas"], cost_policy: "estimate" };
+    const { structuredContent: r } = await run(args, jobs, e);
+    expect(specs.get(r.job_id)?.argv).toEqual(expect.arrayContaining(["atlas", "--type=image"]));
+  });
+
+  it("falls back when the first job failed before it submitted anything", async () => {
+    const { jobs, started } = setup({
+      fal: { errorCode: "NETWORK_ERROR", cost: cost({ role: "observation", status: "unknown" }) },
+    });
+    const { structuredContent: r } = await run({ fallback: true }, jobs);
+    expect(started()).toEqual(["fal", "wavespeed"]);
+    expect(r.routing.attempts[0].verdict).toMatchObject({ charge: "none", committed_usd: 0 });
+  });
+
   it("does not try another provider without the opt-in", async () => {
     const { jobs, started } = setup({ fal: REFUSED });
     const { structuredContent: r } = await run({}, jobs);

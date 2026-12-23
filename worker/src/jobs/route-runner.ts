@@ -218,7 +218,10 @@ export function prepareRoute(
     {
       command: candidate.command,
       args: [candidate.model],
-      options: { input: JSON.stringify(body.input) },
+      options: {
+        input: JSON.stringify(body.input),
+        ...(body.endpoint ? { type: body.endpoint } : {}),
+      },
     },
     limits,
   );

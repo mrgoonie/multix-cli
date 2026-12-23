@@ -101,7 +101,7 @@ Route tiếp theo chỉ được thử khi chứng minh được lần thử tr�
 
 | Điều đã xảy ra | Thử route tiếp theo |
 |---|---|
-| Chưa gửi gì (thiếu key hoặc key sai được phát hiện trước request) | có |
+| Chưa submit gì (thiếu key hoặc key sai, hoặc chỉ có các lần đọc miễn phí như danh sách model không trả lời) | có |
 | Provider từ chối lúc gửi với mã trạng thái từ chối có trong tài liệu (quota, rate limit, không có model, input bị từ chối) | có |
 | Prompt bị từ chối vì lý do an toàn | không |
 | Timeout, mất kết nối, hoặc HTTP 5xx lúc gửi | không: job có thể đã tồn tại |

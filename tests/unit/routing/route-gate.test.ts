@@ -89,6 +89,29 @@ describe("fallback gate", () => {
     expect(committedUsd([failed])).toBeNull();
   });
 
+  it("treats a failed run that only read as unsubmitted, whatever stopped it", () => {
+    const read = { operation_id: "op", role: "observation", status: "unknown" } as const;
+    for (const code of ["PROVIDER_UNAVAILABLE", "NETWORK_ERROR", "TIMEOUT", "INVALID_KEY"]) {
+      const failed = attempt({ error: { code }, receipt: read });
+      expect(judgeAttempt(failed)).toMatchObject({ charge: "none", committed_usd: 0 });
+      expect(nextStep(plan, [failed], LIMITS), code).toMatchObject({
+        run: true,
+        offering: plan.order[1],
+        remaining_usd: 1,
+      });
+      // The same failure with a request that can bill on record stays in doubt.
+      const sent = attempt({ error: { code }, receipt: { ...read, role: "charge" } });
+      expect(nextStep(plan, [sent], LIMITS).run, code).toBe(false);
+    }
+    // Nothing was bought, but another provider would refuse the same input.
+    const input = attempt({ error: { code: "INVALID_INPUT" }, receipt: read });
+    expect(judgeAttempt(input)).toMatchObject({ charge: "none", may_fall_back: false });
+    // Reads of a run that is still going, or that carry a charge, prove nothing.
+    expect(judgeAttempt(attempt({ state: "running", receipt: read })).charge).toBe("unresolved");
+    const billed = { ...read, status: "settled" as const, actual_usd: 0.2 };
+    expect(judgeAttempt(attempt({ receipt: billed }))).toMatchObject({ committed_usd: 0.2 });
+  });
+
   it("stops after a charged failure and counts it toward the cap", () => {
     const charged = attempt({
       receipt: { ...REFUSED, actual_usd: 0.3, actual_source: "provider_reported" },

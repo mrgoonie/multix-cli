@@ -139,6 +139,43 @@ describe("provider routing (smoke)", { timeout: 60_000 }, () => {
     },
   );
 
+  it.each(["exit", "gone"])(
+    "reports an attempt that ended without a result as failed (%s)",
+    async (mode) => {
+      const r = await cli(FALLBACK, { FAKE_FAL: mode });
+      expect(r.exitCode).not.toBe(0);
+      expect(submits()).toEqual([FAL_SUBMIT]);
+      const { ok, routing, error } = r.json();
+      expect(ok).toBe(false);
+      expect(error).toMatchObject({ retryable: false });
+      expect(routing.outcome).toMatchObject({
+        attempts: [{ state: "failed", verdict: { charge: "unresolved", may_fall_back: false } }],
+        committed_usd: null,
+      });
+    },
+  );
+
+  it("starts an Atlas Cloud route without its model list, and tries the next one after a refusal", async () => {
+    const r = await cli(
+      [
+        ...["generate", "video", "a cat", "--model", "kling-v3-pro", "--duration", "5"],
+        ...["--route", "priority", "--route-providers", "atlas,fal", "--route-fallback"],
+        ...["--cost-policy", "estimate", "--max-cost", "3", "--json"],
+      ],
+      { ATLASCLOUD_API_KEY: KEY, FAKE_FAL: "refused" },
+    );
+    const { routing } = r.json();
+    expect(submits()).toEqual([
+      "POST https://api.atlascloud.ai/api/v1/model/generateVideo",
+      "POST https://queue.fal.run/fal-ai/kling-video/v3/pro/text-to-video",
+    ]);
+    expect(routing.outcome.attempts[0]).toMatchObject({
+      provider: "atlas",
+      error: { code: "INVALID_KEY" },
+      verdict: { charge: "none", may_fall_back: true },
+    });
+  });
+
   it.each([
     ["the switch is off", FALLBACK, { MULTIX_ROUTE_FALLBACK: "" }, "CONFIG_ERROR"],
     [

@@ -99,7 +99,7 @@ The next route is tried only when the last attempt provably bought nothing:
 
 | What happened | Next route |
 |---|---|
-| Nothing was sent (a missing or invalid key found before the request) | yes |
+| Nothing was submitted (a missing or invalid key, or only free reads such as a model list that did not answer) | yes |
 | The provider refused the submit with a documented refusal status (quota, rate limit, model not found, rejected input) | yes |
 | The prompt was refused for safety | no |
 | Timeout, dropped connection, or HTTP 5xx on the submit | no: the job may exist |
