@@ -23,6 +23,7 @@ import {
   type BudgetPeriod,
   type BudgetScope,
   type BudgetStatus,
+  type SpendLimit,
   type UnknownPricePolicy,
 } from "./usage-types.js";
 import { isDateMs } from "./usage-values.js";
@@ -222,6 +223,11 @@ function covers(budget: Budget, job: JobScope): boolean {
   }
 }
 
+/** In place of a budget id, for a refusal by a limit that came with the run. */
+export const LIMIT_ID = "limit";
+/** Less than the smallest amount that is counted. */
+const ROUNDING = 1e-9;
+
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
 export type PreflightResult =
@@ -330,9 +336,8 @@ export class BudgetEngine {
     );
   }
 
-  status(budget: Budget, at = this.now()): BudgetStatus {
-    const window = budgetWindow(budget, at);
-    const scope = scopeClause(budget);
+  /** What the events that match `where` cost, and what is held for them. */
+  private spent(where: string, params: SqlValue[]) {
     const row = this.sql.exec<{
       actual: number | null;
       estimated: number | null;
@@ -350,15 +355,42 @@ export class BudgetEngine {
                ELSE 0 END) AS held,
          sum(CASE WHEN e.actual_cost_usd IS NULL AND e.estimated_cost_usd IS NULL AND e.counted_elsewhere = 0 AND e.charge_state IN ('charged', 'uncertain') THEN 1 ELSE 0 END) AS unknown_runs
        FROM usage_events e
-       WHERE e.started_at >= ? AND e.started_at < ? AND ${scope.sql}`,
-      window.start,
-      window.end,
-      ...scope.params,
+       WHERE ${where}`,
+      ...params,
     )[0];
     const actualUsd = round((row?.actual ?? 0) + (row?.adj ?? 0));
     const estimatedUsd = round(row?.estimated ?? 0);
     const heldUsd = round(row?.held ?? 0);
-    const committedUsd = round(actualUsd + estimatedUsd + heldUsd);
+    return {
+      actualUsd,
+      estimatedUsd,
+      heldUsd,
+      committedUsd: round(actualUsd + estimatedUsd + heldUsd),
+      unknownRuns: Number(row?.unknown_runs ?? 0),
+    };
+  }
+
+  /** What counts against a limit now: what its runs cost and what is held for them. */
+  committed({ covers }: SpendLimit): number {
+    const { committedUsd } =
+      "traceId" in covers
+        ? this.spent("e.started_at >= ? AND e.trace_id = ?", [covers.from, covers.traceId])
+        : this.spent("e.started_at >= ? AND e.command IN (SELECT value FROM json_each(?))", [
+            covers.from,
+            JSON.stringify(covers.commands),
+          ]);
+    return committedUsd;
+  }
+
+  status(budget: Budget, at = this.now()): BudgetStatus {
+    const window = budgetWindow(budget, at);
+    const scope = scopeClause(budget);
+    const spent = this.spent(`e.started_at >= ? AND e.started_at < ? AND ${scope.sql}`, [
+      window.start,
+      window.end,
+      ...scope.params,
+    ]);
+    const { committedUsd } = spent;
     const elapsed = Math.min(at, window.end) - window.start;
     const forecastUsd =
       at >= window.start && at < window.end
@@ -374,11 +406,7 @@ export class BudgetEngine {
     return {
       budget,
       window,
-      actualUsd,
-      estimatedUsd,
-      heldUsd,
-      committedUsd,
-      unknownRuns: Number(row?.unknown_runs ?? 0),
+      ...spent,
       percent: Math.round((committedUsd / budget.limitUsd) * 1000) / 10,
       forecastUsd,
       crossed,
@@ -394,7 +422,25 @@ export class BudgetEngine {
    * Call inside a transaction, after the job's `submitted` event exists so
    * the hold is counted against it.
    */
-  preflight(jobId: string, job: JobScope, holdUsd: number | null, at: number): PreflightResult {
+  preflight(
+    jobId: string,
+    job: JobScope,
+    holdUsd: number | null,
+    at: number,
+    limits: SpendLimit[] = [],
+  ): PreflightResult {
+    for (const limit of limits) {
+      const refused = { ok: false, budgetId: LIMIT_ID } as const;
+      if (holdUsd === null) {
+        const message = `The ${limit.name} cannot be kept for a run without a known price.`;
+        return { ...refused, reason: "unknown_price", message };
+      }
+      const committed = this.committed(limit);
+      if (committed + holdUsd > limit.limitUsd + ROUNDING) {
+        const message = `The ${limit.name} would be exceeded: $${committed.toFixed(4)} of $${limit.limitUsd.toFixed(2)} is committed, and this run may cost up to $${holdUsd.toFixed(4)}.`;
+        return { ...refused, reason: "over_budget", message };
+      }
+    }
     const covering = this.list().filter((b) => {
       if (!covers(b, job)) return false;
       const w = budgetWindow(b, at);
