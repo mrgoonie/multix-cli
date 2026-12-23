@@ -70,13 +70,18 @@
  * Every authenticated request checks the key, the per-account rate limit
  * shared with /mcp, the sign-in allowlist and then the key's scopes
  * (accounts/api-key-scopes.ts): POST /workflow-authorizations needs
- * `workflows:authorize`, which no key holds unless it was chosen at creation. Failed authentication is rate
+ * `workflows:authorize` and the usage ledger its own scopes, which no key
+ * holds unless they were chosen at creation. Failed authentication is rate
  * limited per IP.
  */
 
 import { toolEnvFor } from "../accounts/account-store.js";
 import { accountAllowed } from "../accounts/allowlist.js";
-import { UNMAPPED_RESOURCE_SCOPE, requiredScope } from "../accounts/api-key-scopes.js";
+import {
+  UNMAPPED_RESOURCE_SCOPE,
+  USAGE_RESOURCES,
+  requiredScope,
+} from "../accounts/api-key-scopes.js";
 import { ApiKeyStore } from "../accounts/api-key-store.js";
 import { type AppContext, type AppDeps, usageLedgerFor } from "../app-context.js";
 import { limitsFrom, secretValues, serverSettings } from "../config.js";
@@ -324,8 +329,6 @@ async function route(
 
   throw new ApiError(404, "not_found", "Not found");
 }
-
-const USAGE_RESOURCES = new Set(["usage", "budgets", "activities", "balances"]);
 
 async function routeUsage(
   app: AppContext,

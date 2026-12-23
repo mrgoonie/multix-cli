@@ -11,10 +11,11 @@
  *
  * When a job has ended and its CLI process has exited (`onFinal`, once per
  * job; a canceled job keeps its slots until its CLI is gone) its account and
- * server slots are given back and its lifecycle events are published to the
- * owner's AccountEvents object. A failure there is logged (identifiers only)
- * and never crashes the server: slot leases free a slot that was not given
- * back. At start-up the executor records jobs left running by the previous
+ * server slots are given back, its lifecycle events are published to the
+ * owner's AccountEvents object and its completion consumers (the usage
+ * ledger, src/jobs/job-completion.ts) get their records. A failure there is
+ * logged (identifiers only) and never crashes the server: the executor calls
+ * the hook again later, and every receiver ignores a repeat. At start-up the executor records jobs left running by the previous
  * process as interrupted, never running them again, then every job slot
  * left behind (account and server-wide) is cleared, because no job of this
  * executor is running yet.
@@ -45,6 +46,7 @@ import {
   SLOTS_KEY,
   durableJobQuota,
 } from "../src/jobs/account-job-quota.js";
+import { completionRecords, deliverCompletion } from "../src/jobs/job-completion.js";
 import type { JobSpec, JobView } from "../src/jobs/job-protocol.js";
 import type { JobContainerStub, JobNamespace } from "../src/jobs/job-store.js";
 import { logEvent } from "../src/redaction.js";
@@ -225,11 +227,27 @@ export async function startLocalJobs(
       // The slot lease frees it later.
       logEvent("warn", "job_slot_release_failed", { job: jobId, error: errorName(error) });
     }
+    let undelivered = false;
     try {
       await publish(owner, jobEvents({ jobId, command: owner.command }, view));
     } catch (error) {
+      undelivered = true;
       logEvent("warn", "job_events_publish_failed", { job: jobId, error: errorName(error) });
     }
+    for (const [consumer, record] of completionRecords(env, { jobId, ...owner, view })) {
+      try {
+        await deliverCompletion(env, consumer, record);
+      } catch (error) {
+        undelivered = true;
+        logEvent("warn", "job_completion_failed", {
+          consumer,
+          job: jobId,
+          error: errorName(error),
+        });
+      }
+    }
+    // The executor keeps the job marked and calls again.
+    if (undelivered) throw new Error("final hook incomplete");
   }
 
   const executor = (await createLocalExecutor({
@@ -242,7 +260,7 @@ export async function startLocalJobs(
     onFinal: (jobId: string, view: object, owner: JobOwner) => {
       const done = finalHook(jobId, view as JobView, owner);
       finals.add(done);
-      done.finally(() => finals.delete(done));
+      done.finally(() => finals.delete(done)).catch(() => undefined);
       return done;
     },
   })) as unknown as LocalExecutor;

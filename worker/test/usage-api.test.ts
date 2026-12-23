@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_API_KEY_SCOPES } from "../src/accounts/api-key-scopes.js";
 import type { CliImportEntry } from "../src/usage/usage-types.js";
 import { fakeNamespace, fakeQuotaNamespace } from "./fake-job-bindings.js";
 import { jsonResponse, route } from "./helpers.js";
@@ -24,13 +25,20 @@ const GEMINI_KEY = "AIza-gemini-secret-value-1234";
 
 const body = (response: Response): Promise<Json> => response.json();
 
-async function createApiKey(browser: Browser, name = "ci"): Promise<string> {
+const USAGE_SCOPES = ["usage", "usage:import", "usage:manage"] as const;
+
+async function createApiKey(
+  browser: Browser,
+  name = "ci",
+  scopes: readonly string[] = [...DEFAULT_API_KEY_SCOPES, ...USAGE_SCOPES],
+): Promise<string> {
   const dashboard = await (await browser.request("/dashboard")).text();
-  const created = await browser.post("/dashboard/api-keys", {
-    csrf: hiddenField(dashboard, "csrf"),
-    name,
-    intent: "create",
-  });
+  const created = await browser.post("/dashboard/api-keys", [
+    ["csrf", hiddenField(dashboard, "csrf")],
+    ["name", name],
+    ["intent", "create"],
+    ...scopes.map((scope): [string, string] => ["scope", scope]),
+  ]);
   const match = /id="new-api-key-value" readonly value="(mxk_[A-Za-z0-9_-]{43})"/.exec(
     await created.text(),
   );
@@ -256,7 +264,7 @@ describe("usage reads", () => {
 
   it("answers 503 when the server keeps no usage ledger", async () => {
     const { a } = await setup({ MULTIX_USAGE: undefined });
-    for (const path of ["/usage/summary", "/budgets", "/activities", "/rate-card", "/balances"]) {
+    for (const path of ["/usage/summary", "/budgets", "/activities", "/balances"]) {
       const response = await api(a.browser, a.key, path);
       expect(response.status, path).toBe(503);
       expect(await body(response)).toMatchObject({ error: { code: "unavailable" } });
@@ -273,7 +281,7 @@ describe("usage reads", () => {
   });
 });
 
-describe("budgets, activities, rate card", () => {
+describe("budgets and activities", () => {
   it("creates, lists, changes and deletes budgets", async () => {
     const { usage, a } = await setup();
     const created = await post(a.browser, a.key, "/budgets", {
@@ -360,28 +368,6 @@ describe("budgets, activities, rate card", () => {
     const revoked = await usage.service("gh-1").activities({ kind: "api_key.revoked" });
     expect(revoked.items[0]).toMatchObject({ target: a.keyId, actor: `api_key:${a.keyId}` });
   });
-
-  it("replaces and reads the rate card", async () => {
-    const { a } = await setup();
-    expect(await body(await api(a.browser, a.key, "/rate-card"))).toEqual({ entries: [] });
-    const entries = [
-      {
-        provider: "gemini",
-        model: "*",
-        unit: "output",
-        usd: 0.039,
-        effectiveFrom: "2026-10-01",
-        version: "pricing page",
-      },
-    ];
-    const put = await post(a.browser, a.key, "/rate-card", { entries }, "PUT");
-    expect(put.status).toBe(200);
-    expect((await body(put)).entries).toMatchObject(entries);
-    expect((await body(await api(a.browser, a.key, "/rate-card"))).entries).toHaveLength(1);
-    const bad = await post(a.browser, a.key, "/rate-card", { entries: [{ provider: "x" }] }, "PUT");
-    expect(bad.status).toBe(400);
-    expect((await post(a.browser, a.key, "/rate-card", {}, "PUT")).status).toBe(400);
-  });
 });
 
 describe("balances", () => {
@@ -420,6 +406,40 @@ describe("balances", () => {
       expect(activities).not.toContain(secret);
     }
     expect(activities).toContain("balances.refreshed");
+  });
+});
+
+describe("API key scopes", () => {
+  it("gives a default key no usage access, and each usage scope only its own part", async () => {
+    const { a } = await setup();
+    const status = async (key: string, path: string, method = "GET", payload?: unknown) =>
+      (
+        await api(a.browser, key, path, {
+          method,
+          ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+        })
+      ).status;
+    const budget = { name: "b", scope: "account", period: "day", limitUsd: 1 };
+
+    const plain = await createApiKey(a.browser, "plain", DEFAULT_API_KEY_SCOPES);
+    for (const path of ["/usage/summary", "/budgets", "/activities", "/balances"]) {
+      expect(await status(plain, path), path).toBe(403);
+    }
+    expect(await status(plain, "/usage/import", "POST", { entries: [] })).toBe(403);
+
+    const reader = await createApiKey(a.browser, "reader", ["usage"]);
+    expect(await status(reader, "/usage/summary")).toBe(200);
+    expect(await status(reader, "/budgets", "POST", budget)).toBe(403);
+    expect(await status(reader, "/usage?confirm=delete-all-usage", "DELETE")).toBe(403);
+    expect(await status(reader, "/usage/import", "POST", { entries: [] })).toBe(403);
+
+    const sync = await createApiKey(a.browser, "sync", ["usage:import"]);
+    expect(await status(sync, "/usage/import", "POST", { entries: [entry()] })).toBe(200);
+    expect(await status(sync, "/usage/events")).toBe(403);
+
+    const manager = await createApiKey(a.browser, "manager", ["usage:manage"]);
+    expect(await status(manager, "/budgets", "POST", budget)).toBe(201);
+    expect(await status(manager, "/budgets")).toBe(403);
   });
 });
 
@@ -516,7 +536,7 @@ describe("REST jobs and the usage ledger", () => {
       name: "Hard cap",
       scope: "account",
       period: "month",
-      limitUsd: 1,
+      limitUsd: 0.01,
       mode: "block",
       unknownPrice: "block",
     });

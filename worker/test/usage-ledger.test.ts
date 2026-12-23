@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { RunCost, RunPrice } from "../src/usage/run-cost.js";
 import { UsageService } from "../src/usage/usage-service.js";
 import type {
   BeginInput,
@@ -18,6 +19,17 @@ function setup() {
   return { clock, sql, usage };
 }
 
+const NO_PRICE: RunPrice = { free: false, expectedUsd: null, holdUsd: null, upperBound: "none" };
+const quoted = (expectedUsd: number, holdUsd = expectedUsd): RunPrice => ({
+  free: false,
+  expectedUsd,
+  holdUsd,
+  upperBound: "estimated",
+  rateId: "gemini-image",
+  rateSource: "list_price",
+  rateDate: "2026-06-01",
+});
+
 let seq = 0;
 function jobId(): string {
   seq++;
@@ -33,6 +45,7 @@ function begin(usage: UsageService, at: number, over: Partial<BeginInput> = {}) 
     provider: "gemini",
     modelRequested: "gemini-3-pro-image",
     startedAt: at,
+    price: NO_PRICE,
     ...over,
   };
   return { input, result: usage.begin(input) };
@@ -119,44 +132,39 @@ describe("usage ledger: remote jobs", () => {
     expect(kpis.costPerSucceededRunUsd).toBeNull();
   });
 
-  it("estimates from the account rate card and labels the estimate", () => {
+  it("falls back to the price quoted before the run and labels it an estimate", () => {
     const { clock, usage } = setup();
-    const card = usage.replaceRateCard(
-      [
-        {
-          provider: "gemini",
-          model: "*",
-          unit: "output",
-          usd: 0.03,
-          effective_from: "2026-01-01",
-          version: "pricing 2026-01",
-        },
-        {
-          provider: "gemini",
-          model: "gemini-3-pro-image",
-          unit: "output",
-          usd: 0.05,
-          effective_from: "2026-06-01",
-        },
-      ],
-      "dashboard:gh-1",
-    );
-    expect(card.ok).toBe(true);
-    const { input } = begin(usage, clock.now());
+    const { input } = begin(usage, clock.now(), { price: quoted(0.05, 0.08) });
     const s = settled(input.jobId, clock.now() + 1000);
     if (s.run) s.run.usage = undefined;
     const event = usage.settle(s);
     expect(event).toMatchObject({
+      actualCostUsd: null,
       estimatedCostUsd: 0.05,
       provenance: "estimated",
-      rateSource: "account_rate_card",
+      rateSource: "list_price",
+      rateVersion: "gemini-image",
       rateEffective: "2026-06-01",
+      quote: { expectedUsd: 0.05, highUsd: 0.08, proven: false },
     });
     expect(usage.summary(month(clock)).kpis).toMatchObject({
       estimatedUsd: 0.05,
       actualUsd: 0,
       unknownCostRuns: 0,
     });
+  });
+
+  it("costs nothing for a command that cannot bill", () => {
+    const { clock, usage } = setup();
+    const { input } = begin(usage, clock.now(), {
+      command: "openrouter video-status",
+      provider: "openrouter",
+      price: { free: true, expectedUsd: 0, holdUsd: 0, upperBound: "proven" },
+    });
+    const s = settled(input.jobId, clock.now() + 1000);
+    if (s.run) s.run.usage = undefined;
+    expect(usage.settle(s)).toMatchObject({ chargeState: "no_charge", actualCostUsd: null });
+    expect(usage.summary(month(clock)).kpis.unknownCostRuns).toBe(0);
   });
 
   it("marks failures by whether the provider could have charged", () => {
@@ -215,6 +223,42 @@ describe("usage ledger: remote jobs", () => {
     expect(kpis.unknownCostRuns).toBe(2);
   });
 
+  it("keeps the hold when the start had no answer, and lets the job's own report win", () => {
+    const { clock, usage } = setup();
+    usage.createBudget(
+      { name: "cap", scope: "account", period: "day", limitUsd: 1, mode: "block" },
+      "t",
+    );
+    const { input } = begin(usage, clock.now(), { price: quoted(0.6) });
+    usage.hold(input.jobId, "START_UNCERTAIN", "no answer");
+    expect(usage.event(input.jobId)?.event).toMatchObject({
+      status: "submitted",
+      chargeState: "uncertain",
+      errorCode: "START_UNCERTAIN",
+    });
+    expect(usage.budgets()[0]?.heldUsd).toBe(0.6);
+    expect(begin(usage, clock.now(), { price: quoted(0.6) }).result.ok).toBe(false);
+    usage.settle(settled(input.jobId, clock.now() + 1000));
+    expect(usage.event(input.jobId)?.event).toMatchObject({
+      status: "succeeded",
+      errorCode: null,
+      actualCostUsd: 0.04,
+    });
+    expect(usage.budgets()[0]).toMatchObject({ heldUsd: 0, actualUsd: 0.04 });
+  });
+
+  it("does not let a late release or hold undo a finished job", () => {
+    const { clock, usage } = setup();
+    const { input } = begin(usage, clock.now());
+    usage.settle(settled(input.jobId, clock.now() + 1000));
+    usage.release(input.jobId, "SERVER_BUSY", "late");
+    usage.hold(input.jobId, "START_UNCERTAIN", "late");
+    expect(usage.event(input.jobId)?.event).toMatchObject({
+      status: "succeeded",
+      chargeState: "charged",
+    });
+  });
+
   it("releases a job that never started", () => {
     const { clock, usage } = setup();
     const { input } = begin(usage, clock.now());
@@ -245,18 +289,15 @@ describe("usage ledger: remote jobs", () => {
 describe("usage ledger: budgets", () => {
   it("blocks a job that would exceed a blocking budget and records why", () => {
     const { clock, usage } = setup();
-    usage.replaceRateCard(
-      [{ provider: "gemini", unit: "job", usd: 0.4, effective_from: "2026-01-01" }],
-      "t",
-    );
+    const price = quoted(0.3, 0.4);
     const created = usage.createBudget(
       { name: "Daily cap", scope: "account", period: "day", limitUsd: 1, mode: "block" },
       "dashboard:gh-1",
     );
     expect(created.ok).toBe(true);
-    const a = begin(usage, clock.now());
-    const b = begin(usage, clock.now());
-    const c = begin(usage, clock.now());
+    const a = begin(usage, clock.now(), { price });
+    const b = begin(usage, clock.now(), { price });
+    const c = begin(usage, clock.now(), { price });
     expect(a.result).toEqual({ ok: true, reservedUsd: 0.4 });
     expect(b.result).toEqual({ ok: true, reservedUsd: 0.4 });
     expect(c.result.ok).toBe(false);
@@ -282,7 +323,41 @@ describe("usage ledger: budgets", () => {
       outputs: [],
     });
     expect(usage.budgets()[0]).toMatchObject({ actualUsd: 0.04, heldUsd: 0, committedUsd: 0.04 });
-    expect(begin(usage, clock.now()).result.ok).toBe(true);
+    expect(begin(usage, clock.now(), { price }).result.ok).toBe(true);
+  });
+
+  it("refuses an unpriced job under a blocking budget by default, and allows it on request", () => {
+    const { clock, usage } = setup();
+    const budget = usage.createBudget(
+      { name: "cap", scope: "account", period: "day", limitUsd: 1, mode: "block" },
+      "t",
+    );
+    expect(budget).toMatchObject({ ok: true, value: { unknownPrice: "block" } });
+    expect(begin(usage, clock.now()).result).toMatchObject({ ok: false, reason: "unknown_price" });
+    usage.updateBudget(usage.budgets()[0]?.budget.id ?? "", { unknown_price: "allow" }, "t");
+    const { input, result } = begin(usage, clock.now());
+    expect(result.ok).toBe(true);
+    const s = settled(input.jobId, clock.now() + 1);
+    if (s.run) s.run.usage = undefined;
+    usage.settle(s);
+    expect(usage.budgets()[0]).toMatchObject({ unknownRuns: 1, committedUsd: 0 });
+  });
+
+  it("matches a task budget by task or command, and a model budget by the requested id", () => {
+    const { clock, usage } = setup();
+    for (const [scope, scopeValue] of [
+      ["task", "image"],
+      ["task", "gemini generate"],
+      ["model", "gemini-3-pro-image"],
+    ]) {
+      usage.createBudget({ name: scopeValue, scope, scopeValue, period: "day", limitUsd: 1 }, "t");
+    }
+    const { input } = begin(usage, clock.now(), { command: "gemini generate" });
+    const s = settled(input.jobId, clock.now() + 1);
+    // The provider answered with a dated id for the alias that was asked for.
+    if (s.run) s.run.model = "gemini-3-pro-image-20260801";
+    usage.settle(s);
+    expect(usage.budgets().map((b) => b.actualUsd)).toEqual([0.04, 0.04, 0.04]);
   });
 
   it("blocks jobs without a price only when the budget says so", () => {
@@ -339,14 +414,10 @@ describe("usage ledger: budgets", () => {
     ).toMatchObject({ ok: false });
   });
 
-  it("lets only one of two concurrent jobs take the last dollars", async () => {
+  it("never lets concurrent jobs reserve more than the limit", async () => {
     const clock = testClock();
     const { namespace } = memoryUsageNamespace(clock.now);
     const stub = namespace.getByName("gh-1");
-    await stub.replaceRateCard(
-      [{ provider: "gemini", unit: "job", usd: 0.6, effective_from: "2026-01-01" }],
-      "t",
-    );
     await stub.createBudget(
       { name: "cap", scope: "account", period: "day", limitUsd: 1, mode: "block" },
       "t",
@@ -356,10 +427,179 @@ describe("usage ledger: budgets", () => {
       source: "rest",
       command: "gemini image",
       provider: "gemini",
+      price: quoted(0.3),
       startedAt: clock.now(),
     });
-    const results = await Promise.all([stub.begin(make()), stub.begin(make())]);
-    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    const results = await Promise.all(Array.from({ length: 20 }, () => stub.begin(make())));
+    expect(results.filter((r) => r.ok)).toHaveLength(3);
+    expect((await stub.budgets())[0]?.heldUsd).toBeCloseTo(0.9);
+  });
+});
+
+describe("usage ledger: one operation, many runs", () => {
+  const receipt = (over: Partial<RunCost>): RunCost => ({
+    operation_id: "minimax:task-1",
+    role: "charge",
+    status: "unknown",
+    ...over,
+  });
+  /** One finished run of the operation, `minutes` after the start. */
+  function run(ctx: ReturnType<typeof setup>, minutes: number, cost: RunCost, over = {}) {
+    const at = ctx.clock.now() - HOUR + minutes * 60_000;
+    const { input } = begin(ctx.usage, at, {
+      command: cost.role === "charge" ? "minimax video" : "minimax status",
+      provider: "minimax",
+      ...over,
+    });
+    const s = settled(input.jobId, at + 1000);
+    if (s.run) Object.assign(s.run, { provider: "minimax", usage: undefined, cost });
+    return { id: input.jobId, settle: () => ctx.usage.settle(s) };
+  }
+
+  it("counts a submit, its polls and its download once, whatever order they arrive in", () => {
+    for (const order of [
+      [0, 1, 2],
+      [2, 1, 0],
+      [1, 0, 2],
+    ]) {
+      const ctx = setup();
+      const runs = [
+        run(ctx, 0, receipt({ role: "charge", status: "unknown", estimate_usd: 0.5 })),
+        run(ctx, 1, receipt({ role: "observation", status: "unknown" })),
+        run(ctx, 2, receipt({ role: "observation", status: "settled", actual_usd: 0.42 })),
+      ];
+      for (const i of order) runs[i]?.settle();
+      for (const i of order) runs[i]?.settle();
+      const { kpis } = ctx.usage.summary(month(ctx.clock));
+      expect(kpis, order.join()).toMatchObject({
+        jobs: 3,
+        actualUsd: 0.42,
+        estimatedUsd: 0,
+        unknownCostRuns: 0,
+        retries: 0,
+      });
+      expect(ctx.usage.event(runs[0]?.id ?? "")?.event).toMatchObject({
+        actualCostUsd: 0.42,
+        provenance: "provider_reported",
+        countedElsewhere: false,
+      });
+      expect(ctx.usage.event(runs[2]?.id ?? "")?.event.countedElsewhere).toBe(true);
+    }
+  });
+
+  it("takes the latest figure when several polls report one", () => {
+    const ctx = setup();
+    run(ctx, 0, receipt({})).settle();
+    run(ctx, 1, receipt({ role: "observation", status: "settled", actual_usd: 0.1 })).settle();
+    run(ctx, 2, receipt({ role: "observation", status: "settled", actual_usd: 0.3 })).settle();
+    expect(ctx.usage.summary(month(ctx.clock)).kpis.actualUsd).toBe(0.3);
+  });
+
+  it("adds a real resubmit and counts it as a retry", () => {
+    const ctx = setup();
+    const paid = { status: "settled", actual_usd: 0.2 } as const;
+    run(ctx, 0, receipt(paid)).settle();
+    run(ctx, 1, receipt(paid)).settle();
+    const { kpis } = ctx.usage.summary(month(ctx.clock));
+    expect(kpis).toMatchObject({ actualUsd: 0.4, retries: 1 });
+  });
+
+  it("counts credits once and never mixes providers' units", () => {
+    const ctx = setup();
+    run(ctx, 0, receipt({ credits: 40 })).settle();
+    run(ctx, 1, receipt({ role: "observation", credits: 40 })).settle();
+    const other = begin(ctx.usage, ctx.clock.now() - HOUR, { provider: "elevenlabs" }).input;
+    const s = settled(other.jobId, ctx.clock.now());
+    if (s.run) s.run.usage = { credits: 7 };
+    ctx.usage.settle(s);
+    expect(ctx.usage.summary(month(ctx.clock)).kpis.credits).toEqual([
+      { provider: "minimax", credits: 40 },
+      { provider: "elevenlabs", credits: 7 },
+    ]);
+  });
+
+  it("joins a CLI submit with a remote poll of the same operation", () => {
+    const ctx = setup();
+    ctx.usage.importCli(
+      [
+        {
+          id: "h_submit",
+          ts: new Date(ctx.clock.now() - 2 * HOUR).toISOString(),
+          duration_ms: 900,
+          command: "minimax video",
+          provider: "minimax",
+          ok: true,
+          exit_code: 0,
+          http: { requests: 1, errors: 0, ms: 800 },
+          cost: receipt({}),
+        },
+      ],
+      undefined,
+      "api_key:k1",
+    );
+    run(ctx, 0, receipt({ role: "observation", status: "settled", actual_usd: 0.42 })).settle();
+    const { kpis } = ctx.usage.summary(month(ctx.clock));
+    expect(kpis).toMatchObject({ jobs: 2, actualUsd: 0.42, unknownCostRuns: 0 });
+    expect(ctx.usage.event("cli_h_submit")?.event.actualCostUsd).toBe(0.42);
+  });
+
+  it("frees the hold of an uncertain submit once a poll settles it", () => {
+    const ctx = setup();
+    ctx.usage.createBudget(
+      { name: "cap", scope: "account", period: "month", limitUsd: 5, mode: "block" },
+      "t",
+    );
+    run(ctx, 0, receipt({ status: "uncertain" }), { price: quoted(1) }).settle();
+    expect(ctx.usage.budgets()[0]?.heldUsd).toBe(1);
+    run(ctx, 1, receipt({ role: "observation", status: "settled", actual_usd: 0.4 }), {
+      price: { free: true, expectedUsd: 0, holdUsd: 0, upperBound: "proven" },
+    }).settle();
+    expect(ctx.usage.budgets()[0]).toMatchObject({ heldUsd: 0, actualUsd: 0.4 });
+  });
+
+  it("keeps a billed amount someone recorded over later reports", () => {
+    const ctx = setup();
+    const submit = run(ctx, 0, receipt({}));
+    submit.settle();
+    ctx.usage.adjust(submit.id, { kind: "billed", amountUsd: 0.5, reason: "invoice" }, "t");
+    run(ctx, 1, receipt({ role: "observation", status: "settled", actual_usd: 0.4 })).settle();
+    expect(ctx.usage.event(submit.id)?.event).toMatchObject({
+      actualCostUsd: 0.5,
+      provenance: "billed",
+    });
+    expect(ctx.usage.summary(month(ctx.clock)).kpis.actualUsd).toBe(0.5);
+  });
+
+  it("ignores a malformed receipt and falls back to the reported usage", () => {
+    const { clock, usage } = setup();
+    const { input } = begin(usage, clock.now());
+    const s = settled(input.jobId, clock.now() + 1000);
+    if (s.run) s.run.cost = { operation_id: "x y?<script>", role: "charge" } as never;
+    expect(usage.settle(s)).toMatchObject({ actualCostUsd: 0.04, operationId: null });
+  });
+});
+
+describe("usage ledger: schema and ingestion", () => {
+  it("migrates once and keeps data when the ledger opens again", () => {
+    const { clock, sql, usage } = setup();
+    const { input } = begin(usage, clock.now());
+    const again = new UsageService(sql, clock.now);
+    expect(again.event(input.jobId)?.event.id).toBe(input.jobId);
+    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 1 }]);
+  });
+
+  it("reports running, overdue and late jobs", () => {
+    const { clock, usage } = setup();
+    begin(usage, clock.now() - 60_000);
+    begin(usage, clock.now() - 5 * HOUR);
+    const { input } = begin(usage, clock.now() - 2 * HOUR);
+    usage.settle(settled(input.jobId, clock.now() - 10 * 60_000));
+    expect(usage.ingestion()).toEqual({
+      running: 1,
+      overdue: 1,
+      lastRecordedAt: clock.now(),
+      maxLagMs: 10 * 60_000,
+    });
   });
 });
 
@@ -496,6 +736,7 @@ describe("usage ledger: adjustments, imports, queries", () => {
       source: "mcp",
       command: "gemini image",
       provider: "gemini",
+      price: NO_PRICE,
       startedAt: clock.now(),
     });
     expect((await b.summary(month(clock))).kpis.jobs).toBe(0);

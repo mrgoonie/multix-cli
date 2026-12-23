@@ -9,9 +9,9 @@
 
 import type { ActivityQuery } from "./activity-log.js";
 import { BudgetError, parseBudgetInput } from "./budget-engine.js";
-import { RateCardError, parseRateCard } from "./rate-card.js";
 import type { SqlPort } from "./sql-port.js";
-import { type Adjustment, UsageInputError, UsageLedger } from "./usage-ledger.js";
+import type { Adjustment } from "./usage-adjustments.js";
+import { UsageLedger } from "./usage-ledger.js";
 import { UsageQueries } from "./usage-queries.js";
 import type {
   Activity,
@@ -21,13 +21,14 @@ import type {
   Budget,
   BudgetStatus,
   ImportResult,
+  IngestionStatus,
   ProviderBalance,
-  RateCardEntry,
   SettleInput,
   UsageEvent,
   UsageFilter,
   UsageSummary,
 } from "./usage-types.js";
+import { UsageInputError } from "./usage-values.js";
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -35,11 +36,7 @@ function attempt<T>(fn: () => T): Result<T> {
   try {
     return { ok: true, value: fn() };
   } catch (error) {
-    if (
-      error instanceof BudgetError ||
-      error instanceof RateCardError ||
-      error instanceof UsageInputError
-    ) {
+    if (error instanceof BudgetError || error instanceof UsageInputError) {
       return { ok: false, error: error.message };
     }
     throw error;
@@ -58,6 +55,7 @@ export interface UsageDigest {
   from: number;
   to: number;
   kpis: UsageSummary["kpis"];
+  ingestion: IngestionStatus;
   topModels: UsageSummary["breakdown"]["model"];
   topProviders: UsageSummary["breakdown"]["provider"];
   budgets: Array<{
@@ -104,6 +102,10 @@ export class UsageService {
     this.ledger.release(jobId, code, reason);
   }
 
+  hold(jobId: string, code: string, reason: string): void {
+    this.ledger.hold(jobId, code, reason);
+  }
+
   settle(input: SettleInput): UsageEvent | null {
     return this.ledger.settle(input);
   }
@@ -113,11 +115,15 @@ export class UsageService {
   }
 
   adjust(eventId: string, input: unknown, actor: string): Result<Adjustment | null> {
-    return attempt(() => this.ledger.adjust(eventId, input, actor));
+    return attempt(() => this.ledger.adjustments.add(eventId, input, actor));
   }
 
   summary(filter: UsageFilter, tzOffsetMinutes = 0): UsageSummary {
     return this.queries.summary(filter, tzOffsetMinutes);
+  }
+
+  ingestion(): IngestionStatus {
+    return this.queries.ingestion(this.ledger.now());
   }
 
   digest(filter: UsageFilter): UsageDigest {
@@ -126,6 +132,7 @@ export class UsageService {
       from: filter.from,
       to: filter.to,
       kpis,
+      ingestion: this.ingestion(),
       topModels: this.queries.breakdown(filter, "model").slice(0, 5),
       topProviders: this.queries.breakdown(filter, "provider").slice(0, 5),
       budgets: this.budgets().map((s) => ({
@@ -163,7 +170,7 @@ export class UsageService {
       id,
       this.ledger.now(),
     );
-    return { event, adjustments: this.ledger.adjustments(id), hasDebugLog: debug.length > 0 };
+    return { event, adjustments: this.ledger.adjustments.list(id), hasDebugLog: debug.length > 0 };
   }
 
   exportEvents(
@@ -211,25 +218,6 @@ export class UsageService {
 
   recordActivity(input: ActivityInput): void {
     this.ledger.activities.record(input);
-  }
-
-  rateCard(): RateCardEntry[] {
-    return this.ledger.rateCard.list();
-  }
-
-  replaceRateCard(entries: unknown, actor: string): Result<RateCardEntry[]> {
-    return attempt(() => {
-      const parsed = parseRateCard(entries);
-      this.ledger.sql.transaction(() => {
-        this.ledger.rateCard.replace(parsed);
-        this.ledger.activities.record({
-          actor,
-          kind: "rate_card.replaced",
-          meta: { entries: parsed.length },
-        });
-      });
-      return this.ledger.rateCard.list();
-    });
   }
 
   balances(): ProviderBalance[] {

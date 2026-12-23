@@ -9,7 +9,12 @@ import { MultixError } from "../../../src/core/errors.js";
 import { MAX_BODY_BYTES } from "../config.js";
 import { BodyTooLargeError, readBodyLimited } from "../http-guards.js";
 import { json } from "../http-responses.js";
-import { BudgetBlockedError, JobCapacityError, JobNotFoundError } from "../jobs/job-runner.js";
+import {
+  BudgetBlockedError,
+  JobCapacityError,
+  JobNotFoundError,
+  LedgerUnavailableError,
+} from "../jobs/job-runner.js";
 import { logEvent, sanitizeText } from "../redaction.js";
 import { SharedReviewError } from "../reviews/shared-review-service.js";
 import { registryRefusal } from "../skills/skill-registry.js";
@@ -136,6 +141,9 @@ export function errorResponse(
   // Before MultixError: a budget block is a ValidationError too, but not a malformed request.
   if (error instanceof BudgetBlockedError) {
     return apiError(402, "budget_exceeded", sanitizeText(error.message, secrets));
+  }
+  if (error instanceof LedgerUnavailableError) {
+    return apiError(503, "unavailable", error.message, { "retry-after": "10" });
   }
   if (error instanceof MultixError) {
     return apiError(400, "bad_request", sanitizeText(error.message, secrets));

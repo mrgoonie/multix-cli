@@ -5,8 +5,8 @@
  * uncertain, and compares that with its limit.
  *
  * A `block` budget is checked before a Multix job starts: the job's price
- * (rate card `job` unit, else the budget's per-job reserve) is held, and the
- * job is refused when it would take the committed total over the limit. The
+ * (the high end of its pre-flight estimate, else the budget's per-job reserve)
+ * is held, and the job is refused when it would take the committed total over the limit. The
  * check and the hold run in one synchronous transaction, so two concurrent
  * jobs cannot both take the last dollars. Nothing here can stop spend made
  * outside Multix.
@@ -85,7 +85,7 @@ export function parseBudgetInput(input: unknown): BudgetInput {
   const scope = raw.scope as BudgetScope;
   let scopeValue: string | undefined;
   if (scope !== "account") {
-    const value = raw.scopeValue ?? raw.scope_value;
+    const value = raw.scope_value ?? raw.scopeValue;
     if (typeof value !== "string" || !SCOPE_VALUE_RE.test(value)) {
       throw new BudgetError(`scopeValue is required for a ${scope} budget`);
     }
@@ -98,8 +98,8 @@ export function parseBudgetInput(input: unknown): BudgetInput {
   let windowStart: number | undefined;
   let windowEnd: number | undefined;
   if (period === "custom") {
-    const start = raw.windowStart ?? raw.window_start;
-    const end = raw.windowEnd ?? raw.window_end;
+    const start = raw.window_start ?? raw.windowStart;
+    const end = raw.window_end ?? raw.windowEnd;
     if (
       !Number.isInteger(start) ||
       !Number.isInteger(end) ||
@@ -110,17 +110,19 @@ export function parseBudgetInput(input: unknown): BudgetInput {
     windowStart = start as number;
     windowEnd = end as number;
   }
-  const limitUsd = raw.limitUsd ?? raw.limit_usd;
+  const limitUsd = raw.limit_usd ?? raw.limitUsd;
   if (!finiteIn(limitUsd, 0.01, 1_000_000)) {
     throw new BudgetError("limitUsd must be a number from 0.01 to 1000000");
   }
   const mode = raw.mode ?? "alert";
   if (mode !== "alert" && mode !== "block") throw new BudgetError("mode must be alert or block");
-  const reserve = raw.reserveUsd ?? raw.reserve_usd;
+  const reserve = raw.reserve_usd ?? raw.reserveUsd;
   if (reserve !== undefined && reserve !== null && !finiteIn(reserve, 0, 10_000)) {
     throw new BudgetError("reserveUsd must be a number from 0 to 10000");
   }
-  const unknownPrice = raw.unknownPrice ?? raw.unknown_price ?? "allow";
+  // A hard limit cannot hold for a job nobody can price, so blocking fails closed by default.
+  const unknownPrice =
+    raw.unknown_price ?? raw.unknownPrice ?? (mode === "block" ? "block" : "allow");
   if (unknownPrice !== "allow" && unknownPrice !== "block") {
     throw new BudgetError("unknownPrice must be allow or block");
   }
@@ -180,13 +182,17 @@ function scopeClause(budget: Budget): { sql: string; params: SqlValue[] } {
       return { sql: "e.provider = ?", params: [budget.scopeValue] };
     case "model":
       return {
-        sql: "coalesce(e.model_resolved, e.model_requested) = ?",
-        params: [budget.scopeValue],
+        // The provider may resolve an alias to another id: the requested one keeps its budget.
+        sql: "(e.model_requested = ? OR e.model_resolved = ?)",
+        params: [budget.scopeValue, budget.scopeValue],
       };
     case "client":
       return { sql: "e.client_id = ?", params: [budget.scopeValue] };
     case "task":
-      return { sql: "e.command = ?", params: [budget.scopeValue] };
+      return {
+        sql: "(e.command = ? OR e.task = ?)",
+        params: [budget.scopeValue, budget.scopeValue],
+      };
   }
 }
 
@@ -197,6 +203,7 @@ export interface JobScope {
   project: string | null;
   clientId: string | null;
   command: string;
+  task: string | null;
 }
 
 function covers(budget: Budget, job: JobScope): boolean {
@@ -212,7 +219,7 @@ function covers(budget: Budget, job: JobScope): boolean {
     case "client":
       return job.clientId === budget.scopeValue;
     case "task":
-      return job.command === budget.scopeValue;
+      return job.command === budget.scopeValue || job.task === budget.scopeValue;
   }
 }
 
@@ -325,9 +332,10 @@ export class BudgetEngine {
          sum(CASE WHEN e.actual_cost_usd IS NULL AND e.estimated_cost_usd IS NOT NULL THEN e.estimated_cost_usd ELSE 0 END) AS estimated,
          sum((SELECT coalesce(sum(a.amount_usd), 0) FROM adjustments a WHERE a.event_id = e.id AND a.kind != 'billed')) AS adj,
          sum(CASE WHEN e.actual_cost_usd IS NULL AND e.estimated_cost_usd IS NULL
+                   AND e.counted_elsewhere = 0
                THEN (SELECT coalesce(sum(r.amount_usd), 0) FROM reservations r WHERE r.job_id = e.id AND r.state IN ('held', 'uncertain'))
                ELSE 0 END) AS held,
-         sum(CASE WHEN e.actual_cost_usd IS NULL AND e.estimated_cost_usd IS NULL AND e.charge_state IN ('charged', 'uncertain') THEN 1 ELSE 0 END) AS unknown_runs
+         sum(CASE WHEN e.actual_cost_usd IS NULL AND e.estimated_cost_usd IS NULL AND e.counted_elsewhere = 0 AND e.charge_state IN ('charged', 'uncertain') THEN 1 ELSE 0 END) AS unknown_runs
        FROM usage_events e
        WHERE e.started_at >= ? AND e.started_at < ? AND ${scope.sql}`,
       window.start,
@@ -373,14 +381,14 @@ export class BudgetEngine {
    * Call inside a transaction, after the job's `submitted` event exists so
    * the hold is counted against it.
    */
-  preflight(jobId: string, job: JobScope, jobPrice: number | null, at: number): PreflightResult {
+  preflight(jobId: string, job: JobScope, holdUsd: number | null, at: number): PreflightResult {
     const covering = this.list().filter((b) => {
       if (!covers(b, job)) return false;
       const w = budgetWindow(b, at);
       return at >= w.start && at < w.end;
     });
     const reserves = covering.map((b) => b.reserveUsd).filter((r): r is number => r !== null);
-    const amount = jobPrice ?? (reserves.length ? Math.max(...reserves) : null);
+    const amount = holdUsd ?? (reserves.length ? Math.max(...reserves) : null);
     for (const budget of covering) {
       if (budget.mode !== "block") continue;
       const status = this.status(budget, at);
@@ -389,7 +397,7 @@ export class BudgetEngine {
           ok: false,
           reason: "unknown_price",
           budgetId: budget.id,
-          message: `Budget "${budget.name}" blocks jobs without a known price; add a rate card price or a per-job reserve.`,
+          message: `Budget "${budget.name}" blocks jobs without a known price; set a per-job reserve on it, or run a command with a known price.`,
         };
       }
       if (

@@ -48,7 +48,11 @@ export class AccountUsage extends DurableObject implements AccountUsageStub {
   async release(...a: Parameters<Rpc["release"]>) {
     return this.service.release(...a);
   }
+  async hold(...a: Parameters<Rpc["hold"]>) {
+    return this.service.hold(...a);
+  }
   async settle(...a: Parameters<Rpc["settle"]>) {
+    await this.keepAlarm();
     return this.service.settle(...a);
   }
   async importCli(...a: Parameters<Rpc["importCli"]>) {
@@ -60,6 +64,9 @@ export class AccountUsage extends DurableObject implements AccountUsageStub {
   }
   async summary(...a: Parameters<Rpc["summary"]>) {
     return this.service.summary(...a);
+  }
+  async ingestion() {
+    return this.service.ingestion();
   }
   async digest(...a: Parameters<Rpc["digest"]>) {
     return this.service.digest(...a);
@@ -93,12 +100,6 @@ export class AccountUsage extends DurableObject implements AccountUsageStub {
   }
   async recordActivity(...a: Parameters<Rpc["recordActivity"]>) {
     return this.service.recordActivity(...a);
-  }
-  async rateCard() {
-    return this.service.rateCard();
-  }
-  async replaceRateCard(...a: Parameters<Rpc["replaceRateCard"]>) {
-    return this.service.replaceRateCard(...a);
   }
   async balances() {
     return this.service.balances();

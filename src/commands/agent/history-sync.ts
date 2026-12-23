@@ -11,6 +11,7 @@
 
 import path from "node:path";
 import { type HistoryEntry, parseSince, readHistory } from "../../agent/history-store.js";
+import { type CompactReceipt, compactReceipt } from "../../budget/cost-receipt.js";
 import { ConfigError, HttpError, ProviderError, ValidationError } from "../../core/errors.js";
 import { fetchJson } from "../../core/fetch-json.js";
 
@@ -46,6 +47,8 @@ export interface CliImportEntry {
   };
   http?: { requests: number; errors: number; ms: number };
   provider_ids?: string[];
+  /** Operation id, cost and price of the run, so the server counts each operation once. */
+  cost?: CompactReceipt;
 }
 
 export interface ImportResponse {
@@ -70,7 +73,7 @@ export interface SyncSummary {
   /** Entries sent (or, in a dry run, that would be sent). */
   entries: number;
   batches: number;
-  /** Dry runs, local commands without a provider, and malformed lines. */
+  /** Dry runs, estimates, local commands without a provider, and malformed lines. */
   skipped: number;
   accepted?: number;
   duplicates?: number;
@@ -99,16 +102,17 @@ export function outputExt(file: unknown): string | undefined {
 
 /**
  * Map one ledger entry to the import shape, or undefined when it must not be
- * sent (dry run, no provider, missing or malformed fields). Built field by
+ * sent (dry run, estimate, no provider, missing or malformed fields). Built field by
  * field from an allowlist so nothing private is carried over by accident.
  */
 export function toImportEntry(e: HistoryEntry): CliImportEntry | undefined {
-  if (!e || typeof e !== "object" || e.dry_run) return undefined;
+  if (!e || typeof e !== "object" || e.dry_run || e.estimate_only) return undefined;
   if (typeof e.id !== "string" || !HISTORY_ID_RE.test(e.id)) return undefined;
   if (typeof e.ts !== "string" || Number.isNaN(Date.parse(e.ts))) return undefined;
   if (!isStr(e.command) || !isStr(e.provider) || typeof e.ok !== "boolean") return undefined;
   if (!isNum(e.duration_ms) || !isNum(e.exit_code)) return undefined;
 
+  const model = isStr(e.model_resolved) ? e.model_resolved : e.model;
   const out: CliImportEntry = {
     id: e.id,
     ts: new Date(e.ts).toISOString(),
@@ -116,7 +120,7 @@ export function toImportEntry(e: HistoryEntry): CliImportEntry | undefined {
     ...(isStr(e.version) ? { version: e.version } : {}),
     command: e.command,
     provider: e.provider,
-    ...(isStr(e.model) ? { model: e.model } : {}),
+    ...(isStr(model) ? { model } : {}),
     ok: e.ok,
     exit_code: e.exit_code,
     ...(isStr(e.error?.code) ? { error_code: e.error.code } : {}),
@@ -159,6 +163,8 @@ export function toImportEntry(e: HistoryEntry): CliImportEntry | undefined {
     const ids = e.provider_ids.filter(isStr);
     if (ids.length > 0) out.provider_ids = ids;
   }
+  const cost = compactReceipt(e.cost);
+  if (cost) out.cost = cost;
   return out;
 }
 
@@ -224,7 +230,7 @@ export async function syncHistory(opts: SyncOptions): Promise<SyncSummary> {
   const key = process.env.MULTIX_API_KEY?.trim();
   if (!opts.dryRun && !key) {
     throw new ConfigError(
-      `MULTIX_API_KEY is not set. Create an account API key at ${url}/dashboard and export it (it is never accepted as a flag).`,
+      `MULTIX_API_KEY is not set. Create an account API key with the usage:import scope at ${url}/dashboard and export it (it is never accepted as a flag).`,
     );
   }
 
@@ -263,7 +269,7 @@ export async function syncHistory(opts: SyncOptions): Promise<SyncSummary> {
         i > 0 ? ` ${i} of ${batches} batches were imported; re-running sync is safe.` : "";
       if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {
         throw new ConfigError(
-          `${url} rejected MULTIX_API_KEY (HTTP ${err.status}). Check the key in the API keys card at ${url}/dashboard.${progress}`,
+          `${url} rejected MULTIX_API_KEY (HTTP ${err.status}). ${err.status === 403 ? "The key needs the usage:import scope; create one that has it" : "Check the key"} in the API keys card at ${url}/dashboard.${progress}`,
         );
       }
       if (progress && err instanceof Error) err.message += progress;
@@ -279,7 +285,9 @@ export async function syncHistory(opts: SyncOptions): Promise<SyncSummary> {
 
 /** Human-readable lines for a sync summary. */
 export function formatSyncSummary(s: SyncSummary): string[] {
-  const skipped = s.skipped ? `, ${s.skipped} skipped (dry runs, local commands, malformed)` : "";
+  const skipped = s.skipped
+    ? `, ${s.skipped} skipped (dry runs, estimates, local commands, malformed)`
+    : "";
   const scope = s.project ? ` (project ${s.project})` : "";
   if (s.dry_run) {
     const lines = [

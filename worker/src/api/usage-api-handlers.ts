@@ -1,10 +1,10 @@
 /**
  * REST handlers for the account's usage ledger: summaries, events and
  * adjustments, export, CLI history import, deletion, budgets, the activity
- * log, the rate card and provider balances. Each call goes to the calling
+ * log and provider balances. Each call goes to the calling
  * account's own AccountUsage Durable Object, so no request can name another
  * account. The ledger records its own activities (imports, exports,
- * adjustments, deletions, budget, rate-card and balance changes).
+ * adjustments, deletions, budget and balance changes).
  */
 
 import type { AppContext, AppDeps } from "../app-context.js";
@@ -14,7 +14,13 @@ import { PROJECT_RE } from "../jobs/job-runner.js";
 import type { AccountUsageStub } from "../usage/account-usage.js";
 import { MAX_ACTIVITY_PAGE } from "../usage/activity-log.js";
 import { fetchProviderBalances } from "../usage/provider-balances.js";
-import { FilterError, MAX_EVENT_PAGE, parseUsageFilter, toCsv } from "../usage/usage-queries.js";
+import {
+  FilterError,
+  MAX_EVENT_PAGE,
+  MAX_TZ_OFFSET,
+  parseUsageFilter,
+  toCsv,
+} from "../usage/usage-queries.js";
 import type { Result } from "../usage/usage-service.js";
 import type { UsageFilter } from "../usage/usage-types.js";
 import type { ApiCaller } from "./account-api-handlers.js";
@@ -27,7 +33,6 @@ import { ApiError, readJsonObject } from "./api-http.js";
 export const MAX_IMPORT_BODY_BYTES = 1024 * 1024;
 
 const KIND_RE = /^[a-z0-9_.]{1,64}$/;
-const MAX_TZ_OFFSET = 840;
 export const DELETE_CONFIRMATION = "delete-all-usage";
 
 export function usageLedger(app: AppContext, deps: AppDeps, userId: string): AccountUsageStub {
@@ -49,8 +54,9 @@ function unwrap<T>(result: Result<T>): T {
 }
 
 function filterFrom(url: URL): UsageFilter {
+  const tz = tzParam(url);
   try {
-    return parseUsageFilter(url.searchParams, Date.now());
+    return parseUsageFilter(url.searchParams, Date.now(), tz);
   } catch (error) {
     if (error instanceof FilterError) badRequest(error.message);
     throw error;
@@ -67,6 +73,9 @@ function intParam(url: URL, name: string, min: number, max: number): number | un
   return n;
 }
 
+/** `tz`: minutes east of UTC, for date-only filters and for day and week buckets. */
+const tzParam = (url: URL): number => intParam(url, "tz", -MAX_TZ_OFFSET, MAX_TZ_OFFSET) ?? 0;
+
 /** An optional date (ISO) or epoch-milliseconds query parameter. */
 function timeParam(url: URL, name: string): number | undefined {
   const raw = url.searchParams.get(name);
@@ -77,9 +86,11 @@ function timeParam(url: URL, name: string): number | undefined {
 }
 
 export async function getUsageSummary(usage: AccountUsageStub, url: URL): Promise<Response> {
-  const filter = filterFrom(url);
-  const tz = intParam(url, "tz", -MAX_TZ_OFFSET, MAX_TZ_OFFSET) ?? 0;
-  return json(200, await usage.summary(filter, tz));
+  const [summary, ingestion] = await Promise.all([
+    usage.summary(filterFrom(url), tzParam(url)),
+    usage.ingestion(),
+  ]);
+  return json(200, { ...summary, ingestion });
 }
 
 export async function listUsageEvents(usage: AccountUsageStub, url: URL): Promise<Response> {
@@ -224,20 +235,6 @@ export async function listActivities(usage: AccountUsageStub, url: URL): Promise
 
 export async function verifyActivities(usage: AccountUsageStub): Promise<Response> {
   return json(200, await usage.verifyActivities());
-}
-
-export async function getRateCard(usage: AccountUsageStub): Promise<Response> {
-  return json(200, { entries: await usage.rateCard() });
-}
-
-/** PUT /rate-card: `{ entries: RateCardEntry[] }` replaces the whole card. */
-export async function putRateCard(
-  usage: AccountUsageStub,
-  caller: ApiCaller,
-  request: Request,
-): Promise<Response> {
-  const body = await readJsonObject(request);
-  return json(200, { entries: unwrap(await usage.replaceRateCard(body.entries, actorOf(caller))) });
 }
 
 export async function listBalances(usage: AccountUsageStub): Promise<Response> {

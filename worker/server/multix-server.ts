@@ -24,6 +24,7 @@
 
 // First: the public-only fetch must be in place before any Worker module loads.
 import "./install-public-fetch-guard.js";
+import { join } from "node:path";
 import { logEvent } from "../src/redaction.js";
 import { createHttpServer } from "./http-server.js";
 import { DEFAULT_CLI_BIN, kubernetesJobOptions, resolveExecutable } from "./local-jobs.js";
@@ -54,6 +55,7 @@ async function main(): Promise<void> {
   const database = openDatabase(config.databasePath);
   const app = await createStandaloneApp({
     database,
+    sqlDir: join(config.dataDir, "accounts"),
     vars,
     mcpRateLimit: config.mcpRateLimit,
     authRateLimit: config.authRateLimit,

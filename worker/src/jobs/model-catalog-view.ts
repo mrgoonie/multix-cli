@@ -8,8 +8,8 @@
  *
  * Server-only views (SERVER_VIEWS): `reviews` (team and public reviews and
  * notes of this server), `recommend` (the CLI's ranking with the shared
- * rating as a factor) and `usage` (no server ledger yet: no rows, with the
- * reason). Private and project reviews and the local run ledger stay on the
+ * rating as a factor) and `usage` (no rows: the usage ledger does not count
+ * by offering yet). Private and project reviews and the local run ledger stay on the
  * caller's machine and are not served.
  */
 

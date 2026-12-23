@@ -169,6 +169,10 @@ export const VI: Messages = {
       workflows: "xem workflow, bắt đầu, đọc và hủy lượt chạy, rút lại cấp quyền",
       "workflows:authorize":
         "cấp quyền cho workflow của skill chi tiêu qua khóa của bạn; chỉ dùng cho khóa do chính bạn giữ",
+      usage: "xem mức dùng, chi phí, ngân sách, hoạt động và số dư",
+      "usage:import": "thêm lượt chạy CLI trên máy (multix history sync), ngoài ra không gì khác",
+      "usage:manage":
+        "sửa ngân sách, chỉnh chi phí, làm mới số dư và xóa bản ghi sử dụng; đừng cấp cho khóa của agent",
     },
   },
   clients: {

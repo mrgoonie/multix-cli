@@ -1,5 +1,6 @@
 /** The `usage_events` row and its mapping to UsageEvent. */
 
+import type { RunPrice } from "./run-cost.js";
 import type { SqlRow } from "./sql-port.js";
 import type {
   ChargeState,
@@ -20,7 +21,10 @@ export interface EventRow extends SqlRow {
   trace_id: string;
   job_id: string | null;
   history_id: string | null;
+  operation_id: string | null;
+  op_role: string;
   command: string;
+  task: string | null;
   provider: string;
   model_requested: string | null;
   model_resolved: string | null;
@@ -46,10 +50,14 @@ export interface EventRow extends SqlRow {
   credits_unit: string | null;
   estimated_cost_usd: number | null;
   actual_cost_usd: number | null;
+  reported_cost_usd: number | null;
+  reported_credits: number | null;
+  counted_elsewhere: number;
   currency: string;
   rate_source: string | null;
   rate_version: string | null;
   rate_effective: string | null;
+  price_json: string | null;
   provenance: string;
   charge_state: string;
   metrics_json: string | null;
@@ -58,6 +66,7 @@ export interface EventRow extends SqlRow {
   http_errors: number | null;
   http_ms: number | null;
   settled: number;
+  recorded_at: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -72,7 +81,10 @@ export const EVENT_COLUMNS = [
   "trace_id",
   "job_id",
   "history_id",
+  "operation_id",
+  "op_role",
   "command",
+  "task",
   "provider",
   "model_requested",
   "model_resolved",
@@ -98,10 +110,14 @@ export const EVENT_COLUMNS = [
   "credits_unit",
   "estimated_cost_usd",
   "actual_cost_usd",
+  "reported_cost_usd",
+  "reported_credits",
+  "counted_elsewhere",
   "currency",
   "rate_source",
   "rate_version",
   "rate_effective",
+  "price_json",
   "provenance",
   "charge_state",
   "metrics_json",
@@ -110,6 +126,7 @@ export const EVENT_COLUMNS = [
   "http_errors",
   "http_ms",
   "settled",
+  "recorded_at",
   "created_at",
   "updated_at",
 ] as const satisfies readonly (keyof EventRow)[];
@@ -123,6 +140,17 @@ function parse<T>(json: string | null, fallback: T): T {
   }
 }
 
+/** The price quoted before the run; null when there was none. */
+function quoteOf(json: string | null): UsageEvent["quote"] {
+  const price = parse<RunPrice | null>(json, null);
+  if (!price || price.holdUsd === null || price.expectedUsd === null) return null;
+  return {
+    expectedUsd: price.expectedUsd,
+    highUsd: price.holdUsd,
+    proven: price.upperBound === "proven",
+  };
+}
+
 export function toEvent(row: EventRow, adjustmentUsd = 0): UsageEvent {
   return {
     id: row.id,
@@ -133,7 +161,9 @@ export function toEvent(row: EventRow, adjustmentUsd = 0): UsageEvent {
     traceId: row.trace_id,
     jobId: row.job_id,
     historyId: row.history_id,
+    operationId: row.operation_id,
     command: row.command,
+    task: row.task,
     provider: row.provider,
     modelRequested: row.model_requested,
     modelResolved: row.model_resolved,
@@ -159,6 +189,7 @@ export function toEvent(row: EventRow, adjustmentUsd = 0): UsageEvent {
     creditsUnit: row.credits_unit,
     estimatedCostUsd: row.estimated_cost_usd,
     actualCostUsd: row.actual_cost_usd,
+    quote: quoteOf(row.price_json),
     adjustmentUsd: Math.round(adjustmentUsd * 1e6) / 1e6,
     currency: "USD",
     rateSource: row.rate_source,
@@ -166,6 +197,7 @@ export function toEvent(row: EventRow, adjustmentUsd = 0): UsageEvent {
     rateEffective: row.rate_effective,
     provenance: row.provenance as CostProvenance,
     chargeState: row.charge_state as ChargeState,
+    countedElsewhere: row.counted_elsewhere === 1,
     metrics: parse<Record<string, number>>(row.metrics_json, {}),
     spans: parse<UsageSpan[]>(row.spans_json, []),
     httpRequests: row.http_requests,

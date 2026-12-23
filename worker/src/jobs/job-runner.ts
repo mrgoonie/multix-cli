@@ -62,14 +62,19 @@ export interface JobToolsContext {
 /** Thrown when the account or the server already runs as many jobs as allowed. */
 export class JobCapacityError extends ValidationError {}
 
-/** Thrown when a blocking budget refuses the job, or the ledger cannot check it. */
+/** Thrown when a blocking budget refuses the job; nothing was started. */
 export class BudgetBlockedError extends ValidationError {}
+
+/** Thrown when the ledger cannot check budgets right now; nothing was started, retry later. */
+export class LedgerUnavailableError extends ValidationError {}
 
 export const PROJECT_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
 export interface RunMeta {
   /** Free label grouping runs in the ledger and in budgets (`project` scope). */
   project?: string;
+  /** Groups the jobs of one workflow run into one trace; the job id by default. */
+  traceId?: string;
 }
 
 /** The `--model` value of a prepared argv, if any. */
@@ -212,11 +217,10 @@ export class JobRunner {
     } catch (error) {
       // The job Durable Object normally gives the slot back; here it may never have run.
       await this.ctx.quota.release(userId, jobId).catch(() => undefined);
-      await this.releaseUsage(
-        jobId,
-        "START_FAILED",
-        "The job could not be handed to its container",
-      );
+      // The hand-over may have succeeded without an answer, so the budget hold stays.
+      await this.ctx.usage
+        ?.hold(jobId, "START_UNCERTAIN", "The job start had no clear answer")
+        .catch(() => undefined);
       throw error;
     }
     if (view.status === "failed" && view.error === SERVER_AT_CAPACITY_ERROR) {
@@ -264,12 +268,14 @@ export class JobRunner {
         clientId: this.ctx.clientId,
         project: meta.project,
         command: prepared.command,
-        provider: prepared.group,
-        modelRequested: requestedModel(prepared.argv),
+        provider: prepared.target?.provider ?? prepared.group,
+        modelRequested: prepared.target?.model ?? requestedModel(prepared.argv),
+        traceId: meta.traceId,
+        price: prepared.price,
         startedAt: this.now(),
       });
     } catch {
-      throw new BudgetBlockedError(
+      throw new LedgerUnavailableError(
         "The usage ledger is unavailable, so budgets cannot be checked; retry shortly",
       );
     }

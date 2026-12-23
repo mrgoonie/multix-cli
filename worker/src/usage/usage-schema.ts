@@ -1,8 +1,9 @@
 /**
  * Ledger schema, applied in order on first use of an account's database.
  * Migrations are forward-only and additive (ADR 001): a Worker rolled back
- * to an older version still reads the tables it knows. `user_version`
- * records how many have run.
+ * to an older version still reads the tables it knows. The `ledger_schema`
+ * table records how many have run (Durable Object SQLite has no
+ * `PRAGMA user_version`).
  */
 
 import type { SqlPort } from "./sql-port.js";
@@ -18,7 +19,10 @@ const MIGRATIONS: readonly string[][] = [
       trace_id TEXT NOT NULL,
       job_id TEXT,
       history_id TEXT,
+      operation_id TEXT,
+      op_role TEXT NOT NULL DEFAULT 'charge',
       command TEXT NOT NULL,
+      task TEXT,
       provider TEXT NOT NULL,
       model_requested TEXT,
       model_resolved TEXT,
@@ -44,10 +48,14 @@ const MIGRATIONS: readonly string[][] = [
       credits_unit TEXT,
       estimated_cost_usd REAL,
       actual_cost_usd REAL,
+      reported_cost_usd REAL,
+      reported_credits REAL,
+      counted_elsewhere INTEGER NOT NULL DEFAULT 0,
       currency TEXT NOT NULL DEFAULT 'USD',
       rate_source TEXT,
       rate_version TEXT,
       rate_effective TEXT,
+      price_json TEXT,
       provenance TEXT NOT NULL,
       charge_state TEXT NOT NULL,
       metrics_json TEXT,
@@ -56,6 +64,7 @@ const MIGRATIONS: readonly string[][] = [
       http_errors INTEGER,
       http_ms INTEGER,
       settled INTEGER NOT NULL DEFAULT 0,
+      recorded_at INTEGER,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     )`,
@@ -64,6 +73,9 @@ const MIGRATIONS: readonly string[][] = [
     "CREATE INDEX usage_events_model ON usage_events (model_resolved, started_at)",
     "CREATE INDEX usage_events_source ON usage_events (source, started_at)",
     "CREATE INDEX usage_events_project ON usage_events (project, started_at)",
+    "CREATE INDEX usage_events_operation ON usage_events (operation_id)",
+    "CREATE INDEX usage_events_open ON usage_events (started_at) WHERE settled = 0",
+    "CREATE INDEX usage_events_recorded ON usage_events (recorded_at)",
     `CREATE TABLE adjustments (
       id TEXT PRIMARY KEY,
       event_id TEXT NOT NULL,
@@ -119,15 +131,6 @@ const MIGRATIONS: readonly string[][] = [
     )`,
     "CREATE INDEX activities_ts ON activities (ts)",
     "CREATE INDEX activities_kind ON activities (kind, ts)",
-    `CREATE TABLE rate_card (
-      provider TEXT NOT NULL,
-      model TEXT NOT NULL,
-      unit TEXT NOT NULL,
-      usd REAL NOT NULL,
-      effective_from TEXT NOT NULL,
-      version TEXT NOT NULL,
-      PRIMARY KEY (provider, model, unit, effective_from)
-    )`,
     `CREATE TABLE balances (
       provider TEXT PRIMARY KEY,
       status TEXT NOT NULL,
@@ -153,14 +156,12 @@ export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /** Bring the database up to the latest schema; a no-op once it is there. */
 export function migrate(sql: SqlPort): void {
-  const current = Number(
-    sql.exec<{ user_version: number }>("PRAGMA user_version")[0]?.user_version ?? 0,
-  );
+  sql.exec("CREATE TABLE IF NOT EXISTS ledger_schema (id INTEGER PRIMARY KEY, version INTEGER)");
+  const row = sql.exec<{ version: number }>("SELECT version FROM ledger_schema WHERE id = 1")[0];
+  const current = Number(row?.version ?? 0);
   if (current >= MIGRATIONS.length) return;
   sql.transaction(() => {
-    for (let i = current; i < MIGRATIONS.length; i++) {
-      for (const statement of MIGRATIONS[i] ?? []) sql.exec(statement);
-    }
-    sql.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+    for (const statement of MIGRATIONS.slice(current).flat()) sql.exec(statement);
+    sql.exec("INSERT OR REPLACE INTO ledger_schema (id, version) VALUES (1, ?)", MIGRATIONS.length);
   });
 }

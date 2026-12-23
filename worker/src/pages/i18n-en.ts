@@ -177,6 +177,10 @@ export const EN = {
       workflows: "describe workflows, start, read and cancel runs, withdraw authorizations",
       "workflows:authorize":
         "authorize a skill workflow to spend through your keys; give it only to a key you use yourself",
+      usage: "read usage, costs, budgets, activities and balances",
+      "usage:import": "add local CLI runs (multix history sync), nothing else",
+      "usage:manage":
+        "change budgets, correct costs, refresh balances and delete usage records; not for an agent's key",
     },
   },
   clients: {

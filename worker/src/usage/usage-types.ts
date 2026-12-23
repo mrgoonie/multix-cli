@@ -1,11 +1,13 @@
 /**
  * Shapes of the usage ledger (one per account, usage/account-usage.ts):
- * usage events, budgets, activities, the rate card and provider balances.
+ * usage events, budgets, activities and provider balances.
  *
  * Money is USD. A cost nobody measured is `null`, never 0: `provenance`
  * says where a number came from, `charge_state` whether the provider may
  * have charged at all.
  */
+
+import type { RunCost, RunPrice } from "./run-cost.js";
 
 export const USAGE_SCHEMA_VERSION = 1;
 
@@ -67,10 +69,18 @@ export interface UsageEvent {
   traceId: string;
   jobId: string | null;
   historyId: string | null;
+  /**
+   * The logical operation the run belongs to (submit, status polls and
+   * downloads of one provider task share it); null when nobody knows it.
+   */
+  operationId: string | null;
   command: string;
+  /** Task the command serves (capabilities catalogue), e.g. `speech`; null for utilities. */
+  task: string | null;
   provider: string;
   modelRequested: string | null;
   modelResolved: string | null;
+  /** 1, or more when the operation was submitted again. */
   attempt: number;
   status: UsageStatus;
   errorCode: string | null;
@@ -93,6 +103,8 @@ export interface UsageEvent {
   creditsUnit: string | null;
   estimatedCostUsd: number | null;
   actualCostUsd: number | null;
+  /** Price quoted before the run: expected and high end; `proven` when the high end is a ceiling. */
+  quote: { expectedUsd: number; highUsd: number; proven: boolean } | null;
   /** Sum of refunds and corrections recorded against this event. */
   adjustmentUsd: number;
   currency: "USD";
@@ -101,6 +113,8 @@ export interface UsageEvent {
   rateEffective: string | null;
   provenance: CostProvenance;
   chargeState: ChargeState;
+  /** True when the cost this run reported is counted on another run of the same operation. */
+  countedElsewhere: boolean;
   metrics: Record<string, number>;
   spans: UsageSpan[];
   httpRequests: number | null;
@@ -129,6 +143,9 @@ export interface BeginInput {
   /** Command group, which names the provider (`gemini`). */
   provider: string;
   modelRequested?: string;
+  /** Groups the runs of one workflow; default: the job itself. */
+  traceId?: string;
+  price: RunPrice;
   startedAt: number;
 }
 
@@ -159,6 +176,8 @@ export interface SettleInput {
     usage?: RunUsage;
     http?: { requests: number; errors: number; ms: number };
     providerIds?: string[];
+    /** The CLI's cost receipt; absent from a container older than receipts. */
+    cost?: RunCost;
     outputs?: Array<{
       name: string;
       bytes: number;
@@ -193,6 +212,7 @@ export interface CliImportEntry {
   usage?: RunUsage;
   http?: { requests: number; errors: number; ms: number };
   provider_ids?: string[];
+  cost?: RunCost;
 }
 
 export interface ImportResult {
@@ -228,7 +248,7 @@ export interface BudgetInput {
   windowEnd?: number;
   limitUsd: number;
   mode: BudgetMode;
-  /** USD held per job while it runs when the rate card has no per-job price. */
+  /** USD held per job whose price is unknown before it runs. */
   reserveUsd?: number;
   unknownPrice: UnknownPricePolicy;
   /** Alert thresholds in percent (default 50, 80, 100). */
@@ -251,7 +271,7 @@ export interface BudgetStatus {
   window: { start: number; end: number };
   /** Provider-reported and billed USD in the window, adjustments included. */
   actualUsd: number;
-  /** Rate-card estimates for runs without a reported cost. */
+  /** Estimates for runs without a reported cost. */
   estimatedUsd: number;
   /** USD held for running jobs and for finished runs whose charge is uncertain. */
   heldUsd: number;
@@ -283,34 +303,6 @@ export interface Activity extends Required<Omit<ActivityInput, "target" | "meta"
   hash: string;
 }
 
-export type RateUnit =
-  | "job"
-  | "output"
-  | "output_second"
-  | "1k_input_tokens"
-  | "1k_output_tokens"
-  | "credit";
-export const RATE_UNITS: readonly RateUnit[] = [
-  "job",
-  "output",
-  "output_second",
-  "1k_input_tokens",
-  "1k_output_tokens",
-  "credit",
-];
-
-export interface RateCardEntry {
-  provider: string;
-  /** `*` matches every model of the provider. */
-  model: string;
-  unit: RateUnit;
-  usd: number;
-  /** ISO date (YYYY-MM-DD) the price applies from. */
-  effectiveFrom: string;
-  /** Free-form label of where the price came from, e.g. a pricing page date. */
-  version: string;
-}
-
 export type BalanceKind = "cash" | "credits" | "subscription_quota";
 
 export interface ProviderBalance {
@@ -336,6 +328,7 @@ export interface UsageFilter {
   client?: string;
   status?: UsageStatus;
   command?: string;
+  task?: string;
   /** Substring of command, model, provider or error code. */
   q?: string;
 }
@@ -353,7 +346,10 @@ export interface UsageKpis {
   knownUsd: number;
   unknownCostRuns: number;
   uncertainRuns: number;
-  credits: number | null;
+  /** Resubmissions of an operation that was already submitted. */
+  retries: number;
+  /** Provider credits, never added across providers; empty when none were reported. */
+  credits: Array<{ provider: string; credits: number }>;
   outputs: number;
   outputBytes: number;
   /** knownUsd / outputs of succeeded runs that have a known cost. */
@@ -375,7 +371,6 @@ export interface UsageBucket {
   knownUsd: number;
   estimatedUsd: number;
   unknownCostRuns: number;
-  credits: number;
 }
 
 export interface UsageBreakdownRow {
@@ -384,9 +379,22 @@ export interface UsageBreakdownRow {
   succeeded: number;
   knownUsd: number;
   unknownCostRuns: number;
-  credits: number;
   outputs: number;
+  /** Known cost of succeeded runs per output they made; null without one. */
+  costPerOutputUsd: number | null;
   avgMs: number | null;
+}
+
+/** Whether finished jobs reach the ledger: its own health, over all time. */
+export interface IngestionStatus {
+  /** Jobs that started and are not finished yet. */
+  running: number;
+  /** Jobs past their time limit whose result never arrived: their cost is unknown. */
+  overdue: number;
+  /** When the ledger last recorded a finished run. */
+  lastRecordedAt: number | null;
+  /** Longest time from a job's end to its record, over the last 7 days. */
+  maxLagMs: number | null;
 }
 
 export interface UsageSummary {
@@ -396,7 +404,7 @@ export interface UsageSummary {
   kpis: UsageKpis;
   series: UsageBucket[];
   breakdown: Record<
-    "provider" | "model" | "source" | "command" | "client" | "project" | "status",
+    "provider" | "model" | "task" | "command" | "source" | "client" | "project" | "status",
     UsageBreakdownRow[]
   >;
 }

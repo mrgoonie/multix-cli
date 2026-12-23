@@ -2,7 +2,8 @@
  * Summarize the CLI's own record of a job run: the last entry of the history
  * file the job pointed it at (MULTIX_HISTORY_FILE). Only what the usage ledger
  * needs is kept: command, provider, model, outcome, error code, usage, HTTP
- * counts, provider ids and output metadata. argv, cwd, version, paths and
+ * counts, provider ids, the cost receipt (operation id, amounts, rate) and output
+ * metadata. argv, cwd, version, paths and
  * error messages are dropped. Every field is checked; anything unexpected is
  * left out and nothing here throws.
  */
@@ -109,7 +110,7 @@ function summarize(entry, clean) {
   return compact({
     command,
     provider,
-    model: text(entry.model, clean),
+    model: text(entry.model_resolved, clean) ?? text(entry.model, clean),
     ok: entry.ok,
     exitCode,
     durationMs: Math.round(duration),
@@ -118,6 +119,30 @@ function summarize(entry, clean) {
     http: httpOf(entry.http),
     providerIds: idsOf(entry.provider_ids, clean),
     outputs: outputsOf(entry.outputs, clean),
+    cost: costOf(entry.cost, clean),
+  });
+}
+
+/** The run's cost receipt (`multix.cost/v1`), reduced to what the ledger reads; no free text. */
+function costOf(cost, clean) {
+  if (!isObject(cost)) return undefined;
+  const operation = text(cost.operation_id, clean, 200);
+  const role = text(cost.role, clean, 16);
+  const status = text(cost.status, clean, 16);
+  if (operation === undefined || role === undefined || status === undefined) return undefined;
+  const estimate = isObject(cost.estimate) ? cost.estimate : {};
+  const reported = isObject(cost.provider_reported) ? cost.provider_reported : {};
+  return compact({
+    operation_id: operation,
+    role,
+    status,
+    actual_usd: finite(cost.actual_usd),
+    actual_source: text(cost.actual_source, clean),
+    credits: finite(reported.credits),
+    estimate_usd: finite(estimate.expected_usd),
+    rate_id: text(estimate.rate_id, clean),
+    rate_source: text(estimate.source, clean, 200),
+    rate_checked: text(estimate.last_checked, clean, 32),
   });
 }
 

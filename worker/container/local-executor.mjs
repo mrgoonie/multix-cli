@@ -246,10 +246,11 @@ async function acquireLock(stateDir) {
  *   prepare?: () => Promise<unknown>,
  * }} options
  *   `runJob` is injected in tests; a replacement must pass `egressEnv` on to job-runner.mjs
- *   `runJob` so the CLI keeps going through the egress proxy. `onFinal` is told once about
- *   each job's final view (events, slot accounting) when the job no longer holds an executor
+ *   `runJob` so the CLI keeps going through the egress proxy. `onFinal` is told about
+ *   each job's final view (events, usage, slot accounting) when the job no longer holds an executor
  *   slot: at once for a job whose CLI never ran or has exited, otherwise (cancel, shutdown)
- *   only once its CLI process has exited. Its errors, sync or async, are ignored.
+ *   only once its CLI process has exited. When it fails, or the process stops first, it is told
+ *   again (hourly, and at the next start), so it must tolerate repeats.
  *   `prepare` runs once after this process holds the state directory and has recorded the
  *   previous process's jobs as interrupted, before any job can start (the Kubernetes runner
  *   removes the previous process's job pods there); when it throws, start-up fails.
@@ -282,11 +283,30 @@ export async function createLocalExecutor(options) {
 
   const fileOf = (jobId) => join(stateDir, `${jobId}.json`);
 
+  /** Jobs whose onFinal is running now. */
+  const notifying = new Set();
+  /** Marks a stored final view whose onFinal has not completed yet. */
+  const pendingFinal = options.onFinal ? { finalPending: true } : {};
+
+  /** Tell onFinal; its record stays marked, and the next sweep repeats the call, until it succeeds. */
   function notifyFinal(jobId, view, owner) {
-    if (!options.onFinal) return;
+    if (!options.onFinal || notifying.has(jobId)) return;
+    notifying.add(jobId);
     Promise.resolve()
       .then(() => options.onFinal(jobId, view, owner))
-      .catch(() => {});
+      .then(() => clearPending(jobId))
+      .catch(() => {})
+      .finally(() => notifying.delete(jobId));
+  }
+
+  function clearPending(jobId) {
+    return serialized(jobId, async () => {
+      const record = await loadRecord(jobId);
+      if (!record?.finalPending) return;
+      const { finalPending: _done, ...rest } = record;
+      if (unsaved.has(jobId)) unsaved.set(jobId, rest);
+      else await writeAtomic(fileOf(jobId), JSON.stringify(rest));
+    });
   }
 
   async function loadRecord(jobId) {
@@ -318,12 +338,12 @@ export async function createLocalExecutor(options) {
       if (isTerminal(record.view.status)) return record.view;
       const view = { status, createdAt: record.view.createdAt, finishedAt: now(), ...fields };
       try {
-        await writeAtomic(fileOf(jobId), JSON.stringify({ ...record, view }));
+        await writeAtomic(fileOf(jobId), JSON.stringify({ ...record, view, ...pendingFinal }));
       } catch (error) {
         if (!keepInMemory) throw error;
         // The disk refuses the write: answer the final view from memory. The file still says
         // running, so a restart records the job as interrupted; it is never run again.
-        unsaved.set(jobId, { ...record, view });
+        unsaved.set(jobId, { ...record, view, ...pendingFinal });
       }
       const slot = running.get(jobId);
       if (slot?.done) {
@@ -371,6 +391,9 @@ export async function createLocalExecutor(options) {
       } else if (now() - (record.view.finishedAt ?? record.view.createdAt) > retentionMs) {
         // Only the job record expires; output files live in the caller's own bucket.
         await rm(fileOf(jobId), { force: true });
+      } else if (record.finalPending && !running.has(jobId)) {
+        // onFinal failed, or the process stopped before it finished.
+        notifyFinal(jobId, record.view, record.owner);
       }
     }
   }

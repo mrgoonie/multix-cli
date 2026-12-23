@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_JOB_CAPS, type JobQuota } from "../src/jobs/account-job-quota.js";
+import {
+  type CompletionRecord,
+  completionRecords,
+  deliverCompletion,
+  relayCompletion,
+} from "../src/jobs/job-completion.js";
 import type { JobSpec, JobView } from "../src/jobs/job-protocol.js";
 import { SERVER_AT_CAPACITY_ERROR } from "../src/jobs/job-protocol.js";
 import type { JobToolsContext } from "../src/jobs/job-runner.js";
 import { type JobBackend, JobStore } from "../src/jobs/job-store.js";
 import type { AccountUsageStub } from "../src/usage/account-usage.js";
-import { type UsageOutboxRecord, relayUsage, settleInputFor } from "../src/usage/usage-outbox.js";
+import { settleInputFor } from "../src/usage/usage-completion.js";
 import type { SettleInput } from "../src/usage/usage-types.js";
 import { fakeKv } from "./fake-kv.js";
 import { callTool, fullEnv } from "./helpers.js";
@@ -172,11 +178,30 @@ describe("job usage capture", () => {
     const events = ledger.events({ from: T0 - 1, to: T0 + 1 }, null);
     const event = events.ok ? events.value.items[0] : undefined;
     expect(event).toMatchObject({ chargeState: "no_charge" });
-    // A later settle for the same job is ignored.
-    const replay = ledger.settle(
-      settleInputFor(event?.id ?? "", finished({ argv: [] } as unknown as JobSpec)) as SettleInput,
-    );
-    expect(replay).toMatchObject({ chargeState: "no_charge", status: event?.status });
+    // The job's own report of the refusal adds nothing.
+    expect(
+      settleInputFor(event?.id ?? "", {
+        status: "failed",
+        createdAt: T0,
+        finishedAt: T0,
+        error: SERVER_AT_CAPACITY_ERROR,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("keeps the budget hold when the start had no clear answer", async () => {
+    const backend = new Backend(() => {
+      throw new Error("RPC lost");
+    });
+    const { jobs, ledger } = setup(backend);
+    const result = await run(jobs);
+    expect(result.isError).toBe(true);
+    const events = ledger.events({ from: T0 - 1, to: T0 + 1 }, null);
+    expect(events.ok && events.value.items[0]).toMatchObject({
+      status: "submitted",
+      chargeState: "uncertain",
+      errorCode: "START_UNCERTAIN",
+    });
   });
 
   it("runs without a ledger binding", async () => {
@@ -231,38 +256,45 @@ describe("usage outbox", () => {
     expect(JSON.stringify(input)).not.toContain("https://");
   });
 
-  it("relays once and removes the record, retries on failure, gives up at the limit", async () => {
-    const record: UsageOutboxRecord = {
+  it("relays each consumer's record until it is accepted, and gives up at the limit", async () => {
+    const usage = memoryUsageNamespace(() => T0);
+    const env = { MULTIX_USAGE: usage.namespace };
+    const view = finished({ argv: [] } as unknown as JobSpec);
+    const records = completionRecords(env, {
+      jobId: "j1",
       userId: "gh-1",
-      input: settleInputFor("j1", finished({ argv: [] } as unknown as JobSpec)) as SettleInput,
-    };
-    let stored: UsageOutboxRecord | undefined = record;
-    const scheduled: number[] = [];
+      command: "gemini generate",
+      view,
+    });
+    expect([...records.keys()]).toEqual(["usage"]);
+    expect(completionRecords({}, { jobId: "j1", userId: "gh-1", command: "", view }).size).toBe(0);
+    const stored = new Map<string, CompletionRecord>(records);
+    const scheduled: Array<[string, number]> = [];
     let fail = true;
     const port = {
-      load: async () => stored,
-      remove: async () => {
-        stored = undefined;
+      load: async (name: string) => stored.get(name),
+      remove: async (name: string) => {
+        stored.delete(name);
       },
-      settle: async () => {
+      deliver: async (name: string, record: CompletionRecord) => {
         if (fail) throw new Error("DO busy");
+        await deliverCompletion(env, name, record);
       },
-      scheduleRelay: async (attempt: number) => {
-        scheduled.push(attempt);
+      scheduleRelay: async (name: string, attempt: number) => {
+        scheduled.push([name, attempt]);
       },
     };
-    await relayUsage(port, 1);
-    expect(stored).toBeDefined();
-    expect(scheduled).toEqual([2]);
+    await relayCompletion(port, "usage", 1);
+    expect(stored.size).toBe(1);
+    expect(scheduled).toEqual([["usage", 2]]);
+    await relayCompletion(port, "usage", 1_000);
+    expect(scheduled).toHaveLength(1);
 
     fail = false;
-    await relayUsage(port, 2);
-    expect(stored).toBeUndefined();
-
-    stored = record;
-    fail = true;
-    scheduled.length = 0;
-    await relayUsage(port, 1_000);
-    expect(scheduled).toEqual([]);
+    await relayCompletion(port, "usage", 2);
+    expect(stored.size).toBe(0);
+    expect(usage.service("gh-1").event("j1")?.event.status).toBe("succeeded");
+    // A consumer this version does not know keeps its record.
+    await expect(deliverCompletion(env, "gone", { userId: "gh-1", data: {} })).rejects.toThrow();
   });
 });

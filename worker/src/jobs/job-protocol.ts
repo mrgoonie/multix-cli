@@ -6,6 +6,7 @@
  */
 
 import type { R2Settings } from "../accounts/r2-settings.js";
+import type { RunCost } from "../usage/run-cost.js";
 
 export interface JobInputFile {
   /** Public https URL to download. */
@@ -76,6 +77,8 @@ export interface JobRunSummary {
     sha256?: string;
     durationS?: number;
   }>;
+  /** Compact cost receipt; absent when the container or its CLI predates it. Checked by the ledger. */
+  cost?: RunCost;
 }
 
 /** Final report from the job server. stdout/stderr are truncated and redacted. */
