@@ -208,7 +208,7 @@ describe("workflow manifest", () => {
   });
 
   it.each([
-    [{ ...TWO_STEPS, version: 2 }, /version must be 1/],
+    [{ ...TWO_STEPS, version: 3 }, /version must be 1 or 2/],
     [{ ...TWO_STEPS, run: "rm -rf /" }, /unknown field "run"/],
     [{ ...TWO_STEPS, steps: [] }, /1 to 10 steps/],
     [{ ...TWO_STEPS, steps: Array(11).fill(TWO_STEPS.steps[0]) }, /1 to 10 steps/],
