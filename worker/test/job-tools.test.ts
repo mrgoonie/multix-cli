@@ -171,14 +171,17 @@ describe("CLI runner tools", () => {
         "multix_run",
         "multix_job_status",
         "multix_job_cancel",
+        "multix_route",
+        "multix_route_run",
         "multix_skills",
       ]),
     );
-    expect(names).toHaveLength(6);
+    expect(names).toHaveLength(8);
     const without = await rpc(env, "tools/list");
     expect(without.result.tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "multix_catalog",
       "multix_model_catalog",
+      "multix_route",
       "multix_skills",
     ]);
   });

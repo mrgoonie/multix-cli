@@ -101,6 +101,41 @@ const run = (jobs: JobToolsContext, extra: Record<string, unknown> = {}) =>
     { jobs },
   );
 
+describe("multix_model_catalog usage view", () => {
+  it("counts the account's jobs per offering", async () => {
+    const { jobs, ledger } = setup();
+    ledger.begin({
+      jobId: "00000000-0000-4000-8000-000000000001",
+      source: "mcp",
+      command: "gemini generate",
+      provider: "gemini",
+      startedAt: T0,
+      price: { free: false, expectedUsd: null, holdUsd: null, upperBound: "none" },
+    });
+    const view = finished({} as JobSpec);
+    ledger.settle({
+      jobId: "00000000-0000-4000-8000-000000000001",
+      status: "succeeded",
+      createdAt: T0,
+      finishedAt: T0 + 9_000,
+      exitCode: 0,
+      outputs: [],
+      run: view.result?.run,
+    } as SettleInput);
+    const result = await callTool(
+      env,
+      "multix_model_catalog",
+      { view: "usage", by: "offering" },
+      { jobs },
+    );
+    expect(result.structuredContent).toMatchObject({
+      schema: "multix.catalog/v1",
+      usage: [{ key: "gemini:gemini-3-pro-image", requests: 1, cost: { known_usd: 0.04 } }],
+      ledger: { available: true, runs: 1 },
+    });
+  });
+});
+
 describe("job usage capture", () => {
   it("records a pending event before the job starts, tagged with caller and project", async () => {
     const { jobs, ledger } = setup();

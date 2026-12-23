@@ -67,15 +67,21 @@ export interface JobRunSummary {
   command: string;
   provider: string;
   model?: string;
+  /** The model the provider reported running, null when none; absent from an older container. */
+  modelResolved?: string | null;
   ok: boolean;
   exitCode: number;
   durationMs: number;
   errorCode?: string;
+  /** HTTP status behind the failure, when a provider answered; absent from older containers. */
+  httpStatus?: number;
   usage?: JobRunUsage;
   http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
   /** The scene a `scene render` job worked on, when it was only one. */
   scene?: string;
   providerIds?: string[];
+  /** Provider job of the run and its sends; absent from an older container. */
+  job?: { id: string; attempt: number };
   outputs?: Array<{
     name: string;
     bytes: number;

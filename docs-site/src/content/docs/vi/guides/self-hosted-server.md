@@ -307,6 +307,7 @@ Job:
 | `MULTIX_LOCAL_MAX_CONCURRENT_JOBS` | `1` | Số tiến trình CLI được chạy cùng lúc (1 đến 64). Cũng giới hạn `MULTIX_MAX_JOBS_TOTAL`. |
 | `MULTIX_MAX_JOBS_PER_ACCOUNT` | `2` | Số job một tài khoản được chạy cùng lúc. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | `deny` từ chối run mà giới hạn của operator không chặn được (khuyến nghị, mặc định của file mẫu); `budget` cần `max_cost_usd`; `allow` cho chạy. |
+| `MULTIX_ROUTE_FALLBACK` | `false` | `true` cho phép [fallback giữa các provider](/vi/guides/provider-routing/#bật-fallback-trên-server) khi người gọi yêu cầu; cần job và usage ledger. |
 
 Các giới hạn tool `MULTIX_MCP_*` trong [cấu hình Worker](/vi/guides/mcp-server/#cấu-hình)
 được đọc theo cùng cách. Một số không hợp lệ trong bảng server khiến tiến trình

@@ -4,6 +4,7 @@ import { escapeHtml } from "../http-responses.js";
 import type { Messages } from "./i18n-en.js";
 import { HISTORY_VI } from "./i18n-history-vi.js";
 import { LIBRARY_VI } from "./i18n-library-vi.js";
+import { ROUTES_VI } from "./i18n-routes.js";
 import { RUN_VI } from "./i18n-run-vi.js";
 import { USAGE_VI } from "./i18n-usage-vi.js";
 
@@ -237,6 +238,13 @@ export const VI: Messages = {
       "Model đọc từ chính danh sách của provider. Có trong danh sách không có nghĩa là đã verify: nhãn trên mỗi dòng cho biết multix có chạy được không. Khi đọc lỗi, bản tốt gần nhất được giữ tối đa 7 ngày.",
     listCount: (n: number) => `${n} model media`,
     listPartial: "đọc chưa đủ",
+    quotesTitle: "Giá từ bên thứ ba",
+    quotesNote:
+      "Giá do một dự án khác thu thập từ trang của các provider. multix chưa verify và không dùng chúng cho ước tính, ngân sách hay hoá đơn; mở một dòng để xem.",
+    quotesCredit: "Giá do",
+    quotesRead: (at) => `đọc lúc ${at}`,
+    quotesDated: (on) => `feed ghi ngày ${on}`,
+    quotesOld: "hơn một tuần chưa cập nhật",
     from: "từ",
     to: "đến",
     reset: "Xoá bộ lọc",
@@ -316,6 +324,16 @@ export const VI: Messages = {
       fallbackDetail:
         "Chưa rõ giá của chính provider, nên đây là số liệu của OpenRouter cho cùng model, theo đơn vị của OpenRouter. multix không dùng chúng cho ngân sách hay hoá đơn.",
       fallbackPage: "Trang model trên OpenRouter:",
+      quotesTag: "giá bên thứ ba",
+      quotesDetail: "multix chưa verify, không bao giờ dùng cho ngân sách hay hoá đơn. Nguồn:",
+      quotesUnits: { second_of_video: "giây video", image: "ảnh" },
+      quotesConverted: "feed quy đổi từ: {text}",
+      quotesStarting: "giá khởi điểm",
+      quotesNoUsd: "không có giá USD: {text}",
+      quotesAudio: { on: "có âm thanh", off: "không âm thanh", unknown: "không ghi về âm thanh" },
+      quotesPromo: "khuyến mãi",
+      quotesConfirmed: "xác nhận {on}",
+      quotesCard: "bảng giá multix cho cùng cấu hình: {usd}",
       listedDetail:
         "Số liệu lấy từ listing model trực tiếp của provider, theo đơn vị của provider. multix không dùng chúng cho ngân sách hay hoá đơn.",
       commandDetail: "multix chạy qua",
@@ -406,6 +424,7 @@ export const VI: Messages = {
   library: LIBRARY_VI,
   run: RUN_VI,
   history: HISTORY_VI,
+  routes: ROUTES_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",

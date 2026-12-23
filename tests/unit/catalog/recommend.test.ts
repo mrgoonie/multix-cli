@@ -259,7 +259,7 @@ describe("factors, coverage and score", () => {
     expect(atlas.reasons).toContain(
       "price: quote not ranked: the provider shows this price as an estimate and bills the final amount from the usage it measures",
     );
-    expect(atlas.unranked_quote).toEqual({ usd: 1.50228, reasons: expect.any(Array) });
+    expect(atlas.unranked_quote).toEqual({ usd: 1.408388, reasons: expect.any(Array) });
     const fal = find(result, SEEDANCE_FAL);
     expect(fal.factors.price).toBeUndefined();
     expect(fal.quote_usd).toBeNull();

@@ -49,13 +49,13 @@ scope under `security`.
 | Scope | Allows |
 |---|---|
 | `account` | `/provider-keys`, `/storage` and `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` and `/events` (spends provider credits). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/routes`, `/jobs` and `/events` (spends provider credits). |
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
-| `usage` | Reading `/usage`, `/budgets`, `/activities` and `/balances`, and exports. |
+| `usage` | Reading `/usage` (with provider balances), `/budgets` and `/activities`, and exports. |
 | `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
-| `usage:manage` | Every other change under `/usage`, `/budgets` and `/balances`: budgets, adjustments, balance refresh and deletion. |
+| `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
 | `library:read` | Reading `/library`: listing files, and links to open them. With `jobs` or `workflows`: using library files in runs. |
 | `library:write` | Changes under `/library`: uploading, labelling and sorting files, and scanning for older ones. |
 
@@ -107,7 +107,7 @@ All paths are relative to `/api/v1`.
 | `PUT` | `/storage` | Check access to the bucket, then save the storage settings. |
 | `DELETE` | `/storage` | Remove the storage settings. |
 | `GET` | `/catalog[?group=&task=&model=]` | CLI commands the server can run; same payload and filters as `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=`), see [Remote access](/commands/catalog/#remote-access). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). `view=quotes` and `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) read [third-party prices](/commands/catalog/#third-party-price-quotes), display only; `503` when the operator turned them off. Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=&provider=&since=`; rows need the `usage` scope), see [Remote access](/commands/catalog/#remote-access). |
 | `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Media models fal, Atlas Cloud and WaveSpeedAI list now, and whether multix can run them; same payload as `multix_model_discovery`. `view` is `models` (default), `schema` (with `model`), `changes` or `sources`. `503` `unavailable` when no list could ever be read. See [Discover what providers list now](/commands/catalog/#discover-what-providers-list-now). |
 | `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: check an input against the model's schema. Free, starts no job; `valid: false` lists the errors. |
 | `POST` | `/model-reviews` | Save your [team or public review](/commands/catalog/#team-and-public-reviews) of an offering (one per offering and use case); same fields as `multix_model_review`. |
@@ -117,6 +117,9 @@ All paths are relative to `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Your [model presets](/guides/model-presets/) and the default; `PATCH` `{ "default": "<name>" \| null }` sets or clears the default. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | One preset: read, create or replace (`{ "models", "description"?, "default"? }`), delete. Same store as `multix_presets`. |
 | `POST` | `/jobs` | Run one CLI command; same input as `multix_run`. |
+| `GET` | `/routes` | Portable models for [provider routing](/guides/provider-routing/) and what each provider guarantees. |
+| `POST` | `/routes/plan` | Compare the provider routes of one exact request; same fields as `multix_route`. Sends nothing. Your past runs are included only when the key also has the `usage` scope. |
+| `POST` | `/routes/run` | Run it on an approved route; same fields as `multix_route_run`. Answers like `POST /jobs`, plus `plan`, `routing` and `trace_id`. |
 | `GET` | `/jobs/{id}` | Job status, outputs, stdout and the tail of stderr. |
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
 | `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`), never the keys. |
@@ -125,12 +128,13 @@ All paths are relative to `/api/v1`.
 | `GET` | `/usage/events`, `/usage/events/{id}` | The recorded runs, newest first, and one run with its timings and adjustments. |
 | `POST` | `/usage/events/{id}/adjustments` | Record a refund, a correction or the billed amount of a run. |
 | `GET` | `/usage/export` | The filtered runs as CSV or JSON (at most 10,000). |
+| `GET` | `/usage/runs` | Runs in the reduced form `multix catalog usage --remote` counts, newest first (`since`, `provider`, `limit` up to 1,000, `cursor`). |
 | `POST` | `/usage/import` | Import CLI history; what `multix history sync` sends. |
 | `DELETE` | `/usage?confirm=delete-all-usage` | Delete all usage records. |
 | `GET` `POST` | `/budgets` | Budgets with their current spend and forecast; create one. |
 | `PATCH` `DELETE` | `/budgets/{id}` | Change or delete a budget. |
 | `GET` | `/activities`, `/activities/verify` | The account's activity log, and a check of its hash chain. |
-| `GET`, `POST` | `/balances`, `/balances/refresh` | Stored provider balances; read them again from the providers. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Last known provider balances with unit, time read and unattributed spend; read them again from the providers. See [Provider balances](/guides/usage-and-budgets/#provider-balances). |
 | `GET` | `/library` | [Media library](/guides/media-library/) status: file counts, jobs still being added, files that did not reach the bucket. |
 | `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. [All filters](/guides/media-library/#find-and-open-files), plus `limit` and `cursor`. |
 | `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600; `version` for an earlier version). |

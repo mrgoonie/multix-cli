@@ -99,6 +99,7 @@ function unitsFor(
     return Math.round((size[0] * size[1] * req.duration_s * rate.token_fps) / 1024);
   }
   if (meter === "output_images") return req.images ?? 1;
+  if (meter === "requests" && req.task === "3d") return 1;
   return `quotes for ${meter} need the request text or audio; use --estimate on the command`;
 }
 

@@ -31,7 +31,8 @@ may only set variables that `multix` itself reads:
   `MULTIX_MODELS_TTL` (seconds a `multix models --live` catalog cache stays
   fresh; default `86400`, at most `604800`), `MULTIX_OPENROUTER_FALLBACK`
   (`off` skips the [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)
-  of `multix catalog models` and `show`), `MULTIX_WAIT_TIMEOUT` (default
+  of `multix catalog models` and `show`), `MULTIX_PRICE_FEED` (`off` stops reading
+  [third-party price quotes](/commands/catalog/#third-party-price-quotes)), `MULTIX_WAIT_TIMEOUT` (default
   `multix generate --wait-timeout` in milliseconds) and `MULTIX_DISABLE_HOME_ENV`
   (which has no effect there), plus `NO_COLOR`.
 
@@ -47,6 +48,11 @@ refused as well. So is `MULTIX_LIBRARY_SYNC_FILE`, the file that records where
 `multix library sync` sends files (default `~/.multix/library-sync.json`; it holds
 no key).
 
+`MULTIX_ROUTE_PROVIDERS` (default of `--route-providers`, such as `fal,atlas`) and
+`MULTIX_ROUTE_FALLBACK` (`true` allows `--route-fallback`) belong to
+[provider routing](/guides/provider-routing/). They decide which provider may
+charge you, so a project `.env` cannot set them.
+
 `MULTIX_OPERATION_ID` is refused too. It names the logical operation a run's
 [cost receipt](/reference/for-ai-agents/#cost-receipt) belongs to, so several
 runs (submit, status polls, downloads, webhook replays) are counted once; the
@@ -55,7 +61,7 @@ in the shell for that run: one id in a project file would merge the spend of
 every run into one operation.
 
 `MULTIX_CACHE_DIR` (cache root for the `multix models --live` and
-`multix catalog discover` lists, default
+`multix catalog discover` lists and the `multix catalog quotes` feed, default
 `~/.multix/cache`) is refused as well: a repository must not choose, or seed,
 the catalog cache that `multix models` reports from. Set it in the shell or
 `~/.multix/.env`.

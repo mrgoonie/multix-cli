@@ -29,7 +29,8 @@ chỉ được đặt những biến mà chính `multix` đọc:
   `MULTIX_MODELS_TTL` (số giây cache catalog của `multix models --live` còn
   mới; mặc định `86400`, tối đa `604800`), `MULTIX_OPENROUTER_FALLBACK`
   (`off` bỏ qua [giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)
-  của `multix catalog models` và `show`), `MULTIX_WAIT_TIMEOUT` (giá trị
+  của `multix catalog models` và `show`), `MULTIX_PRICE_FEED` (`off` ngừng đọc
+  [báo giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba)), `MULTIX_WAIT_TIMEOUT` (giá trị
   mặc định của `multix generate --wait-timeout`, tính bằng mili giây) và `MULTIX_DISABLE_HOME_ENV` (không
   có tác dụng ở đó), cùng `NO_COLOR`.
 
@@ -46,6 +47,11 @@ cũng bị từ chối. `MULTIX_LIBRARY_SYNC_FILE` cũng vậy: đó là file gh
 `multix library sync` gửi file tới (mặc định `~/.multix/library-sync.json`; không
 chứa key).
 
+`MULTIX_ROUTE_PROVIDERS` (giá trị mặc định của `--route-providers`, như
+`fal,atlas`) và `MULTIX_ROUTE_FALLBACK` (`true` cho phép `--route-fallback`) thuộc
+về [định tuyến provider](/vi/guides/provider-routing/). Chúng quyết định provider
+nào được tính phí bạn, nên `.env` của project không đặt được hai biến này.
+
 `MULTIX_OPERATION_ID` cũng bị từ chối. Biến này đặt tên cho thao tác logic mà
 [biên nhận chi phí](/vi/reference/for-ai-agents/#biên-nhận-chi-phí) của lần chạy
 thuộc về, để nhiều lần chạy (submit, poll trạng thái, tải file, webhook gửi lại)
@@ -55,7 +61,7 @@ lần chạy đó: một id cố định trong file của project sẽ gộp chi
 chạy vào một thao tác.
 
 `MULTIX_CACHE_DIR` (thư mục cache danh sách của `multix models --live` và
-`multix catalog discover`, mặc định
+`multix catalog discover` và feed của `multix catalog quotes`, mặc định
 `~/.multix/cache`) cũng bị từ chối: repository không được chọn, hay gieo sẵn,
 cache catalog mà `multix models` dựa vào để báo cáo. Hãy đặt biến này trong
 shell hoặc `~/.multix/.env`.

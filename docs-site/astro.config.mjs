@@ -192,6 +192,11 @@ export default defineConfig({
               translations: { vi: "Thư viện media" },
               slug: "guides/media-library",
             },
+            {
+              label: "Provider routing",
+              translations: { vi: "Định tuyến provider" },
+              slug: "guides/provider-routing",
+            },
           ],
         },
         {

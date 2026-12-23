@@ -7,22 +7,26 @@
  * because an error thrown across Durable Object RPC loses its type.
  */
 
+import type { UsageGroup } from "../../../src/catalog/catalog-types.js";
 import type { ActivityQuery } from "./activity-log.js";
+import { BalanceBook } from "./balance-book.js";
 import { BudgetError, parseBudgetInput } from "./budget-engine.js";
 import type { SqlPort } from "./sql-port.js";
 import type { Adjustment } from "./usage-adjustments.js";
 import { UsageLedger } from "./usage-ledger.js";
 import { UsageQueries } from "./usage-queries.js";
+import { type RunFilter, UsageRuns } from "./usage-runs.js";
 import type {
   Activity,
   ActivityInput,
+  BalanceReading,
+  BalanceView,
   BeginInput,
   BeginResult,
   Budget,
   BudgetStatus,
   ImportResult,
   IngestionStatus,
-  ProviderBalance,
   SettleInput,
   UsageEvent,
   UsageFilter,
@@ -72,26 +76,17 @@ export interface UsageDigest {
   }>;
 }
 
-interface BalanceRow {
-  provider: string;
-  status: string;
-  checked_at: number;
-  kind: string | null;
-  unit: string | null;
-  remaining: number | null;
-  used: number | null;
-  limit_value: number | null;
-  detail: string | null;
-  [key: string]: string | number | null;
-}
-
 export class UsageService {
   readonly ledger: UsageLedger;
   readonly queries: UsageQueries;
+  readonly balanceBook: BalanceBook;
+  private readonly runs: UsageRuns;
 
   constructor(sql: SqlPort, now: () => number = Date.now) {
     this.ledger = new UsageLedger(sql, now);
     this.queries = new UsageQueries(sql);
+    this.balanceBook = new BalanceBook(sql, now);
+    this.runs = new UsageRuns(sql);
   }
 
   begin(input: BeginInput): BeginResult {
@@ -232,45 +227,35 @@ export class UsageService {
     this.ledger.activities.record(input);
   }
 
-  balances(): ProviderBalance[] {
-    return this.ledger.sql
-      .exec<BalanceRow>("SELECT * FROM balances ORDER BY provider")
-      .map((r) => ({
-        provider: r.provider,
-        status: r.status as ProviderBalance["status"],
-        checkedAt: r.checked_at,
-        kind: r.kind as ProviderBalance["kind"],
-        unit: r.unit,
-        remaining: r.remaining,
-        used: r.used,
-        limit: r.limit_value,
-        detail: r.detail,
-      }));
+  /** Runs as `multix catalog usage` counts them, newest first. */
+  usageRuns(filter: RunFilter, cursor: string | null, limit?: number) {
+    return attempt(() => this.runs.page(filter, cursor, limit));
   }
 
-  saveBalances(balances: ProviderBalance[], actor: string): void {
+  /** The rows of the catalogue's usage view. */
+  catalogUsage(by: UsageGroup, filter: RunFilter) {
+    return this.runs.aggregate(by, filter);
+  }
+
+  balances(): BalanceView[] {
+    return this.balanceBook.view();
+  }
+
+  /**
+   * Store a manual refresh that read the account's keys at `checkedAt`; the
+   * ledger alarm saves through the book without an activity.
+   */
+  saveBalances(
+    readings: BalanceReading[],
+    actor: string,
+    checkedAt = readings[0]?.checkedAt ?? this.ledger.now(),
+  ): void {
     this.ledger.sql.transaction(() => {
-      // A refresh replaces the whole set: a provider whose key was removed drops out.
-      this.ledger.sql.exec("DELETE FROM balances");
-      for (const b of balances) {
-        this.ledger.sql.exec(
-          `INSERT INTO balances (provider, status, checked_at, kind, unit, remaining, used, limit_value, detail)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          b.provider,
-          b.status,
-          b.checkedAt,
-          b.kind,
-          b.unit,
-          b.remaining,
-          b.used,
-          b.limit,
-          b.detail,
-        );
-      }
+      this.balanceBook.save(readings, checkedAt);
       this.ledger.activities.record({
         actor,
         kind: "balances.refreshed",
-        meta: { providers: balances.length },
+        meta: { providers: readings.length },
       });
     });
   }

@@ -90,6 +90,7 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   "model-reviews": "jobs",
   "model-notes": "jobs",
   jobs: "jobs",
+  routes: "jobs",
   "model-presets": "jobs",
   events: "jobs",
   skills: "skills",
@@ -100,17 +101,11 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   usage: "usage",
   budgets: "usage",
   activities: "usage",
-  balances: "usage",
   library: "library:read",
 };
 
 /** Resources of the usage ledger: reads need `usage`, every change `usage:manage`. */
-export const USAGE_RESOURCES: ReadonlySet<string> = new Set([
-  "usage",
-  "budgets",
-  "activities",
-  "balances",
-]);
+export const USAGE_RESOURCES: ReadonlySet<string> = new Set(["usage", "budgets", "activities"]);
 
 /**
  * The scope a request needs, from the path segments after `/api/v1` and the

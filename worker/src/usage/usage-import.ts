@@ -4,6 +4,7 @@ import type { ActivityLog } from "./activity-log.js";
 import type { BudgetEngine } from "./budget-engine.js";
 import type { LedgerStore } from "./ledger-store.js";
 import { costOutcome, parseRunCost } from "./run-cost.js";
+import { importedRun } from "./usage-runs.js";
 import type { CliImportEntry, ImportResult, UsageOutput } from "./usage-types.js";
 import {
   ERROR_CODE_RE,
@@ -101,6 +102,7 @@ function insertCli(store: LedgerStore, e: CliImportEntry, project: string | unde
     http_errors: nonNegative(http?.errors),
     http_ms: nonNegative(http?.ms),
     settled: 1,
+    run_json: importedRun(e),
   });
   store.reconcile(outcome.operationId);
 }
