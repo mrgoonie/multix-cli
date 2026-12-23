@@ -25,6 +25,7 @@ import {
   type BudgetStatus,
   type UnknownPricePolicy,
 } from "./usage-types.js";
+import { isDateMs } from "./usage-values.js";
 
 export const MAX_BUDGETS = 50;
 const DEFAULT_THRESHOLDS = [50, 80, 100];
@@ -100,15 +101,13 @@ export function parseBudgetInput(input: unknown): BudgetInput {
   if (period === "custom") {
     const start = raw.window_start ?? raw.windowStart;
     const end = raw.window_end ?? raw.windowEnd;
-    if (
-      !Number.isInteger(start) ||
-      !Number.isInteger(end) ||
-      (start as number) >= (end as number)
-    ) {
-      throw new BudgetError("a custom budget needs windowStart before windowEnd (epoch ms)");
+    if (!isDateMs(start) || !isDateMs(end) || start >= end) {
+      throw new BudgetError(
+        "a custom budget needs windowStart before windowEnd (epoch ms of valid dates)",
+      );
     }
-    windowStart = start as number;
-    windowEnd = end as number;
+    windowStart = start;
+    windowEnd = end;
   }
   const limitUsd = raw.limit_usd ?? raw.limitUsd;
   if (!finiteIn(limitUsd, 0.01, 1_000_000)) {
@@ -345,9 +344,9 @@ export class BudgetEngine {
          sum(CASE WHEN e.actual_cost_usd IS NOT NULL THEN e.actual_cost_usd ELSE 0 END) AS actual,
          sum(CASE WHEN e.actual_cost_usd IS NULL AND e.estimated_cost_usd IS NOT NULL THEN e.estimated_cost_usd ELSE 0 END) AS estimated,
          sum((SELECT coalesce(sum(a.amount_usd), 0) FROM adjustments a WHERE a.event_id = e.id AND a.kind != 'billed')) AS adj,
-         sum(CASE WHEN e.actual_cost_usd IS NULL AND e.estimated_cost_usd IS NULL
-                   AND e.counted_elsewhere = 0
-               THEN (SELECT coalesce(sum(r.amount_usd), 0) FROM reservations r WHERE r.job_id = e.id AND r.state IN ('held', 'uncertain'))
+         sum(CASE WHEN e.counted_elsewhere = 0
+               THEN max(0, (SELECT coalesce(sum(r.amount_usd), 0) FROM reservations r WHERE r.job_id = e.id AND r.state IN ('held', 'uncertain'))
+                 - coalesce(e.actual_cost_usd, e.estimated_cost_usd, 0))
                ELSE 0 END) AS held,
          sum(CASE WHEN e.actual_cost_usd IS NULL AND e.estimated_cost_usd IS NULL AND e.counted_elsewhere = 0 AND e.charge_state IN ('charged', 'uncertain') THEN 1 ELSE 0 END) AS unknown_runs
        FROM usage_events e

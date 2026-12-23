@@ -13,11 +13,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { run } from "../../../agent/run-state.js";
 import { discardDownloadTemp } from "../../../core/download-temp.js";
 import { ProviderError } from "../../../core/errors.js";
 import { downloadToFile } from "../../../core/http-client.js";
+import { sniffImageKind } from "../../../core/image-header.js";
 import type { UrlValidator } from "../../../core/url-safety.js";
 import { ATLAS_PROVIDER } from "../models.js";
+import { extensionForContentType, outputExtension } from "../prediction-output.js";
 
 /**
  * How a planned output name treats a file that is already there:
@@ -285,34 +288,111 @@ export function claimOutputPath(file: string, policy: NamingPolicy): string {
   );
 }
 
-/**
- * Download `url` to the name `choose` picks from the response, claimed under
- * `policy`. downloadToFile streams into its own temporary `.part` and renames
- * it into place only when complete (removing it on failure), so a failed
- * download never deletes or truncates a file the user already had. The lock
- * is released either way, so no `.part` file is left behind.
- *
- * A `reuse` claim does not re-check for a saved file once the headers arrive:
- * a concurrent run that finished in between wrote the very same output, so
- * downloading it again only costs bandwidth and replaces identical bytes.
- */
+function withExtension(file: string, ext: string | undefined): string {
+  if (!ext) return file;
+  const current = path.extname(file);
+  return `${current ? file.slice(0, -current.length) : file}.${ext}`;
+}
+
+/** Atlas preview URLs and Content-Type can both say PNG for a WebP image. */
+function nameFromBytes(part: string, dest: string): string {
+  const fd = fs.openSync(part, "r");
+  try {
+    const header = Buffer.alloc(12);
+    const size = fs.readSync(fd, header, 0, header.length, 0);
+    const kind = sniffImageKind(header.subarray(0, size));
+    return withExtension(dest, kind === "jpeg" ? "jpg" : kind);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Publish without replacing a file that appeared after the directory check. */
+function publishNew(part: string, dest: string, policy: NamingPolicy): void {
+  const existing = fs.lstatSync(dest, { throwIfNoEntry: false });
+  if (policy === "reuse" && existing?.isFile() && existing.size === 0) {
+    // Empty placeholders from an earlier run do not count as saved.
+    fs.renameSync(part, dest);
+    return;
+  }
+  try {
+    fs.linkSync(part, dest);
+    // The output tracker observes renames and copies, but not hard links.
+    run.written.add(path.resolve(dest));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") throw e;
+    // FAT, FUSE and some network mounts cannot create hard links, and each
+    // reports it with its own code. Reserve the name exclusively there too, then
+    // rename only over our own empty placeholder; a real disk or permission
+    // error fails again here.
+    fs.closeSync(fs.openSync(dest, "wx"));
+    try {
+      fs.renameSync(part, dest);
+    } catch (error) {
+      removeQuietly(dest);
+      throw error;
+    }
+  }
+}
+
+/** Keep the original reservation until the final name has been published or reused. */
 export async function downloadClaimed(
   url: string,
-  choose: (response: Response) => string,
+  planned: string,
   policy: NamingPolicy,
   opts: { maxBytes: number; validateUrl?: UrlValidator },
-): Promise<string> {
+): Promise<{ dest: string; reused: boolean }> {
+  // The stem is known before the response headers or bytes arrive.
+  const existing = policy === "reuse" ? savedOutput(planned) : undefined;
+  if (existing) return { dest: existing, reused: true };
   let claimed: string | undefined;
+  let finalClaim: string | undefined;
+  let reused = false;
+
+  function publish(part: string, initial: string): string {
+    let actual = nameFromBytes(part, initial);
+    if (actual !== initial) {
+      // The normal unique-name search sees our own initial lock as a taken
+      // stem. Try the corrected name directly before looking for a sibling.
+      if (policy === "unique" && tryLock(actual)) {
+        finalClaim = actual;
+        removeOrphanedTemps(actual);
+      } else {
+        finalClaim = claimOutputPath(actual, policy);
+        actual = finalClaim;
+      }
+    }
+    // A concurrent run may have completed while the request was in flight.
+    const saved = savedOutput(actual);
+    if (saved && policy === "reuse") {
+      reused = true;
+      return saved;
+    }
+    if (policy === "unique" && (saved || fs.existsSync(actual))) {
+      if (finalClaim) releaseClaim(finalClaim);
+      finalClaim = claimOutputPath(actual, "unique");
+      actual = finalClaim;
+    }
+    publishNew(part, actual, policy);
+    return actual;
+  }
+
   try {
     const { dest } = await downloadToFile(url, {
       ...opts,
       dest: (response) => {
-        claimed = claimOutputPath(choose(response), policy);
+        const file =
+          policy === "overwrite" || outputExtension(url)
+            ? planned
+            : withExtension(planned, extensionForContentType(response.headers.get("content-type")));
+        claimed = claimOutputPath(file, policy);
         return claimed;
       },
+      publish: policy === "overwrite" ? undefined : publish,
     });
-    return dest;
+    return { dest, reused };
   } finally {
+    if (finalClaim) releaseClaim(finalClaim);
     if (claimed) {
       releaseClaim(claimed);
       activeOverwrites.delete(claimed);

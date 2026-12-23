@@ -8,9 +8,10 @@ import { openAsBlob } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { resolveKey, resolveProviderBaseUrl, resolveRoutedKey } from "../../../core/env-loader.js";
-import { ConfigError, ValidationError } from "../../../core/errors.js";
+import { ValidationError } from "../../../core/errors.js";
 import { type Logger, createLogger } from "../../../core/logger.js";
 import { redactUrl } from "../../../core/redact.js";
+import { requireKey } from "../../../core/required-key.js";
 import { checkBaseUrl } from "../../../core/url-safety.js";
 import { ToapisClient } from "../client.js";
 import {
@@ -30,10 +31,11 @@ export function toapisDefaultModel(kind: ToapisMediaKind): string {
 }
 
 export function createToapisClientFromEnv(): ToapisClient {
-  const apiKey = resolveRoutedKey(TOAPIS_ROUTING);
-  if (!apiKey) {
-    throw new ConfigError(`TOAPIS_API_KEY is not set. Create one at ${TOAPIS_DASHBOARD_LINK}`);
-  }
+  const apiKey = requireKey(
+    "TOAPIS_API_KEY",
+    resolveRoutedKey(TOAPIS_ROUTING),
+    `TOAPIS_API_KEY is not set. Create one at ${TOAPIS_DASHBOARD_LINK}`,
+  );
   // https only, except http on loopback for local mocks.
   const baseUrl = checkBaseUrl(resolveProviderBaseUrl(TOAPIS_ROUTING), TOAPIS_ROUTING.name);
   return new ToapisClient({ apiKey, baseUrl });

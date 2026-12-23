@@ -204,7 +204,14 @@ export class UsageService {
     return attempt(() => {
       const current = this.ledger.budgets.get(id);
       if (!current) return null;
-      const merged = { ...current, ...((input ?? {}) as object) };
+      const change = { ...((input ?? {}) as Record<string, unknown>) };
+      // An alert budget never chose what to do with unpriced jobs, so its stored value is
+      // no consent to let them through: becoming a block starts from the closed default.
+      const becomesBlock = current.mode !== "block" && change.mode === "block";
+      if (becomesBlock && (change.unknown_price ?? change.unknownPrice) === undefined) {
+        change.unknownPrice = "block";
+      }
+      const merged = { ...current, ...change };
       return this.ledger.budgets.update(id, parseBudgetInput(merged), actor);
     });
   }

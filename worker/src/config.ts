@@ -124,6 +124,11 @@ export interface WorkerEnv extends ServerSettings, LibrarySettings {
    * (GET /v1/models/pricing, no generation). Without it fal rows link to fal's pricing page.
    */
   MULTIX_PRICING_FAL_KEY?: string;
+  /**
+   * Optional WaveSpeedAI key used only to read its model list (GET /api/v3/models, no
+   * generation) for model discovery. Without it WaveSpeedAI's list is unavailable there.
+   */
+  MULTIX_DISCOVERY_WAVESPEED_KEY?: string;
 
   /** Optional Workers Rate Limiting binding applied per account to /mcp. */
   MCP_RATE_LIMITER?: RateLimiter;

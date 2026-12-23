@@ -9,7 +9,7 @@
  */
 
 import { commandCapability } from "../../../src/capabilities/command-capabilities.js";
-import { ValidationError } from "../../../src/core/errors.js";
+import { BudgetError, ValidationError } from "../../../src/core/errors.js";
 import type { Limits } from "../config.js";
 import type { CliOption } from "./cli-catalog-types.js";
 import type { CapRules, CommandPolicy } from "./cli-command-policy.js";
@@ -256,8 +256,9 @@ export function assertSpendGuard(
     throw new ValidationError(`${why}. This server does not run such commands.`);
   }
   if (maxCostUsd === undefined) {
-    throw new ValidationError(
-      `${why}. Pass max_cost_usd: the run starts only when its price is known and fits, so a command without a price estimate is refused.`,
+    throw new BudgetError(
+      `${why}. Pass max_cost_usd (USD, next to command): the run starts only when its price is known and fits, so a command without a price estimate is refused.`,
+      "BUDGET_REQUIRED",
     );
   }
 }

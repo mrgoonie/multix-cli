@@ -159,11 +159,16 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   // Routes to a provider command chosen at run time, so its spend caps and file inputs cannot be
   // checked up front; remote callers run that provider command directly.
   "generate",
-  // The catalogue reads local usage and reviews; remote callers use multix_model_catalog.
+  // The catalogue reads local usage and reviews; remote callers use multix_model_catalog
+  // and multix_model_discovery.
   "catalog providers",
   "catalog models",
   "catalog show",
   "catalog compare",
+  "catalog discover",
+  "catalog schema",
+  "catalog validate",
+  "catalog changes",
   "catalog usage",
   "catalog recommend",
   "catalog rate",
@@ -200,6 +205,8 @@ const VIDEO_CAPS: CapRules = { duration: ["duration"], resolution: ["resolution"
 /** Seedance puts these into the prompt text with `--rs`, `--dur`, `--rt` … appended. */
 const SEEDANCE_PROMPT_FLAGS = ["prompt", "negative", "aspect-ratio"];
 const OMNI_VIDEO_CAPS: CapRules = { ...VIDEO_CAPS, fillResolution: true };
+/** The default resolution depends on the model, so an omitted one is sent as an allowed value. */
+const SEEDANCE_VIDEO_CAPS: CapRules = { ...VIDEO_CAPS, fillResolution: true };
 /** The resolution values are model-dependent, so none can be filled in: an omitted one is uncapped. */
 const MODEL_VIDEO_CAPS: CapRules = { ...VIDEO_CAPS, resolutionFromModel: true };
 /** Veo leaves the Gemini API on 2026-10-22 and rejects --duration, which the caps always send. */
@@ -335,16 +342,16 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
     caps: IMAGE_COUNT,
     priceOptions: IMAGE_SIZE,
   },
-  "byteplus video": { caps: VIDEO_CAPS, promptFlagOptions: SEEDANCE_PROMPT_FLAGS },
+  "byteplus video": { caps: SEEDANCE_VIDEO_CAPS, promptFlagOptions: SEEDANCE_PROMPT_FLAGS },
   "byteplus image-to-video": {
     filePositionals: ["image"],
     fileOptions: { "last-frame": "file" },
-    caps: VIDEO_CAPS,
+    caps: SEEDANCE_VIDEO_CAPS,
     promptFlagOptions: SEEDANCE_PROMPT_FLAGS,
   },
   "byteplus reference-to-video": {
     fileOptions: { "ref-image": "file", "ref-video": "file", "ref-audio": "file" },
-    caps: VIDEO_CAPS,
+    caps: SEEDANCE_VIDEO_CAPS,
     promptFlagOptions: SEEDANCE_PROMPT_FLAGS,
   },
   "byteplus generate-3d": {

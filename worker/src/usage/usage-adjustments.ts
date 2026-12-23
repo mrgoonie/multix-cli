@@ -53,7 +53,8 @@ export class Adjustments {
   /**
    * Record a refund (amount > 0, subtracted), a signed correction, or the
    * billed amount the provider actually charged (replaces the reported or
-   * estimated cost; 0 means the run was not charged).
+   * estimated cost; 0 means the run was not charged). On a status read or a
+   * download, the billed amount is that of the whole operation.
    */
   add(eventId: string, input: unknown, actor: string): Adjustment | null {
     const raw = (input ?? {}) as Record<string, unknown>;
@@ -97,6 +98,8 @@ export class Adjustments {
           counted_elsewhere: 0,
         });
         this.store.setReservation(eventId, amount > 0 ? "settled" : "released");
+        // The amount may stand for the whole operation: no other run may count it again.
+        this.store.reconcile(row.operation_id);
       }
       this.activities.record({
         actor,

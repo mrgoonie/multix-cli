@@ -30,6 +30,7 @@ const DIMENSIONS: Dimension[] = [
   "provider",
   "model",
   "task",
+  "scene",
   "command",
   "client",
   "project",
