@@ -22,6 +22,7 @@ import { maxDownloadBytes } from "../../../core/http-client.js";
 import { type Logger, createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
+import { pcmToWav } from "../../../core/wav-chunks.js";
 import { requireOpenRouterKey } from "../client.js";
 import { buildOpenRouterHeaders } from "../payload.js";
 import {
@@ -32,7 +33,6 @@ import {
   looksLikeMp3,
   parseSpeechFormat,
   pcmDurationSeconds,
-  pcmToWav,
   requestFormat,
   resolveSpeechFormat,
 } from "../speech-audio.js";
