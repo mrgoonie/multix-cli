@@ -132,11 +132,15 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` | `/library` | Trạng thái [thư viện media](/vi/guides/media-library/): số file, job đang được thêm, file không tới được bucket. |
 | `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. [Mọi bộ lọc](/vi/guides/media-library/#tìm-và-mở-file), cùng `limit` và `cursor`. |
 | `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600). |
-| `PATCH` | `/library/assets/{id}` | Sửa một file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `tags`, `add_tags`, `remove_tags`. `null` xóa giá trị. |
+| `PATCH` | `/library/assets/{id}` | Sửa một file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` xóa giá trị. |
 | `POST` | `/library/assets/edit` | Cùng `changes` cho tối đa 100 `ids`, mỗi file một kết quả. |
 | `GET` | `/library/tags` | Các thẻ đang dùng và số file của mỗi thẻ. |
 | `GET` `POST` | `/library/folders` | Các thư mục của bạn; tạo thư mục (`name`, `parent_id`). |
-| `PATCH` `DELETE` | `/library/folders/{id}` | Đổi tên thư mục; xóa thư mục. File và thư mục con chuyển lên một cấp. |
+| `PATCH` `DELETE` | `/library/folders/{id}` | Đổi tên hoặc chuyển thư mục (`parent_id`, `null` là cấp cao nhất); xóa thư mục. File và thư mục con chuyển lên một cấp. |
+| `GET` `POST` | `/library/projects` | Các dự án của bạn; tạo dự án (`name`). |
+| `PATCH` `DELETE` | `/library/projects/{id}` | Đổi tên dự án; xóa dự án. File vẫn được giữ. |
+| `GET` `POST` | `/library/collections` | Các [bộ sưu tập](/vi/guides/media-library/#bộ-sưu-tập) của bạn; tạo bộ sưu tập (`name`, thêm `filter` để tạo loại thông minh). |
+| `GET` `PATCH` `DELETE` | `/library/collections/{id}` | Một bộ sưu tập với số file và các bộ lọc cũ; đổi `name` hoặc `filter`; xóa bộ sưu tập. File vẫn được giữ. |
 | `POST` | `/library/uploads` | Báo trước một file (`name`, `bytes`, và tùy chọn `sha256`, `mime`, `project`). Gửi file bằng liên kết `PUT` trong `send`; nếu thư viện đã có file với `sha256` đó, `state` là `done` ngay. |
 | `GET` `POST` | `/library/uploads/{id}` | Trạng thái của một lần tải lên; một liên kết mới để tiếp tục. |
 | `POST` | `/library/uploads/{id}/finish` | Kiểm tra file trong bucket rồi thêm vào thư viện. Lặp lại không sao. |
@@ -575,9 +579,11 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `415` | `unsupported_media_type` | Body không gửi dưới dạng `application/json`. |
 | `409` | `limit_reached` | Tài khoản đã có 10 subscription sự kiện đang hoạt động. |
 | `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, hoặc quyền workflow nêu revision hay digest mà skill không phục vụ. |
-| `404` | `folder_not_found` | Không có thư mục này trong thư viện media, hoặc của tài khoản khác. |
-| `409` | `name_taken` | Một thư mục khác ở cùng chỗ trong thư viện media đã có tên này. |
-| `409` | `limit_reached`, `too_many_tags` | Thư viện media đã có 500 thư mục, hoặc file sẽ có quá 30 thẻ. |
+| `404` | `folder_not_found`, `project_not_found`, `collection_not_found` | Không có thư mục, dự án hay bộ sưu tập này trong thư viện media, hoặc của tài khoản khác. |
+| `409` | `name_taken` | Một thư mục khác ở cùng chỗ, dự án hay bộ sưu tập khác trong thư viện media đã có tên này. |
+| `409` | `folder_cycle` | Không thể chuyển thư mục vào chính nó hoặc thư mục con của nó. |
+| `409` | `wrong_collection_kind` | Không thể tự thêm file vào bộ sưu tập thông minh, và chỉ bộ sưu tập thông minh có bộ lọc. |
+| `409` | `limit_reached`, `too_many_tags` | Thư viện media đã có 500 thư mục, dự án hoặc bộ sưu tập, hoặc file sẽ có quá 30 thẻ. |
 | `409` | `storage_not_configured` | [Thư viện media](/vi/guides/media-library/) cần nơi lưu đầu ra nhưng chưa cấu hình. |
 | `409` | `storage_disconnected` | File trong thư viện nằm ở bucket không còn là bucket đang kết nối. |
 | `410` | `file_missing` | Bucket không còn file này. |

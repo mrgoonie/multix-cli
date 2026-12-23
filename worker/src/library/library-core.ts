@@ -9,27 +9,35 @@ import type { SqlPort } from "../usage/sql-port.js";
 import { AssetEditor } from "./asset-editor.js";
 import { BackfillStore } from "./backfill-store.js";
 import { CaptureQueue } from "./capture-queue.js";
+import { type CollectionResult, CollectionStore, savedFilter } from "./collection-store.js";
 import { type FolderResult, FolderStore } from "./folder-store.js";
 import { LibraryIndex } from "./library-index.js";
 import { type ConnectedStorage, LibraryReconciler } from "./library-reconciler.js";
 import { LIBRARY_SCHEMA_VERSION } from "./library-schema.js";
+import { PROJECT_ID_RE } from "./library-types.js";
 import type {
   Asset,
   AssetChange,
   AssetFilter,
   AssetPage,
   Backfill,
+  Collection,
+  CollectionDetails,
   EditResult,
   Folder,
   JobCompletionReport,
   JobRegistration,
   LibraryStats,
+  Project,
   StorageBinding,
   StoredUpload,
   TagCount,
+  TargetProblem,
   Upload,
   UploadRequest,
 } from "./library-types.js";
+import { NONE } from "./organise-input.js";
+import type { ProjectResult } from "./project-store.js";
 import { UploadStore } from "./upload-store.js";
 
 export interface LibraryCoreOptions {
@@ -46,16 +54,30 @@ export interface LibraryApi {
   registerJob(job: JobRegistration): void;
   completeJob(report: JobCompletionReport): void;
   startBackfill(binding: StorageBinding, directories: string[], dryRun: boolean): Backfill;
-  list(filter?: AssetFilter, cursor?: string | null, limit?: number): AssetPage;
+  /** Null when the collection to list does not exist. */
+  list(filter?: AssetFilter, cursor?: string | null, limit?: number): AssetPage | null;
   get(id: string): Asset | null;
   markMissing(id: string, missing: boolean): void;
-  /** One result per id; null when the folder to move them to does not exist. */
-  editAssets(ids: string[], change: AssetChange): EditResult[] | null;
+  markUsed(id: string): void;
+  /** One result per id, or why files cannot be put there at all. */
+  editAssets(ids: string[], change: AssetChange): EditResult[] | TargetProblem;
   tags(): TagCount[];
   folders(): Folder[];
   createFolder(name: string, parentId: string | null): FolderResult;
-  renameFolder(id: string, name: string): FolderResult;
+  updateFolder(id: string, change: { name?: string; parentId?: string | null }): FolderResult;
   removeFolder(id: string): FolderResult;
+  projects(): Project[];
+  createProject(name: string): ProjectResult;
+  renameProject(id: string, name: string): ProjectResult;
+  removeProject(id: string): ProjectResult;
+  collections(): Collection[];
+  collection(id: string): CollectionDetails | null;
+  createCollection(name: string, filter: Record<string, unknown> | null): CollectionResult;
+  updateCollection(
+    id: string,
+    change: { name?: string; filter?: Record<string, unknown> },
+  ): CollectionResult;
+  removeCollection(id: string): CollectionResult;
   /** See UploadStore.begin; `asset` is set when the file is in the library already. */
   beginUpload(
     binding: StorageBinding,
@@ -93,6 +115,12 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   const userId = rememberName(sql, options.name);
   const editor = new AssetEditor(index);
   const folders = new FolderStore(sql, now);
+  const { projects } = index;
+  const collections = new CollectionStore(sql, now, ({ folderId, project }) => {
+    if (folderId && folderId !== NONE && !folders.get(folderId)) return "folder_not_found";
+    const named = project !== undefined && PROJECT_ID_RE.test(project);
+    return named && !projects.get(project) ? "project_not_found" : null;
+  });
   const captures = new CaptureQueue(sql, now);
   const backfills = new BackfillStore(sql, now);
   const uploads = new UploadStore(sql, now, index);
@@ -106,6 +134,18 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     jobPrefix: (settings, jobId) => options.jobPrefix(userId, settings, jobId),
   });
 
+  /** Whether the places an edit puts files in are there. */
+  const targetProblem = (change: AssetChange): TargetProblem | null => {
+    if (change.folderId && !folders.get(change.folderId)) return "folder_not_found";
+    if (change.projectId && !projects.get(change.projectId)) return "project_not_found";
+    for (const id of change.addToCollections ?? []) {
+      const collection = collections.get(id);
+      if (!collection) return "collection_not_found";
+      if (collection.filter) return "wrong_collection_kind";
+    }
+    return null;
+  };
+
   const api: LibraryApi = {
     registerJob(job) {
       index.saveBinding(job.binding);
@@ -116,18 +156,34 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
       index.saveBinding(binding);
       return backfills.start(binding.id, directories, dryRun);
     },
-    list: (filter, cursor, limit) => index.list(filter, cursor, limit),
+    list(filter, cursor, limit) {
+      const collectionId = filter?.collectionId;
+      if (collectionId === undefined) return index.list(filter, cursor, limit);
+      const collection = collections.get(collectionId);
+      if (!collection) return null;
+      const filters = collection.filter
+        ? [{ ...filter, collectionId: undefined }, savedFilter(collection.filter)]
+        : filter;
+      return index.list(filters, cursor, limit);
+    },
     get: (id) => index.get(id),
     markMissing: (id, missing) => index.markMissing(id, missing),
-    editAssets(ids, change) {
-      if (change.folderId && !folders.get(change.folderId)) return null;
-      return editor.edit(ids, change);
-    },
+    markUsed: (id) => index.markUsed(id),
+    editAssets: (ids, change) => targetProblem(change) ?? editor.edit(ids, change),
     tags: () => editor.tags(),
     folders: () => folders.list(),
     createFolder: (name, parentId) => folders.create(name, parentId),
-    renameFolder: (id, name) => folders.rename(id, name),
+    updateFolder: (id, change) => folders.update(id, change),
     removeFolder: (id) => folders.remove(id),
+    projects: () => projects.list(),
+    createProject: (name) => projects.create(name),
+    renameProject: (id, name) => projects.rename(id, name),
+    removeProject: (id) => projects.remove(id),
+    collections: () => collections.list(),
+    collection: (id) => collections.details(id, (filter) => index.count(filter)),
+    createCollection: (name, filter) => collections.create(name, filter),
+    updateCollection: (id, change) => collections.update(id, change),
+    removeCollection: (id) => collections.remove(id),
     beginUpload(binding, request) {
       index.saveBinding(binding);
       const begun = uploads.begin(request);

@@ -147,6 +147,7 @@ export class LibraryService {
       this.deps.index.list(filter, cursor, limit),
       this.storage(),
     ]);
+    if (!page) throw new LibraryError("collection_not_found", "Collection not found");
     return {
       assets: page.assets.map((asset) => assetView(asset, storage)),
       next_cursor: page.nextCursor,
@@ -210,10 +211,11 @@ export class LibraryService {
       await this.deps.index.markMissing(asset.id, head === null);
     }
     if (head === null) throw fileMissing();
+    await this.deps.index.markUsed(asset.id);
     const seconds = this.linkSeconds(storage, wanted);
     const url = await storage.client.presignGet(bucket, asset.key, seconds, asset.name);
     return {
-      asset: assetView({ ...asset, missingAt: null }, storage),
+      asset: assetView({ ...asset, missingAt: null, lastUsedAt: this.now() }, storage),
       url,
       expires_at: iso(this.now() + seconds * 1000),
     };

@@ -3,18 +3,20 @@
 import { MAX_EDIT_FILES } from "../library/library-organiser.js";
 import { COLORS, MAX_RATING, REVIEW_STATES } from "../library/library-types.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
-import { UNAVAILABLE, error, nullable } from "./openapi-library-parts.js";
+import { NAME, UNAVAILABLE, error, nullable, pathId } from "./openapi-library-parts.js";
 
-const FOLDER_ID: Json = {
-  name: "id",
-  in: "path",
-  required: true,
-  schema: { type: "string", pattern: "^fld_[0-9a-f]{32}$" },
-};
+const FOLDER_ID = pathId("fld");
 const FOLDER_NOT_FOUND: Json = {
   "404": error("`folder_not_found`: no such folder in this account"),
 };
+const TARGET_NOT_FOUND: Json = {
+  "404": error(
+    "`folder_not_found`, `project_not_found` or `collection_not_found`: no such place to put files in",
+  ),
+  "409": error("`wrong_collection_kind`: files join a smart collection only by its filter"),
+};
 const NAME_TAKEN = "`name_taken`: a folder with this name is already in the same place";
+const collectionIds: Json = { type: "array", maxItems: 20, items: { type: "string" } };
 const tagArray: Json = { type: "array", maxItems: 30, items: { type: "string", maxLength: 40 } };
 
 export const ORGANISE_PATHS: Record<string, Json> = {
@@ -47,7 +49,7 @@ export const ORGANISE_PATHS: Record<string, Json> = {
         ...ok("One result per file", ref("LibraryEdit")),
         ...ERRORS,
         ...BODY_ERRORS,
-        ...FOLDER_NOT_FOUND,
+        ...TARGET_NOT_FOUND,
         ...UNAVAILABLE,
       },
     },
@@ -92,14 +94,19 @@ export const ORGANISE_PATHS: Record<string, Json> = {
   },
   "/library/folders/{id}": {
     patch: {
-      summary: "Rename a folder",
+      summary: "Rename or move a folder",
+      description:
+        "Send `name`, `parent_id` or both. A folder moves with everything in it and keeps its id, so links to it still work.",
       operationId: "updateLibraryFolder",
       parameters: [FOLDER_ID],
       requestBody: jsonBody(
         {
           type: "object",
-          required: ["name"],
-          properties: { name: { type: "string", maxLength: 80 } },
+          minProperties: 1,
+          properties: {
+            name: NAME,
+            parent_id: { ...nullable("string"), description: "null: to the top level" },
+          },
         },
         { name: "Campaigns 2026" },
       ),
@@ -108,7 +115,9 @@ export const ORGANISE_PATHS: Record<string, Json> = {
         ...ERRORS,
         ...BODY_ERRORS,
         ...FOLDER_NOT_FOUND,
-        "409": error(NAME_TAKEN),
+        "409": error(
+          `${NAME_TAKEN}. \`folder_cycle\`: the new place is the folder itself or in it`,
+        ),
         ...UNAVAILABLE,
       },
     },
@@ -156,6 +165,9 @@ export const ORGANISE_SCHEMAS: Record<string, Json> = {
       tags: { ...tagArray, description: "Replaces all tags" },
       add_tags: tagArray,
       remove_tags: tagArray,
+      project_id: { type: ["string", "null"], description: "null: in no project" },
+      add_to_collections: collectionIds,
+      remove_from_collections: collectionIds,
     },
   },
   LibraryEdit: {

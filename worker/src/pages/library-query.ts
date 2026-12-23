@@ -13,6 +13,8 @@ export interface LibraryQuery {
   /** The file whose details are open. */
   file?: string;
   cursor?: string;
+  /** The smart collection whose filters are being changed. */
+  editing?: string;
 }
 
 export function readQuery(params: URLSearchParams): LibraryQuery {
@@ -27,6 +29,7 @@ export function readQuery(params: URLSearchParams): LibraryQuery {
     view: LIBRARY_VIEWS.includes(view) ? view : "grid",
     file: params.get("file") || undefined,
     cursor: params.get("cursor") || undefined,
+    editing: params.get("editing") || undefined,
   };
 }
 
@@ -38,6 +41,7 @@ export function queryText(query: LibraryQuery): string {
     if (value) params.set(name, value);
   }
   if (query.view !== "grid") params.set("view", query.view);
+  if (query.editing) params.set("editing", query.editing);
   if (query.cursor) params.set("cursor", query.cursor);
   if (query.file) params.set("file", query.file);
   return params.toString();

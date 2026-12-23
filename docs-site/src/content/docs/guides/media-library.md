@@ -134,13 +134,18 @@ All four show the same files with the same ids. The filters:
 | `q` | Words in the name, tags, model, command or project; case and accents do not matter. |
 | `kind` | `image`, `video`, `audio`, `document`, `model` (3D) or `other`. |
 | `source` | `generated` (made by a job on the server), `synced` or `uploaded`. |
-| `provider`, `model`, `project`, `job_id` | Exact match. |
+| `provider`, `model`, `job_id` | Exact match. |
+| `project` | Files of this project: its id or name, or `none` for files in no project. |
 | `favorite` | `true` or `false`. |
 | `min_rating` | This rating or higher, 1 to 5. |
 | `color` | `red`, `orange`, `yellow`, `green`, `blue`, `purple` or `gray`. |
 | `review` | `needs_review`, `approved`, `rejected`, or `none` for files without a review. |
 | `tags` | Files that have all of these tags, separated by commas. |
 | `folder_id` | Files directly in this folder, or `none` for files in no folder. |
+| `collection_id` | Files of this [collection](#collections). |
+| `cost` | `known` or `unknown`: whether the cost of the run that made the file is known. |
+| `min_cost_usd`, `max_cost_usd` | Known cost of that run, in US dollars. Files with an unknown cost never match. |
+| `used` | `known`: opened or downloaded through multix. `unknown`: no use on record. |
 | `from`, `to` | Created between these dates (UTC). `to` includes that whole day. |
 | `limit`, `cursor` | Up to 100 files per page (50 by default), newest first. Pass `next_cursor` to get the next page. |
 
@@ -157,6 +162,13 @@ The link works for one hour, or for `expires_seconds` (60 to 604800), and never
 longer than your [link lifetime](/guides/mcp-server/#link-lifetime-and-retention).
 Anyone who has the link can open the file until then, so treat it like a
 password.
+
+Two facts can be unknown, and multix never guesses them:
+
+- **Cost** is what the whole run cost when it ended, so files of one run show the
+  same amount. When the price is not known the file says unknown, never $0.
+- **Last opened** is set when a file is opened or downloaded through multix. A file
+  without it may still be in use somewhere, for example through an older link.
 
 `status` tells whether a file can be opened:
 
@@ -204,8 +216,55 @@ curl -X POST https://mcp.multix.zuey.me/api/v1/library/assets/edit \
 
 The answer has one result for each file, so check `failed`. A renamed file keeps
 its extension, and `original_name` still shows the name it had. Folders can be
-inside other folders, up to 500 in total. Deleting a folder never deletes files:
-what was in it moves one level up.
+inside other folders, up to 500 in total, and you can move a folder into another
+one (`multix library folders move fld_… --in fld_…`), but not into itself or a
+folder inside it. Deleting a folder never deletes files: what was in it moves one
+level up. Links and refs to the files keep working through all of this.
+
+## Projects
+
+A file is in one project or in none. A job or an upload with a project label
+(`project`) puts its files in the project of that name and creates it if needed, so
+you rarely make one by hand:
+
+```bash
+multix library projects
+multix library projects create "Spring launch"
+multix library edit med_… --project prj_…
+multix library list --project "Spring launch"
+```
+
+After you rename a project, files that arrive with the old label still join it.
+Removing a project keeps its files. An account can have 500 projects.
+
+## Collections
+
+A collection gathers files from any folder or project. One file can be in many
+collections and is still stored only once.
+
+```bash
+multix library collections create "Press kit"
+multix library edit med_… med_… --add-to col_…
+multix library list --collection col_…
+```
+
+A **smart collection** keeps filters instead of a list: every file that matches,
+including one made tomorrow, is in it by itself.
+
+```bash
+multix library collections create "Approved heroes" --smart \
+  --kind image --review approved --tags hero
+```
+
+In the Dashboard, filter your files and choose **Keep these filters as a
+collection**. You can change the filters later; `multix library collections show`
+lists the earlier ones. Files cannot be added to a smart collection by hand, and a
+smart collection cannot filter by another collection. Removing a collection keeps
+its files. An account can have 500 collections.
+
+AI assistants do the same with `multix_library_organize`, and REST has
+`/library/projects` and `/library/collections`
+([all routes](/guides/rest-api/)).
 
 ## Access
 

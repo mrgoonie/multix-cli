@@ -15,6 +15,8 @@ import {
 } from "../library/library-types.js";
 import { MAX_UPLOAD_BYTES, UPLOAD_SOURCES } from "../library/upload-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+import { FILTER_PARAMS } from "./openapi-library-filters.js";
+import { GROUP_PATHS, GROUP_SCHEMAS } from "./openapi-library-groups.js";
 import { ORGANISE_PATHS, ORGANISE_SCHEMAS } from "./openapi-library-organise.js";
 import {
   ASSET_ID,
@@ -46,11 +48,14 @@ const UPLOAD_MISMATCH: Json = {
 };
 
 const EDIT_ERRORS: Json = {
-  "404": error("`not_found`: no such file. `folder_not_found`: no such folder to put it in"),
+  "404": error(
+    "`not_found`: no such file. `folder_not_found`, `project_not_found`, `collection_not_found`: no such place to put it in",
+  ),
 };
 
 export const LIBRARY_PATHS: Record<string, Json> = {
   ...ORGANISE_PATHS,
+  ...GROUP_PATHS,
   "/library": {
     get: {
       summary: "Library status",
@@ -66,33 +71,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
       description: `Newest first, at most ${MAX_ASSET_PAGE} per page. Pass \`next_cursor\` back as \`cursor\` for the next page. Details nobody recorded are null.`,
       operationId: "listLibraryAssets",
       parameters: [
-        param(
-          "q",
-          { type: "string", maxLength: 200 },
-          "Words that all appear in the file name, tags, provider, model, command or project; case and accents are ignored",
-        ),
-        param("kind", { type: "string", enum: [...MEDIA_KINDS] }, "File family"),
-        param("source", { type: "string", enum: [...ASSET_SOURCES] }, "How the file got here"),
-        param("provider", filterText, "Exact provider name"),
-        param("model", filterText, "Exact model name"),
-        param("project", filterText, "Exact project label"),
-        param("favorite", { type: "boolean" }, "Only favorites, or only the others"),
-        param(
-          "min_rating",
-          { type: "integer", minimum: 1, maximum: MAX_RATING },
-          "This rating or higher; files without a rating never match",
-        ),
-        param("color", { type: "string", enum: [...COLORS] }, "Color label"),
-        param(
-          "review",
-          { type: "string", enum: [...REVIEW_STATES, "none"] },
-          "Review state; `none` finds files nobody reviewed",
-        ),
-        param("tags", { type: "string" }, "Tags separated by commas; files with all of them"),
-        param("folder_id", filterText, "Files directly in this folder; `none`: in no folder"),
-        param("from", { type: "string" }, "Created on or after this UTC date or time"),
-        param("to", { type: "string" }, "Created on or before this UTC date, or before this time"),
-        param("job_id", filterText, "Files of one job"),
+        ...FILTER_PARAMS,
         param(
           "limit",
           { type: "integer", minimum: 1, maximum: MAX_ASSET_PAGE, default: DEFAULT_ASSET_PAGE },
@@ -122,7 +101,9 @@ export const LIBRARY_PATHS: Record<string, Json> = {
         ...ERRORS,
         ...BODY_ERRORS,
         ...EDIT_ERRORS,
-        "409": error("`too_many_tags`: the file would have too many tags"),
+        "409": error(
+          "`too_many_tags`: the file would have too many tags. `wrong_collection_kind`: files join a smart collection only by its filter",
+        ),
         ...UNAVAILABLE,
       },
     },
@@ -290,6 +271,7 @@ const skippedFile: Json = {
 
 export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...ORGANISE_SCHEMAS,
+  ...GROUP_SCHEMAS,
   LibraryAsset: {
     type: "object",
     required: ["id", "ref", "name", "kind", "source", "bytes", "version", "created_at", "status"],
@@ -311,6 +293,19 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
       },
       tags: { type: "array", items: { type: "string" } },
       folder_id: nullable("string"),
+      project_id: nullable("string"),
+      project: { ...nullable("string"), description: "Present name of its project" },
+      collection_ids: {
+        type: "array",
+        items: { type: "string" },
+        description: "Collections it was put in; smart collections are not listed",
+      },
+      last_used_at: {
+        type: ["string", "null"],
+        format: "date-time",
+        description:
+          "Last opened or downloaded through multix. null: no use is known, which does not mean unused",
+      },
       kind: { type: "string", enum: [...MEDIA_KINDS] },
       mime: nullable("string"),
       bytes: { type: "integer" },
@@ -344,7 +339,13 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
           command: nullable("string"),
           provider: nullable("string"),
           model: nullable("string"),
-          project: nullable("string"),
+          project: { ...nullable("string"), description: "Label it came with" },
+          run_cost_usd: {
+            ...nullable("number"),
+            description:
+              "Cost of the whole run, which may have made other files too, as known when it ended. null: unknown, not free",
+          },
+          run_cost_estimated: nullable("boolean"),
         },
       },
     },

@@ -23,6 +23,7 @@ import type {
   StorageBinding,
 } from "./library-types.js";
 import { kindOf, searchable } from "./media-kind.js";
+import { ProjectStore } from "./project-store.js";
 
 export const MAX_ASSET_PAGE = 100;
 export const DEFAULT_ASSET_PAGE = 50;
@@ -47,6 +48,8 @@ interface VersionRow extends SqlRow {
   model: string | null;
   project: string | null;
   trace_id: string | null;
+  cost_usd: number | null;
+  cost_estimated: number | null;
 }
 
 interface AssetRow extends VersionRow {
@@ -65,13 +68,22 @@ interface AssetRow extends VersionRow {
   color: string | null;
   review: string | null;
   folder_id: string | null;
+  project_id: string | null;
+  project_name: string | null;
+  collections_json: string;
+  last_used_at: number | null;
   tags_json: string;
 }
 
+const FROM_ASSETS =
+  "FROM assets a JOIN asset_versions v ON v.asset_id = a.id AND v.version = a.current_version";
 const SELECT_ASSET = `SELECT a.id, a.name, a.kind, a.source, a.created_at, a.indexed_at,
-    a.original_name, a.favorite, a.rating, a.color, a.review, a.folder_id,
+    a.original_name, a.favorite, a.rating, a.color, a.review, a.folder_id, a.project_id,
+    (SELECT p.name FROM projects p WHERE p.id = a.project_id) AS project_name,
+    (SELECT json_group_array(c.collection_id) FROM collection_assets c WHERE c.asset_id = a.id) AS collections_json,
+    (SELECT max(u.used_at) FROM asset_uses u WHERE u.asset_id = a.id) AS last_used_at,
     (SELECT json_group_array(t.tag) FROM asset_tags t WHERE t.asset_id = a.id) AS tags_json, v.*
-  FROM assets a JOIN asset_versions v ON v.asset_id = a.id AND v.version = a.current_version`;
+  ${FROM_ASSETS}`;
 
 function toAsset(row: AssetRow): Asset {
   return {
@@ -84,6 +96,10 @@ function toAsset(row: AssetRow): Asset {
     review: row.review as ReviewState | null,
     tags: (JSON.parse(row.tags_json) as string[]).sort(),
     folderId: row.folder_id,
+    projectId: row.project_id,
+    projectName: row.project_name,
+    collectionIds: (JSON.parse(row.collections_json) as string[]).sort(),
+    lastUsedAt: row.last_used_at,
     kind: row.kind as MediaKind,
     source: row.source as AssetSource,
     createdAt: row.created_at,
@@ -102,6 +118,8 @@ function toAsset(row: AssetRow): Asset {
     model: row.model,
     project: row.project,
     traceId: row.trace_id,
+    costUsd: row.cost_usd,
+    costEstimated: row.cost_estimated === null ? null : row.cost_estimated === 1,
   };
 }
 
@@ -117,6 +135,8 @@ const FILLABLE = [
   "model",
   "project",
   "trace_id",
+  "cost_usd",
+  "cost_estimated",
 ] as const;
 
 function fillValues(record: ObjectRecord): Record<(typeof FILLABLE)[number], SqlValue> {
@@ -131,6 +151,8 @@ function fillValues(record: ObjectRecord): Record<(typeof FILLABLE)[number], Sql
     model: v(record.model),
     project: v(record.project),
     trace_id: v(record.traceId),
+    cost_usd: v(record.costUsd),
+    cost_estimated: v(record.costEstimated),
   };
 }
 
@@ -139,7 +161,7 @@ function searchText(
   values: Partial<Record<string, SqlValue>>,
   more: SqlValue[] = [],
 ): string {
-  const words = [name, values.provider, values.model, values.command, values.project, ...more];
+  const words = [name, values.provider, values.model, values.command, ...more];
   return searchable(words.filter((w) => w !== null && w !== undefined).join(" "));
 }
 
@@ -149,11 +171,14 @@ const CURSOR_RE = /^(\d{1,15})\.(med_[0-9a-f]{32})$/;
 export const isAssetCursor = (cursor: string): boolean => CURSOR_RE.test(cursor);
 
 export class LibraryIndex {
+  readonly projects: ProjectStore;
+
   constructor(
     readonly sql: SqlPort,
     readonly now: () => number = Date.now,
   ) {
     migrateLibrary(sql);
+    this.projects = new ProjectStore(sql, now);
   }
 
   /** Remember a bucket, so an asset can say which storage it needs after a switch. */
@@ -202,15 +227,16 @@ export class LibraryIndex {
     const values = fillValues(record);
     this.sql.transaction(() => {
       this.sql.exec(
-        `INSERT INTO assets (id, name, kind, source, provider, project, current_version,
-           search_text, created_at, indexed_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+        `INSERT INTO assets (id, name, kind, source, provider, project, project_id,
+           current_version, search_text, created_at, indexed_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
         id,
         record.name,
         kindOf(record.mime ?? null, record.name),
         record.source,
         values.provider,
         values.project,
+        this.projects.forLabel(record.project),
         searchText(record.name, values),
         record.storedAt,
         at,
@@ -258,10 +284,13 @@ export class LibraryIndex {
       )[0];
       if (!asset) return;
       this.sql.exec(
-        "UPDATE assets SET kind = ?, provider = ?, project = ?, updated_at = ? WHERE id = ?",
+        // A project somebody chose stays.
+        `UPDATE assets SET kind = ?, provider = ?, project = ?,
+           project_id = ifnull(project_id, ?), updated_at = ? WHERE id = ?`,
         kindOf(merged.mime as string | null, asset.name),
         merged.provider ?? null,
         merged.project ?? null,
+        news.includes("project") ? this.projects.forLabel(record.project) : null,
         this.now(),
         known.asset_id,
       );
@@ -315,13 +344,37 @@ export class LibraryIndex {
     );
   }
 
-  /** Newest first; stable while new assets arrive, because the cursor is a position, not an offset. */
+  /** Somebody asked for the file: a use that is known from now on. */
+  markUsed(id: string): void {
+    this.sql.exec(
+      `INSERT INTO asset_uses (asset_id, kind, used_at) SELECT id, 'opened', ? FROM assets WHERE id = ?
+       ON CONFLICT (asset_id, kind) DO UPDATE SET used_at = excluded.used_at`,
+      this.now(),
+      id,
+    );
+  }
+
+  count(filter: AssetFilter): number {
+    const { where, params } = assetConditions(filter);
+    const row = this.sql.exec<{ n: number }>(
+      `SELECT count(*) AS n ${FROM_ASSETS} WHERE ${where.join(" AND ")}`,
+      ...params,
+    )[0];
+    return Number(row?.n ?? 0);
+  }
+
+  /**
+   * Newest first; stable while new assets arrive, because the cursor is a position, not an
+   * offset. A file has to match every one of `filters`.
+   */
   list(
-    filter: AssetFilter = {},
+    filters: AssetFilter | AssetFilter[] = {},
     cursor: string | null = null,
     limit = DEFAULT_ASSET_PAGE,
   ): AssetPage {
-    const { where, params } = assetConditions(filter);
+    const conditions = [filters].flat().map(assetConditions);
+    const where = conditions.flatMap((c) => c.where);
+    const params = conditions.flatMap((c) => c.params);
     const position = cursor === null ? null : CURSOR_RE.exec(cursor);
     if (position) {
       where.push("(a.created_at, a.id) < (?, ?)");

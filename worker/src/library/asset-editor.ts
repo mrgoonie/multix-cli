@@ -1,6 +1,6 @@
 /**
  * Changes what people say about files: name, favorite, rating, color, review
- * state, tags and folder. It touches index rows only, never a stored object
+ * state, tags, folder, project and collections. It touches index rows only, never a stored object
  * or its key. Each file is changed completely or not at all, and one that
  * cannot be changed does not stop the others.
  */
@@ -20,6 +20,7 @@ const FIELDS = [
   ["color", "color"],
   ["review", "review"],
   ["folderId", "folder_id"],
+  ["projectId", "project_id"],
 ] as const;
 
 export class AssetEditor {
@@ -68,6 +69,22 @@ export class AssetEditor {
       if (!asset.tags.includes(tag)) {
         sql.exec("INSERT INTO asset_tags (asset_id, tag) VALUES (?, ?)", id, tag);
       }
+    }
+    for (const collection of change.removeFromCollections ?? []) {
+      sql.exec(
+        "DELETE FROM collection_assets WHERE collection_id = ? AND asset_id = ?",
+        collection,
+        id,
+      );
+    }
+    for (const collection of change.addToCollections ?? []) {
+      sql.exec(
+        `INSERT INTO collection_assets (collection_id, asset_id, added_at) VALUES (?, ?, ?)
+         ON CONFLICT DO NOTHING`,
+        collection,
+        id,
+        this.index.now(),
+      );
     }
     this.index.refreshSearch(id);
     return null;

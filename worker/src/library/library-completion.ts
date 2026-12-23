@@ -7,6 +7,7 @@
 import { type LibrarySettings, libraryEnabled } from "../config.js";
 import type { CompletionConsumer } from "../jobs/job-completion.js";
 import { type JobView, isTerminal } from "../jobs/job-protocol.js";
+import { costOutcome, parseRunCost } from "../usage/run-cost.js";
 import type { AccountLibraryNamespace } from "./account-library.js";
 import type { JobCompletionReport, ReportedFile } from "./library-types.js";
 
@@ -25,6 +26,28 @@ function reportedFiles(view: JobView): ReportedFile[] {
   });
 }
 
+/**
+ * What the run cost, read like the usage ledger reads it (usage/run-cost.ts).
+ * It is 0 only when the run proved that it sent nothing to a provider; a cost
+ * that nobody reported or could work out is left out.
+ */
+function runCost(view: JobView): Pick<JobCompletionReport, "costUsd" | "costEstimated"> {
+  const run = view.result?.run;
+  if (!run) return {};
+  const cost = parseRunCost(run.cost);
+  if (cost?.actual_source === "no_request") return { costUsd: 0, costEstimated: false };
+  const usageUsd = run.usage?.cost_usd;
+  const outcome = costOutcome({
+    succeeded: view.status === "succeeded" || run.ok === true,
+    reachedProvider: undefined,
+    usageUsd: typeof usageUsd === "number" && usageUsd >= 0 ? usageUsd : null,
+    usageCredits: null,
+    cost,
+  });
+  const costUsd = outcome.reportedUsd ?? outcome.estimatedUsd;
+  return costUsd === null ? {} : { costUsd, costEstimated: outcome.reportedUsd === null };
+}
+
 export function completionReport(
   jobId: string,
   command: string,
@@ -38,6 +61,7 @@ export function completionReport(
     command: command || run?.command || null,
     provider: run?.provider ?? null,
     model: run?.model ?? null,
+    ...runCost(view),
     files: reportedFiles(view),
   };
 }

@@ -4,7 +4,9 @@
  *
  *   POST /dashboard/library/upload    add a small file
  *   POST /dashboard/library/edit      change one or more files
- *   POST /dashboard/library/folders   create, rename or remove a folder
+ *   POST /dashboard/library/folders   create, change or remove a folder
+ *   POST /dashboard/library/projects  create, rename or remove a project
+ *   POST /dashboard/library/collections  the same for a collection, and its filters
  *
  * A form gets a redirect, or the page with what went wrong. The page's script
  * asks for JSON and gets the changed files as markup.
@@ -26,12 +28,10 @@ import { libraryResponse } from "./library-dashboard-routes.js";
 
 export const LIBRARY_UPLOAD_PATH = `${LIBRARY_PATH}/upload`;
 const EDIT_PATH = `${LIBRARY_PATH}/edit`;
-const FOLDERS_PATH = `${LIBRARY_PATH}/folders`;
 /** Room for the other form fields and the multipart framing around the file. */
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 
-export const isLibraryPost = (pathname: string): boolean =>
-  [LIBRARY_UPLOAD_PATH, EDIT_PATH, FOLDERS_PATH].includes(pathname);
+export const isLibraryPost = (pathname: string): boolean => Object.hasOwn(POSTS, pathname);
 
 /** A form that declares more than the file limit is refused without reading it. */
 export function uploadTooLarge(request: Request): boolean {
@@ -84,10 +84,14 @@ const EDIT_FIELDS = [
   "tags",
   "add_tags",
   "remove_tags",
+  "project_id",
+  "add_to_collections",
 ];
 
 function changesOf(form: FormData): Record<string, string> {
-  const quick = /^(favorite|review|rating):(\w+)$/.exec(String(form.get("quick") ?? ""));
+  const quick = /^(favorite|review|rating|remove_from_collections):(\w+)$/.exec(
+    String(form.get("quick") ?? ""),
+  );
   if (quick) return { [quick[1] as string]: quick[2] as string };
   const changes: Record<string, string> = {};
   for (const name of EDIT_FIELDS) {
@@ -95,6 +99,8 @@ function changesOf(form: FormData): Record<string, string> {
     const value = form.getAll(name).at(-1);
     if (typeof value === "string" && (value !== "" || name === "tags")) changes[name] = value;
   }
+  const leave = form.getAll("remove_from_collections").map(String);
+  if (leave.length > 0) changes.remove_from_collections = leave.join(",");
   return changes;
 }
 
@@ -135,12 +141,18 @@ const folders: Post = async (ctx, deps, _request, { account }, form) => {
   const name = form.get("name");
   switch (form.get("intent")) {
     case "create": {
-      const folder = await organise.createFolder({ name, parent_id: form.get("parent_id") });
+      const folder = await organise.createFolder({
+        name,
+        parent_id: form.get("parent_id") ?? undefined,
+      });
       await log("library.folder_created", folder.id);
       return savedAt(query, "folder-saved");
     }
-    case "rename": {
-      const folder = await organise.renameFolder(id, { name });
+    case "update": {
+      const folder = await organise.updateFolder(id, {
+        name,
+        parent_id: form.get("parent_id") ?? undefined,
+      });
       await log("library.folder_changed", folder.id);
       return savedAt(query, "folder-saved");
     }
@@ -153,6 +165,81 @@ const folders: Post = async (ctx, deps, _request, { account }, form) => {
     default:
       throw new LibraryError("bad_request", "");
   }
+};
+
+const projects: Post = async (ctx, deps, _request, { account }, form) => {
+  const { organise } = libraryServiceFor(ctx, deps, account.id);
+  const log = logTo(ctx, deps, account.id);
+  const query = backOf(form);
+  const id = form.get("project_id");
+  const name = form.get("name");
+  switch (form.get("intent")) {
+    case "create": {
+      const project = await organise.createProject({ name });
+      await log("library.project_created", project.id);
+      return savedAt(query, "project-saved");
+    }
+    case "rename": {
+      const project = await organise.renameProject(id, { name });
+      await log("library.project_changed", project.id);
+      return savedAt(query, "project-saved");
+    }
+    case "delete": {
+      const project = await organise.deleteProject(id);
+      await log("library.project_deleted", project.id);
+      const filter = { ...query.filter, project: undefined };
+      return savedAt({ ...query, filter }, "project-deleted");
+    }
+    default:
+      throw new LibraryError("bad_request", "");
+  }
+};
+
+const collections: Post = async (ctx, deps, _request, { account }, form) => {
+  const { organise } = libraryServiceFor(ctx, deps, account.id);
+  const log = logTo(ctx, deps, account.id);
+  const query = backOf(form);
+  const id = form.get("collection_id");
+  const name = form.get("name");
+  /** The filters the page was showing, which a smart collection keeps. */
+  const { collection_id: _open, ...filter } = query.filter;
+  const show = (collection: { id: string }, notice: NoticeCode) =>
+    savedAt({ filter: { collection_id: collection.id }, view: query.view }, notice);
+  const intent = form.get("intent");
+  switch (intent) {
+    case "create":
+    case "create-smart": {
+      const smart = intent === "create-smart" ? { filter } : {};
+      const collection = await organise.createCollection({ name, ...smart });
+      await log("library.collection_created", collection.id);
+      // An empty one stays out of the way: the files to put in it are on this page.
+      return intent === "create"
+        ? savedAt(query, "collection-saved")
+        : show(collection, "collection-saved");
+    }
+    case "rename":
+    case "filter": {
+      const change = intent === "rename" ? { name } : { filter };
+      const collection = await organise.updateCollection(id, change);
+      await log("library.collection_changed", collection.id);
+      return show(collection, "collection-saved");
+    }
+    case "delete": {
+      const collection = await organise.deleteCollection(id);
+      await log("library.collection_deleted", collection.id);
+      return savedAt({ ...query, filter }, "collection-deleted");
+    }
+    default:
+      throw new LibraryError("bad_request", "");
+  }
+};
+
+const POSTS: Record<string, Post> = {
+  [LIBRARY_UPLOAD_PATH]: upload,
+  [EDIT_PATH]: edit,
+  [`${LIBRARY_PATH}/folders`]: folders,
+  [`${LIBRARY_PATH}/projects`]: projects,
+  [`${LIBRARY_PATH}/collections`]: collections,
 };
 
 const wantsJson = (request: Request): boolean =>
@@ -169,8 +256,7 @@ export async function handleLibraryPost(
   const { pathname } = new URL(request.url);
   try {
     if (!form) throw new LibraryError("upload_too_large", "");
-    const post = pathname === EDIT_PATH ? edit : pathname === FOLDERS_PATH ? folders : upload;
-    return await post(ctx, deps, request, signedIn, form);
+    return await (POSTS[pathname] as Post)(ctx, deps, request, signedIn, form);
   } catch (error) {
     if (!(error instanceof LibraryError)) throw error;
     if (wantsJson(request)) {

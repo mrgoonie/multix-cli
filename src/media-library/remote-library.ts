@@ -24,6 +24,8 @@ export interface LibraryAsset {
   review: string | null;
   tags: string[];
   folder_id: string | null;
+  project_id: string | null;
+  collection_ids: string[];
   created_at: string;
   status: string;
   [field: string]: unknown;
@@ -84,6 +86,9 @@ export interface AssetChanges {
   tags?: string[];
   add_tags?: string[];
   remove_tags?: string[];
+  project_id?: string;
+  add_to_collections?: string[];
+  remove_from_collections?: string[];
 }
 
 export interface EditReport {
@@ -102,6 +107,24 @@ export interface LibraryFolder {
   parent_id: string | null;
   name: string;
   files: number;
+}
+
+export interface LibraryProject {
+  id: string;
+  name: string;
+  files: number;
+}
+
+export interface LibraryCollection {
+  id: string;
+  name: string;
+  kind: "manual" | "smart";
+  filter: Record<string, unknown> | null;
+  filter_version: number | null;
+  filter_problem: string | null;
+  /** Null when the server did not count them. */
+  files: number | null;
+  filter_versions?: { version: number; filter: Record<string, unknown>; created_at: string }[];
 }
 
 const MEDIA_REF_PREFIX = "multix://media/";
@@ -229,9 +252,56 @@ export class RemoteLibrary {
     return this.call(folderPath(id), { method: "PATCH", body: { name } });
   }
 
+  /** `parent` null: to the top level. */
+  moveFolder(id: string, parent: string | null): Promise<LibraryFolder> {
+    return this.call(folderPath(id), { method: "PATCH", body: { parent_id: parent } });
+  }
+
   deleteFolder(id: string): Promise<{ deleted: boolean; folder: LibraryFolder }> {
     return this.call(folderPath(id), { method: "DELETE" });
+  }
+
+  projects(): Promise<{ projects: LibraryProject[] }> {
+    return this.call("/library/projects");
+  }
+
+  createProject(name: string): Promise<LibraryProject> {
+    return this.call("/library/projects", { method: "POST", body: { name } });
+  }
+
+  renameProject(id: string, name: string): Promise<LibraryProject> {
+    return this.call(projectPath(id), { method: "PATCH", body: { name } });
+  }
+
+  deleteProject(id: string): Promise<{ deleted: boolean; project: LibraryProject }> {
+    return this.call(projectPath(id), { method: "DELETE" });
+  }
+
+  collections(): Promise<{ collections: LibraryCollection[] }> {
+    return this.call("/library/collections");
+  }
+
+  collection(id: string): Promise<LibraryCollection> {
+    return this.call(collectionPath(id));
+  }
+
+  /** With a filter, files that match join by themselves. */
+  createCollection(name: string, filter?: Record<string, string>): Promise<LibraryCollection> {
+    return this.call("/library/collections", { method: "POST", body: { name, filter } });
+  }
+
+  updateCollection(
+    id: string,
+    change: { name?: string; filter?: Record<string, string> },
+  ): Promise<LibraryCollection> {
+    return this.call(collectionPath(id), { method: "PATCH", body: change });
+  }
+
+  deleteCollection(id: string): Promise<{ deleted: boolean; collection: LibraryCollection }> {
+    return this.call(collectionPath(id), { method: "DELETE" });
   }
 }
 
 const folderPath = (id: string) => `/library/folders/${encodeURIComponent(id)}`;
+const projectPath = (id: string) => `/library/projects/${encodeURIComponent(id)}`;
+const collectionPath = (id: string) => `/library/collections/${encodeURIComponent(id)}`;

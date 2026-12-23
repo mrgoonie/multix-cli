@@ -132,11 +132,15 @@ All paths are relative to `/api/v1`.
 | `GET` | `/library` | [Media library](/guides/media-library/) status: file counts, jobs still being added, files that did not reach the bucket. |
 | `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. [All filters](/guides/media-library/#find-and-open-files), plus `limit` and `cursor`. |
 | `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600). |
-| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `tags`, `add_tags`, `remove_tags`. `null` clears a value. |
+| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
 | `POST` | `/library/assets/edit` | The same `changes` for up to 100 `ids`, with one result for each file. |
 | `GET` | `/library/tags` | The tags in use and how many files have each. |
 | `GET` `POST` | `/library/folders` | Your folders; create one (`name`, `parent_id`). |
-| `PATCH` `DELETE` | `/library/folders/{id}` | Rename a folder; remove it. Its files and folders move one level up. |
+| `PATCH` `DELETE` | `/library/folders/{id}` | Rename a folder or move it (`parent_id`, `null` for the top level); remove it. Its files and folders move one level up. |
+| `GET` `POST` | `/library/projects` | Your projects; create one (`name`). |
+| `PATCH` `DELETE` | `/library/projects/{id}` | Rename a project; remove it. Its files stay. |
+| `GET` `POST` | `/library/collections` | Your [collections](/guides/media-library/#collections); create one (`name`, and `filter` for a smart one). |
+| `GET` `PATCH` `DELETE` | `/library/collections/{id}` | One collection with its file count and earlier filters; change `name` or `filter`; remove it. Its files stay. |
 | `POST` | `/library/uploads` | Announce a file (`name`, `bytes`, and optionally `sha256`, `mime`, `project`). Send the file with the `PUT` link in `send`; with a `sha256` the library already has, `state` is `done` at once. |
 | `GET` `POST` | `/library/uploads/{id}` | State of an upload; a new link to continue it. |
 | `POST` | `/library/uploads/{id}/finish` | Check the file in the bucket and add it. Safe to repeat. |
@@ -578,9 +582,11 @@ submitted values:
 | `409` | `limit_reached` | The account already has 10 active event subscriptions. |
 | `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, or a workflow authorization names a revision or digest the skill does not serve. |
 | `409` | `storage_not_configured` | The [media library](/guides/media-library/) needs output storage and none is set up. |
-| `404` | `folder_not_found` | Unknown media library folder, or one of another account. |
-| `409` | `name_taken` | Another media library folder in the same place has this name. |
-| `409` | `limit_reached`, `too_many_tags` | The media library has 500 folders, or the file would have more than 30 tags. |
+| `404` | `folder_not_found`, `project_not_found`, `collection_not_found` | Unknown media library folder, project or collection, or one of another account. |
+| `409` | `name_taken` | Another media library folder in the same place, project or collection has this name. |
+| `409` | `folder_cycle` | A folder cannot be moved into itself or a folder inside it. |
+| `409` | `wrong_collection_kind` | Files cannot be added to a smart collection by hand, and only a smart collection has a filter. |
+| `409` | `limit_reached`, `too_many_tags` | The media library has 500 folders, projects or collections, or the file would have more than 30 tags. |
 | `409` | `storage_disconnected` | The library file is in a bucket that is no longer the connected one. |
 | `410` | `file_missing` | The bucket no longer has the library file. |
 | `409` | `upload_incomplete` | The file has not (fully) reached the bucket; send it, then finish again. |

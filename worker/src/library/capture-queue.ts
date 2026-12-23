@@ -50,6 +50,8 @@ interface CaptureRow extends SqlRow {
   project: string | null;
   trace_id: string | null;
   files_json: string | null;
+  cost_usd: number | null;
+  cost_estimated: number | null;
 }
 
 export interface Capture {
@@ -63,6 +65,8 @@ export interface Capture {
   model: string | null;
   project: string | null;
   traceId: string | null;
+  costUsd: number | null;
+  costEstimated: boolean | null;
   files: ReportedFile[];
 }
 
@@ -97,10 +101,11 @@ export class CaptureQueue {
     const at = this.now();
     this.sql.exec(
       `INSERT INTO captures (job_id, state, due_at, job_status, command, provider, model,
-         files_json, created_at, updated_at)
-       VALUES (?, 'due', ?, ?, ?, ?, ?, ?, ?, ?)
+         files_json, cost_usd, cost_estimated, created_at, updated_at)
+       VALUES (?, 'due', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (job_id) DO UPDATE SET state = 'due', due_at = excluded.due_at, attempts = 0,
          job_status = excluded.job_status, files_json = excluded.files_json,
+         cost_usd = excluded.cost_usd, cost_estimated = excluded.cost_estimated,
          command = coalesce(command, excluded.command),
          provider = coalesce(excluded.provider, provider),
          model = coalesce(excluded.model, model), updated_at = excluded.updated_at
@@ -112,6 +117,8 @@ export class CaptureQueue {
       v(report.provider),
       v(report.model),
       JSON.stringify(report.files),
+      v(report.costUsd),
+      v(report.costEstimated),
       at,
       at,
     );
@@ -134,6 +141,8 @@ export class CaptureQueue {
         model: row.model,
         project: row.project,
         traceId: row.trace_id,
+        costUsd: row.cost_usd,
+        costEstimated: row.cost_estimated === null ? null : row.cost_estimated === 1,
         files: row.files_json ? (JSON.parse(row.files_json) as ReportedFile[]) : [],
       }));
   }

@@ -13,8 +13,13 @@
 
 import type { SqlPort } from "../usage/sql-port.js";
 import { LIBRARY_SNAPSHOT_FORMAT } from "./library-types.js";
+import { searchable } from "./media-kind.js";
+import { nameKey, newId } from "./names.js";
 
-const MIGRATIONS: readonly string[][] = [
+/** A statement, or a step that has to look at the rows. */
+type Step = string | ((sql: SqlPort) => void);
+
+const MIGRATIONS: readonly Step[][] = [
   [
     `CREATE TABLE bindings (
       id TEXT PRIMARY KEY,
@@ -175,7 +180,92 @@ const MIGRATIONS: readonly string[][] = [
     )`,
     "CREATE UNIQUE INDEX folders_name ON folders (ifnull(parent_id, ''), name_key)",
   ],
+  [
+    // A project keeps its id when it is renamed. `project_labels` says which project a label
+    // that a job or an upload carries belongs to, so later files still find it.
+    `CREATE TABLE projects (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL UNIQUE,
+      search_text TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE project_labels (
+      label_key TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL
+    )`,
+    "CREATE INDEX project_labels_project ON project_labels (project_id)",
+    // `assets.project` and `asset_versions.project` stay the label that was recorded.
+    "ALTER TABLE assets ADD COLUMN project_id TEXT",
+    "CREATE INDEX assets_project_id ON assets (project_id, created_at, id) WHERE trashed_at IS NULL",
+    projectsOfLabels,
+    // `smart` collections have filters and no rows in `collection_assets`.
+    `CREATE TABLE collections (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL UNIQUE,
+      smart INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE collection_assets (
+      collection_id TEXT NOT NULL,
+      asset_id TEXT NOT NULL,
+      added_at INTEGER NOT NULL,
+      PRIMARY KEY (collection_id, asset_id)
+    )`,
+    "CREATE INDEX collection_assets_asset ON collection_assets (asset_id)",
+    // Never SQL: `filter_json` is what a client sent, in the format named beside it.
+    `CREATE TABLE collection_filters (
+      collection_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      format INTEGER NOT NULL,
+      filter_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (collection_id, version)
+    )`,
+    // Cost of the run that made the file, shared by all files of that run. Null: unknown.
+    "ALTER TABLE asset_versions ADD COLUMN cost_usd REAL",
+    "ALTER TABLE asset_versions ADD COLUMN cost_estimated INTEGER",
+    "ALTER TABLE captures ADD COLUMN cost_usd REAL",
+    "ALTER TABLE captures ADD COLUMN cost_estimated INTEGER",
+    // Uses somebody saw. No row means none is known, not that there was none.
+    `CREATE TABLE asset_uses (
+      asset_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      used_at INTEGER NOT NULL,
+      PRIMARY KEY (asset_id, kind)
+    )`,
+  ],
 ];
+
+/** One project for each label files carry already. */
+function projectsOfLabels(sql: SqlPort): void {
+  const labels = sql.exec<{ label: string; at: number }>(
+    "SELECT project AS label, min(indexed_at) AS at FROM assets WHERE project IS NOT NULL GROUP BY project ORDER BY at, label",
+  );
+  const known = new Map<string, string>();
+  for (const { label, at } of labels) {
+    const key = nameKey(label);
+    let id = known.get(key);
+    if (!id) {
+      id = newId("prj");
+      known.set(key, id);
+      sql.exec(
+        "INSERT INTO projects (id, name, name_key, search_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        id,
+        label,
+        key,
+        searchable(label),
+        at,
+        at,
+      );
+      sql.exec("INSERT INTO project_labels (label_key, project_id) VALUES (?, ?)", key, id);
+    }
+    sql.exec("UPDATE assets SET project_id = ? WHERE project = ?", id, label);
+  }
+}
 
 export const LIBRARY_SCHEMA_VERSION = MIGRATIONS.length;
 
@@ -188,7 +278,10 @@ export function migrateLibrary(sql: SqlPort, target = MIGRATIONS.length): void {
   const current = Number(row?.value ?? 0);
   if (current >= target) return;
   sql.transaction(() => {
-    for (const statement of MIGRATIONS.slice(current, target).flat()) sql.exec(statement);
+    for (const step of MIGRATIONS.slice(current, target).flat()) {
+      if (typeof step === "string") sql.exec(step);
+      else step(sql);
+    }
     const set = "INSERT OR REPLACE INTO library_meta (key, value) VALUES (?, ?)";
     sql.exec(set, "schema_version", String(target));
     sql.exec(set, "snapshot_format", LIBRARY_SNAPSHOT_FORMAT);

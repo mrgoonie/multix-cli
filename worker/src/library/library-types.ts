@@ -34,6 +34,12 @@ export type ReviewState = (typeof REVIEW_STATES)[number];
 
 export const MAX_RATING = 5;
 export const FOLDER_ID_RE = /^fld_[0-9a-f]{32}$/;
+export const PROJECT_ID_RE = /^prj_[0-9a-f]{32}$/;
+export const COLLECTION_ID_RE = /^col_[0-9a-f]{32}$/;
+
+/** Whether something is on record. `unknown` never means 0 or unused. */
+export const KNOWLEDGE = ["known", "unknown"] as const;
+export type Knowledge = (typeof KNOWLEDGE)[number];
 
 /** Where a bucket is, without credentials, directory or public URL. */
 export interface StorageBinding {
@@ -54,6 +60,10 @@ export interface Provenance {
   model?: string | null;
   project?: string | null;
   traceId?: string | null;
+  /** Cost in USD of the whole run that made the file; null when unknown, 0 only when it was free. */
+  costUsd?: number | null;
+  /** The cost is a price calculation, not what the provider reported. */
+  costEstimated?: boolean | null;
 }
 
 /** One stored object to index. */
@@ -84,6 +94,13 @@ export interface Asset {
   review: ReviewState | null;
   tags: string[];
   folderId: string | null;
+  /** The project it is in now; `project` below is the label it came with. */
+  projectId: string | null;
+  projectName: string | null;
+  /** Collections somebody put it in; smart collections find it by themselves. */
+  collectionIds: string[];
+  /** When it was last opened or downloaded; null when no use is known. */
+  lastUsedAt: number | null;
   kind: MediaKind;
   source: AssetSource;
   createdAt: number;
@@ -103,14 +120,23 @@ export interface Asset {
   model: string | null;
   project: string | null;
   traceId: string | null;
+  costUsd: number | null;
+  costEstimated: boolean | null;
 }
 
 export interface AssetFilter {
   kind?: MediaKind;
   source?: AssetSource;
   provider?: string;
+  /** Id, name or recorded label of a project; `none`: files in no project. */
   project?: string;
   jobId?: string;
+  collectionId?: string;
+  cost?: Knowledge;
+  /** Known costs only: a file whose cost is unknown matches neither. */
+  minCostUsd?: number;
+  maxCostUsd?: number;
+  used?: Knowledge;
   /** Words that must all appear in the name, tags, model, provider, command or project. */
   query?: string;
   model?: string;
@@ -137,6 +163,9 @@ export interface AssetChange {
   color?: Color | null;
   review?: ReviewState | null;
   folderId?: string | null;
+  projectId?: string | null;
+  addToCollections?: string[];
+  removeFromCollections?: string[];
   /** The complete list of tags. */
   tags?: string[];
   addTags?: string[];
@@ -162,7 +191,51 @@ export interface Folder {
   createdAt: number;
 }
 
-export type FolderProblem = "folder_not_found" | "name_taken" | "limit_reached";
+export type FolderProblem = "folder_not_found" | "folder_cycle" | "name_taken" | "limit_reached";
+
+export interface Project {
+  id: string;
+  name: string;
+  files: number;
+  createdAt: number;
+}
+
+/** A smart collection's filter as the client sent it, in one of its versions. */
+export interface SavedFilter {
+  version: number;
+  filter: Record<string, unknown>;
+  createdAt: number;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  /** Null for a collection people put files in by hand. */
+  filter: SavedFilter | null;
+  /** Null in a list for a smart collection, whose files are only counted when it is read. */
+  files: number | null;
+  /** The folder or project its filter names was removed, so nothing matches any more. */
+  problem: "folder_not_found" | "project_not_found" | null;
+  createdAt: number;
+}
+
+export interface CollectionDetails extends Collection {
+  /** Every filter it had, newest first; at most 20. */
+  versions: SavedFilter[];
+}
+
+export type ProjectProblem = "project_not_found" | "name_taken" | "limit_reached";
+export type CollectionProblem =
+  | "collection_not_found"
+  | "wrong_collection_kind"
+  | "name_taken"
+  | "limit_reached";
+/** Why a whole edit was refused: the place to put files in is not there. */
+export type TargetProblem =
+  | "folder_not_found"
+  | "project_not_found"
+  | "collection_not_found"
+  | "wrong_collection_kind";
 
 export interface TagCount {
   tag: string;
@@ -201,6 +274,9 @@ export interface JobCompletionReport {
   command: string | null;
   provider: string | null;
   model: string | null;
+  /** See Provenance. */
+  costUsd?: number | null;
+  costEstimated?: boolean | null;
   files: ReportedFile[];
 }
 
