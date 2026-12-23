@@ -116,7 +116,7 @@ All paths are relative to `/api/v1`.
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
 | `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`), never the keys. |
 | `DELETE` | `/api-keys/{id}` | Revoke an API key. A key may revoke itself. |
-| `GET` | `/usage/summary` | [Usage](/guides/usage-and-budgets/) of a period: totals, series and breakdowns. Filters: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `source`, `status`, `q`. |
+| `GET` | `/usage/summary` | [Usage](/guides/usage-and-budgets/) of a period: totals, series and breakdowns. Filters: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
 | `GET` | `/usage/events`, `/usage/events/{id}` | The recorded runs, newest first, and one run with its timings and adjustments. |
 | `POST` | `/usage/events/{id}/adjustments` | Record a refund, a correction or the billed amount of a run. |
 | `GET` | `/usage/export` | The filtered runs as CSV or JSON (at most 10,000). |

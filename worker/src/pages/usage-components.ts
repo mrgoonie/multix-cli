@@ -197,6 +197,7 @@ ${select("tz", f.timezone, zones, String(tz))}
 ${textInput("provider", f.provider, filter.provider, "gemini")}
 ${textInput("model", f.model, filter.model)}
 ${textInput("task", f.task, filter.task, "image")}
+${textInput("scene", f.scene, filter.scene)}
 ${textInput("command", f.command, filter.command, "gemini image")}
 ${select("source", f.source, [["", f.any], ...USAGE_SOURCES.map((s) => [s, t.sources[s]] as const)], filter.source)}
 ${select("status", f.status, [["", f.any], ...USAGE_STATUSES.map((s) => [s, t.statuses[s]] as const)], filter.status)}

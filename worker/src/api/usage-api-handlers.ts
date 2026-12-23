@@ -23,6 +23,7 @@ import {
 } from "../usage/usage-queries.js";
 import type { Result } from "../usage/usage-service.js";
 import type { UsageFilter } from "../usage/usage-types.js";
+import { isDateMs } from "../usage/usage-values.js";
 import type { ApiCaller } from "./account-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 
@@ -81,7 +82,7 @@ function timeParam(url: URL, name: string): number | undefined {
   const raw = url.searchParams.get(name);
   if (raw === null || raw === "") return undefined;
   const n = /^\d{1,16}$/.test(raw) ? Number(raw) : Date.parse(raw);
-  if (!Number.isFinite(n)) badRequest(`${name} must be a date or epoch milliseconds`);
+  if (!isDateMs(n)) badRequest(`${name} must be a date or epoch milliseconds`);
   return n;
 }
 
