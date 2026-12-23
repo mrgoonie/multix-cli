@@ -18,7 +18,7 @@ multix models --model <id>              # verified model: inputs, voices, format
 multix models --task <task> --live      # + models fal/OpenRouter/Atlas/WaveSpeedAI catalogs list now, marked verified or not
 multix generate <image|video|lipsync|upscale|3d> [prompt] --provider <p> [--model <id>] ...  # one request shape, any provider
 multix models --task <task> --live --sort released   # newest first; date = provider listing (fal, openrouter, meta), undated last
-multix <group> <cmd> ... --dry-run      # free: local checks, then shows the request instead of sending it
+multix <group> <cmd> ... --dry-run      # free, no key needed: local checks, then shows the request; keys not set are in missing_keys
 multix <group> <cmd> ... --json         # stdout = ONE line, schema multix.result/v1
 ```
 

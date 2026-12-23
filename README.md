@@ -116,7 +116,7 @@ multix catalog discover -t image-to-video     # models fal, Atlas Cloud and Wave
 multix models --task video --live --json      # every generate provider for the task, with its models
 multix generate video "waves" --provider atlas --image frame.png --dry-run --json  # one request shape, any provider
 multix models --task image --live --sort released   # newest first by provider-listed date; undated last
-multix fal image "a red fox" --dry-run --json # validate; show the request instead of sending it
+multix fal image "a red fox" --dry-run --json # validate; show the request instead of sending it (works without a key)
 multix fal image "a red fox" --json           # one-line multix.result/v1 envelope on stdout
 multix elevenlabs tts --text "Hi" --estimate  # price range, units, rate and source; nothing is sent
 multix elevenlabs tts --text "Hi" --max-cost 0.01  # refuse before sending unless the cost fits

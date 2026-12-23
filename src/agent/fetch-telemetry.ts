@@ -9,6 +9,7 @@
  */
 
 import { redactUrl, redactUrlsInText } from "../core/redact.js";
+import { keyStandIn, missingKeys } from "../core/required-key.js";
 import { extractUsage, hasUsage } from "../core/usage-extract.js";
 import { namesJob, run } from "./run-state.js";
 
@@ -25,7 +26,10 @@ export interface DryRunRequest {
   body?: unknown;
   body_bytes?: number;
   headers?: string[];
-  /** Values of headers that select behaviour and carry no secret (Fish Audio's `model`). */
+  /**
+   * Values of headers that carry no secret: ones that select behaviour (Fish Audio's
+   * `model`), and an auth header whose key is not set (`Bearer FAL_KEY_NOT_SET`).
+   */
   header_values?: Record<string, string>;
 }
 
@@ -84,7 +88,11 @@ function describeRequest(input: string | URL | Request, init?: RequestInit): Dry
   );
   const names = [...headers.keys()];
   if (names.length > 0) out.headers = names;
-  const shown = names.filter((n) => SHOWN_HEADER_VALUES.has(n));
+  // A header that carries a missing key's stand-in holds no credential either.
+  const standIns = missingKeys().map(keyStandIn);
+  const shown = names.filter(
+    (n) => SHOWN_HEADER_VALUES.has(n) || standIns.some((s) => (headers.get(n) ?? "").includes(s)),
+  );
   if (shown.length > 0) {
     out.header_values = Object.fromEntries(
       shown.map((n) => [n, (headers.get(n) ?? "").slice(0, 100)]),

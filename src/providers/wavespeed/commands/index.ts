@@ -3,11 +3,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Command } from "commander";
 import { resolveProviderBaseUrl, resolveRoutedKey } from "../../../core/env-loader.js";
-import { ConfigError, ProviderError, ValidationError } from "../../../core/errors.js";
+import { ProviderError, ValidationError } from "../../../core/errors.js";
 import { downloadToFile } from "../../../core/http-client.js";
 import { parseJsonInput } from "../../../core/json-input.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
+import { requireKey } from "../../../core/required-key.js";
 import { checkUrlSafety } from "../../../core/url-safety.js";
 import { parseWaitTimeoutMs } from "../../../core/wait-timeout.js";
 import { inspectLocalMedia } from "../../fal/local-files.js";
@@ -27,11 +28,11 @@ import {
 
 /** Resolve the key and base URL here so the client itself stays runtime-neutral. */
 export function createWaveSpeedClient(): WaveSpeedClient {
-  const key = resolveRoutedKey(WAVESPEED_ROUTING);
-  if (!key)
-    throw new ConfigError(
-      "WAVESPEED_API_KEY is not set. Get one at https://wavespeed.ai/accesskey",
-    );
+  const key = requireKey(
+    "WAVESPEED_API_KEY",
+    resolveRoutedKey(WAVESPEED_ROUTING),
+    "WAVESPEED_API_KEY is not set. Get one at https://wavespeed.ai/accesskey",
+  );
   return new WaveSpeedClient(key, resolveProviderBaseUrl(WAVESPEED_ROUTING));
 }
 
