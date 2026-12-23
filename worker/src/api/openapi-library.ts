@@ -15,6 +15,7 @@ import {
 } from "../library/library-types.js";
 import { MAX_UPLOAD_BYTES, UPLOAD_SOURCES } from "../library/upload-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+import { BACKUP_PATHS, BACKUP_SCHEMAS, BACKUP_STATUS } from "./openapi-library-backups.js";
 import { COST_PATHS, COST_SCHEMAS } from "./openapi-library-costs.js";
 import { FILTER_PARAMS } from "./openapi-library-filters.js";
 import { GROUP_PATHS, GROUP_SCHEMAS } from "./openapi-library-groups.js";
@@ -63,6 +64,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
   ...REFERENCE_PATHS,
   ...LINEAGE_PATHS,
   ...COST_PATHS,
+  ...BACKUP_PATHS,
   "/library": {
     get: {
       summary: "Library status",
@@ -305,6 +307,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...REFERENCE_SCHEMAS,
   ...LINEAGE_SCHEMAS,
   ...COST_SCHEMAS,
+  ...BACKUP_SCHEMAS,
   LibraryAsset: {
     type: "object",
     required: ["id", "ref", "name", "kind", "source", "bytes", "version", "created_at", "status"],
@@ -513,6 +516,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
         },
       },
       backfill: { anyOf: [ref("LibraryBackfill"), { type: "null" }] },
+      backup: BACKUP_STATUS,
       limits: {
         type: "object",
         properties: {

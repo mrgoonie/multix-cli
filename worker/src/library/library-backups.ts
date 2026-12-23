@@ -229,7 +229,9 @@ export class LibraryBackups {
 
   /** The media files a backup is about, some at a time, with links where the bucket is connected. */
   async files(id: unknown, input: { cursor?: unknown } = {}) {
-    const cursor = /^(\d{1,5})\.(\d{1,7})$/.exec(String(input.cursor ?? "0.0"));
+    const cursor = /^(\d{1,5})\.(\d{1,7})$/.exec(
+      isEmpty(input.cursor) ? "0.0" : String(input.cursor),
+    );
     if (!cursor) bad("cursor is not valid: pass next_cursor of the previous page unchanged");
     const backup = await this.open(id, await this.requireCipher());
     const { manifest, storage } = backup;
