@@ -189,6 +189,8 @@ The global `--json` and `--dry-run` flags work as on every command
   input schema first, so its dry run shows that lookup, not the submit. The
   OpenRouter route skips its live model check on a dry run and shows the
   speech request; the fal route shows the queue submit.
+  With `--fallback`, the route shown is the first whose key is set; when none
+  is, the first route is shown and its key is listed in `missing_keys`.
 - With `--json`, `data` holds a `multix.speech.result/v1` object: `request`
   (schema `multix.speech.request/v1`; the text is recorded only as
   `text_chars` and `text_sha256`; a dry run's `request.body` still shows it), `route` (provider, model,

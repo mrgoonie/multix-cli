@@ -1,5 +1,5 @@
 /**
- * multix byteplus video — Seedance 2.0 text-to-video (async).
+ * multix byteplus video — Seedance text-to-video (async).
  */
 
 import path from "node:path";
@@ -17,16 +17,23 @@ import {
   toTaskWaitError,
   waitForVideoTask,
 } from "../generators/video.js";
-import { BYTEPLUS_DEFAULTS, resolveBytePlusVideoModel } from "../models.js";
+import { BYTEPLUS_DEFAULTS, bytePlusVideoSettings, resolveBytePlusVideoModel } from "../models.js";
 
 export function registerBytePlusVideoCommand(parent: Command): void {
   parent
     .command("video")
-    .description("Generate a video from a text prompt via BytePlus Seedance 2.0")
+    .description("Generate a video from a text prompt via BytePlus Seedance")
     .requiredOption("--prompt <text>", "Text prompt")
     .option("-m, --model <id>", "Model id", BYTEPLUS_DEFAULTS.videoModel)
-    .option("--resolution <r>", "480p|720p|1080p|2k", BYTEPLUS_DEFAULTS.videoResolution)
-    .option("--duration <n>", "Duration seconds (4-15)", String(BYTEPLUS_DEFAULTS.videoDuration))
+    .option(
+      "--resolution <r>",
+      "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
+    )
+    .option(
+      "--duration <n>",
+      "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
+      String(BYTEPLUS_DEFAULTS.videoDuration),
+    )
     .option(
       "--aspect-ratio <r>",
       "Aspect ratio (16:9, 9:16, 1:1, ...)",
@@ -46,7 +53,7 @@ export function registerBytePlusVideoCommand(parent: Command): void {
       async (opts: {
         prompt: string;
         model: string;
-        resolution: string;
+        resolution?: string;
         duration: string;
         aspectRatio: string;
         audio?: boolean;
@@ -62,21 +69,22 @@ export function registerBytePlusVideoCommand(parent: Command): void {
         const logger = createLogger({ verbose: opts.verbose ?? false });
         const { model, deprecation } = resolveBytePlusVideoModel(opts.model);
         if (deprecation) logger.warn(deprecation);
+        const settings = bytePlusVideoSettings(model, opts);
         const client = createBytePlusClient();
 
         const body = buildVideoTaskBody({
           model,
           prompt: opts.prompt,
-          resolution: opts.resolution,
-          duration: Number.parseInt(opts.duration, 10),
-          aspectRatio: opts.aspectRatio,
+          ...settings,
           audio: opts.audio,
           seed: opts.seed ? Number.parseInt(opts.seed, 10) : undefined,
           negativePrompt: opts.negative,
           cameraFixed: opts.cameraFixed,
         });
 
-        logger.info(`Submitting Seedance task (${model}, ${opts.resolution}, ${opts.duration}s)`);
+        logger.info(
+          `Submitting Seedance task (${model}, ${settings.resolution}, ${settings.duration}s)`,
+        );
         const submitted = await submitVideoTask(client, body, logger);
         const taskId = submitted.id;
         logger.debug(`taskId: ${taskId}`);

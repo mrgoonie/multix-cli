@@ -85,7 +85,8 @@ interface FalPage {
 
 async function readFal(task: Task, fetchFn: FetchFn): Promise<CatalogRead> {
   const category = FAL_CATEGORIES[task] as string;
-  const base = `https://api.fal.ai/v1/models?category=${encodeURIComponent(category)}&limit=100`;
+  // Without a status filter, a category read also returns models fal has retired.
+  const base = `https://api.fal.ai/v1/models?category=${encodeURIComponent(category)}&status=active&limit=100`;
   const models: DiscoveredModel[] = [];
   let cursor: string | undefined;
   const seenCursors = new Set<string>();
@@ -98,6 +99,7 @@ async function readFal(task: Task, fetchFn: FetchFn): Promise<CatalogRead> {
       if (!model) continue;
       const name = str(m.metadata?.display_name);
       const status = str(m.metadata?.status);
+      if (status === "deprecated") continue;
       const released = releaseDate(m.metadata?.date);
       models.push({
         provider: "fal",

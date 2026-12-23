@@ -1,7 +1,7 @@
 ---
 name: 3d-generation
 description: Generate 3D models with multix through WaveSpeedAI Seed3D/Tripo/Hunyuan/Meshy, fal.ai Hi3D/Tripo/Hunyuan/Meshy, BytePlus and Atlas Cloud. Use when the user asks for a 3D model, mesh or asset from views or a description.
-version: 1.36.1-beta # x-release-please-version
+version: 1.37.0-beta.4 # x-release-please-version
 license: MIT
 metadata:
   tasks: 3d
@@ -54,7 +54,7 @@ multix wavespeed 3d --ref ./object.png --input '{"subdivision_level":"high"}'   
 
 ## fal.ai
 
-Auth is `FAL_KEY`. `multix fal 3d` covers Tripo H3.1 (image, text, multiview), Hi3D v3.0 and v2.1, Hunyuan3D 3.1 Pro and Rapid, and Meshy v7/v7.1. Default: `tripo3d/h3.1/image-to-3d` with `--ref`, `tripo3d/h3.1/text-to-3d` without.
+Auth is `FAL_KEY`. `multix fal 3d` covers Tripo H3.1 (image, text, multiview), Hi3D v3.0 and v2.1, Hunyuan3D 3.1 Pro and Rapid, and Meshy v7/v7.1/v7.5. Default: `tripo3d/h3.1/image-to-3d` with `--ref`, `tripo3d/h3.1/text-to-3d` without.
 
 ```bash
 multix fal 3d --ref ./object.png -m hitem3d/hi3d/v3.0/image-to-3d --input '{"resolution":"2048quality"}'
@@ -67,4 +67,6 @@ Output follows each endpoint: Hunyuan3D 3.1 Rapid text-to-3D returns OBJ, Hi3D f
 
 ## Cost
 
-`--max-cost` refuses every 3D run with `BUDGET_UNPROVEN` before anything is sent, through `generate 3d` or directly, except Atlas Cloud with `--cost-policy estimate` (its listed price is an estimate). The fal, WaveSpeedAI and BytePlus commands have no pre-flight price: texture, geometry and PBR settings change the charge. A model page's list price is not the cost of one run. WaveSpeedAI reports no charge for a prediction (its result API has no cost field), so the printed JSON carries none; check billing in the WaveSpeedAI account.
+fal Meshy v7.5 has a proven price for its configuration, so `--max-cost` works with `fal 3d`, `fal run meshy/v7.5/...` and `generate 3d`: $0.80 base, +$0.40 for 2K (default) or 4K textures or +$0.60 for 8K, +$0.20 Ultra geometry, +$0.40 low-poly, +$0.20 rigging (with `should_remesh: true`), +$0.12 animation. An option without a listed price is refused and named. Over MCP, pass `max_cost_usd` next to `command`: these runs fail with `BUDGET_REQUIRED` without it.
+
+`--max-cost` refuses every other 3D run with `BUDGET_UNPROVEN` before anything is sent, through `generate 3d` or directly, except Atlas Cloud with `--cost-policy estimate` (its listed price is an estimate). The other fal models, WaveSpeedAI and BytePlus have no pre-flight price: texture, geometry and PBR settings change the charge. A model page's list price is not the cost of one run. WaveSpeedAI reports no charge for a prediction (its result API has no cost field), so the printed JSON carries none; check billing in the WaveSpeedAI account.

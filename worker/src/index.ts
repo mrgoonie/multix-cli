@@ -35,6 +35,7 @@ import { type WorkerEnv, serverSettings } from "./config.js";
 import { eventsContextFor } from "./events/events-context.js";
 import { html, json, text } from "./http-responses.js";
 import { jobsContextFor } from "./jobs/job-context.js";
+import { serverDiscovery } from "./jobs/server-discovery.js";
 import { handleMcpRequest } from "./mcp-api-handler.js";
 import { apiDocsPage } from "./pages/api-docs-page.js";
 import { resolvePreferences, withPreferenceCookies } from "./pages/preferences.js";
@@ -111,6 +112,7 @@ async function handleAuthenticatedMcp(
     authoring,
     reviews,
     presets,
+    discovery: serverDiscovery(env, app.fetch as typeof fetch),
   });
 }
 
