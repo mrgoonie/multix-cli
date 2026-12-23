@@ -386,6 +386,12 @@ them,
 the user asks. When the server refuses a request, `error.remote_code` holds its own
 code, such as `storage_not_configured`.
 
+`multix library shares create <file>` makes a public link that anyone can open. Do it
+only when the user asks to share that file: say who can see it and until when, and
+give them `data.url`, which is shown once. When `originals_public` is true, tell
+them the file is already public at its bucket address, so revoking the link does not
+take it back. Never put a password in an argument: use `--password-file`.
+
 `multix catalog usage` groups the same ledger by offering, provider, model, task
 or command, and `multix catalog compare` prices one exact request across
 offerings before you run it; see [Catalogue](/commands/catalog/).

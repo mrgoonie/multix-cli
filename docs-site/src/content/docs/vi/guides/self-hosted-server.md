@@ -626,3 +626,4 @@ cho phép chạy nhiều hơn một replica: rate limiter nằm trong bộ nhớ
 instance Durable Object cùng alarm của nó chạy bên trong một tiến trình, nên
 nhiều replica còn cần rate limit dùng chung và một chủ sở hữu duy nhất cho mỗi
 object.
+| Đường dẫn | Chuyển mọi đường dẫn tới server. Người xem phải mở được `/share/*` ([liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai)) mà không bị lớp đăng nhập nào chặn phía trước; các địa chỉ này là bí mật, nên đừng để proxy ghi chúng vào access log. |

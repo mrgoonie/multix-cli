@@ -58,6 +58,7 @@ scope under `security`.
 | `usage:manage` | Every other change under `/usage`, `/budgets` and `/balances`: budgets, adjustments, balance refresh and deletion. |
 | `library:read` | Reading `/library`: listing files, and links to open them. With `jobs` or `workflows`: using library files in runs. |
 | `library:write` | Changes under `/library`: uploading, labelling and sorting files, and scanning for older ones. |
+| `library:share` | Making and revoking [public links](/guides/media-library/#share-files-with-a-public-link), which let anyone open files. `library:write` does not include it. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -152,6 +153,8 @@ All paths are relative to `/api/v1`.
 | `PATCH` `DELETE` | `/library/projects/{id}` | Rename a project; remove it. Its files stay. |
 | `GET` `POST` | `/library/collections` | Your [collections](/guides/media-library/#collections); create one (`name`, and `filter` for a smart one). |
 | `GET` `PATCH` `DELETE` | `/library/collections/{id}` | One collection with its file count and earlier filters; change `name` or `filter`; remove it. Its files stay. |
+| `GET` `POST` | `/library/shares` | Your [public links](/guides/media-library/#share-files-with-a-public-link); make one (`id` or `collection_id`, `title`, `password`, `expires_in_seconds`, `pinned`). `url` is only in this answer. Making one needs `library:share`. |
+| `GET` `DELETE` | `/library/shares/{id}` | One public link; revoke it (needs `library:share`). |
 | `POST` | `/library/uploads` | Announce a file (`name`, `bytes`, and optionally `sha256`, `mime`, `project`). Send the file with the `PUT` link in `send`; with a `sha256` the library already has, `state` is `done` at once. |
 | `GET` `POST` | `/library/uploads/{id}` | State of an upload; a new link to continue it. |
 | `POST` | `/library/uploads/{id}/finish` | Check the file in the bucket and add it. Safe to repeat. |

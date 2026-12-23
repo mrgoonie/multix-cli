@@ -360,6 +360,7 @@ What a Kubernetes or TOSE deployment must provide:
 | Image | `ghcr.io/mrgoonie/multix-server`, pinned by version tag or digest. |
 | Replicas | Exactly `1`, with strategy `Recreate`. A rolling update would run two processes on one SQLite file. |
 | Port | Container port `3000` (`PORT`), HTTP. Terminate TLS at the ingress. |
+| Paths | Send every path to the server. `/share/*` ([public links](/guides/media-library/#share-files-with-a-public-link)) must be reachable by visitors without a sign-in in front of it; its addresses are secrets, so leave them out of the access log of your proxy. |
 | Volume | A persistent volume (PVC, `ReadWriteOnce`) at `/data`. An `emptyDir` loses every account at the next restart. |
 | Writable paths | Only `/data` and `/tmp` (an `emptyDir`, sized for the job files); the root file system can be read-only. |
 | User | Non-root `node` (uid 1000); set `fsGroup: 1000` so the volume is writable. |

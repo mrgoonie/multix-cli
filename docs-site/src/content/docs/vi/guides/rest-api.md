@@ -58,6 +58,7 @@ trong `security`.
 | `usage:manage` | Mọi thay đổi khác dưới `/usage`, `/budgets` và `/balances`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 | `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. Cùng với `jobs` hoặc `workflows`: dùng file của thư viện trong lượt chạy. |
 | `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file và quét file cũ. |
+| `library:share` | Tạo và thu hồi [liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai), cho phép bất kỳ ai mở file. `library:write` không bao gồm quyền này. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -152,6 +153,8 @@ Mọi path đều tương đối với `/api/v1`.
 | `PATCH` `DELETE` | `/library/projects/{id}` | Đổi tên dự án; xóa dự án. File vẫn được giữ. |
 | `GET` `POST` | `/library/collections` | Các [bộ sưu tập](/vi/guides/media-library/#bộ-sưu-tập) của bạn; tạo bộ sưu tập (`name`, thêm `filter` để tạo loại thông minh). |
 | `GET` `PATCH` `DELETE` | `/library/collections/{id}` | Một bộ sưu tập với số file và các bộ lọc cũ; đổi `name` hoặc `filter`; xóa bộ sưu tập. File vẫn được giữ. |
+| `GET` `POST` | `/library/shares` | Các [liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai) của bạn; tạo một liên kết (`id` hoặc `collection_id`, `title`, `password`, `expires_in_seconds`, `pinned`). `url` chỉ có trong câu trả lời này. Tạo liên kết cần `library:share`. |
+| `GET` `DELETE` | `/library/shares/{id}` | Một liên kết công khai; thu hồi nó (cần `library:share`). |
 | `POST` | `/library/uploads` | Báo trước một file (`name`, `bytes`, và tùy chọn `sha256`, `mime`, `project`). Gửi file bằng liên kết `PUT` trong `send`; nếu thư viện đã có file với `sha256` đó, `state` là `done` ngay. |
 | `GET` `POST` | `/library/uploads/{id}` | Trạng thái của một lần tải lên; một liên kết mới để tiếp tục. |
 | `POST` | `/library/uploads/{id}/finish` | Kiểm tra file trong bucket rồi thêm vào thư viện. Lặp lại không sao. |
