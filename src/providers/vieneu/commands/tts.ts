@@ -48,6 +48,7 @@ import {
   checkOutputExtension,
   checkVieneuAudio,
   copyToOutput,
+  discardOnSignal,
   durationOf,
   newOutputPath,
   sha256File,
@@ -305,12 +306,14 @@ async function runStream(
   const file = new PartFile(newOutputPath(format));
   let streamed: Awaited<ReturnType<typeof streamVieneuSpeech>>;
   try {
-    streamed = await streamVieneuSpeech({
-      ...client,
-      body: { ...speechBody(plan, format), stream_format: mode },
-      onChunk: (chunk) => file.write(chunk),
-      maxBytes: maxDownloadBytes(),
-    });
+    streamed = await discardOnSignal(file, () =>
+      streamVieneuSpeech({
+        ...client,
+        body: { ...speechBody(plan, format), stream_format: mode },
+        onChunk: (chunk) => file.write(chunk),
+        maxBytes: maxDownloadBytes(),
+      }),
+    );
   } catch (error) {
     file.discard();
     throw error;

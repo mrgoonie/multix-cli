@@ -99,3 +99,30 @@ describe("vieneu --mode local (built CLI)", () => {
     expect(files()).toEqual([]);
   });
 });
+
+describe("vieneu --stream on the hosted API (built CLI)", () => {
+  // The contract server also speaks the hosted route's SSE events.
+  const cloud = () =>
+    start(["tts", "--text", "Xin chào", "--stream"], { VIENEU_CLOUD_BASE_URL: server.baseUrl });
+  const dry = () =>
+    start(["tts", "--text", "Xin chào", "--stream", "--dry-run"], {
+      VIENEU_CLOUD_BASE_URL: server.baseUrl,
+    });
+
+  it("leaves no file in a dry run", async () => {
+    expect((await dry().ended).code).toBe(0);
+    expect(server.requests).toEqual([]);
+    expect(files()).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32")("discards the partial file on Ctrl-C", async () => {
+    server.behaviour.stallAfter = 2;
+    const { child, ended } = cloud();
+    await vi.waitFor(() => expect(files()).toHaveLength(1), { timeout: 15_000 });
+    child.kill("SIGINT");
+    const { code, json } = await ended;
+    expect(code).toBe(130);
+    expect(json).toMatchObject({ error: { code: "CANCELLED" } });
+    expect(files()).toEqual([]);
+  });
+});

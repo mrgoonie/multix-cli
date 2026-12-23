@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { probeDuration } from "../../../agent/output-file-inspect.js";
+import { run } from "../../../agent/run-state.js";
 import { audioExtFromMime, looksLikeText, sniffAudioKind } from "../../../core/audio-kind.js";
 import { ProviderError, ValidationError } from "../../../core/errors.js";
 import { downloadToFile, maxDownloadBytes } from "../../../core/http-client.js";
@@ -55,6 +56,23 @@ function wavSampleRate(bytes: Uint8Array): number | null {
   return rate > 0 ? rate : null;
 }
 
+/**
+ * Whether raw samples are really an error page. One byte proves nothing here,
+ * since a sample may be any value, so the start must also decode as text.
+ */
+function isTextThroughout(bytes: Uint8Array): boolean {
+  if (!looksLikeText(bytes)) return false;
+  try {
+    // stream: a character cut at the end of the slice is not an error.
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, 256), {
+      stream: true,
+    });
+    return !/[^\P{Cc}\t\r\n]/u.test(text);
+  } catch {
+    return false;
+  }
+}
+
 export interface AudioVerdict {
   ok: boolean;
   problems: string[];
@@ -71,7 +89,8 @@ export function checkVieneuAudio(
   const expected = VIENEU_CONTAINER[format];
   const raw = expected === null;
   const kind = sniffAudioKind(bytes, { frameSync: !raw });
-  if (looksLikeText(bytes)) problems.push("the body starts like text, not audio");
+  if (raw ? isTextThroughout(bytes) : looksLikeText(bytes))
+    problems.push("the body starts like text, not audio");
   else if (raw && kind !== undefined) problems.push(`raw ${format} expected, got a ${kind} file`);
   else if (!raw && kind !== expected)
     problems.push(`${format} expected, got ${kind ?? "no recognisable audio header"}`);
@@ -128,25 +147,37 @@ export function durationOf(
   return probeDuration(file) ?? null;
 }
 
-/** A writer for a streamed file: chunks go to a .part file renamed only on success. */
+/**
+ * A writer for a streamed file: chunks go to a .part file renamed only on
+ * success. The file is opened by the first chunk, so a refused or dry run
+ * leaves nothing behind.
+ */
 export class PartFile {
   readonly part: string;
-  private fd: number | null;
+  private fd: number | null = null;
+  private closed = false;
 
-  constructor(readonly dest: string) {
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
+  constructor(
+    readonly dest: string,
+    /** Zero bytes put before the first chunk, for a header that `patch` fills in. */
+    private readonly headerBytes = 0,
+  ) {
     this.part = `${dest}.${process.pid}-${Date.now()}.part`;
-    this.fd = fs.openSync(this.part, "w");
   }
 
   write(chunk: Uint8Array): void {
-    if (this.fd === null) throw new Error("stream file already closed");
+    if (this.closed) throw new Error("stream file already closed");
+    if (this.fd === null) {
+      fs.mkdirSync(path.dirname(this.dest), { recursive: true });
+      this.fd = fs.openSync(this.part, "w");
+      if (this.headerBytes > 0) fs.writeSync(this.fd, new Uint8Array(this.headerBytes));
+    }
     fs.writeSync(this.fd, chunk);
   }
 
   /** Overwrite bytes already written, e.g. a header whose lengths were not known yet. */
   patch(offset: number, bytes: Uint8Array): void {
-    if (this.fd === null) throw new Error("stream file already closed");
+    if (this.fd === null) throw new Error("stream file is not open");
     fs.writeSync(this.fd, bytes, 0, bytes.byteLength, offset);
   }
 
@@ -166,10 +197,33 @@ export class PartFile {
   }
 
   private close(): void {
+    this.closed = true;
     if (this.fd !== null) {
       fs.closeSync(this.fd);
       this.fd = null;
     }
+  }
+}
+
+const SIGNAL_EXIT = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 } as const;
+
+/** Run `work`, deleting the partial file before the run ends when a signal stops it. */
+export async function discardOnSignal<T>(
+  file: PartFile,
+  work: () => Promise<T>,
+  outcome?: typeof run.interrupted,
+): Promise<T> {
+  const signals = Object.keys(SIGNAL_EXIT) as Array<keyof typeof SIGNAL_EXIT>;
+  const stop = (signal: keyof typeof SIGNAL_EXIT) => {
+    if (outcome) run.interrupted = outcome;
+    file.discard();
+    process.exit(SIGNAL_EXIT[signal]);
+  };
+  for (const signal of signals) process.on(signal, stop);
+  try {
+    return await work();
+  } finally {
+    for (const signal of signals) process.off(signal, stop);
   }
 }
 

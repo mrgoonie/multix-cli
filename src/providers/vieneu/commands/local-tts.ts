@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { run } from "../../../agent/run-state.js";
-import { ProviderError, ValidationError } from "../../../core/errors.js";
+import { ValidationError } from "../../../core/errors.js";
 import { maxDownloadBytes } from "../../../core/http-client.js";
 import type { Logger } from "../../../core/logger.js";
 import { parseWaitTimeoutMs } from "../../../core/wait-timeout.js";
@@ -32,6 +32,7 @@ import {
   VIENEU_ENCODING,
   checkOutputExtension,
   copyToOutput,
+  discardOnSignal,
   newOutputPath,
   rawDuration,
   sha256File,
@@ -40,7 +41,6 @@ import { parseStreamMode, refuseOptions } from "./options.js";
 import { type SpeechTextOptions, readSpeechText } from "./text-input.js";
 
 const WAV_HEADER_BYTES = 44;
-const SIGNAL_EXIT = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 } as const;
 
 /** Options only the self-hosted server has. */
 export interface VieneuLocalTtsOptions {
@@ -195,22 +195,11 @@ export interface VieneuLocalTtsResult {
   output: string | null;
 }
 
-/** Delete the partial file and end the run when it is interrupted (nothing was billed). */
-function discardOnSignal(discard: () => void): () => void {
-  const signals = Object.keys(SIGNAL_EXIT) as Array<keyof typeof SIGNAL_EXIT>;
-  const stop = (signal: keyof typeof SIGNAL_EXIT) => {
-    run.interrupted = {
-      hint: "The run stopped before the audio was complete, so nothing was saved. Your server bills nothing: rerun the command.",
-      retryable: false,
-    };
-    discard();
-    process.exit(SIGNAL_EXIT[signal]);
-  };
-  for (const signal of signals) process.on(signal, stop);
-  return () => {
-    for (const signal of signals) process.off(signal, stop);
-  };
-}
+/** Reported when a signal stops a run: nothing was saved, and nothing is billed. */
+const INTERRUPTED = {
+  hint: "The run stopped before the audio was complete, so nothing was saved. Your server bills nothing: rerun the command.",
+  retryable: false,
+};
 
 export async function runVieneuLocalTts(
   plan: VieneuLocalTtsPlan,
@@ -219,43 +208,35 @@ export async function runVieneuLocalTts(
   const client = localVieneuClient();
   run.requestModel = VIENEU_LOCAL_MODEL;
   const wav = plan.format === "wav";
-  // Opened by the first piece of audio, so a refused or dry run leaves no file.
-  const part: { file?: PartFile } = {};
-  const discard = () => part.file?.discard();
-  const save = (chunk: Uint8Array) => {
-    if (!part.file) {
-      part.file = new PartFile(newOutputPath(plan.format));
-      if (wav) part.file.write(new Uint8Array(WAV_HEADER_BYTES));
-    }
-    part.file.write(chunk);
-  };
-  const release = discardOnSignal(discard);
+  const file = new PartFile(newOutputPath(plan.format), wav ? WAV_HEADER_BYTES : 0);
   let speech: VieneuLocalSpeechResult;
   let dest: string;
   try {
-    speech = await streamVieneuLocalSpeech({
-      ...client,
-      text: plan.text,
-      voice: plan.voice,
-      sampleRate: plan.sampleRate,
-      sampling: plan.sampling,
-      stream: plan.stream,
-      timeoutMs: plan.timeoutMs,
-      maxBytes: maxDownloadBytes(),
-      onChunk: save,
-      onRetry: (waitMs, attempt) =>
-        ctx.logger.info(
-          `The VieNeu server is full (429): attempt ${attempt + 1} in ${Math.round(waitMs / 1000)} s`,
-        ),
-    });
-    if (!part.file) throw new ProviderError("The VieNeu local server sent no audio", "vieneu");
-    if (wav) part.file.patch(0, wavHeader(speech.bytes, speech.sample_rate_hz));
-    dest = part.file.commit();
+    speech = await discardOnSignal(
+      file,
+      () =>
+        streamVieneuLocalSpeech({
+          ...client,
+          text: plan.text,
+          voice: plan.voice,
+          sampleRate: plan.sampleRate,
+          sampling: plan.sampling,
+          stream: plan.stream,
+          timeoutMs: plan.timeoutMs,
+          maxBytes: maxDownloadBytes(),
+          onChunk: (chunk) => file.write(chunk),
+          onRetry: (waitMs, attempt) =>
+            ctx.logger.info(
+              `The VieNeu server is full (429): attempt ${attempt + 1} in ${Math.round(waitMs / 1000)} s`,
+            ),
+        }),
+      INTERRUPTED,
+    );
+    if (wav) file.patch(0, wavHeader(speech.bytes, speech.sample_rate_hz));
+    dest = file.commit();
   } catch (error) {
-    discard();
+    file.discard();
     throw error;
-  } finally {
-    release();
   }
   const warnings: string[] = [];
   if (!speech.completion_proven) {
