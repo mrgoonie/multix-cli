@@ -59,6 +59,7 @@ scope under `security`.
 | `library:read` | Reading `/library`: listing files, and links to open them. With `jobs` or `workflows`: using library files in runs. |
 | `library:write` | Changes under `/library`: uploading, labelling and sorting files, and scanning for older ones. |
 | `library:share` | Making and revoking [public links](/guides/media-library/#share-files-with-a-public-link), which let anyone open files. `library:write` does not include it. |
+| `library:purge` | Only `POST /library/purge`: previewing and doing the [permanent deletion](/guides/media-library/#delete-files-for-good) of files in the trash. `library:write` does not include it. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -155,6 +156,14 @@ All paths are relative to `/api/v1`.
 | `GET` `PATCH` `DELETE` | `/library/collections/{id}` | One collection with its file count and earlier filters; change `name` or `filter`; remove it. Its files stay. |
 | `GET` `POST` | `/library/shares` | Your [public links](/guides/media-library/#share-files-with-a-public-link); make one (`id` or `collection_id`, `title`, `password`, `expires_in_seconds`, `pinned`). `url` is only in this answer. Making one needs `library:share`. |
 | `GET` `DELETE` | `/library/shares/{id}` | One public link; revoke it (needs `library:share`). |
+| `GET` `POST` | `/library/trash` | The [trash](/guides/media-library/#trash-and-cleanup), newest first (`limit`, `cursor`); move `ids` there. `dry_run: true` only answers what refers to them. |
+| `POST` | `/library/trash/restore` | Bring `ids` back, each under the id it had. |
+| `GET` | `/library/policies` | The [rules](/guides/media-library/#rules) of every project, and the default ones. |
+| `PUT` `DELETE` | `/library/policies/{scope}` | Change `trash_days` or `draft_days` (`null` = never) of a project id or `default`; reset them. |
+| `POST` | `/library/cleanup` | Which files the rules call drafts, with a `plan`; send that `plan` to move them to the trash. |
+| `GET` | `/library/duplicates` | Files with the same content, the most wasted space first (`page`). |
+| `GET` `POST` | `/library/check` | Files the bucket no longer has; start comparing the library with it. |
+| `POST` | `/library/purge` | [Delete up to 20 `ids` of the trash for good](/guides/media-library/#delete-files-for-good). Without the `plan` of its preview it deletes nothing. `skip_wait: true` for files before `kept_until`. Needs `library:purge`. |
 | `POST` | `/library/uploads` | Announce a file (`name`, `bytes`, and optionally `sha256`, `mime`, `project`). Send the file with the `PUT` link in `send`; with a `sha256` the library already has, `state` is `done` at once. |
 | `GET` `POST` | `/library/uploads/{id}` | State of an upload; a new link to continue it. |
 | `POST` | `/library/uploads/{id}/finish` | Check the file in the bucket and add it. Safe to repeat. |
@@ -617,6 +626,9 @@ submitted values:
 | `409` | `lineage_conflict`, `lineage_cycle` | An upload names a run that is already recorded differently, or that would have used its own result. |
 | `404` | `version_not_found` | The file has no such version. |
 | `410` | `file_missing` | The bucket no longer has the library file. |
+| `409` | `plan_changed` | The `plan` of a cleanup or purge is over an hour old, or something it was based on changed. Nothing was done: preview again. |
+| `409` | `purge_blocked` | The bucket has other content in the place of a file. Nothing was deleted. |
+| `502` | `storage_error` | The bucket did not answer. Nothing was done; try again. |
 | `409` | `upload_incomplete` | The file has not (fully) reached the bucket; send it, then finish again. |
 | `410` | `upload_expired` | The upload was given up a day after its link expired; announce the file again. |
 | `413` | `upload_too_large` | The file is over 500 MB. Nothing was stored. |
