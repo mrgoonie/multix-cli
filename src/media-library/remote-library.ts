@@ -10,6 +10,7 @@ import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
 import { RemoteLineage } from "./remote-lineage.js";
+import { RemoteSharing } from "./remote-sharing.js";
 
 export interface LibraryAsset {
   id: string;
@@ -200,6 +201,9 @@ export class RemoteLibrary {
     (path, options) => this.call(path, options),
     (id, version) => this.filePath(id, version),
   );
+
+  /** Public links. */
+  readonly sharing = new RemoteSharing((path, options) => this.call(path, options));
 
   constructor(
     readonly url: string,

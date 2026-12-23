@@ -1,7 +1,8 @@
 /**
  * REST routes of the media library (library/library-service.ts holds the
  * behaviour). Reads need the `library:read` scope and changes
- * `library:write` (accounts/api-key-scopes.ts).
+ * `library:write`; making and revoking public links needs `library:share`
+ * (accounts/api-key-scopes.ts).
  *
  *   GET  /library                       status, limits, indexing and scan progress
  *   GET  /library/assets                list and search, newest first
@@ -18,6 +19,8 @@
  *   PATCH, DELETE /library/projects/{id} rename or remove one
  *   GET, POST /library/collections      list or create collections, by hand or with a filter
  *   GET, PATCH, DELETE /library/collections/{id} read, change or remove one
+ *   GET, POST /library/shares           list public links or make one
+ *   GET, DELETE /library/shares/{id}    read or revoke one
  *   GET  /library/backfill              progress of the last scan for older files
  *   POST /library/backfill              start or continue that scan
  *   POST /library/uploads               announce a file; answers where to send it
@@ -117,6 +120,26 @@ async function routeCollections(
   return json(200, { deleted: true, collection });
 }
 
+async function routeShares(
+  { sharing }: LibraryService,
+  caller: ApiCaller,
+  request: Request,
+  id: string | undefined,
+): Promise<Response> {
+  if (!id) {
+    allow(request, "GET", "POST");
+    if (request.method === "GET") return json(200, await sharing.list());
+    const made = await sharing.create(await readJsonObject(request));
+    await logActivity(caller, "library.shared", made.share.id);
+    return json(201, made);
+  }
+  allow(request, "GET", "DELETE");
+  if (request.method === "GET") return json(200, await sharing.get(id));
+  const share = await sharing.revoke(id);
+  await logActivity(caller, "library.unshared", share.id);
+  return json(200, { revoked: true, share });
+}
+
 export async function routeLibrary(
   library: LibraryService,
   caller: ApiCaller,
@@ -175,6 +198,9 @@ export async function routeLibrary(
   }
   if (collection === "collections" && !action) {
     return routeCollections(library, caller, request, id);
+  }
+  if (collection === "shares" && !action) {
+    return routeShares(library, caller, request, id);
   }
   if (collection === "uploads" && parts.length <= 3) {
     if (!id) {

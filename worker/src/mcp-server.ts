@@ -13,8 +13,8 @@
  * the server's review store, multix_model_review writes team and public
  * catalogue reviews and notes (reviews/review-tool.ts). multix_presets keeps
  * the caller's model presets, which multix_run applies when a run names no
- * model (presets/). multix_library and multix_library_manage read and add to
- * the caller's media library (library/), where this server has one.
+ * model (presets/). The multix_library tools read, add to, sort and
+ * share the caller's media library (library/), where this server has one.
  * multix_model_discovery reads what providers list now
  * (jobs/server-discovery.ts).
  */
@@ -69,7 +69,7 @@ export interface ServerDeps {
   reviews?: ReviewsContext;
   /** The caller's model presets; multix_presets only when present, and multix_run then applies them. */
   presets?: PresetStore;
-  /** The caller's media library; its two tools only when present. */
+  /** The caller's media library; its tools only when present. */
   library?: LibraryToolsContext;
   /** Provider discovery; multix_model_discovery only when present. */
   discovery?: DiscoveryDeps;

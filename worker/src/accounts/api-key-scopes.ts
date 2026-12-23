@@ -14,7 +14,9 @@
  * key must not be able to lift the budget that limits it.
  *
  * `library:read` lists the account's files and opens them, `library:write`
- * adds to the library; both are opt-in, so no earlier key gains access. Keys created before
+ * adds to the library; both are opt-in, so no earlier key gains access.
+ * `library:share` makes and revokes public links, which let people without an
+ * account open files, so `library:write` does not include it. Keys created before
  * scopes existed hold LEGACY_API_KEY_SCOPES and gain none of these.
  */
 
@@ -29,6 +31,7 @@ export const API_KEY_SCOPES = [
   "usage:manage",
   "library:read",
   "library:write",
+  "library:share",
 ] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
@@ -137,7 +140,9 @@ export function requiredScope(
   }
   // It takes a body, but only reads. A rerun itself also needs `jobs` and `library:read`.
   if (resource === "library" && parts[3] === "rerun-preview") return "library:read";
-  if (resource === "library" && method !== "GET" && method !== "HEAD") return "library:write";
+  if (resource === "library" && method !== "GET" && method !== "HEAD") {
+    return id === "shares" ? "library:share" : "library:write";
+  }
   const scope =
     resource && Object.hasOwn(RESOURCE_SCOPES, resource) ? RESOURCE_SCOPES[resource] : undefined;
   return scope ?? UNMAPPED_RESOURCE_SCOPE;

@@ -72,6 +72,7 @@ const NOTICE_CODES = [
   "project-deleted",
   "collection-saved",
   "collection-deleted",
+  "share-revoked",
   ...WARNINGS,
 ] as const;
 

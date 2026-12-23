@@ -17,6 +17,11 @@ export const LIBRARY_ERRORS = {
   collection_not_found: 404,
   run_not_found: 404,
   version_not_found: 404,
+  share_not_found: 404,
+  /** A link that keeps today's files of a collection needs at least one. */
+  share_empty: 409,
+  /** The collection has more files than a link can keep. */
+  share_too_large: 409,
   /** The file would be made from itself, directly or through other runs. */
   lineage_cycle: 409,
   /** This run is recorded with other inputs. */

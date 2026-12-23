@@ -243,6 +243,11 @@ export const LIBRARY_EN = {
     collection_not_found: "This collection no longer exists.",
     wrong_collection_kind: "Files join this collection by its filters, not by hand.",
     version_not_found: "This file has no such version.",
+    share_not_found: "This public link no longer exists.",
+    share_empty:
+      "This collection has no files yet. Add some, or let the link show files you add later.",
+    share_too_large:
+      "This collection has too many files for a fixed link. Let the link show files you add later instead.",
     run_not_found: "This run is not in your library.",
     lineage_cycle: "That would make the file one of its own sources.",
     lineage_conflict: "This run is already recorded with other inputs.",

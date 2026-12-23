@@ -55,6 +55,8 @@ export interface LibraryPageView {
   /** Why files of the last change were not changed, by id. */
   problems: ReadonlyMap<string, string>;
   storageConfigured: boolean;
+  /** The bucket has a public address; null without a bucket. */
+  originalsPublic: boolean | null;
   pendingJobs: number;
 }
 
@@ -197,7 +199,14 @@ export function libraryPage(ctx: UsagePageContext, view: LibraryPageView): strin
   const more = part.next
     ? `<a class="btn secondary small" rel="next" data-more href="${escapeHtml(part.next)}">${escapeHtml(m.loadMore)}</a>`
     : "";
-  const places = { query, ...view.places, csrf: ctx.csrf, m };
+  const places = {
+    query,
+    ...view.places,
+    csrf: ctx.csrf,
+    m,
+    lang: ctx.prefs.lang,
+    originalsPublic: view.originalsPublic,
+  };
   const smart = view.places.collections.some(
     ({ id, kind }) => id === query.filter.collection_id && kind === "smart",
   );

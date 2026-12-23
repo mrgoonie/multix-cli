@@ -20,6 +20,7 @@ import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE, isAssetCursor } from "./library-ind
 import { LibraryLineage } from "./library-lineage.js";
 import { LibraryOrganiser } from "./library-organiser.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
+import { LibrarySharing, type ShareLinks } from "./library-sharing.js";
 import {
   type Asset,
   type Backfill,
@@ -31,6 +32,7 @@ import { mediaActions } from "./media-actions.js";
 import { REFERENCE_FORMS, referenceError } from "./media-resolver.js";
 import { type FilterInput, parseFilter } from "./organise-input.js";
 import type { ByteRange } from "./preview-types.js";
+import { SHARE_PATH, newShareToken } from "./share-link.js";
 import { accountFolder, outputDirectories, storageBindingOf } from "./storage-binding.js";
 import {
   MAX_DIRECT_UPLOAD_BYTES,
@@ -59,6 +61,8 @@ export interface LibraryServiceDeps {
   linkMaxSeconds: number;
   /** The caller's saved provider keys, to tell which commands can run now. */
   keys?: ProviderKeys;
+  /** Makes the public links of this account. */
+  shareLinks: ShareLinks;
   now?: () => number;
 }
 
@@ -94,6 +98,8 @@ export class LibraryService {
   readonly organise: LibraryOrganiser;
   /** Versions, origins and uses. */
   readonly lineage: LibraryLineage;
+  /** Public links. */
+  readonly sharing: LibrarySharing;
 
   constructor(private readonly deps: LibraryServiceDeps) {
     this.now = deps.now ?? Date.now;
@@ -102,6 +108,13 @@ export class LibraryService {
       deps.index,
       () => this.storage(),
       (id, version) => this.find(id, version),
+    );
+    this.sharing = new LibrarySharing(
+      deps.index,
+      { connected: () => this.storage(), required: () => this.requireStorage() },
+      (id, version) => this.find(id, version),
+      deps.shareLinks,
+      this.now,
     );
   }
 
@@ -498,5 +511,9 @@ export function libraryServiceFor(
     linkMaxSeconds: outputLinkMaxSecondsFrom(app.env),
     folder: (directory) => accountFolder(userId, directory),
     storage: () => accountStorage(app, userId),
+    shareLinks: {
+      newToken: () => newShareToken(app.encryptionKey, userId),
+      urlOf: (token) => `${app.origin}${SHARE_PATH}/${token}`,
+    },
   });
 }

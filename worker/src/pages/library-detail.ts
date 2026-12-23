@@ -19,6 +19,7 @@ import {
   previewPath,
   queryText,
 } from "./library-query.js";
+import { shareForm } from "./library-shares.js";
 import { RUN_PATH } from "./run-pages.js";
 import { bytesText, durationText, money, timeText } from "./usage-format.js";
 import { hidden, selectOptions } from "./usage-shell.js";
@@ -147,6 +148,7 @@ ${field(m.alias, `<input type="text" name="alias" value="${escapeHtml(asset.alia
 ${hidden("favorite", "false")}<label class="lib-check"><input type="checkbox" name="favorite" value="true"${asset.favorite ? " checked" : ""}> ${escapeHtml(m.favorite)}</label>
 <p class="lib-error" role="alert">${escapeHtml(problem ?? "")}</p>
 <button class="btn small">${escapeHtml(m.save)}</button></form>
+${ready ? shareForm({ file: asset, title: asset.name }, { query, csrf, lang, originalsPublic: asset.public }) : ""}
 ${facts(asset, m)}
 <p class="muted">${escapeHtml(m.refHelp)}</p>${copyField(asset.ref, m.ref, undefined, lang)}${asset.alias_ref ? copyField(asset.alias_ref, m.aliasRef, undefined, lang) : ""}`;
 }

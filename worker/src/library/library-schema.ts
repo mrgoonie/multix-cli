@@ -293,6 +293,38 @@ const MIGRATIONS: readonly Step[][] = [
     // The run on somebody's machine that a synced file came from.
     "ALTER TABLE uploads ADD COLUMN run_id TEXT",
   ],
+  [
+    // Public links. `token_hash` is a hash of the secret in the link, which is kept nowhere.
+    `CREATE TABLE shares (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL,
+      asset_id TEXT,
+      collection_id TEXT,
+      title TEXT NOT NULL,
+      pinned INTEGER NOT NULL,
+      password_hash TEXT,
+      password_salt TEXT,
+      password_iterations INTEGER,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      attempts_since INTEGER,
+      expires_at INTEGER,
+      revoked_at INTEGER,
+      created_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX shares_collection ON shares (collection_id) WHERE collection_id IS NOT NULL",
+    // `item` is what the file is called in the link; `version` null: the current one.
+    `CREATE TABLE share_items (
+      share_id TEXT NOT NULL,
+      item TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      asset_id TEXT NOT NULL,
+      version INTEGER,
+      PRIMARY KEY (share_id, item)
+    )`,
+    "CREATE UNIQUE INDEX share_items_asset ON share_items (share_id, asset_id)",
+    "CREATE INDEX share_items_of_asset ON share_items (asset_id)",
+  ],
 ];
 
 /** One project for each label files carry already. */

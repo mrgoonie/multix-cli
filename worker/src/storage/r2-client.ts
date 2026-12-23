@@ -558,7 +558,7 @@ export class R2Client {
 const signedUrl = (url: URL): string => url.toString().replace(/\+/g, "%20");
 
 /** RFC 6266 header with an ASCII fallback; control characters and quotes never pass. */
-function attachmentHeader(name: string): string {
+export function attachmentHeader(name: string): string {
   const ascii = name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeSegment(name)}`;
 }

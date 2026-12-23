@@ -225,6 +225,11 @@ export const LIBRARY_VI: LibraryMessages = {
     collection_not_found: "Bộ sưu tập này không còn nữa.",
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
     version_not_found: "File này không có phiên bản đó.",
+    share_not_found: "Liên kết công khai này không còn nữa.",
+    share_empty:
+      "Bộ sưu tập này chưa có tệp nào. Hãy thêm tệp, hoặc cho liên kết hiển thị cả tệp bạn thêm sau.",
+    share_too_large:
+      "Bộ sưu tập này có quá nhiều tệp cho một liên kết cố định. Hãy cho liên kết hiển thị cả tệp bạn thêm sau.",
     run_not_found: "Lần chạy này không có trong thư viện của bạn.",
     lineage_cycle: "Làm vậy thì file sẽ là nguồn của chính nó.",
     lineage_conflict: "Lần chạy này đã được ghi lại với các file đầu vào khác.",
