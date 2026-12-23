@@ -102,10 +102,15 @@ export class CostStore {
       ids,
     );
     const read = this.sql.exec<FileRow>(
-      `SELECT DISTINCT i.run_id AS run, ${FILE} FROM run_inputs i
+      `SELECT i.run_id AS run, ${FILE} FROM run_inputs i
        JOIN asset_versions v ON v.asset_id = i.asset_id AND v.version = i.version
        JOIN assets a ON a.id = v.asset_id
-       WHERE i.run_id IN (SELECT value FROM json_each(?)) ORDER BY v.asset_id, v.version`,
+       WHERE i.run_id IN (SELECT value FROM json_each(?))
+       UNION SELECT c.run_id, ${FILE} FROM ai_charges c
+       JOIN asset_versions v ON v.asset_id = c.asset_id AND v.version = c.version
+       JOIN assets a ON a.id = v.asset_id
+       WHERE c.run_id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3`,
+      ids,
       ids,
     );
     const runs = new Map(

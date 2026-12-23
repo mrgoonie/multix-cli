@@ -6,6 +6,7 @@ import type {
   AccountLibraryStub,
 } from "../src/library/account-library.js";
 import { jobPrefixOf } from "../src/library/account-library.js";
+import type { AiHost } from "../src/library/ai-runner.js";
 import { type LibraryCore, createLibraryCore } from "../src/library/library-core.js";
 import type { ConnectedStorage } from "../src/library/library-reconciler.js";
 import { storageBindingOf } from "../src/library/storage-binding.js";
@@ -41,7 +42,7 @@ export async function connect(
   };
 }
 
-export function world(options: { pageSize?: number } = {}) {
+export function world(options: { pageSize?: number; ai?: (user: string) => AiHost } = {}) {
   const clock = testClock();
   const s3 = mockS3({ ...S3_KEYS, now: clock.now, ...options });
   /** What each account has saved as its storage; SETTINGS unless changed. */
@@ -62,6 +63,7 @@ export function world(options: { pageSize?: number } = {}) {
         return connect(settingsOf(user), s3.fetch);
       },
       jobPrefix: (user, current, jobId) => jobPrefixOf(user)(current, jobId),
+      ai: options.ai,
     });
     cores.set(name, core);
     databases.push(sql);
@@ -95,5 +97,5 @@ export function world(options: { pageSize?: number } = {}) {
   };
   /** Every row of a table, as it is stored. */
   const dump = (table: string) => databases.flatMap((sql) => sql.exec(`SELECT * FROM ${table}`));
-  return { clock, s3, settings, unreadable, open, core, settle, namespace, dump };
+  return { clock, s3, settings, unreadable, open, core, settle, namespace, dump, databases };
 }

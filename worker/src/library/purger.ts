@@ -31,6 +31,16 @@ interface StoredVersion {
   etag: string | null;
 }
 
+/** Everything the library knows about a file besides its row in `assets`. */
+const PER_FILE = [
+  "asset_versions",
+  "asset_tags",
+  "asset_descriptions",
+  "ai_tags",
+  "asset_uses",
+  "collection_assets",
+];
+
 export interface PurgerDeps {
   index: LibraryIndex;
   trash: TrashStore;
@@ -222,7 +232,7 @@ export class Purger {
         this.deps.index.now(),
         id,
       );
-      for (const table of ["asset_versions", "asset_tags", "asset_uses", "collection_assets"]) {
+      for (const table of PER_FILE) {
         this.sql.exec(`DELETE FROM ${table} WHERE asset_id = ?`, id);
       }
       this.sql.exec("DELETE FROM share_items WHERE asset_id = ?", id);

@@ -10,6 +10,7 @@
 
 import { type MediaReference, handleOf } from "../../../src/media-library/media-reference.js";
 import { type SqlPort, type SqlValue, v } from "../usage/sql-port.js";
+import type { Description } from "./ai-types.js";
 import { assetConditions } from "./asset-filter.js";
 import {
   ASSET_COLUMNS,
@@ -290,7 +291,11 @@ export class LibraryIndex {
     const tags = JSON.parse(row.tags_json) as string[];
     this.sql.exec(
       "UPDATE assets SET search_text = ? WHERE id = ?",
-      searchText(row.name, row, [row.original_name, ...tags]),
+      searchText(row.name, row, [
+        row.original_name,
+        ...tags,
+        row.description_json && (JSON.parse(row.description_json) as Description).text,
+      ]),
       id,
     );
   }

@@ -20,6 +20,7 @@ import { cleanFileName } from "./upload-input.js";
 const MAX_FILTER_CHARS = 128;
 const MAX_QUERY_CHARS = 200;
 const MAX_TAG_CHARS = 40;
+export const MAX_DESCRIPTION_CHARS = 1_000;
 const MAX_TAGS_GIVEN = 30;
 const MAX_GROUP_NAME_CHARS = 80;
 /** Collections one edit may add files to, or take them out of. */
@@ -54,6 +55,7 @@ export type FilterInput = Partial<Record<(typeof FILTER_FIELDS)[number], unknown
 
 export const CHANGE_FIELDS = [
   "name",
+  "description",
   "favorite",
   "rating",
   "color",
@@ -71,7 +73,7 @@ export const CHANGE_FIELDS = [
 export type ChangeInput = Partial<Record<(typeof CHANGE_FIELDS)[number], unknown>>;
 
 /** Lower case, single spaces, no leading "#": `#Summer  Sale` and `summer sale` are one tag. */
-function cleanTag(raw: unknown): string {
+export function cleanTag(raw: unknown): string {
   const tag =
     typeof raw === "string"
       ? raw.normalize("NFC").replace(/\p{C}/gu, "").replace(/\s+/g, " ").trim().replace(/^#+ */, "")
@@ -213,6 +215,20 @@ function aliasOf(value: unknown): string {
   return alias;
 }
 
+/** One paragraph; empty or null takes it away. */
+function descriptionOf(value: unknown): string | null {
+  const raw = value === null ? "" : value;
+  if (typeof raw !== "string") bad("description must be text");
+  const words = (raw as string)
+    .normalize("NFC")
+    .replace(/[\p{C}\s]+/gu, " ")
+    .trim();
+  if ([...words].length > MAX_DESCRIPTION_CHARS) {
+    bad(`description must be at most ${MAX_DESCRIPTION_CHARS} characters`);
+  }
+  return words || null;
+}
+
 export function parseChange(input: ChangeInput): AssetChange {
   for (const field of Object.keys(input)) {
     if (!CHANGE_FIELDS.includes(field as (typeof CHANGE_FIELDS)[number])) {
@@ -223,6 +239,7 @@ export function parseChange(input: ChangeInput): AssetChange {
   const { project_id, alias, add_to_collections, remove_from_collections } = input;
   const change: AssetChange = {};
   if (name !== undefined) change.name = fileName(name);
+  if (input.description !== undefined) change.description = descriptionOf(input.description);
   if (favorite !== undefined) change.favorite = flag(favorite, "favorite");
   if (rating !== undefined) {
     change.rating = cleared(rating) ? null : wholeNumber(rating, "rating", 0, MAX_RATING) || null;

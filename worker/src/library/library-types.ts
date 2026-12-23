@@ -8,6 +8,7 @@
  */
 
 import type { MediaKind } from "../../../src/media-library/media-input-kinds.js";
+import type { Description } from "./ai-types.js";
 import type { LastBackup } from "./backup-types.js";
 import type { ReuseStats, RunInput, RunRegistration } from "./lineage-types.js";
 
@@ -98,6 +99,10 @@ export interface Asset {
   color: Color | null;
   review: ReviewState | null;
   tags: string[];
+  /** Those of the tags that an AI model added and nobody took over. */
+  aiTags: string[];
+  /** What it shows, in the words of a person or an AI model. */
+  description: Description | null;
   folderId: string | null;
   /** The project it is in now; `project` below is the label it came with. */
   projectId: string | null;
@@ -174,6 +179,7 @@ export interface AssetChange {
   folderId?: string | null;
   projectId?: string | null;
   alias?: string | null;
+  description?: string | null;
   addToCollections?: string[];
   removeFromCollections?: string[];
   /** The complete list of tags. */

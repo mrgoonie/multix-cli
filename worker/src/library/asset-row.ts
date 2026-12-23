@@ -1,6 +1,7 @@
 /** How an asset and one of its versions are read from the library's tables (library-schema.ts). */
 
 import type { SqlRow } from "../usage/sql-port.js";
+import type { Description } from "./ai-types.js";
 import type { Asset, AssetSource, Color, MediaKind, ReviewState } from "./library-types.js";
 
 export interface VersionRow extends SqlRow {
@@ -44,6 +45,8 @@ export interface AssetRow extends VersionRow {
   collections_json: string;
   last_used_at: number | null;
   tags_json: string;
+  ai_tags_json: string;
+  description_json: string | null;
 }
 
 /** The version a file shows now, as `v`. */
@@ -54,7 +57,11 @@ export const ASSET_COLUMNS = `a.id, a.name, a.kind, a.source, a.created_at, a.in
     (SELECT p.name FROM projects p WHERE p.id = a.project_id) AS project_name,
     (SELECT json_group_array(c.collection_id) FROM collection_assets c WHERE c.asset_id = a.id) AS collections_json,
     (SELECT max(u.used_at) FROM asset_uses u WHERE u.asset_id = a.id) AS last_used_at,
-    (SELECT json_group_array(t.tag) FROM asset_tags t WHERE t.asset_id = a.id) AS tags_json, v.*`;
+    (SELECT json_group_array(t.tag) FROM asset_tags t WHERE t.asset_id = a.id) AS tags_json,
+    (SELECT json_group_array(t.tag) FROM ai_tags t WHERE t.asset_id = a.id AND t.removed = 0) AS ai_tags_json,
+    (SELECT json_object('text', d.text, 'source', d.source, 'version', d.version,
+       'provider', d.provider, 'model', d.model, 'runId', d.run_id, 'createdAt', d.created_at)
+     FROM asset_descriptions d WHERE d.asset_id = a.id) AS description_json, v.*`;
 export const SELECT_ASSET = `SELECT ${ASSET_COLUMNS} ${FROM_ASSETS}`;
 
 export function toAsset(row: AssetRow): Asset {
@@ -67,6 +74,9 @@ export function toAsset(row: AssetRow): Asset {
     color: row.color as Color | null,
     review: row.review as ReviewState | null,
     tags: (JSON.parse(row.tags_json) as string[]).sort(),
+    aiTags: (JSON.parse(row.ai_tags_json) as string[]).sort(),
+    description:
+      row.description_json === null ? null : (JSON.parse(row.description_json) as Description),
     folderId: row.folder_id,
     projectId: row.project_id,
     projectName: row.project_name,

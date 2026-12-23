@@ -408,6 +408,76 @@ const MIGRATIONS: readonly Step[][] = [
     )`,
     "CREATE INDEX restore_files_state ON restore_files (restore_id, state)",
   ],
+  [
+    // What people and AI models say a file shows, and which of its tags a model
+    // added. A tag somebody took off again is kept as `removed` (ai-results.ts).
+    `CREATE TABLE asset_descriptions (
+      asset_id TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      source TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      provider TEXT,
+      model TEXT,
+      run_id TEXT,
+      created_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE ai_tags (
+      asset_id TEXT NOT NULL,
+      tag TEXT NOT NULL,
+      removed INTEGER NOT NULL,
+      version INTEGER NOT NULL,
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      run_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (asset_id, tag)
+    )`,
+    // Files queued for an AI model, and the requests that were made (ai-store.ts).
+    `CREATE TABLE ai_jobs (
+      id TEXT PRIMARY KEY,
+      work TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      content_json TEXT NOT NULL,
+      language TEXT NOT NULL,
+      max_usd REAL NOT NULL,
+      source TEXT NOT NULL,
+      state TEXT NOT NULL,
+      reason TEXT,
+      detail TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      finished_at INTEGER
+    )`,
+    "CREATE INDEX ai_jobs_created ON ai_jobs (created_at)",
+    `CREATE TABLE ai_items (
+      job_id TEXT NOT NULL,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      position INTEGER NOT NULL,
+      state TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      run_id TEXT,
+      error TEXT,
+      due_at INTEGER,
+      PRIMARY KEY (job_id, asset_id)
+    )`,
+    "CREATE INDEX ai_items_asset ON ai_items (asset_id, state)",
+    "CREATE INDEX ai_items_due ON ai_items (due_at) WHERE state = 'queued'",
+    `CREATE TABLE ai_charges (
+      run_id TEXT PRIMARY KEY,
+      job_id TEXT NOT NULL,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      work TEXT NOT NULL,
+      state TEXT NOT NULL,
+      settle_json TEXT,
+      created_at INTEGER NOT NULL,
+      due_at INTEGER
+    )`,
+    "CREATE INDEX ai_charges_asset ON ai_charges (asset_id, version)",
+    "CREATE INDEX ai_charges_open ON ai_charges (due_at) WHERE state != 'settled'",
+  ],
 ];
 
 /** One project for each label files carry already. */
