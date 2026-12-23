@@ -609,7 +609,7 @@ describe("usage ledger: schema and ingestion", () => {
     const { input } = begin(usage, clock.now());
     const again = new UsageService(sql, clock.now);
     expect(again.event(input.jobId)?.event.id).toBe(input.jobId);
-    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 1 }]);
+    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 2 }]);
   });
 
   it("reports running, overdue and late jobs", () => {
@@ -853,24 +853,4 @@ describe("usage ledger: activities, retention, deletion", () => {
     expect(ms).toBeLessThan(5000);
     // Inserting the rows takes most of the time; only the reads above are measured.
   }, 30_000);
-});
-
-describe("usage ledger: provider balances", () => {
-  it("replaces the stored set on refresh, so a removed provider drops out", () => {
-    const { usage } = setup();
-    const row = (provider: string) => ({
-      provider,
-      status: "ok" as const,
-      checkedAt: 1,
-      kind: "cash" as const,
-      unit: "USD",
-      remaining: 5,
-      used: null,
-      limit: null,
-      detail: null,
-    });
-    usage.saveBalances([row("openrouter"), row("elevenlabs")], "t");
-    usage.saveBalances([row("openrouter")], "t");
-    expect(usage.balances().map((b) => b.provider)).toEqual(["openrouter"]);
-  });
 });

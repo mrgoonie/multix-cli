@@ -13,7 +13,7 @@ import { SECURITY_HEADERS, json } from "../http-responses.js";
 import { PROJECT_RE } from "../jobs/job-runner.js";
 import type { AccountUsageStub } from "../usage/account-usage.js";
 import { MAX_ACTIVITY_PAGE } from "../usage/activity-log.js";
-import { fetchProviderBalances } from "../usage/provider-balances.js";
+import { readAccountBalances } from "../usage/balance-refresh.js";
 import {
   FilterError,
   MAX_EVENT_PAGE,
@@ -242,14 +242,14 @@ export async function listBalances(usage: AccountUsageStub): Promise<Response> {
   return json(200, { balances: await usage.balances() });
 }
 
-/** POST /balances/refresh: read live balances with the account's saved keys, then store them. */
+/** POST /usage/balances/refresh: read live balances with the account's saved keys, then store them. */
 export async function refreshBalances(
   app: AppContext,
   usage: AccountUsageStub,
   caller: ApiCaller,
 ): Promise<Response> {
-  const keys = await app.accounts.providerKeys(caller.account.id);
-  const balances = await fetchProviderBalances(keys, app.fetch, Date.now());
-  await usage.saveBalances(balances, actorOf(caller));
-  return json(200, { balances });
+  const now = Date.now();
+  const readings = await readAccountBalances(app.accounts, app.fetch, caller.account.id, now);
+  await usage.saveBalances(readings, actorOf(caller), now);
+  return listBalances(usage);
 }

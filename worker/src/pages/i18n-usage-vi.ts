@@ -174,7 +174,7 @@ export const USAGE_VI: UsageMessages = {
     balances: "Số dư nhà cung cấp",
     refresh: "Làm mới số dư",
     balancesIntro:
-      "Đọc từ từng nhà cung cấp bằng khóa bạn đã lưu, nếu nhà cung cấp có endpoint xem số dư.",
+      "Đọc từ từng nhà cung cấp bằng khóa bạn đã lưu, nếu nhà cung cấp có endpoint xem số dư: mỗi giờ khi bạn có chạy job, còn lại mỗi ngày. “Chưa rõ nguồn” là phần số dư giảm trong 30 ngày qua vượt quá số mà sổ này ghi nhận, ví dụ khi khóa đó được dùng ở nơi khác.",
     noBalances: "Chưa kiểm tra số dư lần nào.",
     balanceColumns: {
       provider: "Nhà cung cấp",
@@ -182,9 +182,13 @@ export const USAGE_VI: UsageMessages = {
       remaining: "Còn lại",
       used: "Đã dùng",
       limit: "Giới hạn",
-      checked: "Kiểm tra lúc (UTC)",
+      asOf: "Tính đến (UTC)",
+      unattributed: "Chưa rõ nguồn, 30 ngày",
       detail: "Chi tiết",
     },
+    balanceCompared: (spent, recorded) => `giảm ${spent}, đã ghi ${recorded}`,
+    balanceSpentOnly: (spent) => `giảm ${spent}, không so được`,
+    balanceCheckedAt: (at) => `Lần thử gần nhất ${at}.`,
     balanceStatus: {
       ok: "ổn",
       no_key: "chưa có khóa",
