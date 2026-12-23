@@ -167,6 +167,9 @@ export class AccountUsage extends DurableObject<AccountUsageEnv> implements Acco
     if (!this.guardSynced) await this.ctx.blockConcurrencyWhile(() => this.syncGuard());
     return this.service.begin(...a);
   }
+  async committed(...a: Parameters<Rpc["committed"]>) {
+    return this.service.committed(...a);
+  }
   async release(...a: Parameters<Rpc["release"]>) {
     return this.service.release(...a);
   }

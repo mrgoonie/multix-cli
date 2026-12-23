@@ -12,8 +12,8 @@ type Scopes = readonly string[];
 export const READ: Scopes = ["library:read"];
 export const BOTH: Scopes = ["library:read", "library:write"];
 
-export async function librarySetup(overrides = {}) {
-  const w = world();
+export async function librarySetup(overrides = {}, options: Parameters<typeof world>[0] = {}) {
+  const w = world(options);
   w.clock.set(Date.now());
   const env = oauthEnv({
     MULTIX_ALLOWED_USERS: "octocat,hubot",

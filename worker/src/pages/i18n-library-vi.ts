@@ -244,6 +244,15 @@ export const LIBRARY_VI: LibraryMessages = {
     share_too_large:
       "Bộ sưu tập này có quá nhiều tệp cho một liên kết cố định. Hãy cho liên kết hiển thị cả tệp bạn thêm sau.",
     not_in_trash: "File này không có trong thùng rác.",
+    ai_off:
+      "Mô tả bằng AI đang tắt, hoặc cài đặt của bạn không còn cho phép nội dung mà lượt này dùng. Chưa gửi gì cả.",
+    ai_key_missing:
+      "Hãy lưu khóa của nhà cung cấp AI này ở phần Khóa nhà cung cấp trước. Chưa gửi gì cả.",
+    ai_nothing_to_do: "Không có file nào để gửi: tất cả đã xong, đang chờ hoặc được bỏ qua.",
+    ai_price_unknown: "Chưa rõ giá của model này nên chưa gửi gì cả. Hãy chọn model khác.",
+    ai_over_limit: "Việc này có thể tốn hơn mức bạn cho phép nên chưa gửi gì cả.",
+    ai_job_not_found: "Lượt này không còn nữa.",
+    ai_job_finished: "Lượt này đã kết thúc.",
     purge_running: "File này đang được xóa hẳn.",
     purge_blocked: "Có thứ đang ngăn việc xóa nên chưa xóa gì.",
     plan_changed:

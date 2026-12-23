@@ -1,6 +1,7 @@
 /** Vietnamese UI strings of the HTML pages; same entries as i18n-en.ts. */
 
 import { escapeHtml } from "../http-responses.js";
+import { AI_VI } from "./i18n-ai-vi.js";
 import { BACKUPS_VI } from "./i18n-backups-vi.js";
 import { COSTS_VI } from "./i18n-costs-vi.js";
 import type { Messages } from "./i18n-en.js";
@@ -189,6 +190,8 @@ export const VI: Messages = {
         "tạo và tắt liên kết công khai, cho phép bất kỳ ai mở tệp trong thư viện media của bạn",
       "library:purge":
         "xóa hẳn tệp trong thùng rác của thư viện khỏi bucket; đừng cấp cho khóa của agent",
+      "library:ai":
+        "chạy mô tả bằng AI cho tệp trong thư viện, trong ngân sách bạn đặt: gửi nội dung tệp cho nhà cung cấp AI và tiêu tín dụng ở đó",
     },
   },
   clients: {
@@ -436,6 +439,7 @@ export const VI: Messages = {
   history: HISTORY_VI,
   costs: COSTS_VI,
   backups: BACKUPS_VI,
+  ai: AI_VI,
   share: SHARE_VI,
   trash: TRASH_VI,
   routes: ROUTES_VI,
@@ -453,6 +457,9 @@ export const VI: Messages = {
     "cost-alert-saved": "Đã tạo cảnh báo.",
     "cost-alert-deleted": "Đã xóa cảnh báo.",
     "recovery-key-saved": "Các bản sao lưu giờ dùng khóa này.",
+    "ai-started": "Đã bắt đầu. Lượt này tự chạy; tải lại trang để xem tiến độ.",
+    "ai-changed": "Đã thực hiện.",
+    "ai-cleared": "Đã xóa những gì AI viết. Phần bạn viết vẫn còn.",
     "backup-created": "Đã sao lưu.",
     "backup-deleted": "Đã xóa bản sao lưu. File media vẫn còn nguyên.",
     "backup-restored":

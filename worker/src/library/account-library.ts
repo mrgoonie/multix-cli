@@ -9,11 +9,14 @@
  */
 
 import { DurableObject } from "cloudflare:workers";
+import { accountAllowed } from "../accounts/allowlist.js";
 import { importEncryptionKey } from "../accounts/provider-secret-crypto.js";
 import { type R2Settings, r2Prefix, requireReadableR2Settings } from "../accounts/r2-settings.js";
-import { libraryEnabled } from "../config.js";
+import { resolveAppContext } from "../app-context.js";
+import { type WorkerEnv, libraryEnabled } from "../config.js";
 import { R2Client } from "../storage/r2-client.js";
 import { durableSqlPort } from "../usage/sql-port.js";
+import type { AiHost } from "./ai-runner.js";
 import { type LibraryCore, createLibraryCore } from "./library-core.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
 import { accountFolder, storageBindingOf } from "./storage-binding.js";
@@ -59,6 +62,19 @@ export const jobPrefixOf =
   async (settings: R2Settings, jobId: string): Promise<string> =>
     `${await accountFolder(userId, r2Prefix(settings))}/${jobId}`;
 
+/** The account's ledger and saved keys, read again for each file. */
+function aiHostOf(env: WorkerEnv, userId: string): AiHost {
+  return {
+    ledger: () => env.MULTIX_USAGE?.getByName(userId),
+    async key(name) {
+      const app = await resolveAppContext(env, {});
+      const owner = await app?.accounts.get(userId);
+      if (!app || !owner || !(await accountAllowed(app.env, owner))) return "blocked";
+      return { key: (await app.accounts.providerKeys(userId))[name] ?? null };
+    },
+  };
+}
+
 export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements AccountLibraryStub {
   private core: LibraryCore | undefined;
 
@@ -71,6 +87,7 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
       name: this.ctx.id.name,
       storage: (userId) => connectedStorage(this.env, userId),
       jobPrefix: (userId, settings, jobId) => jobPrefixOf(userId)(settings, jobId),
+      ai: (userId) => aiHostOf(this.env as WorkerEnv, userId),
     });
     return this.core;
   }
@@ -114,6 +131,33 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   }
   async finishUpload(...a: Parameters<LibraryCore["api"]["finishUpload"]>) {
     return this.write(this.library().api.finishUpload(...a));
+  }
+  async saveAiSettings(...a: Parameters<LibraryCore["api"]["saveAiSettings"]>) {
+    return this.write(this.library().api.saveAiSettings(...a));
+  }
+  async startAi(...a: Parameters<LibraryCore["api"]["startAi"]>) {
+    return this.write(this.library().api.startAi(...a));
+  }
+  async controlAi(...a: Parameters<LibraryCore["api"]["controlAi"]>) {
+    return this.write(this.library().api.controlAi(...a));
+  }
+  async clearAi() {
+    return this.library().api.clearAi();
+  }
+  async aiPlan(...a: Parameters<LibraryCore["api"]["aiPlan"]>) {
+    return this.library().api.aiPlan(...a);
+  }
+  async aiJob(...a: Parameters<LibraryCore["api"]["aiJob"]>) {
+    return this.library().api.aiJob(...a);
+  }
+  async aiRunsOf(...a: Parameters<LibraryCore["api"]["aiRunsOf"]>) {
+    return this.library().api.aiRunsOf(...a);
+  }
+  async aiSettings() {
+    return this.library().api.aiSettings();
+  }
+  async aiJobs() {
+    return this.library().api.aiJobs();
   }
   async getUpload(...a: Parameters<LibraryCore["api"]["getUpload"]>) {
     return this.library().api.getUpload(...a);

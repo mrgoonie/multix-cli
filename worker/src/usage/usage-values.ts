@@ -48,8 +48,12 @@ function safeMetrics(metrics: unknown): Record<string, number> {
   return out;
 }
 
+/** Runs the media library makes itself, to describe and compare files; not CLI commands. */
+export const LIBRARY_AI_PREFIX = "library-ai ";
+
 /** The main (first) task a command serves in the capabilities catalogue; null for utilities and open-ended commands. */
 export function taskOf(command: string): string | null {
+  if (command.startsWith(LIBRARY_AI_PREFIX)) return "analysis";
   const task = Object.hasOwn(COMMAND_CAPABILITIES, command)
     ? COMMAND_CAPABILITIES[command]?.tasks[0]
     : undefined;

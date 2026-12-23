@@ -162,7 +162,9 @@ export class LibraryCosts {
     const before = runs.filter((run) => run.distance < 0);
     const readers = runs.filter((run) => run.distance === 1);
     const costs = await this.reader.ofRuns(
-      [...before, ...readers].map((run) => run.reusedFrom ?? run.id),
+      [...before, ...readers]
+        .map((run) => run.reusedFrom ?? run.id)
+        .concat(await this.index.aiRunsOf(file.id, file.version)),
     );
     const own = `${file.id}@${file.version}`;
     const sources = new Set(
@@ -203,7 +205,7 @@ export class LibraryCosts {
       sources: { files: sources.size, ...sumOf(source).view() },
       /** What it took to make it. Files that share a source both contain it: do not add these up. */
       total: withLost(total, lost > 0),
-      /** Describing it afterwards, such as transcription; not part of `total`. */
+      /** Describing it afterwards, by a run or by an AI model for the library; not part of `total`. */
       enrichment: sumOf(partsOf((key, part) => key === own && !made.includes(part))).view(),
       runs_without_receipt: lost,
       truncated: graph?.truncated ?? false,

@@ -140,7 +140,7 @@ Cả bốn cách đều cho cùng danh sách file với cùng id. Các bộ lọ
 
 | Tham số | Tác dụng |
 |---|---|
-| `q` | Các từ trong tên, thẻ, model, lệnh hoặc dự án; không phân biệt hoa thường và dấu. |
+| `q` | Các từ trong tên, mô tả, thẻ, model, lệnh hoặc dự án; không phân biệt hoa thường và dấu. |
 | `kind` | `image`, `video`, `audio`, `document`, `model` (3D) hoặc `other`. |
 | `source` | `generated` (do job trên server tạo), `synced` (đồng bộ) hoặc `uploaded` (tải lên). |
 | `provider`, `model`, `job_id` | Khớp chính xác. |
@@ -472,6 +472,74 @@ toàn sau khi mất kết nối, hãy dùng [idempotency key](/vi/guides/rest-ap
 nó tìm job mà yêu cầu đó đã khởi chạy, đang chạy hay đã xong, và không xét các lần
 chạy khác.
 
+## Để AI mô tả file
+
+Model AI có thể viết mô tả ngắn và thẻ cho file, để tìm được file theo nội dung bên trong.
+Tính năng này **tắt** cho tới khi bạn bật. Khi đang tắt, không có gì được gửi tới model
+nào: tải file lên, chạy lệnh, quét hay khôi phục đều không gửi.
+
+**Trong Dashboard**, mở **Thư viện → Mô tả bằng AI**. Chọn những gì bạn cho phép, xem trước,
+rồi bắt đầu job. Bằng CLI:
+
+```bash
+multix library ai settings --on --content details,prompt --monthly-budget 0.50
+multix library ai preview --kind image --limit 20      # miễn phí, không gửi gì
+multix library ai start --kind image --limit 20 --max-usd 0.01
+multix library ai job ai_…                             # xem đã tới đâu
+```
+
+### Những gì bạn quyết định
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| Model | `gemini-3.5-flash-lite` | Model Gemini hoặc OpenAI đã biết giá, trả bằng [key của nhà cung cấp](/vi/guides/rest-api/#provider-key) lưu trong tài khoản. |
+| `details` | có gửi | Tên, loại, độ dài, dự án và thẻ của bạn. |
+| `prompt` | không gửi | Prompt đã tạo ra file. |
+| `image` | không gửi | Chính bức ảnh, với file ảnh. Chỉ với model Gemini. |
+| Ngôn ngữ | Tiếng Anh | Hoặc tiếng Việt. |
+| Ngân sách tháng | 1 USD | Cho mọi job cộng lại, trong một tháng dương lịch (UTC). |
+| Số file mỗi job | 50 | Nhiều nhất cho một job, tối đa 500. |
+| Giữ lại | không có | Các dự án có file không bao giờ được gửi. |
+
+Bản xem trước nêu tên nhà cung cấp, hiện đúng nội dung sẽ gửi cho file đầu tiên, số file bị bỏ
+qua kèm lý do, chi phí dự kiến và chi phí cao nhất.
+
+### Có thể tốn bao nhiêu
+
+Trước mỗi yêu cầu, multix giữ chỗ số tiền cao nhất mà yêu cầu đó có thể tốn. Nếu số này không
+vừa giới hạn của job (`--max-usd`), ngân sách tháng của tính năng này hoặc một trong các
+[ngân sách](/vi/guides/usage-and-budgets/#ngân-sách) của bạn, yêu cầu không được gửi và job
+tạm dừng kèm lý do. Khi không ai biết giá của model cũng vậy. Các job chạy cùng lúc dùng
+chung những giới hạn này.
+
+- Mỗi phiên bản của file chỉ làm một lần với mỗi model. Job sau bỏ qua file đó, trừ khi bạn
+  thêm `--again`.
+- Chi phí mô tả xuất hiện trong [File tốn bao nhiêu](#file-của-bạn-tốn-bao-nhiêu) dưới mục `enrichment` của file, và
+  trong [mức sử dụng](/vi/guides/usage-and-budgets/).
+- Khi yêu cầu không có phản hồi, nhà cung cấp có thể đã tính tiền. Số tiền giữ chỗ vẫn được
+  giữ và yêu cầu không tự gửi lại; `retry` sẽ gửi lại.
+- Khi phản hồi không cho biết đã dùng bao nhiêu token, chi phí cao nhất được ghi nhận cho nó.
+
+### Tạm dừng, hủy và gỡ bỏ
+
+`multix library ai pause|resume|cancel|retry <job>` điều khiển job; file đã xong vẫn giữ mô
+tả. `retry` gửi lại các file bị lỗi, không có phản hồi hoặc còn lại khi bạn hủy job, trừ những
+file mà một job khác đã nhận sau đó. Khi bạn tắt
+tính năng, hoặc cho phép ít hơn lúc bắt đầu job, job đó bị hủy hẳn: hãy bắt đầu job mới cho các
+file còn lại.
+`multix library ai clear` gỡ mọi thứ model đã viết.
+
+### Nội dung của bạn vẫn là của bạn
+
+- Model không bao giờ thay mô tả bạn viết và không bao giờ xóa thẻ của bạn. File bạn đã tự mô
+  tả sẽ được bỏ qua.
+- Trang của file cho biết model nào viết mô tả và thẻ nào do AI đặt. Sửa mô tả để nó thành của
+  bạn; tự thêm một thẻ AI để giữ nó.
+- Nội dung do model viết có thể sai. Hãy đọc trước khi dựa vào.
+
+Trợ lý AI có thể xem trước và bắt đầu job bằng `multix_library_ai`, nhưng không bật được tính
+năng hay nâng giới hạn.
+
 ## File của bạn tốn bao nhiêu
 
 Mở **Thư viện → Chi phí** trong Dashboard, hoặc hỏi từ terminal, qua REST hay MCP. Số
@@ -731,8 +799,10 @@ API key cần [scope](/vi/guides/rest-api/#scope) `library:read` để liệt k�
 file, `library:write` để tải lên, gắn
 nhãn, sắp xếp file, dùng thùng rác, bắt đầu quét hoặc tạo và khôi phục
 [bản sao lưu](/vi/guides/library-backups/), `library:share` để tạo
-[liên kết công khai](#chia-sẻ-file-bằng-liên-kết-công-khai), và `library:purge` để
-[xóa hẳn file](#xóa-hẳn-file). Dùng file của thư viện trong một lượt chạy cần
+[liên kết công khai](#chia-sẻ-file-bằng-liên-kết-công-khai), `library:purge` để
+[xóa hẳn file](#xóa-hẳn-file), và `library:ai` để
+[để AI mô tả file](#để-ai-mô-tả-file) (thêm `usage:manage` để đổi những gì được gửi và
+được chi). Dùng file của thư viện trong một lượt chạy cần
 `jobs` và `library:read`. Tạo lại một file cần `library:read`, `library:write` và `jobs`.
 Báo cáo chi phí và tình trạng cảnh báo cần `library:read` và `usage`. Các scope này
 không được tick sẵn, và key tạo trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ

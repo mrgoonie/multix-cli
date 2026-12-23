@@ -26,7 +26,10 @@ export interface FilterOptions {
 
 export function addFilterOptions(command: Command): Command {
   return command
-    .option("-q, --search <words>", "Words in the file name, tags, model, command or project")
+    .option(
+      "-q, --search <words>",
+      "Words in the file name, tags, description, model, command or project",
+    )
     .option("--kind <kind>", "image, video, audio, document, model (3D) or other")
     .option("--source <source>", "generated, synced or uploaded")
     .option("--provider <name>", "Provider that made the file")

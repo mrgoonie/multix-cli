@@ -24,6 +24,9 @@ export const NOT_IN_BACKUPS: Record<string, string> = {
   backup_parts: "backups and restores under way",
   restores: "restores on this server",
   restore_files: "restores on this server",
+  ai_jobs: "requests to an AI model that this server was asked for; a restore never starts one",
+  ai_items: "requests to an AI model",
+  ai_charges: "requests to an AI model, whose costs are in this account's ledger",
 };
 
 interface SnapshotTable {
@@ -111,6 +114,14 @@ export const SNAPSHOT_TABLES: Record<string, SnapshotTable> = {
     project: "t.asset_id IN a",
   },
   asset_tags: { columns: ["asset_id", "tag"], project: "t.asset_id IN a" },
+  asset_descriptions: {
+    columns: ["asset_id", "text", "source", "version", "provider", "model", "run_id", "created_at"],
+    project: "t.asset_id IN a",
+  },
+  ai_tags: {
+    columns: ["asset_id", "tag", "removed", "version", "provider", "model", "run_id", "created_at"],
+    project: "t.asset_id IN a",
+  },
   asset_uses: { columns: ["asset_id", "kind", "used_at"], project: "t.asset_id IN a" },
   collection_assets: {
     columns: ["collection_id", "asset_id", "added_at"],

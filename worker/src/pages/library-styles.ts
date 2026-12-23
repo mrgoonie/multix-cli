@@ -18,6 +18,8 @@ export const LIBRARY_STYLES = `
 .lib-smart{margin:0 0 var(--mx-space-4);font-size:var(--mx-text-sm)}.lib-smart p{margin:0 0 var(--mx-space-2)}.lib-smart .lib-fields{margin:var(--mx-space-2) 0;max-width:320px}.lib-smart strong{font-weight:500}
 #lib-tree details{margin-top:var(--mx-space-3)}
 .lib-fields{display:grid;gap:var(--mx-space-3);justify-items:start;margin-bottom:var(--mx-space-4)}
+.lib-fields textarea{width:100%;background:var(--mx-bg-deep);color:var(--mx-text);border:1px solid var(--mx-line-strong);border-radius:var(--mx-radius-md);padding:var(--mx-space-2) var(--mx-space-3);font:inherit;resize:vertical}
+@media (max-width:640px){.lib-fields textarea{font-size:var(--mx-text-md)}}
 .lib-fields label:not(.lib-check),.lib-search label{display:grid;gap:var(--mx-space-1);width:100%;min-width:0;font-size:var(--mx-text-sm);color:var(--mx-text-muted)}
 .lib-check{display:flex;gap:var(--mx-space-2);align-items:center;min-height:32px;font-size:var(--mx-text-sm)}
 .lib input:is([type=text],[type=search],[type=number]),.lib select{width:100%;min-width:0;min-height:40px;background:var(--mx-bg-deep);color:var(--mx-text);border:1px solid var(--mx-line-strong);border-radius:var(--mx-radius-md);padding:var(--mx-space-2) var(--mx-space-3);font:inherit;font-size:var(--mx-text-sm)}
@@ -80,6 +82,7 @@ kbd{font-family:var(--mx-font-mono);font-size:var(--mx-text-xs);border:1px solid
 .lib-detail-head{display:flex;justify-content:space-between;align-items:start;gap:var(--mx-space-3);margin-bottom:var(--mx-space-3)}
 .lib-detail-head h2{margin:0;font-size:var(--mx-text-md);line-height:1.4}
 .lib-detail-head h2:focus{outline:none}
+.lib-detail-head .btn{flex:none}
 .lib-large{margin-bottom:var(--mx-space-3)}
 .lib-large .lib-thumb{aspect-ratio:auto;min-height:120px}
 .lib-large .lib-thumb img{position:relative;height:auto;max-height:50vh;object-fit:contain}

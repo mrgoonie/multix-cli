@@ -170,6 +170,7 @@ export class UsageLedger {
             { provider: input.provider, model, project, clientId, command: input.command, task },
             input.price.holdUsd,
             input.startedAt,
+            input.limits,
           );
       if (result.ok) {
         this.activities.record({

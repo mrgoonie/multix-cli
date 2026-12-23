@@ -29,6 +29,7 @@ export function connect(
     | "library:write"
     | "library:share"
     | "library:purge"
+    | "library:ai"
     | "workflows"
     | "workflows:authorize",
 ): RemoteLibrary {

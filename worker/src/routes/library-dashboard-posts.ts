@@ -10,6 +10,7 @@
  *   POST /dashboard/library/collections  the same for a collection, and its filters
  *   POST /dashboard/library/costs/…   see library-costs-dashboard.ts
  *   POST /dashboard/library/backups…  see library-backups-dashboard.ts
+ *   POST /dashboard/library/ai…       see library-ai-dashboard.ts
  *   POST /dashboard/library/shares    make or revoke a public link
  *   POST /dashboard/library/trash, …/cleanup  see library-trash-routes.ts
  *
@@ -31,6 +32,7 @@ import { SHARES_PATH } from "../pages/library-shares.js";
 import { CLEANUP_PATH, TRASH_PATH } from "../pages/library-trash.js";
 import type { NoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences } from "../pages/preferences.js";
+import { AI_POSTS, postAi } from "./library-ai-dashboard.js";
 import { BACKUP_POSTS, postBackups } from "./library-backups-dashboard.js";
 import { COST_POSTS, costsResponse } from "./library-costs-dashboard.js";
 import { type Post, backOf, logTo, savedAt } from "./library-dashboard-forms.js";
@@ -68,6 +70,7 @@ const upload: Post = async (ctx, deps, request, { account }, form) => {
 /** Fields a form may change. An empty one is left alone, except those emptying clears. */
 const EDIT_FIELDS = [
   "name",
+  "description",
   "favorite",
   "rating",
   "color",
@@ -80,7 +83,7 @@ const EDIT_FIELDS = [
   "alias",
   "add_to_collections",
 ];
-const CLEARED_WHEN_EMPTY = ["tags", "alias"];
+const CLEARED_WHEN_EMPTY = ["tags", "alias", "description"];
 
 function changesOf(form: FormData): Record<string, string> {
   const quick = /^(favorite|review|rating|remove_from_collections):(\w+)$/.exec(
@@ -285,6 +288,13 @@ const POSTS: Record<string, Post> = {
       path,
       (ctx, deps, request, signedIn, form) =>
         postBackups(ctx, deps, request, signedIn, form, logTo(ctx, deps, signedIn.account.id)),
+    ]),
+  ),
+  ...Object.fromEntries(
+    AI_POSTS.map((path): [string, Post] => [
+      path,
+      (ctx, deps, request, signedIn, form) =>
+        postAi(ctx, deps, request, signedIn, form, logTo(ctx, deps, signedIn.account.id)),
     ]),
   ),
   [SHARES_PATH]: shares,

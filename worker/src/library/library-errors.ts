@@ -68,6 +68,18 @@ export const LIBRARY_ERRORS = {
   alias_needs_project: 409,
   /** The input of the command does not take this kind of file. */
   incompatible_media: 422,
+  /** AI descriptions are turned off, or no longer allow what a job was started with. */
+  ai_off: 409,
+  /** The account has no key for the provider that was chosen. */
+  ai_key_missing: 409,
+  /** Every file is done, queued or left out already. */
+  ai_nothing_to_do: 409,
+  /** Without a known price no budget can be kept, so nothing is sent. */
+  ai_price_unknown: 409,
+  /** More than the monthly budget, or than the caller agreed to. */
+  ai_over_limit: 409,
+  ai_job_not_found: 404,
+  ai_job_finished: 409,
   /** The file is larger than a job can take as an input. */
   input_too_large: 413,
   /** This name is already used in the same place. */

@@ -6,6 +6,7 @@ import {
   LEGACY_API_KEY_SCOPES,
   RESOURCE_SCOPES,
   UNMAPPED_RESOURCE_SCOPE,
+  alsoRequiredScope,
   effectiveScopes,
   parseApiKeyScopes,
   requiredScope,
@@ -49,7 +50,7 @@ describe("API key scopes per resource", () => {
   });
 
   it("gives keys no library scope unless it was chosen, and separates reading from changing", () => {
-    for (const scope of ["library:read", "library:write", "library:share"]) {
+    for (const scope of ["library:read", "library:write", "library:share", "library:ai"]) {
       expect(API_KEY_SCOPES).toContain(scope);
       expect(LEGACY_API_KEY_SCOPES).not.toContain(scope);
       expect(DEFAULT_API_KEY_SCOPES).not.toContain(scope);
@@ -61,6 +62,15 @@ describe("API key scopes per resource", () => {
     expect(requiredScope(["library", "shares", "shr_1"], "DELETE")).toBe("library:share");
     expect(requiredScope(["library", "backfill"], "POST")).toBe("library:write");
     expect(requiredScope(["library", "assets", "a"], "DELETE")).toBe("library:write");
+    expect(requiredScope(["library", "ai"], "GET")).toBe("library:read");
+    expect(requiredScope(["library", "ai", "preview"], "POST")).toBe("library:read");
+    for (const parts of [["jobs"], ["jobs", "ai_1", "retry"], []]) {
+      expect(requiredScope(["library", "ai", ...parts], "POST")).toBe("library:ai");
+    }
+    expect(requiredScope(["library", "ai", "results"], "DELETE")).toBe("library:ai");
+    expect(requiredScope(["library", "ai"], "PATCH")).toBe("library:ai");
+    expect(alsoRequiredScope(["library", "ai"], "PATCH")).toBe("usage:manage");
+    expect(alsoRequiredScope(["library", "ai", "jobs"], "POST")).toBeNull();
   });
 
   it("requires a scope no key can hold for resources without a mapping", () => {

@@ -16,10 +16,12 @@ import { activeWorkflows } from "../skills/active-workflows.js";
 import { R2Client, R2RequestError } from "../storage/r2-client.js";
 import type { SettledUsage } from "../usage/cost-source.js";
 import type { AccountLibraryStub } from "./account-library.js";
+import type { AiLedger } from "./ai-runner.js";
 import { CostReader } from "./cost-reader.js";
 import { LibraryCosts } from "./cost-report.js";
 import { LibraryCostWatch } from "./cost-watch.js";
 import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
+import { LibraryAi } from "./library-ai.js";
 import { type AccountSealer, LibraryBackups } from "./library-backups.js";
 import { LibraryError, lineageError, storageCall } from "./library-errors.js";
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE, isAssetCursor } from "./library-index.js";
@@ -62,7 +64,7 @@ const STORAGE_TIMEOUT_MS = 30_000;
 export interface LibraryServiceDeps {
   index: AccountLibraryStub;
   /** The account's ledger, where costs come from; undefined on a server without one. */
-  usage?: SettledUsage;
+  usage?: SettledUsage & AiLedger;
   /** The account's storage as configured now; null without any. */
   storage(): Promise<ConnectedStorage | null>;
   /** The account's own folder under a directory of the bucket. */
@@ -71,6 +73,8 @@ export interface LibraryServiceDeps {
   linkMaxSeconds: number;
   /** The caller's saved provider keys, to tell which commands can run now. */
   keys?: ProviderKeys;
+  /** The account's saved provider keys, read when they are needed. */
+  savedKeys(): Promise<ProviderKeys>;
   /** Keeps the account's recovery key. */
   sealer: AccountSealer;
   /** Makes the public links of this account. */
@@ -118,6 +122,8 @@ export class LibraryService {
   readonly watch: LibraryCostWatch;
   /** Encrypted copies of the library, and restoring them. */
   readonly backups: LibraryBackups;
+  /** Optional help of an AI model. */
+  readonly ai: LibraryAi;
   /** Public links. */
   readonly sharing: LibrarySharing;
   /** Trash, rules, cleanups, duplicates, missing files and deleting for good. */
@@ -144,6 +150,12 @@ export class LibraryService {
       storage: () => this.requireStorage(),
       folder: deps.folder,
       sealer: deps.sealer,
+      now: this.now,
+    });
+    this.ai = new LibraryAi({
+      index: deps.index,
+      ledger: deps.usage,
+      keys: () => deps.savedKeys(),
       now: this.now,
     });
     const access = { connected: () => this.storage(), required: () => this.requireStorage() };
@@ -549,6 +561,7 @@ export function libraryServiceFor(
     index,
     usage: usageLedgerFor(app.env, deps, userId),
     keys,
+    savedKeys: () => app.accounts.providerKeys(userId),
     linkMaxSeconds: outputLinkMaxSecondsFrom(app.env),
     folder: (directory) => accountFolder(userId, directory),
     storage: () => accountStorage(app, userId),

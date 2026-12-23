@@ -7,6 +7,22 @@
 import type { MediaReference } from "../../../src/media-library/media-reference.js";
 import type { R2Settings } from "../accounts/r2-settings.js";
 import type { SqlPort } from "../usage/sql-port.js";
+import { AiPlanner } from "./ai-planner.js";
+import { AiQueue } from "./ai-queue.js";
+import { AiResults } from "./ai-results.js";
+import { type AiHost, AiRunner } from "./ai-runner.js";
+import { AiStore } from "./ai-store.js";
+import type {
+  AiAction,
+  AiJob,
+  AiJobDetails,
+  AiPlan,
+  AiPlanRequest,
+  AiProblem,
+  AiSettings,
+  AiSettingsChange,
+  AiStartRequest,
+} from "./ai-types.js";
 import { AssetEditor } from "./asset-editor.js";
 import { BackfillStore } from "./backfill-store.js";
 import type {
@@ -106,6 +122,8 @@ export interface LibraryCoreOptions {
   now?: () => number;
   storage(userId: string): Promise<ConnectedStorage | null>;
   jobPrefix(userId: string, settings: R2Settings, jobId: string): Promise<string>;
+  /** What an AI model the owner chose needs of the server; left out, nothing is ever sent. */
+  ai?(userId: string): AiHost;
 }
 
 /** What requests and other Durable Objects may call; keep arguments and results cloneable. */
@@ -228,6 +246,18 @@ export interface LibraryApi {
   purge(request: PurgeRequest): Promise<PurgeResult>;
   /** Start looking for files the bucket no longer has, or continue. */
   startCheck(binding: StorageBinding): Promise<Backfill>;
+  /** Optional help of an AI model; see AiQueue. */
+  aiSettings(): AiSettings;
+  /** Changes what is given; the rest stays. */
+  saveAiSettings(change: AiSettingsChange): AiSettings;
+  aiPlan(request: AiPlanRequest): AiPlan | null;
+  startAi(request: AiStartRequest): AiJob | AiProblem | null;
+  aiJobs(): AiJob[];
+  aiJob(id: string): AiJobDetails | null;
+  controlAi(id: string, action: AiAction): AiJobDetails | AiProblem;
+  clearAi(): number;
+  /** Requests to a model about this version of a file. */
+  aiRunsOf(id: string, version: number): string[];
   /** The last check, and the files that are missing as far as is known. */
   check(): { run: Backfill | null; total: number; files: Asset[] };
   stats(): LibraryStats;
@@ -241,6 +271,9 @@ export interface LibraryCore {
   /** Do what is due now. */
   reconcile(): Promise<void>;
 }
+
+/** Without a ledger nothing is sent. */
+const NO_AI: AiHost = { ledger: () => undefined, key: async () => "blocked" };
 
 function rememberName(sql: SqlPort, name: string | undefined): string {
   const stored = sql.exec<{ value: string }>(
@@ -294,6 +327,20 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
       ? [{ ...more, collectionId: undefined }, savedFilter(collection.filter)]
       : [{ ...more, collectionId: id }];
   };
+  const aiStore = new AiStore(sql, now);
+  const aiResults = new AiResults(index);
+  const planner = new AiPlanner(index, aiStore, (filter) =>
+    filter.collectionId === undefined ? [filter] : filtersOf(filter.collectionId, filter),
+  );
+  const ai = new AiQueue(aiStore, planner, aiResults);
+  const aiRunner = new AiRunner({
+    index,
+    store: aiStore,
+    planner,
+    results: aiResults,
+    host: options.ai?.(userId) ?? NO_AI,
+    storage: () => options.storage(userId),
+  });
   const shares = new ShareStore(index, filtersOf);
   const policies = new PolicyStore(index);
   const references = new ReferenceFinder(index, shares);
@@ -443,6 +490,15 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
       const folders = index.foldersOf(binding.id, await accountName(userId));
       return checks.start(binding.id, folders, false);
     },
+    aiSettings: () => ai.settings(),
+    saveAiSettings: (change) => ai.saveSettings(change),
+    aiPlan: (request) => ai.plan(request),
+    startAi: (request) => ai.start(request),
+    aiJobs: () => ai.jobs(),
+    aiJob: (id) => ai.job(id),
+    controlAi: (id, action) => ai.control(id, action),
+    clearAi: () => ai.clear(),
+    aiRunsOf: (id, version) => aiStore.runsOf(id, version),
     check: () => ({ run: checks.latest(), ...trash.missing() }),
     stats() {
       const bySource = index.countBySource();
@@ -469,11 +525,14 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     api,
     index,
     nextDue() {
-      const times = [captures, uploads, backfills, checks, restores]
+      const times = [captures, uploads, backfills, checks, restores, aiRunner]
         .map((queue) => queue.nextDue())
         .filter((t) => t !== null);
       return times.length > 0 ? Math.min(...times) : null;
     },
-    reconcile: () => reconciler.run(),
+    async reconcile() {
+      await reconciler.run();
+      await aiRunner.run();
+    },
   };
 }

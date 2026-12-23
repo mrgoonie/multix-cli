@@ -29,6 +29,7 @@ import type {
   ImportResult,
   IngestionStatus,
   SettleInput,
+  SpendLimit,
   UsageEvent,
   UsageFilter,
   UsageSummary,
@@ -94,6 +95,11 @@ export class UsageService {
 
   begin(input: BeginInput): BeginResult {
     return this.ledger.begin(input);
+  }
+
+  /** What is committed against a limit of the caller's own. */
+  committed(limit: SpendLimit): number {
+    return this.ledger.budgets.committed(limit);
   }
 
   release(jobId: string, code: string, reason: string): void {

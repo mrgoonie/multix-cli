@@ -150,6 +150,20 @@ export interface BeginInput {
   traceId?: string;
   price: RunPrice;
   startedAt: number;
+  /** Checked with the account's budgets, in the same step that holds the price. */
+  limits?: SpendLimit[];
+}
+
+/**
+ * A ceiling of the caller's own on what a set of runs may cost together, in
+ * force besides the account's budgets. It refuses a run without a known price.
+ */
+export interface SpendLimit {
+  /** Shown when a run is refused. */
+  name: string;
+  limitUsd: number;
+  /** Runs of these commands started since `from` (epoch ms), or those of one chain. */
+  covers: { commands: string[]; from: number } | { traceId: string; from: number };
 }
 
 export type BeginResult =

@@ -44,7 +44,16 @@ export interface GenerateContentRequest {
   generationConfig?: Record<string, unknown>;
 }
 
+/** Tokens the provider counted for one request. */
+export interface GeminiUsage {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  thoughtsTokenCount?: number;
+  promptTokensDetails?: Array<{ modality?: string; tokenCount?: number }>;
+}
+
 export interface GenerateContentResponse {
+  usageMetadata?: GeminiUsage;
   candidates?: Array<{
     content: {
       parts: Array<{
@@ -316,16 +325,38 @@ async function uploadFileWithKey(
  */
 export async function generateContent(
   req: GenerateContentRequest,
-  opts: GeminiCallOptions,
+  opts: GeminiCallOptions & InteractionReadOptions,
 ): Promise<GenerateContentResponse> {
+  const { apiKey, logger: _logger, ...read } = opts;
   return fetchJson<GenerateContentResponse>({
+    ...read,
     url: `${GENERATE_BASE}/${req.model}:generateContent`,
     method: "POST",
-    headers: authHeaders(opts.apiKey),
+    headers: authHeaders(apiKey),
     body: {
       contents: req.contents,
       ...(req.generationConfig ? { generationConfig: req.generationConfig } : {}),
     },
+  });
+}
+
+export interface EmbedContentResponse {
+  embedding?: { values?: number[] };
+  usageMetadata?: GeminiUsage;
+}
+
+/** One vector for all `parts` together. */
+export async function embedContent(
+  req: { model: string; parts: ContentPart[]; dimensions: number },
+  opts: GeminiCallOptions & InteractionReadOptions,
+): Promise<EmbedContentResponse> {
+  const { apiKey, logger: _logger, ...read } = opts;
+  return fetchJson<EmbedContentResponse>({
+    ...read,
+    url: `${GENERATE_BASE}/${req.model}:embedContent`,
+    method: "POST",
+    headers: authHeaders(apiKey),
+    body: { content: { parts: req.parts }, outputDimensionality: req.dimensions },
   });
 }
 

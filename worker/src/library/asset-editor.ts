@@ -1,11 +1,12 @@
 /**
- * Changes what people say about files: name, favorite, rating, color, review
+ * Changes what people say about files: name, description, favorite, rating, color, review
  * state, tags, folder, project, alias and collections. It touches index rows only, never a stored object
  * or its key. Each file is changed completely or not at all, and one that
  * cannot be changed does not stop the others.
  */
 
 import type { SqlValue } from "../usage/sql-port.js";
+import { noteEdit } from "./ai-results.js";
 import type { LibraryIndex } from "./library-index.js";
 import type { Asset, AssetChange, EditProblem, EditResult, TagCount } from "./library-types.js";
 
@@ -102,6 +103,13 @@ export class AssetEditor {
         this.index.now(),
       );
     }
+    noteEdit(this.index, id, asset.version, {
+      // A form sends back the text it showed: that does not make a model's words the owner's.
+      description:
+        change.description === (asset.description?.text ?? null) ? undefined : change.description,
+      removed: asset.tags.filter((tag) => !tags.includes(tag)),
+      added: [...(change.addTags ?? []), ...tags.filter((tag) => !asset.tags.includes(tag))],
+    });
     if (change.version !== undefined) this.index.setCurrent(id, change.version);
     else this.index.refreshSearch(id);
     return null;

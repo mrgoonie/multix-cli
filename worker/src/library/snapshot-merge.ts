@@ -18,6 +18,8 @@ const SAMPLES = 50;
 const FOLLOWS: Record<string, { column: string; table: string }> = {
   collection_filters: { column: "collection_id", table: "collections" },
   asset_tags: { column: "asset_id", table: "assets" },
+  asset_descriptions: { column: "asset_id", table: "assets" },
+  ai_tags: { column: "asset_id", table: "assets" },
   asset_uses: { column: "asset_id", table: "assets" },
   run_inputs: { column: "run_id", table: "runs" },
 };
@@ -295,6 +297,8 @@ const KEYS: Record<string, string[]> = {
   collection_filters: ["collection_id", "version"],
   asset_versions: ["asset_id", "version"],
   asset_tags: ["asset_id", "tag"],
+  asset_descriptions: ["asset_id"],
+  ai_tags: ["asset_id", "tag"],
   asset_uses: ["asset_id", "kind"],
   collection_assets: ["collection_id", "asset_id"],
   run_inputs: ["run_id", "position"],

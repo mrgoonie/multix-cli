@@ -4,11 +4,14 @@ import { ALIAS_MAX_CHARS } from "../../../src/media-library/media-reference.js";
 import { escapeHtml } from "../http-responses.js";
 import { COLORS, MAX_RATING, REVIEW_STATES } from "../library/library-types.js";
 import type { AssetView } from "../library/library-views.js";
+import { MAX_DESCRIPTION_CHARS } from "../library/organise-input.js";
 import { previewOf } from "../library/preview-types.js";
 import { copyField } from "./copy-button.js";
 import { againHref, historyHref } from "./history-pages.js";
+import type { AiMessages } from "./i18n-ai-en.js";
 import type { LibraryMessages } from "./i18n-library-en.js";
 import { type Lang, messagesFor } from "./i18n.js";
+import { AI_PATH } from "./library-ai-page.js";
 import { folderOptions } from "./library-folders.js";
 import type { LibraryPlaces } from "./library-groups.js";
 import { fileData, thumbnail } from "./library-items.js";
@@ -114,9 +117,23 @@ function preview(asset: AssetView, m: LibraryMessages, lang: Lang): string {
   return `<div class="lib-large" data-file="${fileData(asset, m)}">${shown}</div>${none}<div class="row lib-actions">${view}${open}${use}${history}</div>`;
 }
 
+/** What the file shows, whoever wrote it. */
+function descriptionField({ id, description, version }: AssetView, t: AiMessages): string {
+  const e = escapeHtml;
+  const help =
+    description?.source === "ai" ? t.byModel(description.model ?? "AI") : t.descriptionHelp;
+  const older =
+    description?.source === "ai" && description.version !== version ? ` ${t.olderVersion}` : "";
+  return `<label>${e(t.description)}<textarea name="description" rows="3" maxlength="${MAX_DESCRIPTION_CHARS}" aria-describedby="lib-description-help">${e(description?.text ?? "")}</textarea></label>
+<small id="lib-description-help" class="muted">${e(help + older)} <a href="${AI_PATH}?file=${id}#describe">${e(t.describeFile)}</a></small>`;
+}
+
+const aiTags = (tags: string[], t: AiMessages): string =>
+  tags.length === 0 ? "" : `<p class="muted small">${escapeHtml(t.aiTags(tags.join(", ")))}</p>`;
+
 export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: string): string {
   const { query, places, m, csrf, lang } = ctx;
-  const { trash } = messagesFor(lang);
+  const { trash, ai } = messagesFor(lang);
   const back = libraryHref(query, { file: undefined });
   const ready = asset.status === "ready";
   const none = ["none", m.none] as const;
@@ -136,6 +153,7 @@ ${ready ? "" : `<p class="unknown">${escapeHtml(asset.status === "missing" ? m.m
 <form method="post" action="${LIBRARY_PATH}/edit" class="lib-fields" data-edit>
 ${hidden("csrf", csrf)}${hidden("back", queryText(query))}${hidden("id", asset.id)}
 ${field(m.columns.name, `<input type="text" name="name" value="${escapeHtml(asset.name)}" maxlength="200" required>`)}
+${descriptionField(asset, ai)}
 <div class="lib-two">${field(m.rating, choose("rating", ratingOptions(m), String(asset.rating ?? "none")))}
 ${field(m.color, choose("color", colorOptions(m), asset.color ?? "none"))}
 ${field(m.review, choose("review", reviewOptions(m), asset.review ?? "none"))}
@@ -145,6 +163,7 @@ ${places.collections.length > 0 ? field(m.addToCollection, `<select name="add_to
 ${memberships}
 ${field(m.tags, `<input type="text" name="tags" value="${escapeHtml(asset.tags.join(", "))}" maxlength="1200" list="lib-tags" aria-describedby="lib-tags-help">`)}
 <small id="lib-tags-help" class="muted">${escapeHtml(m.tagsHelp)}</small>
+${aiTags(asset.ai_tags, ai)}
 ${field(m.alias, `<input type="text" name="alias" value="${escapeHtml(asset.alias ?? "")}" maxlength="${ALIAS_MAX_CHARS}" autocomplete="off" spellcheck="false" aria-describedby="lib-alias-help">`)}
 <small id="lib-alias-help" class="muted">${escapeHtml(m.aliasHelp)}</small>
 ${hidden("favorite", "false")}<label class="lib-check"><input type="checkbox" name="favorite" value="true"${asset.favorite ? " checked" : ""}> ${escapeHtml(m.favorite)}</label>

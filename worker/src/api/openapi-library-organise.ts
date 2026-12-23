@@ -2,6 +2,7 @@
 
 import { MAX_EDIT_FILES } from "../library/library-organiser.js";
 import { COLORS, MAX_RATING, REVIEW_STATES } from "../library/library-types.js";
+import { MAX_DESCRIPTION_CHARS } from "../library/organise-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
 import { NAME, UNAVAILABLE, error, nullable, pathId } from "./openapi-library-parts.js";
 
@@ -153,6 +154,11 @@ export const ORGANISE_SCHEMAS: Record<string, Json> = {
         description: "One file only; without an extension it keeps the one it has",
       },
       favorite: { type: "boolean" },
+      description: {
+        type: ["string", "null"],
+        maxLength: MAX_DESCRIPTION_CHARS,
+        description: "What the file shows. A model never replaces it; null: remove it",
+      },
       rating: {
         type: ["integer", "null"],
         minimum: 0,

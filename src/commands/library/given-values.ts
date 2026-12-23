@@ -7,8 +7,8 @@
 import type { Command } from "commander";
 import { ValidationError } from "../../core/errors.js";
 
-/** `library edit --tags ""` removes all tags. */
-const MAY_BE_EMPTY: ReadonlySet<string> = new Set(["edit --tags"]);
+/** `library edit --tags ""` removes all tags, `--description ""` the description. */
+const MAY_BE_EMPTY: ReadonlySet<string> = new Set(["edit --tags", "edit --description"]);
 
 function flagsOf(command: Command | null): string[] {
   if (!command) return [];

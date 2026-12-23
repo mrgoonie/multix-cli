@@ -10,6 +10,7 @@ import { type ServerOptions, URL_OPTION, connect, print } from "./library-client
 
 interface EditOptions extends ServerOptions {
   name?: string;
+  description?: string;
   favorite?: boolean;
   rating?: string;
   color?: string;
@@ -37,6 +38,7 @@ async function edit(ids: string[], opts: EditOptions): Promise<void> {
   }
   const changes: AssetChanges = {
     name: opts.name,
+    description: opts.description,
     favorite: opts.favorite,
     rating: opts.rating === undefined ? undefined : Number(opts.rating),
     color: opts.color,
@@ -110,6 +112,7 @@ export function registerOrganiseCommands(library: Command): void {
     .description("Rename, rate, tag or sort files; the stored files stay as they are")
     .option(...URL_OPTION)
     .option("--name <name>", "New name (one file only)")
+    .option("--description <text>", "What the file shows; an empty text removes it")
     .option("--favorite", "Add to favorites")
     .option("--no-favorite", "Remove from favorites")
     .option("--rating <0-5>", "Rating; 0 removes it")

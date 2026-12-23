@@ -21,7 +21,7 @@ const ANSI = {
   dim: "\x1b[2m",
 } as const;
 
-function c(color: string, text: string, stream: NodeJS.WriteStream = process.stdout): string {
+function c(color: string, text: string, stream: { isTTY?: boolean } = process.stdout): string {
   // Skip ANSI if NO_COLOR is set or not a TTY
   if (process.env.NO_COLOR || !stream.isTTY) return text;
   return `${color}${text}${ANSI.reset}`;

@@ -30,6 +30,10 @@ export const PRICING_SCHEMA = "multix.pricing/v1";
 export type PriceMeter =
   /** Text tokens sent to the model. */
   | "input_text_tokens"
+  /** Tokens an image sent to the model counts for. */
+  | "input_image_tokens"
+  /** Text tokens the model returns, its reasoning included. */
+  | "output_text_tokens"
   /** Audio tokens the model returns (Gemini: 25 per second of audio). */
   | "output_audio_tokens"
   /** Characters of the text to speak (Unicode code points as sent). */

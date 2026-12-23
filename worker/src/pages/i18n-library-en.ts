@@ -260,6 +260,14 @@ export const LIBRARY_EN = {
     share_too_large:
       "This collection has too many files for a fixed link. Let the link show files you add later instead.",
     not_in_trash: "This file is not in the trash.",
+    ai_off:
+      "AI descriptions are off, or your settings no longer allow what this job was started with. Nothing was sent.",
+    ai_key_missing: "Save a key of this AI provider under Provider keys first. Nothing was sent.",
+    ai_nothing_to_do: "There is no file to send: all are done, queued or left out.",
+    ai_price_unknown: "Nobody knows what this model costs, so nothing was sent. Choose another.",
+    ai_over_limit: "This could cost more than you allow, so nothing was sent.",
+    ai_job_not_found: "This job no longer exists.",
+    ai_job_finished: "This job has already ended.",
     purge_running: "This file is being deleted for good right now.",
     purge_blocked: "Something is in the way, so nothing was deleted.",
     plan_changed:

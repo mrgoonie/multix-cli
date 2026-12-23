@@ -18,7 +18,15 @@ import { prepareBootstrap } from "../standalone-bootstrap.js";
 
 const CLI = decodeURIComponent(new URL("./fixtures/hold-multix.mjs", import.meta.url).pathname);
 const PASSWORD = "correct horse battery staple";
-const SCOPES = ["account", "jobs", "usage", "library:read", "library:write"];
+const SCOPES = [
+  "account",
+  "jobs",
+  "usage",
+  "library:read",
+  "library:write",
+  "library:ai",
+  "usage:manage",
+];
 
 async function freePort(): Promise<number> {
   const probe = createNetServer();
@@ -38,14 +46,18 @@ export interface LibraryServer {
   stop(): Promise<void>;
 }
 
-/** Bucket hosts and the bucket in memory that answers for each. */
-const buckets = new Map<string, Bucket>();
+/** Hosts and what answers for each in memory: the buckets, and providers of a test. */
+const buckets = new Map<string, { fetch: typeof fetch | Bucket["fetch"] }>();
 const realFetch = globalThis.fetch;
 const bucketFetch: typeof fetch = (input, init) => {
   const { host } = new URL(input instanceof Request ? input.url : input);
   const bucket = buckets.get(host);
   return bucket ? bucket.fetch(input as string, init) : realFetch(input, init);
 };
+
+/** Requests to this host stay in this process. */
+export const answerFor = (host: string, answer: typeof fetch) =>
+  buckets.set(host, { fetch: answer });
 
 /** From now on, requests to the buckets stay in this process. Returns the way back. */
 export function routeBuckets(): () => void {

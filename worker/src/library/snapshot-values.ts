@@ -16,6 +16,7 @@ const WHOLE = new Set([
   "favorite",
   "rating",
   "smart",
+  "removed",
   "format",
   "position",
   "rerun_position",

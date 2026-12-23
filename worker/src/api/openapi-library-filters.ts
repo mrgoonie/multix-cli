@@ -15,7 +15,7 @@ export const FILTER_PARAMS: Json[] = [
   param(
     "q",
     { type: "string", maxLength: 200 },
-    "Words that all appear in the file name, tags, provider, model, command or project; case and accents are ignored",
+    "Words that all appear in the file name, tags, description, provider, model, command or project; case and accents are ignored",
   ),
   param("kind", { type: "string", enum: [...MEDIA_KINDS] }, "File family"),
   param("source", { type: "string", enum: [...ASSET_SOURCES] }, "How the file got here"),

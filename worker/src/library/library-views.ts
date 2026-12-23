@@ -38,6 +38,19 @@ export function assetView(asset: Asset, storage: ConnectedStorage | null) {
     /** null: nobody reviewed it. */
     review: asset.review,
     tags: asset.tags,
+    /** Those of the tags that an AI model added; adding one yourself makes it yours. */
+    ai_tags: asset.aiTags,
+    /** What the file shows; `source` says whether a person or an AI model wrote it. */
+    description: asset.description && {
+      text: asset.description.text,
+      source: asset.description.source,
+      /** The version it was written for. */
+      version: asset.description.version,
+      provider: asset.description.provider,
+      model: asset.description.model,
+      run_id: asset.description.runId,
+      created_at: iso(asset.description.createdAt),
+    },
     folder_id: asset.folderId,
     project_id: asset.projectId,
     /** The project it is in now; `origin.project` is the label it came with. */
