@@ -25,7 +25,9 @@
     "start:server": "node --disable-warning=ExperimentalWarning dist-server/multix-server.mjs",
     "smoke:server": "tsx scripts/smoke-server.ts",
     "premeasure:library": "npm run skills",
-    "measure:library": "node scripts/measure-library.mjs"
+    "measure:library": "node scripts/measure.mjs library",
+    "premeasure:workflows": "npm run skills",
+    "measure:workflows": "node scripts/measure.mjs workflows"
   },
   "dependencies": {
     "@cfworker/json-schema": "4.1.1",

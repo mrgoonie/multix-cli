@@ -1,4 +1,4 @@
-/** What every `multix library` command needs: the server, its key and output. */
+/** What every `multix library` and `multix workflow` command needs: the server, its key and output. */
 
 import { run } from "../../agent/run-state.js";
 import { requireApiKey } from "../../media-library/output-sync.js";
@@ -21,7 +21,7 @@ export function print(value: unknown, lines: string[]): void {
 
 export function connect(
   opts: ServerOptions,
-  scope: "library:read" | "library:write",
+  scope: "library:read" | "library:write" | "workflows" | "workflows:authorize",
 ): RemoteLibrary {
   const url = resolveRemoteUrl(opts.url);
   return new RemoteLibrary(url, requireApiKey(url, scope));

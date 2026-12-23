@@ -386,6 +386,14 @@ them,
 the user asks. When the server refuses a request, `error.remote_code` holds its own
 code, such as `storage_not_configured`.
 
+When several paid steps depend on each other, use a
+[workflow](/guides/workflows/) on the server instead of a chain of commands:
+`multix workflow plan <skill> --input name=value` shows every step and the whole
+price and starts nothing. Show it to the user and let them authorize the revision
+and digest; do not authorize it for them. After `multix workflow run`, a step in
+`unresolved_steps` may have cost money: tell the user and check its job before you
+run anything again.
+
 `multix catalog usage` groups the same ledger by offering, provider, model, task
 or command, and `multix catalog compare` prices one exact request across
 offerings before you run it; see [Catalogue](/commands/catalog/).

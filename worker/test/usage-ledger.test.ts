@@ -609,7 +609,7 @@ describe("usage ledger: schema and ingestion", () => {
     const { input } = begin(usage, clock.now());
     const again = new UsageService(sql, clock.now);
     expect(again.event(input.jobId)?.event.id).toBe(input.jobId);
-    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 3 }]);
+    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 4 }]);
   });
 
   it("begins a job again that was refused a slot, under its id and with a new hold", () => {

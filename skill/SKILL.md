@@ -362,8 +362,10 @@ container. `multix_skills` (search/get/read) serves the server's own skills
 A team skill reaches another account only after `grant` (owner) and
 `add_shared` (grantee). It never runs a skill. MCP requests are capped at
 64 KiB; upload larger files with REST `PUT /api/v1/skills/{skill}/draft`.
-`multix_workflow` runs a skill's `multix.workflow.json` (fixed CLI steps):
-`describe` (uri) → `run` (uri, inputs) → poll `status` (run_id) until
+`multix_workflow` runs a skill's `multix.workflow.json` (fixed CLI steps; CLI:
+`multix workflow describe|plan|run|status|record|cancel|list`): `describe` (uri) →
+`plan` (uri, inputs: every step and the whole price, starts nothing; show it to the
+user) → `run` (uri, inputs, an `idempotency_key`) → poll `status` (run_id) until
 `succeeded`, `failed` or `canceled` (a run advances only when read, and a
 running run not updated for 24 hours, i.e. not advanced to a new step or job,
 expires); `cancel`,
@@ -371,7 +373,20 @@ expires); `cancel`,
 digest, given only over REST (`POST /api/v1/workflow-authorizations`, with an
 API key that has the `workflows:authorize` scope); on
 `NOT_AUTHORIZED`, show the user the steps from `describe` and ask them to
-authorize. Never try to authorize it yourself.
+authorize. Never try to authorize it yourself, over MCP, REST or the CLI.
+For dependent paid steps write version 2, a graph whose independent steps run at the
+same time (guide: https://multix.zuey.me/guides/workflows/):
+`{"version": 2, "inputs": {"subject": {"type": "string", "required": true}},
+"matrix": {"ratio": ["16:9", "9:16"]}, "concurrency": 2, "steps": [
+{"id": "still", "command": "gemini generate", "matrix": ["ratio"], "options":
+{"prompt": "{{inputs.subject}}", "aspect-ratio": "{{matrix.ratio}}"}},
+{"id": "clip", "command": "openrouter image-to-video", "matrix": ["ratio"],
+"options": {"model": "meta/muse-video-2", "prompt": "waves"},
+"inputs": {"ref-image": "{{steps.still.image[0]}}"}}]}`. `on_failure: "continue"`
+lets steps that do not need a failed one go on. A step in `unresolved_steps` may
+have cost money: tell the user and check its job; never run it again unasked. Set
+`reuse: true` only when the user is fine with an equal earlier result. `record`
+returns what a run did.
 1. `multix_catalog` lists groups and whether the user saved keys
    (`has_keys`); `multix_catalog {"group": "gemini"}` shows each command's
    options and which ones take files.
