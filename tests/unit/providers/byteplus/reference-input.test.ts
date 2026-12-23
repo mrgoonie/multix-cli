@@ -4,7 +4,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  REF_LIMITS,
+  DEFAULT_BYTEPLUS_REF_LIMITS,
+  findBytePlusVideoModel,
+} from "../../../../src/providers/byteplus/models.js";
+import {
   parseRefSpec,
   validateRefCounts,
 } from "../../../../src/providers/byteplus/reference-input.js";
@@ -53,15 +56,27 @@ describe("validateRefCounts", () => {
   }
 
   it("accepts within limits", () => {
-    expect(() => validateRefCounts(refs(REF_LIMITS.image, 0, 0))).not.toThrow();
-    expect(() => validateRefCounts(refs(0, REF_LIMITS.video, REF_LIMITS.audio))).not.toThrow();
+    expect(() => validateRefCounts(refs(DEFAULT_BYTEPLUS_REF_LIMITS.image, 0, 0))).not.toThrow();
+    expect(() => validateRefCounts(refs(9, 3, 3))).not.toThrow();
   });
 
   it("rejects when image refs exceed limit", () => {
-    expect(() => validateRefCounts(refs(REF_LIMITS.image + 1, 0, 0))).toThrow(/image refs/);
+    expect(() => validateRefCounts(refs(DEFAULT_BYTEPLUS_REF_LIMITS.image + 1, 0, 0))).toThrow(
+      /image refs/,
+    );
   });
 
-  it("rejects when total exceeds 12", () => {
-    expect(() => validateRefCounts(refs(9, 3, 1))).toThrow(/Too many references/);
+  it.each([
+    ["dreamina-seedance-2-0-mini-260615", 9, 3, 3],
+    ["dreamina-seedance-2-5-260628", 30, 10, 10],
+    ["dreamina-seedance-2-5-flash-261115", 10, 5, 5],
+    ["dreamina-seedance-2-6-261215", 30, 10, 10],
+    ["dreamina-seedance-2-6-flash-261215", 10, 5, 5],
+  ])("%s takes %i images, %i videos and %i audio clips", (id, image, video, audio) => {
+    const limits = findBytePlusVideoModel(id)?.refs;
+    expect(() => validateRefCounts(refs(image, video, audio), limits)).not.toThrow();
+    expect(() => validateRefCounts(refs(image + 1, 0, 0), limits)).toThrow(/image refs/);
+    expect(() => validateRefCounts(refs(0, video + 1, 0), limits)).toThrow(/video refs/);
+    expect(() => validateRefCounts(refs(0, 0, audio + 1), limits)).toThrow(/audio refs/);
   });
 });

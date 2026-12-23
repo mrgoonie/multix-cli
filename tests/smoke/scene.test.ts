@@ -60,6 +60,20 @@ describe("scene workflow (smoke)", { timeout: 60_000 }, () => {
   });
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+  it("a render dry run without keys names every key the voices need", async () => {
+    env.OPENAI_API_KEY = undefined;
+    env.ELEVENLABS_API_KEY = undefined;
+    const add = ["scene", "voice", "add"];
+    await cli([...add, "hiro", "--provider", "openai", "--model", "tts-1", "--voice", "alloy"]);
+    const eleven = ["--provider", "elevenlabs", "--model", "eleven_v3"];
+    await cli([...add, "mai", ...eleven, "--voice", "abcdefghijklmnopqrst"]);
+    expect((await cli(["scene", "plan", "s01.txt"])).exitCode).toBe(0);
+    const { exitCode, out } = await cli(["scene", "render", "--dry-run"]);
+    expect(exitCode, JSON.stringify(out)).toBe(0);
+    expect(out.missing_keys).toEqual(["OPENAI_API_KEY", "ELEVENLABS_API_KEY"]);
+    expect(fetchCount()).toBe(0);
+  });
+
   it("renders three scenes, re-renders one edited line, approves and exports stems", async () => {
     expect(
       (

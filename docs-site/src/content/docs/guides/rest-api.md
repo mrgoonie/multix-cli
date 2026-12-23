@@ -554,7 +554,7 @@ submitted values:
 
 | Status | `code` | When |
 |---|---|---|
-| `400` | `bad_request` | Invalid JSON, field or value, unknown provider key name, or a command, option or input `multix_run` would reject. |
+| `400` | `bad_request` | Invalid JSON, field or value, unknown provider key name, or a command, option or input `multix_run` would reject. A budget refusal adds `error.reason`: `BUDGET_REQUIRED`, `BUDGET_UNPROVEN` or `BUDGET_EXCEEDED` ([meaning](/guides/mcp-server/)). |
 | `401` | `unauthorized` | Missing, malformed, unknown or revoked API key. |
 | `402` | `budget_exceeded` | `POST /jobs` was refused before anything started: a blocking [budget](/guides/usage-and-budgets/#budgets) would be exceeded, or cannot price the job. |
 | `403` | `forbidden` | The account is no longer in the sign-in allowlist, or a workflow run has no matching authorization. |

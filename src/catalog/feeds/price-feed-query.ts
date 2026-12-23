@@ -15,7 +15,7 @@ import { type Task, isTask } from "../../capabilities/capability-types.js";
 import { ValidationError } from "../../core/errors.js";
 import type { Offering, RateView } from "../catalog-types.js";
 import type { SnapshotChange } from "../discovery/snapshot.js";
-import type { ExternalQuote, FeedKind } from "./price-feed-quote.js";
+import { type ExternalQuote, type FeedKind, modeParts, modeTasks } from "./price-feed-quote.js";
 import {
   FEED_ATTRIBUTION,
   FEED_OLD_DAYS,
@@ -50,6 +50,7 @@ export interface FeedQuery {
   task?: string;
   /** The feed's exact model id (`feed_model`). */
   feed_model?: string;
+  /** A feed mode; "generate" and "edit" also match a price for "generate + edit". */
   mode?: string;
   resolution?: string;
   audio?: boolean;
@@ -110,8 +111,8 @@ export interface QuoteResult extends ExternalQuote {
   reasons?: string[];
 }
 
-/** Why a quote cannot be ranked for the exact configuration asked for; empty when it can. */
-export function unrankedReasons(q: ExternalQuote, req: FeedQuery, now: number): string[] {
+/** Why a quote cannot be ranked for the exact configuration asked for; empty when it can (its mode aside). */
+function unrankedReasons(q: ExternalQuote, req: FeedQuery, now: number): string[] {
   const out: string[] = [];
   if (q.gone) out.push("the provider no longer sells it");
   if (q.price.status === "unknown") {
@@ -155,6 +156,27 @@ function qualityReasons({ config }: ExternalQuote, want?: string): string[] {
   return [want ? `for quality ${config.quality}` : `pin quality ${config.quality}`];
 }
 
+/** Whether a mode covers another: one price for "generate + edit" is the price of either. */
+function coversMode(mode: string, want: string): boolean {
+  const parts = modeParts(mode.toLowerCase());
+  return modeParts(want.trim().toLowerCase()).every((p) => parts.includes(p));
+}
+
+/**
+ * Whether the quotes found price more than one kind of work (generating
+ * against editing) and the request does not say which: neither a mode nor a
+ * task that only one of them serves.
+ */
+function modeOpen(quotes: readonly ExternalQuote[], req: FeedQuery): boolean {
+  if (req.mode) return false;
+  const modes = quotes.flatMap((q) =>
+    req.task
+      ? modeParts(q.mode).filter((p) => modeTasks(q.kind, p).includes(req.task as Task))
+      : [q.mode],
+  );
+  return new Set(modes).size > 1;
+}
+
 function matches(q: ExternalQuote, req: FeedQuery, task?: Task): boolean {
   const provider = req.provider?.toLowerCase();
   const needle = req.query?.trim().toLowerCase();
@@ -163,7 +185,7 @@ function matches(q: ExternalQuote, req: FeedQuery, task?: Task): boolean {
     (!req.kind || q.kind === req.kind) &&
     (!task || q.tasks.includes(task)) &&
     (!req.feed_model || q.feed_model === req.feed_model) &&
-    (!req.mode || q.mode === req.mode.toLowerCase()) &&
+    (!req.mode || coversMode(q.mode, req.mode)) &&
     (!needle ||
       [q.model, q.feed_model, q.provider, q.model_id].some((s) =>
         s?.toLowerCase().includes(needle),
@@ -174,8 +196,10 @@ function matches(q: ExternalQuote, req: FeedQuery, task?: Task): boolean {
 /** Quotes of one feed model for one request, cheapest exact match first. */
 function ranked(quotes: ExternalQuote[], req: FeedQuery, now: number): QuoteResult[] {
   const units = (kind: FeedKind) => (kind === "video" ? req.duration_s : (req.images ?? 1));
+  const open = modeOpen(quotes, req);
   const rows = quotes.map((q): QuoteResult => {
     const reasons = unrankedReasons(q, req, now);
+    if (open) reasons.push(`pin mode ${q.mode}`);
     const n = units(q.kind);
     if (n === undefined) reasons.push("give a duration in seconds");
     const usd = q.price.status === "stated" && n !== undefined ? q.price.usd : null;
@@ -406,12 +430,12 @@ export function quotesForOffering(
     });
 }
 
-/** What `show` adds for one offering: its third-party quotes with the feed's credit. */
+/** What `show` adds for one offering, without holding up its answer: its third-party quotes with the feed's credit. */
 export async function offeringQuotes(
   offering: Parameters<typeof quotesForOffering>[0],
   deps: PriceFeedDeps,
 ): Promise<{ feed: FeedSource; notice: string; quotes: OfferingQuote[] }> {
-  const view = await loadPriceFeed(deps);
+  const view = await loadPriceFeed({ ...deps, brief: true });
   return {
     feed: feedSource(view, (deps.now ?? Date.now)()),
     notice: FEED_NOTICE,

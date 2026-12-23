@@ -49,6 +49,8 @@ export interface SnapshotRead<T> {
   requests: number;
   /** Entries the source lists that are out of scope, by reason. */
   excluded?: Record<string, number>;
+  /** The reader's own item format changed, so differences from the last copy are not the source's. */
+  reformatted?: boolean;
   /** What the reader keeps for its next read (ETags) or states about the source (its own date). */
   meta?: Record<string, string>;
 }
@@ -95,6 +97,8 @@ interface FailureRecord {
   retry_at: string;
   /** The source itself asked for the pause (Retry-After), so a forced refresh honours it too. */
   asked: boolean;
+  /** The reader gave up early (`brief`), so the pause binds only other brief readers. */
+  brief?: true;
 }
 
 export type SnapshotState = "fresh" | "cached" | "stale" | "unavailable";
@@ -126,6 +130,8 @@ export interface RefreshOptions<T> {
   blocked?: string;
   /** Item fields that change without meaning (left out of revisions and changes). */
   volatile?: readonly string[];
+  /** This reader gives up early: its failure does not hold back one that can wait longer. */
+  brief?: boolean;
   /** Keep the last seen item in a removal's change record. */
   record_removed?: boolean;
 }
@@ -281,15 +287,16 @@ async function buildSnapshot<T extends { id: string }>(
   const items = [...seen.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const unresolved = [...read.unresolved].filter((id) => !seen.has(id)).sort();
   const revision = await contentRevision(items.map((i) => strip(i, opts.volatile ?? [])));
-  const changes = previous
-    ? diffItems(previous.items, items, {
-        at,
-        revision,
-        complete: !read.partial,
-        ...(opts.volatile ? { volatile: opts.volatile } : {}),
-        ...(opts.record_removed ? { record_removed: true } : {}),
-      })
-    : [];
+  const changes =
+    previous && !read.reformatted
+      ? diffItems(previous.items, items, {
+          at,
+          revision,
+          complete: !read.partial,
+          ...(opts.volatile ? { volatile: opts.volatile } : {}),
+          ...(opts.record_removed ? { record_removed: true } : {}),
+        })
+      : [];
   return {
     schema: SNAPSHOT_SCHEMA,
     source: opts.source,
@@ -331,7 +338,8 @@ export async function loadSnapshot<T extends { id: string }>(
     ...(retry_at ? { retry_at } : {}),
   });
 
-  const paused = failure && now() < Date.parse(failure.retry_at) ? failure : undefined;
+  const binds = failure && (failure.asked || !failure.brief || opts.brief);
+  const paused = binds && now() < Date.parse(failure.retry_at) ? failure : undefined;
   // A partial copy asks again as soon as its pause ends, whatever the TTL.
   const current = usable && age < opts.ttl_ms && (!usable.partial || paused);
   if (current && !opts.refresh) {
@@ -356,6 +364,7 @@ export async function loadSnapshot<T extends { id: string }>(
       count,
       retry_at: new Date(now() + pause).toISOString(),
       asked: retryAfterMs !== undefined,
+      ...(opts.brief ? { brief: true as const } : {}),
     };
     await opts.store.put(failureKey, record).catch(() => undefined);
     return record.retry_at;

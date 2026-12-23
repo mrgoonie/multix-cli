@@ -566,7 +566,7 @@ describe("CLI runner tools", () => {
       { jobs },
     );
     expect(unproven.isError).toBe(true);
-    expect(unproven.content[0].text).toContain("--cost-policy estimate");
+    expect(unproven.content[0].text).toContain('cost_policy "estimate"');
     expect(backend.specs.size).toBe(0);
   });
 
@@ -713,7 +713,7 @@ describe("multix_run: runs the operator caps cannot bound", () => {
       { ...kling, max_cost_usd: 0.2 },
       { jobs: jobsContext(backend) },
     );
-    expect(over.content[0].text).toMatch(/exceeds --max-cost/);
+    expect(over.content[0].text).toMatch(/exceeds max_cost_usd/);
     expect(backend.specs.size).toBe(0);
     const draft = await callTool(
       falEnv("budget"),
@@ -736,6 +736,72 @@ describe("multix_run: runs the operator caps cannot bound", () => {
     );
     expect(ran.isError).toBeUndefined();
     expect(backend.specs.size).toBe(1);
+  });
+
+  it("prices Meshy 7.5 by configuration and tells the three budget refusals apart", async () => {
+    const input = {
+      should_remesh: true,
+      topology: "quad",
+      target_polycount: 50000,
+      should_texture: true,
+      texture_resolution: "4k",
+      enable_pbr: true,
+      enable_rigging: true,
+    };
+    const run = (body: Record<string, unknown>) => ({
+      command: "fal run",
+      args: ["meshy/v7.5/image-to-3d"],
+      options: { input: JSON.stringify({ image_url: "https://cdn.example.com/a.png", ...body }) },
+    });
+    const preset = {
+      command: "fal 3d",
+      options: { model: "meshy/v7.5/image-to-3d", input: JSON.stringify(input) },
+      inputs: { ref: "https://cdn.example.com/a.png" },
+    };
+    const backend = new FakeBackend(succeeded, 0);
+    const call = (request: Record<string, unknown>) =>
+      callTool(falEnv("budget"), "multix_run", request, { jobs: jobsContext(backend) });
+
+    // The same price as the CLI's own estimate.
+    const { estimateCommand } = await import("../../src/budget/command-cost.js");
+    const local = estimateCommand("fal run", run(input).options, {
+      model: "meshy/v7.5/image-to-3d",
+    });
+    expect(local.high_usd).toBe(1.4);
+    for (const request of [run(input), preset]) {
+      const priced = await call({ ...request, estimate: true });
+      expect(priced.structuredContent.estimate).toMatchObject({
+        high_usd: local.high_usd,
+        low_usd: local.low_usd,
+        assumptions: local.assumptions,
+        upper_bound: "proven",
+      });
+
+      const missing = (await call(request)).structuredContent.error;
+      expect(missing.code).toBe("BUDGET_REQUIRED");
+      expect(missing.message).toContain("Pass max_cost_usd (USD, next to command)");
+      expect(missing.hint).toContain("not in options");
+      const over = (await call({ ...request, max_cost_usd: 1.39 })).structuredContent.error;
+      expect(over.code).toBe("BUDGET_EXCEEDED");
+      expect(over.message).toContain("up to $1.4000 exceeds max_cost_usd $1.3900");
+      expect(over.hint).toContain("max_cost_usd");
+    }
+    const unpriced = (await call({ ...run({ ...input, hd_mode: true }), max_cost_usd: 5 }))
+      .structuredContent.error;
+    expect(unpriced.code).toBe("BUDGET_UNPROVEN");
+    expect(unpriced.message).toContain("does not list hd_mode");
+    const misplaced = await call({
+      ...run(input),
+      options: { ...run(input).options, max_cost_usd: 2 },
+    });
+    expect(misplaced.content[0].text).toContain("next to command, not in options");
+    expect(backend.specs.size).toBe(0);
+
+    for (const request of [run(input), preset]) {
+      const ran = await call({ ...request, max_cost_usd: 1.4, wait_seconds: 10 });
+      expect(ran.isError).toBeUndefined();
+    }
+    expect(backend.specs.size).toBe(2);
   });
 
   it("multix_catalog shows Kling 4.5 Preview ids as verified previews", async () => {

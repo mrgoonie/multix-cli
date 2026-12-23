@@ -258,6 +258,8 @@ export const VI: Messages = {
         "image-to-video": "Ảnh sang video",
         "video-edit": "Sửa và lồng tiếng video",
         "avatar-video": "Video avatar",
+        lipsync: "Khớp môi (lip-sync)",
+        upscale: "Nâng độ phân giải",
         speech: "Giọng nói (TTS)",
         transcription: "Chuyển giọng nói thành văn bản (STT)",
         music: "Nhạc",

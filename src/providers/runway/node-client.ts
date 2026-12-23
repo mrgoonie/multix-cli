@@ -7,7 +7,7 @@
  */
 
 import { resolveKey, resolveProviderBaseUrl } from "../../core/env-loader.js";
-import { ConfigError } from "../../core/errors.js";
+import { requireKey } from "../../core/required-key.js";
 import { minUploadBytesPerSec } from "../gemini/local-files.js";
 import { RunwayClient } from "./client.js";
 import {
@@ -20,13 +20,11 @@ import {
 export const [RUNWAY_SECRET_ENV] = RUNWAY_ROUTING.keyEnvs;
 
 export function requireRunwaySecret(): string {
-  const secret = resolveKey(RUNWAY_SECRET_ENV)?.trim();
-  if (!secret) {
-    throw new ConfigError(
-      `${RUNWAY_SECRET_ENV} is not set. Create an API key at ${RUNWAY_DASHBOARD_LINK}`,
-    );
-  }
-  return secret;
+  return requireKey(
+    RUNWAY_SECRET_ENV,
+    resolveKey(RUNWAY_SECRET_ENV)?.trim(),
+    `${RUNWAY_SECRET_ENV} is not set. Create an API key at ${RUNWAY_DASHBOARD_LINK}`,
+  );
 }
 
 export function runwayBaseUrl(): string {

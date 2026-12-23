@@ -107,6 +107,14 @@ export function feedRows(): { video: Row[]; image: Row[] } {
         listed: "0.01 USD per second",
         source: "https://silent.example.com/pricing",
       }),
+      // Editing a video, at the same resolution and audio as the prices for generating one.
+      videoRow({
+        provider: "Edit Shop",
+        mode: "video input",
+        usdPerSec: 0.02,
+        listed: "0.02 USD per second",
+        source: "https://edit.example.com/pricing",
+      }),
     ],
     image: [imageRow()],
   };
@@ -117,10 +125,17 @@ export interface FeedFetch {
   data: ReturnType<typeof feedRows>;
   calls: { url: string; etag?: string }[];
   /** Answer instead of the feed, for the failure cases. */
-  intercept?: (url: string) => Response | undefined;
+  intercept?: (url: string, init?: RequestInit) => Response | Promise<Response> | undefined;
 }
 
 export const FEED_HOST = "https://raw.githubusercontent.com/jutsuhq/";
+
+/** An `intercept` for a host that accepts the connection and never answers; it ends when the caller gives up. */
+export const neverAnswers = (_url: string, init?: RequestInit): Promise<Response> =>
+  new Promise((_resolve, reject) => {
+    const signal = init?.signal;
+    signal?.addEventListener("abort", () => reject(signal.reason));
+  });
 
 export function feedFetch(data = feedRows()): FeedFetch {
   const self: FeedFetch = {
@@ -133,7 +148,7 @@ export function feedFetch(data = feedRows()): FeedFetch {
       }
       const etag = new Headers(init?.headers).get("if-none-match") ?? undefined;
       self.calls.push({ url, ...(etag ? { etag } : {}) });
-      const answer = self.intercept?.(url);
+      const answer = self.intercept?.(url, init);
       if (answer) return answer;
       const rows = url.endsWith("/image-prices.json") ? self.data.image : self.data.video;
       const body = JSON.stringify({ updated: "2026-12-14", rows });

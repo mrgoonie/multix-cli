@@ -5,7 +5,7 @@
  * values; job output is scrubbed by the job runner before it gets here.
  */
 
-import { MultixError } from "../../../src/core/errors.js";
+import { BudgetError, MultixError } from "../../../src/core/errors.js";
 import { MAX_BODY_BYTES } from "../config.js";
 import { BodyTooLargeError, readBodyLimited } from "../http-guards.js";
 import { json } from "../http-responses.js";
@@ -144,6 +144,11 @@ export function errorResponse(
   }
   if (error instanceof LedgerUnavailableError) {
     return apiError(503, "unavailable", error.message, { "retry-after": "10" });
+  }
+  if (error instanceof BudgetError) {
+    // `code` stays bad_request; `reason` tells a missing budget, an unknown price and an exceeded one apart.
+    const message = sanitizeText(error.message, secrets);
+    return json(400, { error: { code: "bad_request", message, reason: error.code } });
   }
   if (error instanceof MultixError) {
     return apiError(400, "bad_request", sanitizeText(error.message, secrets));

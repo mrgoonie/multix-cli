@@ -56,6 +56,7 @@ import {
   type UnitRange,
   estimateCost,
 } from "./cost-estimate.js";
+import { estimateFalMeshyCost } from "./fal-meshy-cost.js";
 import {
   type AtlasQuote,
   type AtlasQuoteFailure,
@@ -112,7 +113,7 @@ export interface CommandDefaults {
   atlasInput?: Record<string, unknown>;
   /** `iteracompute image|edit`: live quote from POST /v1/images/price-estimate. */
   iteracomputeQuote?: IteraComputePriceEstimateSnapshot;
-  /** `fal run` / `wavespeed run`: the parsed --input body (with --file fields set), read by a caller that can read an @file. */
+  /** `fal run` / `fal 3d` / `wavespeed run`: the parsed --input body (with --file fields set), read by a caller that can read an @file. */
   falInput?: Record<string, unknown>;
   /**
    * `atlas run` of a Kling 4.5 Preview model: Atlas's own quote for the request
@@ -425,6 +426,11 @@ function atlas3dDefault(options: Options): string {
     : ATLAS_DEFAULT_MODELS.textTo3d;
 }
 
+/** `fal 3d`'s built-in model: image-to-3D with --ref, text-to-3D without. */
+function fal3dDefault(options: Options): string {
+  return `tripo3d/h3.1/${list(options.ref).length > 0 ? "image" : "text"}-to-3d`;
+}
+
 /** An inline JSON --input object; an @file or invalid JSON is not read here. */
 function inlineInput(options: Options): Record<string, unknown> | undefined {
   const raw = opt(options, "input")?.trim();
@@ -453,6 +459,7 @@ export function pricedCommands(): string[] {
     "speech generate",
     ...SUME_COMMANDS,
     "atlas 3d",
+    "fal 3d",
     ...Object.keys(ATLAS_MEDIA_COMMANDS),
     ...TOAPIS_COMMANDS,
     ...ITERACOMPUTE_COMMANDS,
@@ -678,6 +685,19 @@ export function estimateCommand(
       at: defaults.at,
     });
   }
+  if (command === "fal 3d" || command === "fal run") {
+    const model =
+      command === "fal 3d"
+        ? (opt(named, "model") ?? defaults.model ?? fal3dDefault(named))
+        : (defaults.model ?? "");
+    const input = defaults.falInput ?? (named.input === undefined ? {} : inlineInput(named));
+    return estimateFalMeshyCost({
+      command,
+      model: model.trim(),
+      ...(input ? { input } : {}),
+      at: defaults.at,
+    });
+  }
   if ((ATLAS_3D_COMMANDS as readonly string[]).includes(command)) {
     // `atlas run <modelId>` takes the model as an argument; the caller passes it as the default.
     const inline = command === "atlas run" ? opt(named, "input") : undefined;
@@ -828,30 +848,50 @@ export function parseCostPolicy(value: unknown): CostPolicy {
   );
 }
 
+/** How the caller spells the budget, so a refusal names the field to change. */
+export interface BudgetFields {
+  limit: string;
+  acceptEstimate: string;
+}
+const CLI_BUDGET_FIELDS: BudgetFields = {
+  limit: "--max-cost",
+  acceptEstimate: "--cost-policy estimate",
+};
+/** Request fields of multix_run and POST /api/v1/jobs. */
+export const API_BUDGET_FIELDS: BudgetFields = {
+  limit: "max_cost_usd",
+  acceptEstimate: 'cost_policy "estimate"',
+};
+
 /**
  * Fail closed before anything is sent. A run passes only when the estimate's
  * ceiling is at most `maxCost`; the ceiling must be proven unless the caller
  * chose policy "estimate" (accept the estimated high end). An unknown price
  * never passes: multix does not promise a cap it cannot back.
  */
-export function checkBudget(estimate: CostEstimate, maxCost: number, policy: CostPolicy): void {
+export function checkBudget(
+  estimate: CostEstimate,
+  maxCost: number,
+  policy: CostPolicy,
+  fields: BudgetFields = CLI_BUDGET_FIELDS,
+): void {
   const usd = (n: number) =>
     n === 0 ? "$0" : `$${n < 0.01 ? Number(n.toPrecision(3)).toString() : n.toFixed(4)}`;
   if (estimate.status !== "estimated" || estimate.high_usd === null) {
     throw new BudgetError(
-      `Refusing to run: cost of ${[estimate.provider, estimate.model].filter(Boolean).join(" ")} is unknown (${estimate.reason}: ${estimate.detail}), so --max-cost ${usd(maxCost)} cannot be guaranteed.`,
+      `Refusing to run: cost of ${[estimate.provider, estimate.model].filter(Boolean).join(" ")} is unknown (${estimate.reason}: ${estimate.detail}), so ${fields.limit} ${usd(maxCost)} cannot be guaranteed.`,
       "BUDGET_UNPROVEN",
     );
   }
   if (estimate.upper_bound !== "proven" && policy !== "estimate") {
     throw new BudgetError(
-      `Refusing to run: ${estimate.provider === "atlas" ? "Atlas Cloud quotes the final price at submit time" : "the provider bills output it has not produced yet"}, so the high estimate ${usd(estimate.high_usd)} is not a proven cap. Re-run with --cost-policy estimate to accept the estimated high end against --max-cost ${usd(maxCost)}.`,
+      `Refusing to run: ${estimate.provider === "atlas" ? "Atlas Cloud quotes the final price at submit time" : "the provider bills output it has not produced yet"}, so the high estimate ${usd(estimate.high_usd)} is not a proven cap. Re-run with ${fields.acceptEstimate} to accept the estimated high end against ${fields.limit} ${usd(maxCost)}.`,
       "BUDGET_UNPROVEN",
     );
   }
   if (estimate.high_usd > maxCost) {
     throw new BudgetError(
-      `Refusing to run: estimated cost up to ${usd(estimate.high_usd)} exceeds --max-cost ${usd(maxCost)}.`,
+      `Refusing to run: estimated cost up to ${usd(estimate.high_usd)} exceeds ${fields.limit} ${usd(maxCost)}.`,
       "BUDGET_EXCEEDED",
     );
   }

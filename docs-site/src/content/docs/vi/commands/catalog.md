@@ -231,6 +231,11 @@ thanh, chất lượng và mode bạn yêu cầu mới có `price_rank`, và ch�
 `reasons`, chẳng hạn khác thiết lập âm thanh, khác hạng hoặc khác độ phân giải. Thứ
 hạng chỉ nói về giá.
 
+`--mode` cho biết giá đó dành cho việc gì: `generate`, `edit`, `video input` hoặc
+`motion / avatar`. Khi các báo giá phù hợp có hơn một mode, không báo giá nào được
+xếp hạng cho đến khi bạn cố định một mode (hoặc truyền `--task` mà chỉ một mode phục
+vụ). Báo giá `generate + edit` là một giá cho cả hai, nên khớp với cả hai.
+
 `quotes --changes` liệt kê giá tăng, giá giảm, mục thêm và mục bị bỏ kể từ lần đầu
 multix đọc feed trên máy này, mỗi mục kèm trang của provider.
 `check_official: true` đánh dấu mục bị bỏ hoặc giá đổi từ 5% trở lên ở provider mà
@@ -246,7 +251,8 @@ ngừng việc đọc.
 
 `catalog show` thêm `external_quotes`: các báo giá của cùng provider và đúng id
 model, kèm bảng giá multix cho cùng cấu hình bên cạnh báo giá khi có
-(`--no-quotes` để bỏ). Với `--json`, `data` của `catalog quotes` mang
+(`--no-quotes` để bỏ). Lệnh này chờ feed tối đa 5 giây, rồi trả lời với bản gần
+nhất hoặc `feed.state: "unavailable"`; `/models` cũng vậy. Với `--json`, `data` của `catalog quotes` mang
 `schema: "multix.price-feed/v1"`. MCP tool `multix_model_catalog` và
 `GET /api/v1/model-catalog` trả về cùng payload ở view `quotes` và
 `quote_changes`, còn `/models` liệt kê các báo giá trong mục "giá bên thứ ba" khi

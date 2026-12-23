@@ -20,6 +20,7 @@ import {
 } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
 import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/cost-receipt.js";
+import { isMeshyV75 } from "../budget/fal-meshy-cost.js";
 import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
 import { klingPreviewRun } from "../budget/kling-preview-cost.js";
 import { isRateCardRun } from "../budget/rate-card-cost.js";
@@ -350,11 +351,8 @@ async function atlasQuote(
   }
 }
 
-/** A `<provider> run <model>` priced from the shipped rate cards: its model and parsed body. */
-function passThroughDefaults(
-  options: Record<string, unknown>,
-  model: string | undefined,
-): CommandDefaults {
+/** A run priced from its request body (rate cards, fal Meshy): its model and parsed body; an unreadable body stays unpriced. */
+function passThroughDefaults(options: Record<string, unknown>, model?: string): CommandDefaults {
   const body = atlasRunInput(options.input) ?? (options.input === undefined ? {} : undefined);
   const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
   const input = body && { ...body, ...files };
@@ -476,6 +474,10 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
     const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
     run.estimate = estimateCommand(run.command, o, defaults);
   } else if (rateCardRun) {
+    run.estimate = estimateCommand(run.command, o, passThroughDefaults(o, positional));
+  } else if (run.command === "fal 3d") {
+    run.estimate = estimateCommand(run.command, o, passThroughDefaults(o));
+  } else if (run.command === "fal run" && (asked || isMeshyV75(positional))) {
     run.estimate = estimateCommand(run.command, o, passThroughDefaults(o, positional));
   } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
