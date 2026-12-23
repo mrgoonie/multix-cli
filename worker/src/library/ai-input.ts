@@ -8,7 +8,7 @@ import {
   AI_WORKS,
   type AiPlanRequest,
   type AiProvider,
-  type AiSettings,
+  type AiSettingsChange,
   MAX_AI_BATCH,
   MAX_AI_BUDGET_USD,
 } from "./ai-types.js";
@@ -69,27 +69,23 @@ export const parseMaxUsd = (value: unknown): number =>
       )
     : parseUsd(value, "max_usd", MAX_AI_BUDGET_USD);
 
-/** The settings after a change; what is left out stays. */
-export function parseAiSettings(input: AiInput, current: AiSettings): AiSettings {
+/** What to change in the settings; what is left out stays. */
+export function parseAiSettings(input: AiInput): AiSettingsChange {
   onlyKnown(input, AI_SETTING_FIELDS);
   if (Object.keys(input).length === 0) {
     bad(`Nothing to change. Use: ${AI_SETTING_FIELDS.join(", ")}`);
   }
-  const next = { ...current };
+  const next: AiSettingsChange = {};
   if (input.enabled !== undefined) next.enabled = flag(input.enabled, "enabled");
   if (input.semantic_search !== undefined) {
     next.semanticSearch = flag(input.semantic_search, "semantic_search");
   }
   const embedders = AI_MODELS.filter((m) => m.work === "embed").map((m) => m.model);
-  next.embeddingModel =
-    oneOf(input.embedding_model, "embedding_model", embedders) ?? next.embeddingModel;
+  const embedder = oneOf(input.embedding_model, "embedding_model", embedders);
+  if (embedder) next.embeddingModel = embedder;
   const names = Object.keys(AI_PROVIDERS) as AiProvider[];
   const provider = oneOf(input.provider, "provider", names);
-  if (provider && provider !== current.provider) {
-    next.provider = provider;
-    next.model = AI_MODELS.find((m) => m.work === "describe" && m.provider === provider)
-      ?.model as string;
-  }
+  if (provider) next.provider = provider;
   if (!isEmpty(input.model)) {
     const { model } = input;
     if (typeof model !== "string" || !MODEL_RE.test(model)) bad("model must be a model id");
@@ -102,7 +98,8 @@ export function parseAiSettings(input: AiInput, current: AiSettings): AiSettings
       bad(`content must be one or more of: ${AI_CONTENT.join(", ")}`);
     }
   }
-  next.language = oneOf(input.language, "language", AI_LANGUAGES) ?? next.language;
+  const language = oneOf(input.language, "language", AI_LANGUAGES);
+  if (language) next.language = language;
   if (input.monthly_budget_usd !== undefined) {
     next.monthlyBudgetUsd = parseUsd(
       input.monthly_budget_usd,

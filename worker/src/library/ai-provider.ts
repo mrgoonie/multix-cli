@@ -88,14 +88,18 @@ export async function outcomeOf<T>(
 function geminiUnits(
   usage: Awaited<ReturnType<typeof generateContent>>["usageMetadata"],
 ): TokenUnits | null {
-  const input = usage?.promptTokenCount;
-  if (input === undefined) return null;
+  const {
+    promptTokenCount: input,
+    candidatesTokenCount: answer,
+    thoughtsTokenCount: thoughts,
+  } = usage ?? {};
+  if (input === undefined || (answer === undefined && thoughts === undefined)) return null;
   const image =
     usage?.promptTokensDetails?.find(({ modality }) => modality === "IMAGE")?.tokenCount ?? 0;
   return {
     input_text_tokens: Math.max(0, input - image),
     input_image_tokens: image,
-    output_text_tokens: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
+    output_text_tokens: (answer ?? 0) + (thoughts ?? 0),
   };
 }
 
@@ -125,7 +129,9 @@ export function askToDescribe(call: AiCall): Promise<AiOutcome<string>> {
       );
       const { input_tokens: input, output_tokens: output } = answer.usage ?? {};
       const units =
-        input === undefined ? null : { input_text_tokens: input, output_text_tokens: output ?? 0 };
+        input === undefined || output === undefined
+          ? null
+          : { input_text_tokens: input, output_text_tokens: output };
       return { value: responseText(answer), usage: { input, output }, costUsd: costOf(units) };
     }
     const { image } = call;

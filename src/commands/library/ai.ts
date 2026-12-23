@@ -186,7 +186,10 @@ export function registerAiCommands(library: Command): void {
     )
     .option(...URL_OPTION)
     .option("--on", "Allow AI descriptions")
-    .option("--off", "Turn them off, and search by meaning; jobs under way stop")
+    .option(
+      "--off",
+      "Turn them off, and search by meaning; jobs under way end, and what was prepared for search is deleted",
+    )
     .option("--semantic-search <on|off>", "Search by meaning; off deletes what was prepared for it")
     .option(
       "--embedding-model <id>",
@@ -225,7 +228,8 @@ export function registerAiCommands(library: Command): void {
     pause: "Stop sending files; resume goes on",
     resume: "Go on with a paused job",
     cancel: "End a job; files that are done keep their description",
-    retry: "Send files that failed or got no answer again; the latter may have been charged before",
+    retry:
+      "Send files again that failed, got no answer (may have been charged before) or were canceled by you",
   } as const;
   for (const [action, description] of Object.entries(actions)) {
     ai.command(`${action} <id>`)

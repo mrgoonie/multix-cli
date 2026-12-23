@@ -11,6 +11,7 @@ import {
   type AiPlanRequest,
   type AiProblem,
   type AiSettings,
+  type AiSettingsChange,
   type AiStartRequest,
   settingsFor,
 } from "./ai-types.js";
@@ -82,10 +83,14 @@ export class AiQueue {
     return this.store.settings();
   }
 
-  saveSettings(settings: AiSettings): AiSettings {
+  saveSettings(change: AiSettingsChange): AiSettings {
     return this.store.sql.transaction(() => {
-      const saved = this.store.saveSettings(settings);
-      this.embeddings.prune(saved);
+      const before = this.store.settings();
+      const saved = this.store.saveSettings(change);
+      const gone = before.content.some((kind) => kind !== "image" && !saved.content.includes(kind));
+      // What was made from content that is no longer allowed goes too; pictures are never part of it.
+      if (gone) this.embeddings.clear();
+      else this.embeddings.prune(saved);
       return saved;
     });
   }

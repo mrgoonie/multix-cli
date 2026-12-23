@@ -39,7 +39,7 @@ const settingFields: Json = {
     type: "boolean",
     default: DEFAULT_AI_SETTINGS.semanticSearch,
     description:
-      "Search by meaning, while `enabled` is true as well. false deletes what was prepared for it",
+      "Search by meaning, while `enabled` is true as well. Setting either to false, or no longer allowing `details` or `prompt`, deletes what was prepared for it",
   },
   embedding_model: {
     type: "string",
@@ -221,7 +221,7 @@ export const AI_PATHS: Record<string, Json> = {
     post: {
       summary: "Pause, resume, cancel or retry a job",
       description:
-        "Needs the `library:ai` scope. `retry` queues the files that failed and those without a known outcome again; the latter may have been charged already.",
+        "Needs the `library:ai` scope. `retry` queues the files that failed, those without a known outcome and, in a job you canceled, those that were not sent. The ones without a known outcome may have been charged already.",
       operationId: "controlLibraryAiJob",
       parameters: [
         pathId("ai"),

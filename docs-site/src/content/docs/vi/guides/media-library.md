@@ -518,11 +518,14 @@ chung những giới hạn này.
   trong [mức sử dụng](/vi/guides/usage-and-budgets/).
 - Khi yêu cầu không có phản hồi, nhà cung cấp có thể đã tính tiền. Số tiền giữ chỗ vẫn được
   giữ và yêu cầu không tự gửi lại; `retry` sẽ gửi lại.
+- Khi phản hồi không cho biết đã dùng bao nhiêu token, chi phí cao nhất được ghi nhận cho nó.
 
 ### Tạm dừng, hủy và gỡ bỏ
 
 `multix library ai pause|resume|cancel|retry <job>` điều khiển job; file đã xong vẫn giữ mô
-tả. Khi bạn tắt tính năng, hoặc cho phép ít hơn lúc bắt đầu job, job đó tạm dừng.
+tả. `retry` gửi lại các file bị lỗi, không có phản hồi hoặc còn lại khi bạn hủy job. Khi bạn tắt
+tính năng, hoặc cho phép ít hơn lúc bắt đầu job, job đó bị hủy hẳn: hãy bắt đầu job mới cho các
+file còn lại.
 `multix library ai clear` gỡ mọi thứ model đã viết.
 
 ### Nội dung của bạn vẫn là của bạn
@@ -569,7 +572,8 @@ multix library search "buổi chiều yên bình bên bờ biển" --kind image
   trong đó, và số của các model khác nhau không bao giờ được so với nhau.
 - Khi bạn đổi tên, thẻ hoặc mô tả của file, job mới sẽ chuẩn bị lại file đó. Đổi model tìm
   kiếm thì mọi dãy số bị xóa và phải chuẩn bị lại file.
-- Tắt tìm theo ý nghĩa, chạy `multix library ai clear`, chuyển file vào dự án được giữ lại (ở lần tìm kế tiếp) hay
+- Tắt tìm theo ý nghĩa hoặc tắt mô tả bằng AI, không còn cho phép `details` hay `prompt`, chạy
+  `multix library ai clear`, chuyển file vào dự án được giữ lại (ở lần tìm kế tiếp) hay
   xóa hẳn file đều xóa các dãy số. File trong thùng rác không được tìm ra. Bản sao lưu không
   chứa các dãy số.
 
@@ -581,7 +585,8 @@ xếp thứ tự trong một câu trả lời; đó không phải phần trăm v
 
 Khi không tìm theo ý nghĩa được, bạn nhận kết quả tìm theo từ kèm lý do: đang tắt, chưa có file
 nào được chuẩn bị, chưa có key, không vừa ngân sách, không biết giá của model, hoặc nhà cung cấp
-không trả lời. Mỗi lần tìm so sánh nhiều nhất 5.000 file mới nhất đã chuẩn bị và khớp bộ lọc;
+không trả lời. Khi đó `cost_usd` vẫn cho biết lần tìm tốn bao nhiêu; giá trị là `null` khi không
+có phản hồi, vì nhà cung cấp có thể đã tính tiền. Mỗi lần tìm so sánh nhiều nhất 5.000 file mới nhất đã chuẩn bị và khớp bộ lọc;
 `not_compared` đếm phần còn lại.
 
 ### Tốn bao nhiêu

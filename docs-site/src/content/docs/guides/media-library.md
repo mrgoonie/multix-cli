@@ -520,12 +520,15 @@ that run at the same time share these limits.
   `enrichment` of the file, and in your [usage](/guides/usage-and-budgets/).
 - When a request got no answer, the provider may have charged for it. It keeps its
   reservation and is not sent again by itself; `retry` sends it again.
+- When an answer does not say how many tokens it used, the highest cost is recorded for it.
 
 ### Pause, cancel and take back
 
 `multix library ai pause|resume|cancel|retry <job>` control a job; files that are done keep
-their description. Turning the feature off, or allowing less than a job was started with,
-pauses that job. `multix library ai clear` removes everything models wrote.
+their description. `retry` sends the files that failed, got no answer or were left when you
+canceled the job. Turning the feature off, or allowing less than a job was started with,
+cancels that job for good: start a new one for the files that are left.
+`multix library ai clear` removes everything models wrote.
 
 ### Your text stays yours
 
@@ -571,7 +574,8 @@ multix library search "a calm evening by the sea" --kind image
   search them, and numbers of different models are never compared.
 - After you change the name, tags or description of a file, a new job prepares it again.
   Another model for search deletes all numbers, so files have to be prepared again.
-- Turning search by meaning off, `multix library ai clear`, moving a file to a project that is
+- Turning search by meaning or AI descriptions off, no longer allowing `details` or `prompt`,
+  `multix library ai clear`, moving a file to a project that is
   kept out (at the next search) and deleting a file for good all delete the numbers. Files in the trash are not
   found. Backups leave the numbers out.
 
@@ -583,7 +587,8 @@ files of one answer in order; it is not a percentage and says nothing across sea
 
 When a search by meaning is not possible, you get the search by words and the reason: it is
 off, no file is prepared, there is no key, the search does not fit in a budget, the price of the
-model is not known, or the provider did not answer. At most the newest 5,000 prepared files that
+model is not known, or the provider did not answer. `cost_usd` tells what the search cost in
+that case too; it is `null` when no answer came, because the provider may have charged it. At most the newest 5,000 prepared files that
 match the filters are compared; `not_compared` counts the rest.
 
 ### What it costs

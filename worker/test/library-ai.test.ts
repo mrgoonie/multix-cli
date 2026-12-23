@@ -163,6 +163,25 @@ describe("what comes back", () => {
 });
 
 describe("budget", () => {
+  it.each([
+    ["no token counts", undefined],
+    ["no count of the answer", { promptTokenCount: 1000 }],
+  ])("counts the most an answer can have cost when it has %s", async (_name, usageMetadata) => {
+    const { ai, add, allow, settle, state, runs, held } = await aiSetup();
+    add("a.png");
+    allow();
+    const { highest_usd: highest } = (await ai.preview()).estimate;
+    state.respond = async () =>
+      Response.json({ ...((await answer().json()) as object), usageMetadata });
+    const { id } = await ai.start(ALL, "rest");
+    await settle();
+    expect((await ai.job(id)).counts.done).toBe(1);
+    expect(runs()).toMatchObject([{ charge_state: "charged" }]);
+    expect(runs()[0]?.estimated_cost_usd).toBeCloseTo(highest as number, 5);
+    expect(held()).toEqual([]);
+    expect((await ai.status()).month.committed_usd).toBeCloseTo(highest as number, 5);
+  });
+
   it("never lets concurrent jobs pass the monthly budget together", async () => {
     const { ai, add, allow, core, sent, settle, state, runs, held } = await aiSetup();
     const ids = Array.from({ length: 12 }, (_, i) => add(`f${i}.png`));
@@ -370,6 +389,81 @@ describe("jobs", () => {
     allow();
     await settle();
     expect(sent.length).toBeLessThanOrEqual(4);
+  });
+
+  it.each([
+    ["the job is canceled", 429],
+    ["the job is canceled", 403],
+    ["AI is turned off", 429],
+    ["AI is turned off", 403],
+  ])("does not keep a file waiting when %s and the answer is %i", async (how, status) => {
+    const { ai, add, allow, settle, state, sent } = await aiSetup();
+    const id = add("a.png");
+    allow();
+    const job = await ai.start(ALL, "rest");
+    state.respond = async () => {
+      if (how === "AI is turned off") await ai.updateSettings({ enabled: false });
+      else await ai.control(job.id, "cancel");
+      return new Response("no", { status });
+    };
+    await settle();
+    expect(await ai.job(job.id)).toMatchObject({
+      state: "canceled",
+      counts: { queued: 0, canceled: 1 },
+    });
+    allow();
+    state.respond = async () => answer();
+    expect(await ai.preview({ ids: [id] })).toMatchObject({ files: 1 });
+    const again = await ai.start({ ids: [id], ...ALL }, "rest");
+    await settle();
+    expect(sent).toHaveLength(2);
+    expect((await ai.job(again.id)).counts.done).toBe(1);
+  });
+
+  it("is not held up by a waiting file of a job that ended", async () => {
+    const { ai, core, add, allow } = await aiSetup();
+    add("a.png");
+    allow();
+    const job = await ai.start(ALL, "rest");
+    await ai.control(job.id, "cancel");
+    core.index.sql.exec("UPDATE ai_items SET state = 'queued' WHERE job_id = ?", job.id);
+    expect(await ai.preview()).toMatchObject({ files: 1 });
+  });
+
+  it("takes up the files the owner canceled, and not those a setting canceled", async () => {
+    const { ai, sent, settle, state, allow } = await five();
+    const { id } = await ai.start(ALL, "rest");
+    state.respond = async () => {
+      if (sent.length === 1) await ai.control(id, "cancel");
+      return new Response("no", { status: 400 });
+    };
+    await settle();
+    const { failed, canceled } = (await ai.job(id)).counts;
+    expect(canceled).toBeGreaterThan(0);
+    expect(failed + canceled).toBe(5);
+    state.respond = async () => answer();
+    await ai.control(id, "retry");
+    await settle();
+    expect(await ai.job(id)).toMatchObject({ state: "done", counts: { done: 5 } });
+
+    const off = await ai.start({ ...ALL, again: true }, "rest");
+    await ai.updateSettings({ enabled: false });
+    allow();
+    await expect(ai.control(off.id, "retry")).rejects.toEqual(code("ai_nothing_to_do"));
+  });
+
+  it("keeps both of two settings that change at once", async () => {
+    const { ai, allow, core } = await aiSetup();
+    for (const changes of [
+      [{ enabled: false }, { language: "vi" }],
+      [{ language: "vi" }, { enabled: false }],
+    ]) {
+      allow({ language: "en" });
+      await Promise.all(changes.map((change) => ai.updateSettings(change)));
+      expect(core.api.aiSettings()).toMatchObject({ enabled: false, language: "vi" });
+    }
+    await ai.updateSettings({ provider: "openai" });
+    expect(core.api.aiSettings()).toMatchObject({ provider: "openai", model: "gpt-6-luna" });
   });
 
   it("ends a job that sends more than is allowed now", async () => {
