@@ -197,6 +197,7 @@ export default defineConfig({
               translations: { vi: "Định tuyến provider" },
               slug: "guides/provider-routing",
             },
+            { label: "Workflows", translations: { vi: "Workflow" }, slug: "guides/workflows" },
           ],
         },
         {
