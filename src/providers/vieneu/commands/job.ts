@@ -27,7 +27,7 @@ import {
   extensionOf,
   sha256File,
 } from "./audio-output.js";
-import { parseVieneuMode } from "./options.js";
+import { requireCloudMode } from "./options.js";
 
 export const DEFAULT_JOB_WAIT_MS = 1_800_000;
 
@@ -190,8 +190,8 @@ export function registerVieneuJobCommand(parent: Command): void {
     .option("--output <path>", "Copy the audio to this path (one job id only)")
     .option("-v, --verbose", "Verbose logging")
     .action(async (jobIds: string[], opts: JobStatusOptions) => {
-      parseVieneuMode(opts.mode);
-      const logger = createLogger({ verbose: opts.verbose ?? false });
+      requireCloudMode(opts.mode, "Async jobs");
+      const logger = createLogger({ verbose: opts.verbose ?? false, stderr: run.json });
       const ids = [...new Set(jobIds.map((id) => id.trim()).filter(Boolean))];
       if (ids.length === 0 || ids.length > VIENEU_MAX_BATCH_IDS) {
         throw new ValidationError(`Give 1 to ${VIENEU_MAX_BATCH_IDS} job ids`);
