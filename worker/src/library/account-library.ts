@@ -127,6 +127,24 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async markMissing(...a: Parameters<LibraryCore["api"]["markMissing"]>) {
     return this.library().api.markMissing(...a);
   }
+  async editAssets(...a: Parameters<LibraryCore["api"]["editAssets"]>) {
+    return this.library().api.editAssets(...a);
+  }
+  async createFolder(...a: Parameters<LibraryCore["api"]["createFolder"]>) {
+    return this.library().api.createFolder(...a);
+  }
+  async renameFolder(...a: Parameters<LibraryCore["api"]["renameFolder"]>) {
+    return this.library().api.renameFolder(...a);
+  }
+  async removeFolder(...a: Parameters<LibraryCore["api"]["removeFolder"]>) {
+    return this.library().api.removeFolder(...a);
+  }
+  async tags() {
+    return this.library().api.tags();
+  }
+  async folders() {
+    return this.library().api.folders();
+  }
   async stats() {
     return this.library().api.stats();
   }

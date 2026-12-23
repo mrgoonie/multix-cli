@@ -177,7 +177,7 @@ export const VI: Messages = {
       "usage:manage":
         "sửa ngân sách, chỉnh chi phí, làm mới số dư và xóa bản ghi sử dụng; đừng cấp cho khóa của agent",
       "library:read": "xem danh sách và mở tệp trong thư viện media",
-      "library:write": "thêm tệp vào thư viện media",
+      "library:write": "thêm, gắn nhãn và sắp xếp tệp trong thư viện media",
     },
   },
   clients: {
@@ -393,6 +393,9 @@ export const VI: Messages = {
     "debug-off": "Đã tắt ghi log gỡ lỗi và xóa các log đã giữ.",
     adjusted: "Đã thêm điều chỉnh.",
     "library-added": "Đã thêm file vào thư viện.",
+    "library-saved": "Đã lưu.",
+    "folder-saved": "Đã lưu thư mục.",
+    "folder-deleted": "Đã bỏ thư mục. Những gì bên trong được chuyển lên một cấp.",
     "usage-deleted": "Đã xóa dữ liệu sử dụng.",
     "usage-not-confirmed": "Chưa xóa gì: hãy đánh dấu ô xác nhận trước.",
     saved: "Đã lưu khóa.",

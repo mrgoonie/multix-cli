@@ -1,79 +1,197 @@
-/** Media library tab: the account's files with filters, links to open them, and a small upload form. */
+/**
+ * Media library tab: folders, files in four views, filters, a detail pane and
+ * a bar to change several files. Everything is links and forms, so it works
+ * without script; client/library.ts adds the keyboard, selection and updates
+ * without a reload.
+ */
 
 import { escapeHtml } from "../http-responses.js";
-import type { AssetView } from "../library/library-service.js";
-import { ASSET_SOURCES, MEDIA_KINDS } from "../library/library-types.js";
+import type { FolderView } from "../library/library-organiser.js";
+import { ASSET_SOURCES, MAX_RATING, MEDIA_KINDS } from "../library/library-types.js";
+import type { AssetView } from "../library/library-views.js";
 import { MAX_DIRECT_UPLOAD_BYTES } from "../library/upload-input.js";
+import CLIENT_ASSETS from "./client-assets.json";
 import type { LibraryMessages } from "./i18n-library-en.js";
 import { messagesFor } from "./i18n.js";
-import { pager } from "./usage-components.js";
-import { bytesText, count, timeText } from "./usage-format.js";
 import {
-  type UsagePageContext,
-  dataTable,
-  hidden,
-  selectOptions,
-  usageShell,
-} from "./usage-shell.js";
+  type DetailContext,
+  colorOptions,
+  detailHtml,
+  folderOptions,
+  ratingOptions,
+  reviewOptions,
+} from "./library-detail.js";
+import { folderTree } from "./library-folders.js";
+import { BULK_FORM_ID, itemGroups } from "./library-items.js";
+import {
+  LIBRARY_PATH,
+  LIBRARY_VIEWS,
+  type LibraryQuery,
+  libraryHref,
+  queryText,
+} from "./library-query.js";
+import { LIBRARY_STYLES } from "./library-styles.js";
+import type { Preferences } from "./preferences.js";
+import { bytesText, count } from "./usage-format.js";
+import { type UsagePageContext, hidden, selectOptions, usageShell } from "./usage-shell.js";
 
-export const LIBRARY_PATH = "/dashboard/library";
-export const LIBRARY_FILTERS = ["q", "kind", "source"] as const;
+/** Scripts are served from here (routes/client-asset-routes.ts); the page's CSP allows no other. */
+export const CLIENT_ASSET_PATH = `${LIBRARY_PATH}/app/`;
 
 export interface LibraryPageView {
-  filter: Partial<Record<(typeof LIBRARY_FILTERS)[number], string>>;
+  query: LibraryQuery;
   assets: AssetView[];
   next: string | null;
-  paged: boolean;
+  folders: FolderView[];
+  /** Tags in use, most used first. */
+  tags: string[];
+  /** The file whose details are open. */
+  detail: AssetView | null;
+  /** Why files of the last change were not changed, by id. */
+  problems: ReadonlyMap<string, string>;
   storageConfigured: boolean;
   pendingJobs: number;
 }
 
-function row(asset: AssetView, m: LibraryMessages): string {
-  const { origin, status } = asset;
-  const from = [origin.command, origin.model].filter(Boolean).join(" · ");
-  const name =
-    status === "ready"
-      ? `<a href="${LIBRARY_PATH}/${asset.id}/open" target="_blank" rel="noopener">${escapeHtml(asset.name)}</a>`
-      : escapeHtml(asset.name);
-  const problem =
-    status === "ready"
-      ? ""
-      : ` · <span class="unknown">${escapeHtml(status === "missing" ? m.missing : m.disconnected)}</span>`;
-  return `<tr><td class="wrap">${name}<br><small class="muted">${escapeHtml(m.sources[asset.source])}${problem}</small></td><td>${escapeHtml(m.kinds[asset.kind])}</td><td class="num">${bytesText(asset.bytes)}</td><td>${timeText(Date.parse(asset.created_at))}</td><td class="wrap"><small>${escapeHtml(from || "–")}</small></td></tr>`;
+const FIELDS_SHOWN_FIRST = ["q", "kind", "folder_id", "view"];
+
+function filterForm(view: LibraryPageView, m: LibraryMessages, apply: string, reset: string) {
+  const { filter } = view.query;
+  const any = ["", m.any] as const;
+  const label = (text: string, control: string) => `<label>${escapeHtml(text)}${control}</label>`;
+  const select = (name: string, options: (readonly [string, string])[], value?: string) =>
+    `<select name="${name}">${selectOptions([any, ...options], value)}</select>`;
+  const input = (type: string, name: keyof typeof filter, extra = "") =>
+    `<input type="${type}" name="${name}" value="${escapeHtml(filter[name] ?? "")}"${extra}>`;
+  const ratings = ratingOptions(m).slice(0, MAX_RATING);
+  const more = Object.keys(filter).some((name) => !FIELDS_SHOWN_FIRST.includes(name));
+  return `<form method="get" action="${LIBRARY_PATH}" aria-label="${escapeHtml(m.filters)}" class="lib-filters">
+${view.query.view === "grid" ? "" : hidden("view", view.query.view)}
+<div class="lib-search">${label(m.search, input("search", "q", ` maxlength="200" placeholder="${escapeHtml(m.searchHelp)}"`))}
+${label(
+  m.kind,
+  select(
+    "kind",
+    MEDIA_KINDS.map((k) => [k, m.kinds[k]] as const),
+    filter.kind,
+  ),
+)}
+<button class="btn small">${escapeHtml(apply)}</button><a class="btn secondary small" href="${escapeHtml(libraryHref({ filter: {}, view: view.query.view }))}">${escapeHtml(reset)}</a></div>
+<details${more ? " open" : ""}><summary>${escapeHtml(m.moreFilters)}</summary><div class="form-grid">
+${label(m.folder, select("folder_id", [["none", m.noFolder], ...folderOptions(view.folders)], filter.folder_id))}
+${label(
+  m.source,
+  select(
+    "source",
+    ASSET_SOURCES.map((s) => [s, m.sources[s]] as const),
+    filter.source,
+  ),
+)}
+${label(m.favorites, select("favorite", [["true", m.favorites]], filter.favorite))}
+${label(m.minRating, select("min_rating", ratings, filter.min_rating))}
+${label(m.color, select("color", colorOptions(m), filter.color))}
+${label(m.review, select("review", [["none", m.notReviewed], ...reviewOptions(m)], filter.review))}
+${label(m.tags, input("text", "tags", ' maxlength="400" list="lib-tags"'))}
+${label(m.model, input("text", "model", ' maxlength="128"'))}
+${label(m.provider, input("text", "provider", ' maxlength="128"'))}
+${label(m.project, input("text", "project", ' maxlength="128"'))}
+${label(m.from, input("date", "from"))}
+${label(m.to, input("date", "to"))}
+</div></details></form>`;
+}
+
+/** The form every item's checkbox belongs to. With script it appears once something is selected. */
+function bulkBar(view: LibraryPageView, m: LibraryMessages, csrf: string): string {
+  const keep = ["", m.keep] as const;
+  const none = ["none", m.none] as const;
+  const label = (text: string, control: string) => `<label>${escapeHtml(text)}${control}</label>`;
+  const select = (name: string, options: (readonly [string, string])[]) =>
+    `<select name="${name}">${selectOptions([keep, none, ...options], undefined)}</select>`;
+  const quick = (value: string, text: string) =>
+    `<button class="btn secondary small" name="quick" value="${value}">${escapeHtml(text)}</button>`;
+  return `<form method="post" action="${LIBRARY_PATH}/edit" id="${BULK_FORM_ID}" class="lib-bulk" data-edit aria-label="${escapeHtml(m.editSelected)}">
+${hidden("csrf", csrf)}${hidden("back", queryText(view.query))}
+<div class="row"><strong data-selected-count>${escapeHtml(m.editSelected)}</strong>
+<button type="button" class="btn secondary small js-only" data-select-all>${escapeHtml(m.selectAll)}</button>
+<button type="button" class="btn secondary small js-only" data-clear>${escapeHtml(m.clearSelection)}</button>
+${quick("favorite:true", m.addFavorite)}${quick("favorite:false", m.removeFavorite)}${quick("review:approved", m.approve)}${quick("review:rejected", m.reject)}</div>
+<details><summary>${escapeHtml(m.editMore)}</summary><div class="form-grid">
+${label(m.rating, select("rating", ratingOptions(m)))}
+${label(m.color, select("color", colorOptions(m)))}
+${label(m.review, select("review", reviewOptions(m)))}
+${label(m.folder, select("folder_id", folderOptions(view.folders)))}
+${label(m.addTags, '<input type="text" name="add_tags" maxlength="400" list="lib-tags">')}
+${label(m.removeTags, '<input type="text" name="remove_tags" maxlength="400" list="lib-tags">')}
+</div><button class="btn small">${escapeHtml(m.apply)}</button></details></form>`;
+}
+
+function uploadCard(view: LibraryPageView, m: LibraryMessages, csrf: string, settings: string) {
+  const add = view.storageConfigured
+    ? `<form method="post" action="${LIBRARY_PATH}/upload" enctype="multipart/form-data">${hidden("csrf", csrf)}<div class="form-grid"><label>${escapeHtml(m.choose)}<input type="file" name="file" required></label></div><div class="row"><button class="btn small">${escapeHtml(m.upload)}</button><small class="muted">${escapeHtml(m.addHelp(bytesText(MAX_DIRECT_UPLOAD_BYTES)))}</small></div></form>`
+    : `<p>${escapeHtml(m.noStorage)} <a href="/dashboard#storage">${escapeHtml(settings)}</a></p>`;
+  return `<section class="card"><h2>${escapeHtml(m.add)}</h2>${add}</section>`;
+}
+
+/** Items and the link to the next page; what the script fetches to show more. */
+export function itemsPart(
+  view: Pick<LibraryPageView, "query" | "assets" | "next" | "problems">,
+  prefs: Preferences,
+) {
+  const m = messagesFor(prefs.lang).library;
+  const { query, next } = view;
+  return {
+    html: itemGroups(view.assets, query, m, prefs.lang, view.problems),
+    count: view.assets.length,
+    next: next && libraryHref(query, { cursor: next, file: undefined }),
+  };
 }
 
 export function libraryPage(ctx: UsagePageContext, view: LibraryPageView): string {
-  const messages = messagesFor(ctx.prefs.lang);
-  const { usage: t, library: m } = messages;
-  const { filter } = view;
-  const params = new URLSearchParams();
-  for (const name of LIBRARY_FILTERS) if (filter[name]) params.set(name, filter[name]);
-  const c = m.columns;
-  const table = view.assets.length
-    ? dataTable(
-        m.files,
-        [c.name, c.kind, { num: c.size }, c.added, c.from],
-        view.assets.map((asset) => row(asset, m)).join(""),
-      )
-    : `<p class="muted">${escapeHtml(params.size || view.paged ? m.noMatch : m.empty)}</p>`;
-  const older = view.next ? { name: "cursor", value: view.next } : null;
-  const pending = view.pendingJobs
-    ? `<p class="muted">${escapeHtml(m.pending(count(view.pendingJobs)))}</p>`
+  const { usage: t, library: m } = messagesFor(ctx.prefs.lang);
+  const { query } = view;
+  const part = itemsPart(view, ctx.prefs);
+  const filtered = Object.keys(query.filter).length > 0 || query.cursor !== undefined;
+  const views = LIBRARY_VIEWS.map(
+    (name) =>
+      `<a href="${escapeHtml(libraryHref(query, { view: name, cursor: undefined }))}"${name === query.view ? ' aria-current="true"' : ""}>${escapeHtml(m.views[name])}</a>`,
+  ).join("");
+  const detailContext: DetailContext = {
+    query,
+    folders: view.folders,
+    csrf: ctx.csrf,
+    m,
+    lang: ctx.prefs.lang,
+  };
+  const newest = query.cursor
+    ? `<a class="btn secondary small" href="${escapeHtml(libraryHref(query, { cursor: undefined }))}">${escapeHtml(t.newest)}</a>`
     : "";
-  const add = view.storageConfigured
-    ? `<form method="post" action="${LIBRARY_PATH}/upload" enctype="multipart/form-data">${hidden("csrf", ctx.csrf)}<div class="form-grid"><label>${escapeHtml(m.choose)}<input type="file" name="file" required></label></div><div class="row"><button class="btn small">${escapeHtml(m.upload)}</button><small class="muted">${escapeHtml(m.addHelp(bytesText(MAX_DIRECT_UPLOAD_BYTES)))}</small></div></form>`
-    : `<p>${escapeHtml(m.noStorage)} <a href="/dashboard#storage">${escapeHtml(t.nav.settings)}</a></p>`;
-  const any = ["", m.any] as const;
+  const more = part.next
+    ? `<a class="btn secondary small" rel="next" data-more href="${escapeHtml(part.next)}">${escapeHtml(m.loadMore)}</a>`
+    : "";
+  const script = CLIENT_ASSETS["library.js"];
   return usageShell(
     ctx,
     "library",
     { title: m.title, lede: m.lede },
-    `<section class="card"><form method="get" action="${LIBRARY_PATH}" aria-label="${escapeHtml(m.filters)}"><div class="form-grid">
-<label>${escapeHtml(m.search)}<input type="search" name="q" value="${escapeHtml(filter.q ?? "")}" maxlength="200"></label>
-<label>${escapeHtml(m.kind)}<select name="kind">${selectOptions([any, ...MEDIA_KINDS.map((k) => [k, m.kinds[k]] as const)], filter.kind)}</select></label>
-<label>${escapeHtml(m.source)}<select name="source">${selectOptions([any, ...ASSET_SOURCES.map((s) => [s, m.sources[s]] as const)], filter.source)}</select></label>
-</div><div class="row"><button class="btn small">${escapeHtml(t.apply)}</button><a class="btn secondary small" href="${LIBRARY_PATH}">${escapeHtml(t.reset)}</a></div></form></section>
-<section class="card"><h2>${escapeHtml(m.files)}</h2>${pending}${table}${pager(LIBRARY_PATH, params, older, view.paged, t)}</section>
-<section class="card"><h2>${escapeHtml(m.add)}</h2>${add}</section>`,
+    `<style>${LIBRARY_STYLES}</style>
+<div class="lib${view.detail ? " has-detail" : ""}" data-library data-view="${query.view}" data-text="${escapeHtml(JSON.stringify(m.script))}">
+<div class="lib-side"><button type="button" class="btn secondary small lib-folders-btn" popovertarget="lib-tree">${escapeHtml(m.folders)}</button><nav id="lib-tree" popover aria-label="${escapeHtml(m.folders)}">${folderTree({ query, folders: view.folders, csrf: ctx.csrf, m })}</nav></div>
+<div class="lib-main">
+${filterForm(view, m, t.apply, t.reset)}
+${view.pendingJobs ? `<p class="muted">${escapeHtml(m.pending(count(view.pendingJobs)))}</p>` : ""}
+<div class="row spread lib-tools"><h2>${escapeHtml(m.files)}</h2><div class="seg" role="group" aria-label="${escapeHtml(m.view)}">${views}</div></div>
+<div data-items>${part.html}</div>
+${view.assets.length ? "" : `<p class="muted lib-empty">${escapeHtml(filtered ? m.noMatch : m.empty)}</p>`}
+<div class="pager">${newest}${more}</div>
+${view.assets.length ? bulkBar(view, m, ctx.csrf) : ""}
+<details class="lib-keys js-only"><summary>${escapeHtml(m.shortcuts)}</summary><dl class="facts">${m.shortcutList.map(([key, what]) => `<dt><kbd>${escapeHtml(key)}</kbd></dt><dd>${escapeHtml(what)}</dd>`).join("")}</dl></details>
+</div>
+<aside class="lib-detail card" data-detail aria-label="${escapeHtml(m.details)}"${view.detail ? "" : " hidden"}>${view.detail ? detailHtml(view.detail, detailContext, view.problems.get(view.detail.id)) : ""}</aside>
+</div>
+<p class="lib-status" role="status" data-status></p>
+<datalist id="lib-tags">${view.tags.map((tag) => `<option value="${escapeHtml(tag)}">`).join("")}</datalist>
+${uploadCard(view, m, ctx.csrf, t.nav.settings)}
+<template data-copy></template>
+<script type="module" src="${CLIENT_ASSET_PATH}library.js?v=${script.hash}"></script>`,
   );
 }

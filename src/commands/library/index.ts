@@ -1,7 +1,7 @@
 /**
  * `multix library`: files in the media library of an account on a multix
  * server. `status`, `list`, `get` and `download` answer with the server's own
- * ids, cursors and error codes. `upload` sends files you name; `sync` (off unless turned on) sends
+ * ids, cursors and error codes; organise.ts has the commands that label and sort. `upload` sends files you name; `sync` (off unless turned on) sends
  * the outputs of local runs.
  */
 
@@ -15,45 +15,24 @@ import { ProviderError, ValidationError } from "../../core/errors.js";
 import { downloadToFile, maxDownloadBytes } from "../../core/http-client.js";
 import { resolveOutputDir } from "../../core/output-dir.js";
 import { type LocalFile, describeFile, uploadLocalFile } from "../../media-library/file-upload.js";
-import {
-  requireApiKey,
-  skipReason,
-  syncCandidates,
-  syncOutputs,
-} from "../../media-library/output-sync.js";
-import { type LibraryAsset, RemoteLibrary } from "../../media-library/remote-library.js";
+import { skipReason, syncCandidates, syncOutputs } from "../../media-library/output-sync.js";
+import type { LibraryAsset } from "../../media-library/remote-library.js";
 import {
   type SyncProfile,
   readProfiles,
   updateProfile,
 } from "../../media-library/sync-profiles.js";
 import { resolveRemoteUrl, validateProject } from "../agent/history-sync.js";
+import { type ServerOptions, URL_OPTION, connect, print } from "./library-client.js";
+import { registerOrganiseCommands } from "./organise.js";
 
-const URL_OPTION = [
-  "--url <origin>",
-  "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
-] as const;
 const PROJECT_OPTION = [
   "--project <label>",
   "Project label stored with the files (1-64 of A-Z a-z 0-9 . _ -)",
 ] as const;
 
-interface ServerOptions {
-  url?: string;
-}
-
-function print(value: unknown, lines: string[]): void {
-  if (run.json) console.log(JSON.stringify(value));
-  else for (const line of lines) console.log(line);
-}
-
 const megabytes = (bytes: number): string =>
   bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
-
-function connect(opts: ServerOptions, scope: "library:read" | "library:write"): RemoteLibrary {
-  const url = resolveRemoteUrl(opts.url);
-  return new RemoteLibrary(url, requireApiKey(url, scope));
-}
 
 /** A file the user named; a link to one counts, unlike in a sync. */
 async function namedFile(file: string): Promise<LocalFile> {
@@ -115,14 +94,30 @@ interface ListOptions extends ServerOptions {
   source?: string;
   provider?: string;
   project?: string;
+  model?: string;
   job?: string;
+  favorite?: boolean;
+  minRating?: string;
+  color?: string;
+  review?: string;
+  tags?: string;
+  folder?: string;
+  from?: string;
+  to?: string;
   limit?: string;
   cursor?: string;
 }
 
 async function list(opts: ListOptions): Promise<void> {
-  const { url: _url, search: q, job: job_id, ...filter } = opts;
-  const page = await connect(opts, "library:read").list({ ...filter, q, job_id });
+  const { url: _url, search: q, job: job_id, minRating, folder, favorite, ...filter } = opts;
+  const page = await connect(opts, "library:read").list({
+    ...filter,
+    q,
+    job_id,
+    min_rating: minRating,
+    folder_id: folder,
+    favorite: favorite ? "true" : undefined,
+  });
   print(page, [
     ...(page.assets.length ? page.assets.map(assetLine) : ["No files."]),
     ...(page.next_cursor ? [`More: add --cursor ${page.next_cursor}`] : []),
@@ -279,11 +274,20 @@ export function registerLibraryCommands(program: Command): void {
     .command("list")
     .description("List or search files, newest first")
     .option(...URL_OPTION)
-    .option("-q, --search <words>", "Words in the file name")
+    .option("-q, --search <words>", "Words in the file name, tags, model, command or project")
     .option("--kind <kind>", "image, video, audio, document, model (3D) or other")
     .option("--source <source>", "generated, synced or uploaded")
     .option("--provider <name>", "Provider that made the file")
+    .option("--model <name>", "Model that made the file")
     .option("--project <label>", "Project label")
+    .option("--favorite", "Only favorites")
+    .option("--min-rating <1-5>", "This rating or higher")
+    .option("--color <color>", "red, orange, yellow, green, blue, purple or gray")
+    .option("--review <state>", "needs_review, approved, rejected or none")
+    .option("--tags <a,b>", "Files with all of these tags")
+    .option("--folder <id>", "Files directly in this folder; none: in no folder")
+    .option("--from <date>", "Created on or after this UTC date, such as 2026-01-31")
+    .option("--to <date>", "Created on or before this UTC date")
     .option("--job <id>", "Files of one server job")
     .option("--limit <n>", "Files per page, 1-100 (default 50)")
     .option("--cursor <cursor>", "next_cursor of the previous page")
@@ -309,6 +313,8 @@ export function registerLibraryCommands(program: Command): void {
     .option(...PROJECT_OPTION)
     .option("--dry-run", "Check the files and show what would be sent without sending anything")
     .action(upload);
+
+  registerOrganiseCommands(library);
 
   const sync = library
     .command("sync")

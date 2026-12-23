@@ -18,6 +18,12 @@ export interface LibraryAsset {
   sha256: string | null;
   duration_s: number | null;
   source: string;
+  favorite: boolean;
+  rating: number | null;
+  color: string | null;
+  review: string | null;
+  tags: string[];
+  folder_id: string | null;
   created_at: string;
   status: string;
   [field: string]: unknown;
@@ -67,6 +73,37 @@ export interface DownloadLink {
   expires_at: string;
 }
 
+/** What to change about files; what is left out stays. */
+export interface AssetChanges {
+  name?: string;
+  favorite?: boolean;
+  rating?: number;
+  color?: string;
+  review?: string;
+  folder_id?: string;
+  tags?: string[];
+  add_tags?: string[];
+  remove_tags?: string[];
+}
+
+export interface EditReport {
+  changed: number;
+  failed: number;
+  results: {
+    id: string;
+    ok: boolean;
+    asset: LibraryAsset | null;
+    error: { code: string; message: string } | null;
+  }[];
+}
+
+export interface LibraryFolder {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  files: number;
+}
+
 const MEDIA_REF_PREFIX = "multix://media/";
 const bareId = (id: string) =>
   id.startsWith(MEDIA_REF_PREFIX) ? id.slice(MEDIA_REF_PREFIX.length) : id;
@@ -108,7 +145,7 @@ export class RemoteLibrary {
 
   private async call<T>(
     path: string,
-    options: { method?: "GET" | "POST"; body?: unknown } = {},
+    options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {},
   ): Promise<T> {
     let answer: T | undefined;
     try {
@@ -171,4 +208,30 @@ export class RemoteLibrary {
   finishUpload(id: string): Promise<LibraryAsset> {
     return this.call(`/library/uploads/${encodeURIComponent(id)}/finish`, { method: "POST" });
   }
+
+  edit(ids: string[], changes: AssetChanges): Promise<EditReport> {
+    return this.call("/library/assets/edit", { method: "POST", body: { ids, changes } });
+  }
+
+  tags(): Promise<{ tags: { tag: string; files: number }[] }> {
+    return this.call("/library/tags");
+  }
+
+  folders(): Promise<{ folders: LibraryFolder[] }> {
+    return this.call("/library/folders");
+  }
+
+  createFolder(name: string, parent?: string): Promise<LibraryFolder> {
+    return this.call("/library/folders", { method: "POST", body: { name, parent_id: parent } });
+  }
+
+  renameFolder(id: string, name: string): Promise<LibraryFolder> {
+    return this.call(folderPath(id), { method: "PATCH", body: { name } });
+  }
+
+  deleteFolder(id: string): Promise<{ deleted: boolean; folder: LibraryFolder }> {
+    return this.call(folderPath(id), { method: "DELETE" });
+  }
 }
+
+const folderPath = (id: string) => `/library/folders/${encodeURIComponent(id)}`;

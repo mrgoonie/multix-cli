@@ -1,6 +1,6 @@
 ---
 title: Media library
-description: Find every file your multix server account generated in one searchable list, open it with a fresh link, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
+description: Browse, search and sort every file your multix server account generated, open it with a fresh link, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
 ---
 
 A multix server ([hosted](/guides/mcp-server/) or
@@ -98,8 +98,14 @@ this machine and to the account of the key in `MULTIX_API_KEY`.
 
 ## Find and open files
 
-**In the Dashboard**, open **Media library**: search by name, filter by type, and
-select a file to open it. You can also add a file of up to 15 MB there.
+**In the Dashboard**, open **Media library**. Show your files as a grid, a list, a
+wall of pictures or by day, search and filter them, and select a file to see its
+details. You can also add a file of up to 15 MB there. Pictures (PNG, JPEG,
+WebP, GIF and AVIF up to 15 MB) show a preview; other files show their type.
+
+With a keyboard: arrow keys move, Enter opens the details, Space selects, Shift
+with an arrow selects several, `F` marks a favorite, `0` to `5` rate, and Esc
+closes the details or clears the selection.
 
 **From your terminal**, with an API key in `MULTIX_API_KEY`:
 
@@ -125,10 +131,17 @@ All four show the same files with the same ids. The filters:
 
 | Parameter | Effect |
 |---|---|
-| `q` | Words in the file name; case and accents do not matter. |
+| `q` | Words in the name, tags, model, command or project; case and accents do not matter. |
 | `kind` | `image`, `video`, `audio`, `document`, `model` (3D) or `other`. |
 | `source` | `generated` (made by a job on the server), `synced` or `uploaded`. |
-| `provider`, `project`, `job_id` | Exact match. |
+| `provider`, `model`, `project`, `job_id` | Exact match. |
+| `favorite` | `true` or `false`. |
+| `min_rating` | This rating or higher, 1 to 5. |
+| `color` | `red`, `orange`, `yellow`, `green`, `blue`, `purple` or `gray`. |
+| `review` | `needs_review`, `approved`, `rejected`, or `none` for files without a review. |
+| `tags` | Files that have all of these tags, separated by commas. |
+| `folder_id` | Files directly in this folder, or `none` for files in no folder. |
+| `from`, `to` | Created between these dates (UTC). `to` includes that whole day. |
 | `limit`, `cursor` | Up to 100 files per page (50 by default), newest first. Pass `next_cursor` to get the next page. |
 
 Every file has an `id` that never changes and a `ref` such as
@@ -157,10 +170,48 @@ password.
 (`public_base_url`). The library's own access check does not protect files that
 the bucket shows to everyone.
 
+## Sort your files
+
+You can rename a file, mark it as a favorite, rate it from 1 to 5, give it a
+color, a review state and up to 30 tags, and put it in a folder. The file in
+your bucket is never renamed, moved or changed, so links and refs keep working.
+
+**In the Dashboard**, open a file to change its details, or select several files
+and change them together, up to 100 at once. If some of them cannot be changed,
+the others still are; the ones that failed stay selected and say why.
+
+**From your terminal**, with a key that has the `library:write` scope:
+
+```bash
+multix library folders create "Spring campaign"
+multix library edit med_… med_… --folder fld_… --add-tags logo,blue --rating 5
+multix library edit med_… --name "Final logo" --review approved
+multix library list --folder fld_… --review approved
+multix library tags
+```
+
+**From an AI assistant**, ask for it, for example "tag the three logos from
+today as final". It uses the `multix_library_organize` tool.
+
+**Over REST:**
+
+```bash
+curl -X POST https://mcp.multix.zuey.me/api/v1/library/assets/edit \
+  -H "Authorization: Bearer $MULTIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "ids": ["med_…"], "changes": { "favorite": true, "add_tags": ["logo"] } }'
+```
+
+The answer has one result for each file, so check `failed`. A renamed file keeps
+its extension, and `original_name` still shows the name it had. Folders can be
+inside other folders, up to 500 in total. Deleting a folder never deletes files:
+what was in it moves one level up.
+
 ## Access
 
 An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
-and open files and `library:write` to upload files or start a scan. Neither is ticked by
+and open files and `library:write` to upload,
+label and sort files or start a scan. Neither is ticked by
 default, and keys created earlier do not have them: create a new key. Each
 account sees only its own files.
 

@@ -1,92 +1,108 @@
 /**
  * Media library tab, called by dashboard-routes.ts for a signed-in session.
  *
- *   GET  /dashboard/library                files, newest first, with filters
+ *   GET  /dashboard/library                files, folders and, with ?file=, one file's details
+ *   GET  /dashboard/library?part=…         `items` or `file` alone as JSON, for the page's script
  *   GET  /dashboard/library/{id}/open      redirect to a fresh link of one file
- *   POST /dashboard/library/upload         add a small file (after the Origin and CSRF checks)
+ *   GET  /dashboard/library/{id}/preview   the picture itself, for this page to show
  *
  * Same service and error codes as /api/v1/library; the page says what a code
- * means in the visitor's language.
+ * means in the visitor's language. Changes are in library-dashboard-posts.ts.
  */
 
-import { type AppContext, type AppDeps, type SignedIn, usageLedgerFor } from "../app-context.js";
-import { html, redirect } from "../http-responses.js";
+import type { AppContext, AppDeps, SignedIn } from "../app-context.js";
+import { html, json, redirect } from "../http-responses.js";
 import { LibraryError, type LibraryErrorCode } from "../library/library-errors.js";
 import { type LibraryService, libraryServiceFor } from "../library/library-service.js";
-import { MAX_DIRECT_UPLOAD_BYTES } from "../library/upload-input.js";
 import { messagesFor } from "../pages/i18n.js";
+import { detailHtml } from "../pages/library-detail.js";
 import {
-  LIBRARY_FILTERS,
-  LIBRARY_PATH,
+  CLIENT_ASSET_PATH,
   type LibraryPageView,
+  itemsPart,
   libraryPage,
 } from "../pages/library-page.js";
+import { LIBRARY_PATH, type LibraryQuery, readQuery } from "../pages/library-query.js";
 import { withPreferenceCookies } from "../pages/preferences.js";
 import { type UsageNotice, usageShell } from "../pages/usage-shell.js";
 import { logEvent } from "../redaction.js";
-import { recordActivity } from "../usage/record-activity.js";
+import { previewResponse } from "./library-preview.js";
 import { usagePageContext } from "./usage-dashboard-routes.js";
 
-export const LIBRARY_UPLOAD_PATH = `${LIBRARY_PATH}/upload`;
-const OPEN_RE = /^\/dashboard\/library\/([^/]+)\/open$/;
-/** Room for the other form fields and the multipart framing around the file. */
-const FORM_OVERHEAD_BYTES = 64 * 1024;
+const FILE_RE = /^\/dashboard\/library\/([^/]+)\/(open|preview)$/;
 
 export function isLibraryGet(pathname: string): boolean {
-  return pathname === LIBRARY_PATH || OPEN_RE.test(pathname);
+  return pathname === LIBRARY_PATH || FILE_RE.test(pathname);
 }
 
-/** A form that declares more than the file limit is refused without reading it. */
-export function uploadTooLarge(request: Request): boolean {
-  const declared = Number(request.headers.get("content-length") ?? Number.NaN);
-  return !(declared <= MAX_DIRECT_UPLOAD_BYTES + FORM_OVERHEAD_BYTES);
+/** What the page shows instead of plain success. */
+export interface PageProblem {
+  code?: LibraryErrorCode;
+  message?: string;
+  /** Files that were not changed, by id. */
+  files?: ReadonlyMap<string, string>;
 }
 
-async function pageView(library: LibraryService, params: URLSearchParams) {
-  const filter: LibraryPageView["filter"] = {};
-  for (const name of LIBRARY_FILTERS) {
-    const value = params.get(name)?.trim();
-    if (value) filter[name] = value;
-  }
-  const cursor = params.get("cursor") ?? undefined;
-  const [status, page] = await Promise.all([library.status(), library.list({ ...filter, cursor })]);
+async function pageView(library: LibraryService, query: LibraryQuery): Promise<LibraryPageView> {
+  const [status, page, { folders }, { tags }, detail] = await Promise.all([
+    library.status(),
+    library.list({ ...query.filter, cursor: query.cursor }),
+    library.organise.folders(),
+    library.organise.tags(),
+    query.file ? library.get(query.file) : null,
+  ]);
   return {
-    filter,
+    query,
     assets: page.assets,
     next: page.next_cursor,
-    paged: cursor !== undefined,
+    folders,
+    tags: tags.map(({ tag }) => tag),
+    detail,
+    problems: new Map(),
     storageConfigured: status.storage.configured,
     pendingJobs: status.indexing.pending_jobs,
   };
 }
 
-/** The list, or only the reason when the library itself cannot be read. */
-async function listResponse(
+/** The page, or only the reason when the library itself cannot be read. */
+export async function libraryResponse(
   ctx: AppContext,
   deps: AppDeps,
   request: Request,
   signedIn: SignedIn,
-  params: URLSearchParams,
-  problem?: LibraryErrorCode,
+  query: LibraryQuery,
+  problem: PageProblem = {},
 ): Promise<Response> {
   const { page, resolved } = await usagePageContext(ctx, request, signedIn);
   const m = messagesFor(page.prefs.lang).library;
   const warning = (code: LibraryErrorCode): UsageNotice => ({ warning: m.problems[code] });
-  const status = problem ? new LibraryError(problem, "").status : 200;
   const headers = withPreferenceCookies(resolved);
+  let { code } = problem;
+  const status = code ? new LibraryError(code, "").status : 200;
   try {
     const library = libraryServiceFor(ctx, deps, signedIn.account.id);
     let view: LibraryPageView;
-    let shown = problem;
     try {
-      view = await pageView(library, params);
+      view = await pageView(library, query);
     } catch (error) {
-      if (!(error instanceof LibraryError) || error.code !== "bad_request") throw error;
-      shown = error.code;
-      view = await pageView(library, new URLSearchParams());
+      // A filter nobody can apply, or details of a file that is gone: show the rest.
+      const { code: found } = error instanceof LibraryError ? error : { code: undefined };
+      if (found !== "bad_request" && !(found === "not_found" && query.file)) throw error;
+      code ??= found;
+      const rest = found === "not_found" ? query.filter : {};
+      view = await pageView(library, { filter: rest, view: query.view });
     }
-    const notice = shown ? warning(shown) : page.notice;
-    return html(status, libraryPage({ ...page, notice }, view), headers);
+    if (problem.files) view.problems = problem.files;
+    const notice = problem.message
+      ? { warning: problem.message }
+      : code
+        ? warning(code)
+        : page.notice;
+    return html(status, libraryPage({ ...page, notice }, view), headers, {
+      "script-src": `${ctx.origin}${CLIENT_ASSET_PATH}`,
+      "img-src": "'self'",
+      "connect-src": "'self'",
+    });
   } catch (error) {
     if (!(error instanceof LibraryError)) {
       logEvent("error", "library_dashboard_failed", {
@@ -105,51 +121,62 @@ async function listResponse(
   }
 }
 
+/** Parts of the page for its script, as the same markup in JSON. */
+async function partResponse(
+  ctx: AppContext,
+  deps: AppDeps,
+  request: Request,
+  signedIn: SignedIn,
+  query: LibraryQuery,
+  part: string,
+): Promise<Response> {
+  const { page } = await usagePageContext(ctx, request, signedIn);
+  const { prefs, csrf } = page;
+  const m = messagesFor(prefs.lang).library;
+  try {
+    const library = libraryServiceFor(ctx, deps, signedIn.account.id);
+    if (part === "file") {
+      const [asset, { folders }] = await Promise.all([
+        library.get(query.file),
+        library.organise.folders(),
+      ]);
+      return json(200, { html: detailHtml(asset, { query, folders, csrf, m, lang: prefs.lang }) });
+    }
+    const list = await library.list({ ...query.filter, cursor: query.cursor });
+    const view = { query, assets: list.assets, next: list.next_cursor, problems: new Map() };
+    return json(200, itemsPart(view, prefs));
+  } catch (error) {
+    if (!(error instanceof LibraryError)) throw error;
+    return json(error.status, { error: m.problems[error.code] });
+  }
+}
+
 export async function handleLibraryGet(
   ctx: AppContext,
   deps: AppDeps,
   request: Request,
   signedIn: SignedIn,
 ): Promise<Response> {
-  const url = new URL(request.url);
-  const id = OPEN_RE.exec(url.pathname)?.[1];
-  if (!id) return listResponse(ctx, deps, request, signedIn, url.searchParams);
+  const { pathname, searchParams } = new URL(request.url);
+  const [, id, action] = FILE_RE.exec(pathname) ?? [];
+  const query = readQuery(searchParams);
+  if (!id) {
+    const part = searchParams.get("part");
+    return part
+      ? partResponse(ctx, deps, request, signedIn, query, part)
+      : libraryResponse(ctx, deps, request, signedIn, query);
+  }
   try {
-    const { url: link } = await libraryServiceFor(ctx, deps, signedIn.account.id).download(id);
+    const library = libraryServiceFor(ctx, deps, signedIn.account.id);
+    if (action === "preview") return await previewResponse(library, id);
+    const { url: link } = await library.download(id);
     return redirect(link, { "referrer-policy": "no-referrer" });
   } catch (error) {
     if (!(error instanceof LibraryError)) throw error;
-    return listResponse(ctx, deps, request, signedIn, new URLSearchParams(), error.code);
-  }
-}
-
-/** `form` is null when the request was refused for its size. */
-export async function handleLibraryUpload(
-  ctx: AppContext,
-  deps: AppDeps,
-  request: Request,
-  signedIn: SignedIn,
-  form: FormData | null,
-): Promise<Response> {
-  const { id } = signedIn.account;
-  try {
-    const library = libraryServiceFor(ctx, deps, id);
-    if (!form) throw new LibraryError("upload_too_large", "");
-    // Typed as text by the Workers types without the formdata_parser flag; a file field is a File.
-    const file = form.get("file") as unknown;
-    if (!(file instanceof File) || file.size === 0) throw new LibraryError("bad_request", "");
-    const asset = await library.uploadFile(
-      { name: file.name, ...(file.type ? { mime: file.type } : {}), source: "uploaded" },
-      new Uint8Array(await file.arrayBuffer()),
-    );
-    await recordActivity(usageLedgerFor(ctx.env, deps, id), {
-      actor: `dashboard:${id}`,
-      kind: "library.uploaded",
-      target: asset.id,
+    if (action === "preview") return json(error.status, { error: error.code });
+    const { code } = error;
+    return libraryResponse(ctx, deps, request, signedIn, readQuery(new URLSearchParams()), {
+      code,
     });
-    return redirect(`${LIBRARY_PATH}?notice=library-added`);
-  } catch (error) {
-    if (!(error instanceof LibraryError)) throw error;
-    return listResponse(ctx, deps, request, signedIn, new URLSearchParams(), error.code);
   }
 }

@@ -9,22 +9,23 @@
  */
 
 import { type SqlPort, type SqlRow, type SqlValue, v } from "../usage/sql-port.js";
+import { assetConditions } from "./asset-filter.js";
 import { migrateLibrary } from "./library-schema.js";
 import type {
   Asset,
   AssetFilter,
   AssetPage,
   AssetSource,
+  Color,
   MediaKind,
   ObjectRecord,
+  ReviewState,
   StorageBinding,
 } from "./library-types.js";
 import { kindOf, searchable } from "./media-kind.js";
 
 export const MAX_ASSET_PAGE = 100;
 export const DEFAULT_ASSET_PAGE = 50;
-/** Words of a search query that count. */
-const MAX_QUERY_WORDS = 8;
 
 export type RecordOutcome = "added" | "existing" | "size_changed" | "content_changed";
 export interface RecordResult {
@@ -58,15 +59,31 @@ interface AssetRow extends VersionRow {
   binding_id: string;
   object_key: string;
   missing_at: number | null;
+  original_name: string | null;
+  favorite: number;
+  rating: number | null;
+  color: string | null;
+  review: string | null;
+  folder_id: string | null;
+  tags_json: string;
 }
 
-const SELECT_ASSET = `SELECT a.id, a.name, a.kind, a.source, a.created_at, a.indexed_at, v.*
+const SELECT_ASSET = `SELECT a.id, a.name, a.kind, a.source, a.created_at, a.indexed_at,
+    a.original_name, a.favorite, a.rating, a.color, a.review, a.folder_id,
+    (SELECT json_group_array(t.tag) FROM asset_tags t WHERE t.asset_id = a.id) AS tags_json, v.*
   FROM assets a JOIN asset_versions v ON v.asset_id = a.id AND v.version = a.current_version`;
 
 function toAsset(row: AssetRow): Asset {
   return {
     id: row.id,
     name: row.name,
+    originalName: row.original_name,
+    favorite: row.favorite === 1,
+    rating: row.rating,
+    color: row.color as Color | null,
+    review: row.review as ReviewState | null,
+    tags: (JSON.parse(row.tags_json) as string[]).sort(),
+    folderId: row.folder_id,
     kind: row.kind as MediaKind,
     source: row.source as AssetSource,
     createdAt: row.created_at,
@@ -117,8 +134,12 @@ function fillValues(record: ObjectRecord): Record<(typeof FILLABLE)[number], Sql
   };
 }
 
-function searchText(name: string, values: Record<string, SqlValue>): string {
-  const words = [name, values.provider, values.model, values.command, values.project];
+function searchText(
+  name: string,
+  values: Partial<Record<string, SqlValue>>,
+  more: SqlValue[] = [],
+): string {
+  const words = [name, values.provider, values.model, values.command, values.project, ...more];
   return searchable(words.filter((w) => w !== null && w !== undefined).join(" "));
 }
 
@@ -231,21 +252,33 @@ export class LibraryIndex {
         known.version,
       );
       const asset = this.sql.exec<{ name: string }>(
-        "SELECT name FROM assets WHERE id = ? AND current_version = ?",
+        "SELECT ifnull(original_name, name) AS name FROM assets WHERE id = ? AND current_version = ?",
         known.asset_id,
         known.version,
       )[0];
       if (!asset) return;
       this.sql.exec(
-        "UPDATE assets SET kind = ?, provider = ?, project = ?, search_text = ?, updated_at = ? WHERE id = ?",
+        "UPDATE assets SET kind = ?, provider = ?, project = ?, updated_at = ? WHERE id = ?",
         kindOf(merged.mime as string | null, asset.name),
         merged.provider ?? null,
         merged.project ?? null,
-        searchText(asset.name, merged),
         this.now(),
         known.asset_id,
       );
+      this.refreshSearch(known.asset_id);
     });
+  }
+
+  /** Rebuild what a search finds an asset by, after its name, tags or details changed. */
+  refreshSearch(id: string): void {
+    const row = this.sql.exec<AssetRow>(`${SELECT_ASSET} WHERE a.id = ?`, id)[0];
+    if (!row) return;
+    const tags = JSON.parse(row.tags_json) as string[];
+    this.sql.exec(
+      "UPDATE assets SET search_text = ? WHERE id = ?",
+      searchText(row.name, row, [row.original_name, ...tags]),
+      id,
+    );
   }
 
   get(id: string): Asset | null {
@@ -256,12 +289,12 @@ export class LibraryIndex {
     return row ? toAsset(row) : null;
   }
 
-  /** The file with this name and content that is already stored in this bucket, if any. */
+  /** The file added under this name and with this content that is already stored in this bucket, if any. */
   findSame(bindingId: string, name: string, bytes: number, sha256: string): string | null {
     const row = this.sql.exec<{ id: string }>(
       `SELECT a.id FROM asset_versions v JOIN assets a ON a.id = v.asset_id AND a.current_version = v.version
        WHERE v.sha256 = ? AND v.binding_id = ? AND v.bytes = ? AND v.missing_at IS NULL
-         AND a.name = ? AND a.trashed_at IS NULL ORDER BY a.created_at, a.id LIMIT 1`,
+         AND ifnull(a.original_name, a.name) = ? AND a.trashed_at IS NULL ORDER BY a.created_at, a.id LIMIT 1`,
       sha256,
       bindingId,
       bytes,
@@ -288,28 +321,7 @@ export class LibraryIndex {
     cursor: string | null = null,
     limit = DEFAULT_ASSET_PAGE,
   ): AssetPage {
-    const where = ["a.trashed_at IS NULL"];
-    const params: SqlValue[] = [];
-    const equals = (column: string, value: string | undefined) => {
-      if (value === undefined) return;
-      where.push(`a.${column} = ?`);
-      params.push(value);
-    };
-    equals("kind", filter.kind);
-    equals("source", filter.source);
-    equals("provider", filter.provider);
-    equals("project", filter.project);
-    if (filter.jobId !== undefined) {
-      where.push("a.id IN (SELECT asset_id FROM asset_versions WHERE job_id = ?)");
-      params.push(filter.jobId);
-    }
-    for (const word of searchable(filter.query ?? "")
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, MAX_QUERY_WORDS)) {
-      where.push("instr(a.search_text, ?) > 0");
-      params.push(word);
-    }
+    const { where, params } = assetConditions(filter);
     const position = cursor === null ? null : CURSOR_RE.exec(cursor);
     if (position) {
       where.push("(a.created_at, a.id) < (?, ?)");

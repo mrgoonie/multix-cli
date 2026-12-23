@@ -354,6 +354,7 @@ khi bạn yêu cầu và không bao giờ gửi tham số, đường dẫn hay n
 `multix library list`, `get` và `download` tìm lại file cũ trong
 [thư viện media](/vi/guides/media-library/) của một multix server. Hãy giữ `ref`
 của file (`multix://media/med_…`): liên kết hết hạn, tham chiếu thì không.
+`multix library edit`, `tags` và `folders` gắn nhãn và sắp xếp file,
 `multix library upload <files...>` thêm file, còn
 `multix library sync on` gửi file của các lần chạy sau tới đó. Chỉ dùng khi người
 dùng yêu cầu. Khi server từ chối một request, `error.remote_code` giữ mã lỗi của

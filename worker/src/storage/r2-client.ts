@@ -375,16 +375,23 @@ export class R2Client {
     method: string,
     headers?: HeadersInit,
     body?: BodyInit,
+    /** The time limit ends once the answer starts, for a body passed on at the reader's pace. */
+    streamed = false,
   ): Promise<Response> {
     const signed = await this.signer(url, method, { headers, body }).sign();
     // Never follow a redirect: the signed request would go to a host that was not checked.
     const init: RequestInit = { method, headers: signed.headers, body, redirect: "manual" };
-    if (this.options.timeoutMs) init.signal = AbortSignal.timeout(this.options.timeoutMs);
+    const { timeoutMs } = this.options;
+    const starting = new AbortController();
+    const timer = timeoutMs && streamed ? setTimeout(() => starting.abort(), timeoutMs) : undefined;
+    if (timeoutMs) init.signal = streamed ? starting.signal : AbortSignal.timeout(timeoutMs);
     let response: Response;
     try {
       response = await this.doFetch(signed.url.toString(), init);
     } catch {
       throw new R2RequestError(operation, 0);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
     if (!response.ok)
       throw new R2RequestError(operation, response.status, await errorCode(response));
@@ -472,7 +479,7 @@ export class R2Client {
     range?: { start: number; end?: number },
   ): Promise<Response> {
     const headers = range ? { range: `bytes=${range.start}-${range.end ?? ""}` } : undefined;
-    return this.send("download", this.objectUrl(bucket, key), "GET", headers);
+    return this.send("download", this.objectUrl(bucket, key), "GET", headers, undefined, true);
   }
 
   /** Upload one object with a single PUT (R2 accepts up to ~5 GiB per PUT). */

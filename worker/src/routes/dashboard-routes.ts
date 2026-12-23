@@ -11,7 +11,7 @@
  *   POST /dashboard/api-keys              create (shown once) or revoke a REST API key
  *   POST /dashboard/connections/revoke    disconnect one MCP client (revoke its grant)
  *   POST /dashboard/logout                end every dashboard session of the account
- *   …/library[/…]                         media library: library-dashboard-routes.ts
+ *   …/library[/…]                         media library: library-dashboard-routes.ts, -posts.ts
  *   …/overview, /usage, /budgets, /traces, /activities: usage-dashboard-routes.ts, -posts.ts
  *
  * Every POST needs a same-origin Origin header, a valid session and the
@@ -41,14 +41,15 @@ import { isNoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences, withPreferenceCookies } from "../pages/preferences.js";
 import { logEvent } from "../redaction.js";
 import { recordActivity } from "../usage/record-activity.js";
+import { clientAssetResponse, isClientAsset } from "./client-asset-routes.js";
 import { startGithubSignIn } from "./github-sign-in-routes.js";
 import {
   LIBRARY_UPLOAD_PATH,
-  handleLibraryGet,
-  handleLibraryUpload,
-  isLibraryGet,
+  handleLibraryPost,
+  isLibraryPost,
   uploadTooLarge,
-} from "./library-dashboard-routes.js";
+} from "./library-dashboard-posts.js";
+import { handleLibraryGet, isLibraryGet } from "./library-dashboard-routes.js";
 import {
   LOCAL_LOGIN_PATH,
   SETUP_PATH,
@@ -168,15 +169,14 @@ async function handlePost(
   const signedIn = await signedInSession(ctx, request);
   if (!signedIn) return redirect("/dashboard");
   const { account, session } = signedIn;
-  const isUpload = pathname === LIBRARY_UPLOAD_PATH;
-  if (isUpload && uploadTooLarge(request)) {
-    return handleLibraryUpload(ctx, deps, request, signedIn, null);
+  if (pathname === LIBRARY_UPLOAD_PATH && uploadTooLarge(request)) {
+    return handleLibraryPost(ctx, deps, request, signedIn, null);
   }
   const form = await request.formData();
   if (!(await csrfValid(ctx.sessionSecret, session, form.get("csrf")))) {
     return text(403, "Forbidden");
   }
-  if (isUpload) return handleLibraryUpload(ctx, deps, request, signedIn, form);
+  if (isLibraryPost(pathname)) return handleLibraryPost(ctx, deps, request, signedIn, form);
   if (isUsageDashboardPost(pathname)) {
     return handleUsageDashboardPost(ctx, deps, request, signedIn, form);
   }
@@ -288,6 +288,7 @@ export async function handleDashboard(
     if (pathname === SET_PASSWORD_PATH && ctx.localAuth) {
       return showSetPassword(ctx, request, url.searchParams.get("token") ?? "");
     }
+    if (isClientAsset(pathname)) return clientAssetResponse(url);
     if (isLibraryGet(pathname) || isUsageDashboardGet(pathname)) return showTab(ctx, deps, request);
     return text(404, "Not Found");
   }

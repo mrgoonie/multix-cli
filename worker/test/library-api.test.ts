@@ -163,7 +163,7 @@ describe("library files", () => {
   it("documents every route it serves", async () => {
     const { a } = await setup();
     const { paths } = (await a.call("/openapi.json")).body;
-    expect(Object.keys(paths).filter((p) => p.includes("/library"))).toHaveLength(8);
+    expect(Object.keys(paths).filter((p) => p.includes("/library"))).toHaveLength(12);
     expect((await a.call("/library/nope")).status).toBe(404);
     expect((await a.call("/library/assets", { method: "DELETE" })).status).toBe(405);
   });

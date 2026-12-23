@@ -7,6 +7,11 @@
  *   GET  /library/assets                list and search, newest first
  *   GET  /library/assets/{id}           one file
  *   GET  /library/assets/{id}/download  a fresh link to it
+ *   PATCH /library/assets/{id}          change its name, tags, rating, folder, …
+ *   POST /library/assets/edit           the same change to several files
+ *   GET  /library/tags                  tags in use
+ *   GET, POST /library/folders          list or create folders
+ *   PATCH, DELETE /library/folders/{id} rename or remove one
  *   GET  /library/backfill              progress of the last scan for older files
  *   POST /library/backfill              start or continue that scan
  *   POST /library/uploads               announce a file; answers where to send it
@@ -16,6 +21,7 @@
  */
 
 import { json } from "../http-responses.js";
+import { editTarget } from "../library/library-organiser.js";
 import type { LibraryService } from "../library/library-service.js";
 import { type ApiCaller, logActivity } from "./account-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
@@ -28,6 +34,30 @@ function allow(request: Request, ...methods: string[]): void {
 }
 
 const query = (url: URL): Record<string, string> => Object.fromEntries(url.searchParams);
+
+async function routeFolders(
+  { organise }: LibraryService,
+  caller: ApiCaller,
+  request: Request,
+  id: string | undefined,
+): Promise<Response> {
+  if (!id) {
+    allow(request, "GET", "POST");
+    if (request.method === "GET") return json(200, await organise.folders());
+    const folder = await organise.createFolder(await readJsonObject(request));
+    await logActivity(caller, "library.folder_created", folder.id);
+    return json(201, folder);
+  }
+  allow(request, "PATCH", "DELETE");
+  if (request.method === "PATCH") {
+    const folder = await organise.renameFolder(id, await readJsonObject(request));
+    await logActivity(caller, "library.folder_changed", folder.id);
+    return json(200, folder);
+  }
+  const folder = await organise.deleteFolder(id);
+  await logActivity(caller, "library.folder_deleted", folder.id);
+  return json(200, { deleted: true, folder });
+}
 
 export async function routeLibrary(
   library: LibraryService,
@@ -46,14 +76,30 @@ export async function routeLibrary(
       allow(request, "GET");
       return json(200, await library.list(query(url)));
     }
+    if (id === "edit" && !action) {
+      allow(request, "POST");
+      const answer = await library.organise.editMany(await readJsonObject(request));
+      if (answer.changed) await logActivity(caller, "library.edited", editTarget(answer));
+      return json(200, answer);
+    }
     if (!action) {
-      allow(request, "GET");
-      return json(200, await library.get(id));
+      allow(request, "GET", "PATCH");
+      if (request.method === "GET") return json(200, await library.get(id));
+      const asset = await library.organise.edit(id, await readJsonObject(request));
+      await logActivity(caller, "library.edited", asset.id);
+      return json(200, asset);
     }
     if (action === "download") {
       allow(request, "GET");
       return json(200, await library.download(id, query(url)));
     }
+  }
+  if (collection === "tags" && !id) {
+    allow(request, "GET");
+    return json(200, await library.organise.tags());
+  }
+  if (collection === "folders" && !action) {
+    return routeFolders(library, caller, request, id);
   }
   if (collection === "uploads" && parts.length <= 3) {
     if (!id) {

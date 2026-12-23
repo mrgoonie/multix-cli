@@ -8,6 +8,13 @@
 export const LIBRARY_ERRORS = {
   bad_request: 400,
   not_found: 404,
+  folder_not_found: 404,
+  /** A folder with this name is already in the same place. */
+  name_taken: 409,
+  /** The account has as many folders as it can have. */
+  limit_reached: 409,
+  /** The file would have more tags than a file can have. */
+  too_many_tags: 409,
   /** The account has no output storage at all. */
   storage_not_configured: 409,
   /** The file is in another bucket than the one configured now. */

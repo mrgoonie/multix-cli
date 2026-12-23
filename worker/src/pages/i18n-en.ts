@@ -185,7 +185,7 @@ export const EN = {
       "usage:manage":
         "change budgets, correct costs, refresh balances and delete usage records; not for an agent's key",
       "library:read": "list your media library and open its files",
-      "library:write": "add files to your media library",
+      "library:write": "add, label and sort files in your media library",
     },
   },
   clients: {
@@ -401,6 +401,9 @@ export const EN = {
     "debug-off": "Debug capture is off and kept logs were deleted.",
     adjusted: "Adjustment added.",
     "library-added": "File added to your library.",
+    "library-saved": "Saved.",
+    "folder-saved": "Folder saved.",
+    "folder-deleted": "Folder removed. What was in it moved one level up.",
     "usage-deleted": "Usage records deleted.",
     "usage-not-confirmed": "Nothing was deleted: tick the confirmation first.",
     saved: "Key saved.",

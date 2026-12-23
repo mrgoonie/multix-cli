@@ -5,34 +5,27 @@
 
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE } from "../library/library-index.js";
 import { DOWNLOAD_LINK_SECONDS } from "../library/library-service.js";
-import { ASSET_SOURCES, BACKFILL_STATES, MEDIA_KINDS } from "../library/library-types.js";
+import {
+  ASSET_SOURCES,
+  BACKFILL_STATES,
+  COLORS,
+  MAX_RATING,
+  MEDIA_KINDS,
+  REVIEW_STATES,
+} from "../library/library-types.js";
 import { MAX_UPLOAD_BYTES, UPLOAD_SOURCES } from "../library/upload-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
-
-const nullable = (type: string): Json => ({ type: [type, "null"] });
-const error = (description: string): Json => ({
-  description,
-  content: { "application/json": { schema: ref("Error") } },
-});
-
-const UNAVAILABLE: Json = { "503": { $ref: "#/components/responses/Unavailable" } };
-const NOT_FOUND: Json = {
-  "404": error("`not_found`: no such file in this account's library"),
-};
-const STORAGE_ERRORS: Json = {
-  "409": error(
-    "`storage_not_configured`: no output storage is set up. `storage_disconnected`: the file is in a bucket that is no longer connected",
-  ),
-  "502": error("`storage_error`: the bucket did not answer or refused the saved credentials"),
-};
-
-const ASSET_ID: Json = {
-  name: "id",
-  in: "path",
-  required: true,
-  schema: { type: "string", pattern: "^med_[0-9a-f]{32}$" },
-  description: "File id, as in `multix://media/<id>`; it never changes",
-};
+import { ORGANISE_PATHS, ORGANISE_SCHEMAS } from "./openapi-library-organise.js";
+import {
+  ASSET_ID,
+  NOT_FOUND,
+  STORAGE_ERRORS,
+  UNAVAILABLE,
+  error,
+  filterText,
+  nullable,
+  param,
+} from "./openapi-library-parts.js";
 
 const UPLOAD_ID: Json = {
   name: "id",
@@ -52,16 +45,12 @@ const UPLOAD_MISMATCH: Json = {
   ),
 };
 
-const param = (name: string, schema: Json, description: string): Json => ({
-  name,
-  in: "query",
-  required: false,
-  schema,
-  description,
-});
-const filterText = { type: "string", maxLength: 128 };
+const EDIT_ERRORS: Json = {
+  "404": error("`not_found`: no such file. `folder_not_found`: no such folder to put it in"),
+};
 
 export const LIBRARY_PATHS: Record<string, Json> = {
+  ...ORGANISE_PATHS,
   "/library": {
     get: {
       summary: "Library status",
@@ -80,12 +69,29 @@ export const LIBRARY_PATHS: Record<string, Json> = {
         param(
           "q",
           { type: "string", maxLength: 200 },
-          "Words that all appear in the file name, provider, model, command or project; case and accents are ignored",
+          "Words that all appear in the file name, tags, provider, model, command or project; case and accents are ignored",
         ),
         param("kind", { type: "string", enum: [...MEDIA_KINDS] }, "File family"),
         param("source", { type: "string", enum: [...ASSET_SOURCES] }, "How the file got here"),
         param("provider", filterText, "Exact provider name"),
+        param("model", filterText, "Exact model name"),
         param("project", filterText, "Exact project label"),
+        param("favorite", { type: "boolean" }, "Only favorites, or only the others"),
+        param(
+          "min_rating",
+          { type: "integer", minimum: 1, maximum: MAX_RATING },
+          "This rating or higher; files without a rating never match",
+        ),
+        param("color", { type: "string", enum: [...COLORS] }, "Color label"),
+        param(
+          "review",
+          { type: "string", enum: [...REVIEW_STATES, "none"] },
+          "Review state; `none` finds files nobody reviewed",
+        ),
+        param("tags", { type: "string" }, "Tags separated by commas; files with all of them"),
+        param("folder_id", filterText, "Files directly in this folder; `none`: in no folder"),
+        param("from", { type: "string" }, "Created on or after this UTC date or time"),
+        param("to", { type: "string" }, "Created on or before this UTC date, or before this time"),
         param("job_id", filterText, "Files of one job"),
         param(
           "limit",
@@ -103,6 +109,22 @@ export const LIBRARY_PATHS: Record<string, Json> = {
       operationId: "getLibraryAsset",
       parameters: [ASSET_ID],
       responses: { ...ok("File", ref("LibraryAsset")), ...ERRORS, ...NOT_FOUND, ...UNAVAILABLE },
+    },
+    patch: {
+      summary: "Change one file's name, labels or folder",
+      description:
+        "What is left out stays. The stored file keeps its place in the bucket, and its id and `ref` stay the same.",
+      operationId: "updateLibraryAsset",
+      parameters: [ASSET_ID],
+      requestBody: jsonBody(ref("LibraryChanges"), { name: "Hero shot.png", rating: 5 }),
+      responses: {
+        ...ok("File", ref("LibraryAsset")),
+        ...ERRORS,
+        ...BODY_ERRORS,
+        ...EDIT_ERRORS,
+        "409": error("`too_many_tags`: the file would have too many tags"),
+        ...UNAVAILABLE,
+      },
     },
   },
   "/library/assets/{id}/download": {
@@ -267,6 +289,7 @@ const skippedFile: Json = {
 };
 
 export const LIBRARY_SCHEMAS: Record<string, Json> = {
+  ...ORGANISE_SCHEMAS,
   LibraryAsset: {
     type: "object",
     required: ["id", "ref", "name", "kind", "source", "bytes", "version", "created_at", "status"],
@@ -274,6 +297,20 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
       id: { type: "string" },
       ref: { type: "string", description: "`multix://media/<id>`" },
       name: { type: "string" },
+      original_name: {
+        type: ["string", "null"],
+        description: "Its name when it was added, if it was renamed since",
+      },
+      favorite: { type: "boolean" },
+      rating: { type: ["integer", "null"], minimum: 1, maximum: MAX_RATING },
+      color: { type: ["string", "null"], enum: [...COLORS, null] },
+      review: {
+        type: ["string", "null"],
+        enum: [...REVIEW_STATES, null],
+        description: "null: nobody reviewed it",
+      },
+      tags: { type: "array", items: { type: "string" } },
+      folder_id: nullable("string"),
       kind: { type: "string", enum: [...MEDIA_KINDS] },
       mime: nullable("string"),
       bytes: { type: "integer" },

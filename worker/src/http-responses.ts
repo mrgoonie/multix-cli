@@ -9,6 +9,29 @@ export const SECURITY_HEADERS: Record<string, string> = {
 };
 
 /**
+ * What a page may load beyond the defaults, per CSP directive. A page that
+ * needs none of it (all but the media library) keeps the strict policy.
+ */
+export type PageSources = Partial<Record<"script-src" | "img-src" | "connect-src", string>>;
+
+function pagePolicy(more: PageSources = {}): string {
+  const base: [string, string][] = [
+    ["default-src", "'none'"],
+    ["script-src", `'${COPY_SCRIPT_HASH}' '${MODELS_SCRIPT_HASH}'`],
+    ["style-src", "'unsafe-inline'"],
+    ["img-src", "https://avatars.githubusercontent.com"],
+    ["connect-src", ""],
+    ["frame-ancestors", "'none'"],
+    ["base-uri", "'none'"],
+  ];
+  return base
+    .map(([name, value]) => [name, value, more[name as keyof PageSources]].filter(Boolean))
+    .filter((parts) => parts.length > 1)
+    .map((parts) => parts.join(" "))
+    .join("; ");
+}
+
+/**
  * Headers for every HTML page: no framing, no script but the copy-button and /models ones
  * (allowed by hash), no third-party resources,
  * no referrer sent to other origins. `same-origin` rather than `no-referrer`:
@@ -18,7 +41,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
  */
 export const HTML_SECURITY_HEADERS: Record<string, string> = {
   ...SECURITY_HEADERS,
-  "content-security-policy": `default-src 'none'; script-src '${COPY_SCRIPT_HASH}' '${MODELS_SCRIPT_HASH}'; style-src 'unsafe-inline'; img-src https://avatars.githubusercontent.com; frame-ancestors 'none'; base-uri 'none'`,
+  "content-security-policy": pagePolicy(),
   "x-frame-options": "DENY",
   "referrer-policy": "same-origin",
 };
@@ -41,10 +64,16 @@ export function text(status: number, body: string, headers: Record<string, strin
   });
 }
 
-export function html(status: number, body: string, headers: HeadersInit = {}): Response {
+export function html(
+  status: number,
+  body: string,
+  headers: HeadersInit = {},
+  sources?: PageSources,
+): Response {
   const out = new Headers(headers);
   out.set("content-type", "text/html; charset=utf-8");
   for (const [k, v] of Object.entries(HTML_SECURITY_HEADERS)) out.set(k, v);
+  if (sources) out.set("content-security-policy", pagePolicy(sources));
   return new Response(body, { status, headers: out });
 }
 
