@@ -256,20 +256,22 @@ luồng, không nạp toàn bộ vào bộ nhớ.
   giới hạn. Lượt tải lớn hơn sẽ bị dừng và file tạm bị xóa.
 - Thumbnail của video chỉ được lưu khi phần kết quả (outputs) của prediction có
   thumbnail. Các phần khác của payload, vốn có thể lặp lại đầu vào của bạn như
-  ảnh tham chiếu, bị bỏ qua. Việc tải thumbnail tuân theo cùng quy tắc như kết
-  quả. Truyền `--no-thumb` để bỏ qua.
-- URL kết quả không có phần mở rộng sẽ được đặt tên theo `Content-Type` của lần
-  tải, nên job tiếp tục sau cũng có cùng tên, kể cả đuôi `.mp4` hay `.png`, như
-  job chờ trực tiếp.
-- Mỗi file được tải vào một file tạm `.part` rồi đổi tên khi hoàn tất, nên lần tải
+  ảnh tham chiếu, bị bỏ qua. Với `--output clip.mp4`, multix chỉ ghi đè video.
+  Thumbnail được đặt tên tự động, chẳng hạn `clip_thumb.webp`, và có thêm số
+  ở cuối nếu trùng tên. Truyền `--no-thumb` để bỏ qua.
+- Khi tự đặt tên ảnh PNG, JPEG và WebP, multix ưu tiên nhận diện định dạng từ
+  các byte đầu file. Ảnh xem trước dạng WebP từ URL có đuôi `.png` vẫn được lưu
+  với đuôi `.webp` khi dùng `--no-webp`, vì cờ này bỏ qua bước chuyển đổi và giữ
+  nguyên dữ liệu gốc. Nếu không nhận diện được định dạng, multix dùng đuôi file
+  trong URL. Nếu URL thiếu đuôi hoặc có đuôi lạ như `.php`, multix dùng `Content-Type`.
+- Mỗi file được tải vào một file tạm `.part` rồi lưu khi hoàn tất, nên lần tải
   thất bại không bao giờ ghi đè hay xóa file đã có. File `.part` cũng giữ chỗ
-  cho tên: lần chạy thứ hai gặp cùng kết quả trong lúc đang tải sẽ dừng với lỗi
-  thay vì ghi file hai lần. File khóa `.part` ghi lại tiến trình đang giữ nó. Nếu
+  cho tên. Nếu hai lần chạy cùng tải một kết quả `atlas-<prediction id>-NN`,
+  lần chạy sau sẽ báo lỗi khi lần đầu vẫn đang lưu file. File khóa `.part` ghi
+  lại tiến trình đang giữ nó. Nếu
   tiến trình đó không còn chạy (Ctrl+C, đóng terminal, bị crash), lần chạy sau sẽ
   tiếp quản tên đó và xóa các file tải dở nó để lại, nên chỉ cần chạy lại. Khi
   nhấn Ctrl+C, multix cũng xóa các file `.part` của chính nó trước khi thoát.
-- URL kết quả có phần mở rộng không phải loại media đã biết (ví dụ `.php`) sẽ được
-  đặt tên theo `Content-Type` của lần tải.
 - Nếu một số kết quả tải thất bại, multix liệt kê các file đã lưu, in lệnh tiếp
   tục và thoát với mã khác 0.
 - Ảnh được chuyển sang WebP khi đã cài `cwebp`. Truyền `--image-format original`

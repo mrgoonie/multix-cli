@@ -193,6 +193,7 @@ export async function renderScenes(opts: RenderOptions): Promise<RenderResult> {
       continue;
     }
     const profile = profiles.get(line.speaker) as VoiceProfile;
+    run.scenes.add(line.id.split("/")[0] ?? line.id);
     logger?.info(`Rendering ${line.id} (${line.speaker}, ${line.chars} chars)`);
     try {
       const take = await renderLine(line, profile, projectDir, logger);

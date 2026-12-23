@@ -132,7 +132,8 @@ function start(root: HTMLElement): void {
     if (!item) return;
     const picking = event.target instanceof Element && event.target.closest(".lib-pick");
     if (event.shiftKey && (picking || event.target instanceof HTMLElement)) {
-      event.preventDefault();
+      // A checkbox whose click is prevented goes back to its old state after this handler.
+      if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
       pickRange(item);
       return;
     }

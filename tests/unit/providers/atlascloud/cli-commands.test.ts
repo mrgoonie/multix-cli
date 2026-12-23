@@ -9,6 +9,12 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type OutputWarning, inspectOutput } from "../../../../src/agent/output-file-inspect.js";
+import {
+  installOutputFileTracker,
+  producedFiles,
+} from "../../../../src/agent/output-file-tracker.js";
+import { run as state } from "../../../../src/agent/run-state.js";
 import { PollTimeoutError } from "../../../../src/core/async-poll.js";
 import { _resetEnvLoader } from "../../../../src/core/env-loader.js";
 import { ProviderError, ValidationError } from "../../../../src/core/errors.js";
@@ -43,7 +49,7 @@ async function run(...args: string[]): Promise<void> {
 /** Route the CLI's global fetch to the fake API plus raw media downloads. */
 function stubAtlas(
   routes: Parameters<typeof createFakeAtlas>[0],
-  media: Record<string, { status?: number; body?: string; type?: string }> = {},
+  media: Record<string, { status?: number; body?: BodyInit; type?: string }> = {},
 ) {
   const fake = createFakeAtlas(routes);
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
@@ -183,6 +189,54 @@ describe("upload guards", () => {
 });
 
 describe("downloads", () => {
+  it("names mixed 3D previews from their bytes and reports those paths and MIME on --no-webp", async () => {
+    const model = "https://m.test/model.fbx";
+    const preview = "https://m.test/preview.png";
+    const texture = "https://m.test/texture.png";
+    const routes = {
+      "GET /model/prediction/mesh01": {
+        body: prediction("mesh01", "completed", { outputs: [model, preview, texture] }),
+      },
+    };
+    const webp = Buffer.from(
+      "UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoBAAEAAgA0JaACdLoB+AADsAD+8MQL/yC5YXXI1/8gP+QH/ID/+PIAAAA=",
+      "base64",
+    );
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    );
+    stubAtlas(routes, {
+      [model]: { body: "Kaydara FBX Binary", type: "application/octet-stream" },
+      [preview]: { body: webp, type: "image/png" },
+      [texture]: { body: png, type: "application/octet-stream" },
+    });
+    // Use the same file tracker and inspector as the JSON result envelope.
+    installOutputFileTracker();
+    state.written.clear();
+    const args = ["status", "mesh01", "--download", "--output", tmp, "--no-webp"];
+    await run(...args);
+    const warnings: OutputWarning[] = [];
+    const outputs = producedFiles().map((file) => inspectOutput(file, warnings));
+    const names = ["atlas-mesh01-01.fbx", "atlas-mesh01-02.webp", "atlas-mesh01-03.png"];
+    expect(outputs.map((out) => path.basename(out.path))).toEqual(names);
+    expect(outputs.map((out) => out.mime)).toEqual([
+      "application/octet-stream",
+      "image/webp",
+      "image/png",
+    ]);
+    expect(warnings).toEqual([]);
+    expect(fs.readFileSync(path.join(tmp, "atlas-mesh01-02.webp"))).toEqual(webp);
+    expect(fs.readFileSync(path.join(tmp, "atlas-mesh01-03.png"))).toEqual(png);
+    expect(fs.readdirSync(tmp).sort()).toEqual(names);
+
+    const retry = stubAtlas(routes);
+    await run(...args);
+    expect(retry.calls.map((call) => call.url)).toEqual([`${BASE}/model/prediction/mesh01`]);
+    expect(stdout).toContain(`  ${path.join(tmp, "atlas-mesh01-02.webp")} (already saved)`);
+    state.written.clear();
+  });
+
   it("a partial download exits non-zero, lists saved files and gives the resume command", async () => {
     const urls = ["https://m.test/a.jpg", "https://m.test/b.jpg"];
     stubAtlas(

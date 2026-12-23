@@ -255,21 +255,23 @@ streamed, not loaded into memory.
   change the limit. A larger download is stopped and its partial file removed.
 - A video thumbnail is saved only when the prediction's outputs name one. Other
   parts of the payload, which can echo your input such as a reference image,
-  are ignored. The thumbnail download follows the same rules as the outputs.
-  Pass `--no-thumb` to skip it.
-- An output URL without a file extension is named from the download's
-  `Content-Type`, so a resumed job gets the same name, `.mp4` or `.png`
-  included, as a waited one.
-- Each file is downloaded to a temporary `.part` file and renamed when complete,
+  are ignored. With `--output clip.mp4`, only the video is overwritten.
+  The thumbnail gets a generated name such as `clip_thumb.webp`, with a
+  numeric suffix if the name is taken. Pass `--no-thumb` to skip it.
+- For automatically named PNG, JPEG and WebP images, multix reads the file
+  signature first. A WebP preview from a `.png` URL is saved as `.webp` even
+  with `--no-webp`, which skips conversion and keeps the original bytes.
+  Otherwise multix uses the URL extension, falling back to `Content-Type` if
+  the extension is missing or unrecognized (such as `.php`).
+- Each file is downloaded to a temporary `.part` file and published when complete,
   so a failed download never overwrites or deletes an existing file. The
-  `.part` file also reserves the name: a second run that reaches the same
-  output while it downloads stops with an error instead of writing it twice.
+  `.part` file also reserves the name. If a second run tries to download the
+  same `atlas-<prediction id>-NN` output while it is being saved, multix
+  reports the conflict.
   The `.part` lock records the process that holds it. If that process is gone
   (Ctrl+C, a closed terminal, a crash), the next run takes the name over and
   deletes the partial files it left, so a retry just works. On Ctrl+C multix
   also removes its own `.part` files before exiting.
-- An output URL ending in an extension that is not a known media type (for
-  example `.php`) is named from the download's `Content-Type` instead.
 - If some outputs fail to download, multix lists the files it saved, prints the
   resume command and exits with a non-zero status.
 - Images are converted to WebP when `cwebp` is installed. Pass

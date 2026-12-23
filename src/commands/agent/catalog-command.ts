@@ -54,6 +54,7 @@ import {
 } from "../../catalog/usage-aggregate.js";
 import { ValidationError } from "../../core/errors.js";
 import { atlas3dCatalogCards } from "./atlas-3d-prices.js";
+import { registerDiscoveryCommands } from "./catalog-discovery-commands.js";
 import {
   addNote,
   locate,
@@ -710,5 +711,6 @@ export function registerCatalogCommands(program: Command): void {
       "Model & provider catalogue: prices per configuration with sources, comparisons, your usage, ratings, reviews and use-case notes",
     );
   registerBrowse(catalog);
+  registerDiscoveryCommands(catalog);
   registerReviews(catalog);
 }

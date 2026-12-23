@@ -20,6 +20,7 @@ import {
 } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
 import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/cost-receipt.js";
+import { isMeshyV75 } from "../budget/fal-meshy-cost.js";
 import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
 import { klingPreviewRun } from "../budget/kling-preview-cost.js";
 import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
@@ -370,6 +371,13 @@ async function klingPreviewDefaults(
   return { model, atlasInput: body, ...(quote ? { atlasQuote: quote } : {}) };
 }
 
+/** The body `fal run` / `fal 3d` sends for a Meshy model; unreadable input stays unpriced. */
+function falMeshyDefaults(options: Record<string, unknown>, model?: string): CommandDefaults {
+  const body = options.input === undefined ? {} : atlasRunInput(options.input);
+  const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
+  return { ...(model ? { model } : {}), ...(body ? { falInput: { ...body, ...files } } : {}) };
+}
+
 /**
  * `atlas image|image-to-image|video|image-to-video`: the model and the cached
  * Atlas image or video price list. The list is fetched only when the run asks
@@ -452,12 +460,17 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   const maxCost = hasMax ? parseMaxCost(o.maxCost) : undefined;
   const policy = parseCostPolicy(o.costPolicy);
   const asked = estimateOnly || hasMax;
-  const kling = klingPreviewRun(run.command, typeof args[0] === "string" ? args[0] : undefined);
+  const firstArg = typeof args[0] === "string" ? args[0].trim() : undefined;
+  const kling = klingPreviewRun(run.command, firstArg);
   const atlasKind = ATLAS_MEDIA_COMMANDS[run.command];
   if (kling) {
     // Priced on every run (no network unless asked), so the receipt carries the estimate.
     const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
     run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (run.command === "fal 3d") {
+    run.estimate = estimateCommand(run.command, o, falMeshyDefaults(o));
+  } else if (run.command === "fal run" && (asked || isMeshyV75(firstArg))) {
+    run.estimate = estimateCommand(run.command, o, falMeshyDefaults(o, firstArg));
   } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
     if (priced) run.estimate = estimateCommand(run.command, o, defaults);

@@ -80,6 +80,8 @@ export function maxDownloadBytes(): number {
 export interface DownloadOptions {
   /** Destination path, or a function choosing it from the (successful) response. */
   dest: string | ((response: Response) => string);
+  /** Publish a completed temp file under a reserved name. Return the actual path. */
+  publish?: (part: string, dest: string) => string;
   timeoutMs?: number;
   /** Request headers (e.g. an API key); dropped once a redirect changes origin. */
   headers?: Record<string, string>;
@@ -191,7 +193,13 @@ export async function downloadToFile(url: string, opts: DownloadOptions): Promis
       countBytes,
       fileStream,
     );
-    replaceFile(part, dest);
+    if (opts.publish) {
+      dest = opts.publish(part, dest);
+      // The caller may have linked the file or kept an existing download.
+      removeQuietly(part);
+    } else {
+      replaceFile(part, dest);
+    }
   } catch (err) {
     // pipeline() rejects before the destroyed stream has released its file
     // handle; on Windows the partial file cannot be removed until then.

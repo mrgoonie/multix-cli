@@ -192,9 +192,7 @@ prints the typed inputs as JSON):
   exactly two `speakers` with distinct `speaker_id`s and voices from the list,
   and one or more `turns`, each naming one of them with non-empty `text`.
   `--voice` and a text are refused with a dialogue. A malformed dialogue is
-  refused before it is queued, so it costs nothing; fal currently rejects even
-  a well-formed one with HTTP 422 after queueing it
-  ([#310](https://github.com/mrgoonie/multix-cli/issues/310)).
+  refused before it is queued, so it costs nothing.
 
   ```bash
   multix fal tts --input '{"speakers":[{"speaker_id":"A","voice":"Kore"},{"speaker_id":"B","voice":"Puck"}],"turns":[{"speaker_id":"A","text":"Hi!"},{"speaker_id":"B","text":"Hello."}]}'
@@ -271,6 +269,29 @@ multix fal 3d --ref ./object.png --model meshy/v7.5/image-to-3d --input '{"enabl
 multix fal 3d --ref ./front.png --ref ./side.png --model meshy/v7.5/multi-image-to-3d
 multix fal 3d "a wooden chest" --model meshy/v7.5/text-to-3d
 ```
+
+`--estimate` and `--max-cost` price Meshy v7.5 from `--input` before any upload,
+for `fal 3d` and for `fal run` with the same model ID. fal's list price (checked
+2026-12-23, the same on the three endpoints):
+
+| Part | Price |
+| --- | --- |
+| Base model, untextured (`should_texture: false`, or `mode: "preview"` for text) | $0.80 |
+| Textures: `2k` (the default) or `4k` / `8k` | +$0.40 / +$0.60 |
+| `geometry_resolution` `2k` or `4k` (Ultra) | +$0.20 |
+| `add_low_poly` (not billed if Meshy cannot make it) | +$0.40 |
+| `enable_rigging` (fal asks for `should_remesh: true` with it) | +$0.20 |
+| `enable_animation` (needs `enable_rigging`) | +$0.12 |
+
+```bash
+# $0.80 + $0.40 + $0.20 = $1.40
+multix fal run meshy/v7.5/image-to-3d --max-cost 1.5 --input '{"image_url":"https://example.com/a.png","should_remesh":true,"texture_resolution":"4k","enable_rigging":true}'
+```
+
+An option the endpoint does not list, or a `texture_model` other than `meshy-7`
+(fal gives no price for it), makes the price `unknown`: `--max-cost` then refuses
+the run with `BUDGET_UNPROVEN` and names the option. The other `fal 3d` models
+have no pre-flight price.
 
 With [`multix generate 3d`](/commands/generate/), choose `--provider fal` and the same model ID. Use `--image` for each view and `--output chest.glb` to save the primary mesh.
 

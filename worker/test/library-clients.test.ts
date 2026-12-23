@@ -17,6 +17,8 @@ import { OTHER_BUCKET, SETTINGS } from "./library-helpers.js";
 import { BOTH, READ, librarySetup } from "./library-rest.js";
 import { authorizeAndGetToken, hiddenField, mcpCall, registerClient } from "./oauth-harness.js";
 
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
 const SERVER = "https://multix.example";
 // biome-ignore lint/suspicious/noExplicitAny: JSON of three clients, compared as data
 type Json = any;
@@ -106,7 +108,7 @@ async function fixtures() {
     cwd: dir,
     command: "elevenlabs tts",
     provider: "elevenlabs",
-    outputs: [{ path: "synced.mp3", bytes: 6 }],
+    outputs: [{ path: "synced.mp3", bytes: 6, sha256: sha256("SPEECH") }],
   };
   fs.writeFileSync(process.env.MULTIX_HISTORY_FILE, `${JSON.stringify(entry)}\n`);
   expect((await cli("sync", "run")).data.files).toHaveLength(1);
@@ -115,7 +117,7 @@ async function fixtures() {
   const file = {
     name: "uploaded.pdf",
     bytes: content.length,
-    sha256: createHash("sha256").update(content).digest("hex"),
+    sha256: sha256(content),
   };
   const started = await mcp("multix_library_manage", { action: "start_upload", ...file });
   const { id, send } = started.data;
