@@ -8,6 +8,7 @@
  *   POST /dashboard/library/folders   create, change or remove a folder
  *   POST /dashboard/library/projects  create, rename or remove a project
  *   POST /dashboard/library/collections  the same for a collection, and its filters
+ *   POST /dashboard/library/costs/…   see library-costs-dashboard.ts
  *   POST /dashboard/library/shares    make or revoke a public link
  *   POST /dashboard/library/trash, …/cleanup  see library-trash-routes.ts
  *
@@ -29,6 +30,7 @@ import { SHARES_PATH } from "../pages/library-shares.js";
 import { CLEANUP_PATH, TRASH_PATH } from "../pages/library-trash.js";
 import type { NoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences } from "../pages/preferences.js";
+import { COST_POSTS, costsResponse } from "./library-costs-dashboard.js";
 import { type Post, backOf, logTo, savedAt } from "./library-dashboard-forms.js";
 import { libraryResponse, sharesResponse } from "./library-dashboard-routes.js";
 import { cleanupPost, trashPost } from "./library-trash-routes.js";
@@ -269,6 +271,13 @@ const POSTS: Record<string, Post> = {
   [`${LIBRARY_PATH}/folders`]: folders,
   [`${LIBRARY_PATH}/projects`]: projects,
   [`${LIBRARY_PATH}/collections`]: collections,
+  ...Object.fromEntries(
+    Object.entries(COST_POSTS).map(([path, change]): [string, Post] => [
+      path,
+      (ctx, deps, _request, { account }, form) =>
+        change(libraryServiceFor(ctx, deps, account.id), form, logTo(ctx, deps, account.id)),
+    ]),
+  ),
   [SHARES_PATH]: shares,
   [TRASH_PATH]: trashPost,
   [CLEANUP_PATH]: cleanupPost,
@@ -294,6 +303,9 @@ export async function handleLibraryPost(
     if (wantsJson(request)) {
       const { lang } = resolvePreferences(request).prefs;
       return json(error.status, { error: messagesFor(lang).library.problems[error.code] });
+    }
+    if (Object.hasOwn(COST_POSTS, pathname)) {
+      return costsResponse(ctx, deps, request, signedIn, error.code);
     }
     const query = form ? backOf(form) : readQuery(new URLSearchParams());
     return libraryResponse(ctx, deps, request, signedIn, query, { code: error.code });

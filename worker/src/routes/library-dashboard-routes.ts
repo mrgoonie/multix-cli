@@ -9,6 +9,7 @@
  *   GET  /dashboard/library/shares         the public links
  *   GET  /dashboard/library/trash, …/cleanup  see library-trash-routes.ts
  *   GET  /dashboard/library/compare?a=&b=  two files or versions side by side
+ *   GET  /dashboard/library/costs          what files cost (library-costs-dashboard.ts)
  *
  * Same service and error codes as /api/v1/library; the page says what a code
  * means in the visitor's language. Changes are in library-dashboard-posts.ts.
@@ -21,6 +22,7 @@ import { type LibraryService, libraryServiceFor } from "../library/library-servi
 import { CLIENT_ASSET_PATH, VIEWER_FRAME_PATH } from "../pages/client-assets.js";
 import { COMPARE_PATH, comparePage, historyPage } from "../pages/history-pages.js";
 import { messagesFor } from "../pages/i18n.js";
+import { COSTS_PATH } from "../pages/library-costs-page.js";
 import { detailHtml } from "../pages/library-detail.js";
 import type { LibraryPlaces } from "../pages/library-groups.js";
 import { type LibraryPageView, itemsPart, libraryPage } from "../pages/library-page.js";
@@ -30,6 +32,7 @@ import { CLEANUP_PATH, TRASH_PATH } from "../pages/library-trash.js";
 import { withPreferenceCookies } from "../pages/preferences.js";
 import { type UsageNotice, usageShell } from "../pages/usage-shell.js";
 import { logEvent } from "../redaction.js";
+import { costsResponse } from "./library-costs-dashboard.js";
 import { previewResponse } from "./library-preview.js";
 import { cleanupResponse, trashResponse } from "./library-trash-routes.js";
 import { usagePageContext } from "./usage-dashboard-routes.js";
@@ -37,7 +40,7 @@ import { usagePageContext } from "./usage-dashboard-routes.js";
 const FILE_RE = /^\/dashboard\/library\/([^/]+)\/(open|preview|history)$/;
 
 export function isLibraryGet(pathname: string): boolean {
-  const pages = [LIBRARY_PATH, COMPARE_PATH, SHARES_PATH, TRASH_PATH, CLEANUP_PATH];
+  const pages = [LIBRARY_PATH, COMPARE_PATH, SHARES_PATH, TRASH_PATH, CLEANUP_PATH, COSTS_PATH];
   return pages.includes(pathname) || FILE_RE.test(pathname);
 }
 
@@ -177,16 +180,20 @@ async function historyResponse(
 ): Promise<Response> {
   const { page, resolved } = await usagePageContext(ctx, request, signedIn);
   const params = new URL(request.url).searchParams;
-  const { lineage } = libraryServiceFor(ctx, deps, signedIn.account.id);
+  const { lineage, costs } = libraryServiceFor(ctx, deps, signedIn.account.id);
   try {
     let body: string;
     if (id) {
       const version = params.get("version") ?? undefined;
-      const [graph, versions] = await Promise.all([
+      const [graph, versions, cost] = await Promise.all([
         lineage.graph(id, { version }),
         lineage.versions(id),
+        // The history itself does not depend on the usage records.
+        costs
+          .ofFile(id, { version })
+          .catch(() => null),
       ]);
-      body = historyPage(page, { graph, versions });
+      body = historyPage(page, { graph, versions, cost });
     } else {
       const [a, b] = [params.get("a")?.trim(), params.get("b")?.trim()];
       body = comparePage(page, await lineage.compare({ a, b }));
@@ -228,6 +235,7 @@ export async function handleLibraryGet(
   const { pathname, searchParams } = new URL(request.url);
   const [, id, action] = FILE_RE.exec(pathname) ?? [];
   const query = readQuery(searchParams);
+  if (pathname === COSTS_PATH) return costsResponse(ctx, deps, request, signedIn);
   if (pathname === COMPARE_PATH || action === "history") {
     return historyResponse(ctx, deps, request, signedIn, id);
   }

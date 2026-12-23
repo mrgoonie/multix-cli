@@ -20312,6 +20312,340 @@
           ]
         },
         {
+          "command": "library costs",
+          "description": "Show what the files of a period cost by project, asset, media_type, provider or model, or what one file cost to make",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--by",
+              "flags": "--by <group>",
+              "description": "asset, project, media_type, provider or model (default project)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "First UTC date (default: 30 days ago)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Last UTC date (default: now)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows, 1-100 (default 50); the rest is added up",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "With a file: this version of it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library unused",
+          "description": "List files with no use on record; deletes nothing",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--days",
+              "flags": "--days <n>",
+              "description": "Without a use for this many days, 1-400 (default 30)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Files listed, largest first, 1-100 (default 50)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library storage-rate",
+          "description": "Set what a GB costs per month in the connected bucket; default: the list price",
+          "positionals": [
+            {
+              "name": "usd",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library alerts list",
+          "description": "Show the alerts and where they stand",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library alerts create",
+          "description": "Create an alert",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--metric",
+              "flags": "--metric <metric>",
+              "description": "spend_usd, unknown_runs, storage_bytes, storage_usd (a month) or unused_bytes",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--threshold",
+              "flags": "--threshold <n>",
+              "description": "The alert is passed from this value on",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--days",
+              "flags": "--days <n>",
+              "description": "1-400 (default 30)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library alerts update",
+          "description": "Change an alert",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--name",
+              "flags": "--name <name>",
+              "description": "New name",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--metric",
+              "flags": "--metric <metric>",
+              "description": "spend_usd, unknown_runs, storage_bytes, storage_usd (a month) or unused_bytes",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--threshold",
+              "flags": "--threshold <n>",
+              "description": "New limit",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--days",
+              "flags": "--days <n>",
+              "description": "1-400 (default 30)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project; none: everything",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library alerts delete",
+          "description": "Delete an alert",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
           "command": "library shares list",
           "description": "Show the public links; the links themselves are never shown again",
           "positionals": [],

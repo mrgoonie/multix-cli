@@ -472,6 +472,86 @@ toàn sau khi mất kết nối, hãy dùng [idempotency key](/vi/guides/rest-ap
 nó tìm job mà yêu cầu đó đã khởi chạy, đang chạy hay đã xong, và không xét các lần
 chạy khác.
 
+## File của bạn tốn bao nhiêu
+
+Mở **Thư viện → Chi phí** trong Dashboard, hoặc hỏi từ terminal, qua REST hay MCP. Số
+tiền lấy từ [bản ghi sử dụng](/vi/guides/usage-and-budgets/#chi-phí-được-tính-thế-nào)
+của chính các lần chạy đó: thư viện chỉ đọc lại và không tính thêm khoản nào.
+
+```bash
+multix library costs                              # 30 ngày qua, theo dự án
+multix library costs --by model --from 2026-12-01 # hoặc asset, media_type, provider
+multix library costs med_…                        # tạo một file tốn bao nhiêu
+```
+
+Một khoảng thời gian dài tối đa 400 ngày. Mọi số tiền tính bằng đô la Mỹ.
+
+- **Mỗi lần chạy chỉ tính một lần.** Chi phí được chia đều cho các file mà lần chạy tạo
+  ra: lần chạy $1 có bốn file thì mỗi file $0.25, và tổng vẫn là $1 dù bạn dùng lại
+  bao nhiêu lần. Lần thử hỏng đã bị tính tiền cũng nằm trong chi phí của kết quả.
+- **Tiền dùng vào việc gì** được tách riêng: tạo media (`generation`), chỉnh sửa
+  (`editing`), mô tả hoặc chép lời (`enrichment`) và `other`.
+- **Số tiền đến từ đâu** được ghi kèm: hóa đơn của nhà cung cấp, hoặc bảng giá với
+  phiên bản và ngày. `status` là `settled` (nhà cung cấp đã báo), `estimated`,
+  `mixed`, `partial` hoặc `unknown`.
+- **Không biết thì ghi là không biết.** Lần chạy không rõ giá được đếm trong
+  `unknown_runs` và không bao giờ tính là $0. Khi không biết gì cả, `known_usd` là
+  `null`.
+- **Khoản chi không ra file** cũng được liệt kê: lần chạy không tạo file nào, và kết quả
+  không có trong thư viện.
+- **Lịch sử thiếu thì nói là thiếu.** `coverage` cho biết các lần chạy được ghi từ khi
+  nào và bao nhiêu file có lần chạy không được ghi, như file tạo trước đó hoặc
+  file tải lên. Khi đó chi phí thật cao hơn số hiển thị.
+
+Trang của một file cho biết file đó tốn bao nhiêu, và ghi riêng các file nguồn tốn bao
+nhiêu. Nhiều file có thể chung một nguồn, nên đừng cộng các tổng này lại: hãy dùng
+báo cáo.
+
+### Lưu trữ tốn bao nhiêu
+
+Bucket do nhà cung cấp của nó tính tiền, không qua multix, nên chi phí lưu trữ là ước
+tính và không bao giờ cộng vào khoản chi: số byte trong thư viện nhân với giá mỗi GB
+(10^9 byte) mỗi tháng. Với Cloudflare R2, giá là giá niêm yết của lưu trữ tiêu chuẩn,
+$0.0185, chưa trừ phần miễn phí và chưa gồm giá request. Với bucket khác, giá là không
+biết cho đến khi bạn nhập:
+
+```bash
+multix library storage-rate 0.023     # USD mỗi GB mỗi tháng
+multix library storage-rate default   # dùng lại giá niêm yết, nếu có
+```
+
+### Tìm file không ai dùng
+
+`multix library unused --days 90` liệt kê các file không được mở, tải về, dùng trong
+lần chạy hay tạo ra trong thời gian đó, file lớn nhất trước. Lệnh không xóa gì cả.
+
+File chỉ có trong danh sách khi multix có thể thấy mọi lần dùng trong suốt thời gian
+đó, cộng 7 ngày mà một liên kết cũ còn mở được. Nếu không, file chỉ được đếm trong
+`not_known`:
+
+| Lý do | Ý nghĩa |
+|---|---|
+| `too_new` | File chưa có mặt trong suốt thời gian đó. |
+| `not_watched` | Một phần thời gian đó chưa ghi lại các lần dùng. |
+| `public` | Bucket mở công khai trên web, nên có lần dùng không đi qua multix. |
+| `disconnected` | Bucket không còn được kết nối. |
+
+### Nhận báo khi vượt mức
+
+Mỗi cảnh báo theo dõi một con số: `spend_usd`, `unknown_runs`, `storage_bytes`,
+`storage_usd` (mỗi tháng) hoặc `unused_bytes`, cho mọi thứ hoặc một dự án.
+
+```bash
+multix library alerts create "Client A" --metric spend_usd --threshold 20 --days 30 --project prj_…
+multix library alerts                 # tình trạng từng cảnh báo
+```
+
+Cảnh báo đã vượt mức hiện trên trang Chi phí và được ghi một lần vào hoạt động của tài
+khoản. Server kiểm tra mỗi giờ khi có lần chạy được ghi, và mỗi ngày nếu không. Cảnh báo
+không bao giờ dừng một lần chạy: muốn vậy, hãy đặt
+[ngân sách](/vi/guides/usage-and-budgets/#ngân-sách). Khi một con số không biết được,
+cảnh báo nói rõ như vậy thay vì im lặng. Một tài khoản có tối đa 50 cảnh báo.
+
 ## Chia sẻ file bằng liên kết công khai
 
 File của bạn là riêng tư. Để cho người không có tài khoản xem một vài file, hãy tạo
@@ -646,8 +726,10 @@ file, `library:write` để tải lên, gắn
 nhãn, sắp xếp file, dùng thùng rác hoặc bắt đầu quét, `library:share` để tạo
 [liên kết công khai](#chia-sẻ-file-bằng-liên-kết-công-khai), và `library:purge` để
 [xóa hẳn file](#xóa-hẳn-file). Dùng file của thư viện trong một lượt chạy cần
-`jobs` và `library:read`. Tạo lại một file cần `library:read`, `library:write` và `jobs`. Các scope này không được tick sẵn, và key tạo
-trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ thấy file của mình.
+`jobs` và `library:read`. Tạo lại một file cần `library:read`, `library:write` và `jobs`.
+Báo cáo chi phí và tình trạng cảnh báo cần `library:read` và `usage`. Các scope này
+không được tick sẵn, và key tạo trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ
+thấy file của mình.
 
 ## Tắt thư viện
 

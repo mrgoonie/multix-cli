@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { COSTS_EN } from "./i18n-costs-en.js";
 import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
 import { ROUTES_EN } from "./i18n-routes.js";
@@ -441,6 +442,7 @@ export const EN = {
   library: LIBRARY_EN,
   run: RUN_EN,
   history: HISTORY_EN,
+  costs: COSTS_EN,
   share: SHARE_EN,
   trash: TRASH_EN,
   routes: ROUTES_EN,
@@ -455,6 +457,8 @@ export const EN = {
     "debug-off": "Debug capture is off and kept logs were deleted.",
     adjusted: "Adjustment added.",
     "library-added": "File added to your library.",
+    "cost-alert-saved": "Alert created.",
+    "cost-alert-deleted": "Alert deleted.",
     "library-saved": "Saved.",
     "library-not-reused": "There was no equal earlier result to give you, so this is a new run.",
     "folder-saved": "Folder saved.",

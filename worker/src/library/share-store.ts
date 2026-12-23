@@ -55,6 +55,11 @@ const SELECT =
   "SELECT s.*, (SELECT count(*) FROM share_items i WHERE i.share_id = s.id) AS files FROM shares s";
 /** Works now; takes the present time once. */
 const ACTIVE = "s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > ?)";
+/** Files a working link shows, with `now` twice as parameters; see ShareStore.showing. */
+export const SHARED_FILES = `SELECT i.asset_id FROM share_items i JOIN shares s ON s.id = i.share_id
+    WHERE ${ACTIVE}
+  UNION SELECT c.asset_id FROM collection_assets c JOIN shares s ON s.collection_id = c.collection_id
+    WHERE s.pinned = 0 AND ${ACTIVE}`;
 /** The files of a pinned link that are still in the library, in the version it was made with. */
 const FROM_ITEMS = `FROM share_items i JOIN assets a ON a.id = i.asset_id AND a.trashed_at IS NULL
   JOIN asset_versions v ON v.asset_id = a.id AND v.version = ifnull(i.version, a.current_version)

@@ -89,6 +89,11 @@ vẫn chạy và được ghi lại khi kết thúc, không kèm dự án và cl
 Dự báo giả định bạn tiếp tục chi tiêu với cùng tốc độ tới cuối kỳ. Đó không phải
 hóa đơn.
 
+Ngân sách chặn hoặc cảnh báo job mới. Để được báo khi khoản chi, dung lượng lưu trữ hay số
+lượt chưa rõ chi phí vượt một mức mà không dừng gì cả, hãy đặt
+[cảnh báo của thư viện](/vi/guides/media-library/#nhận-báo-khi-vượt-mức). Thư viện cũng
+cho biết [mỗi file tốn bao nhiêu](/vi/guides/media-library/#file-của-bạn-tốn-bao-nhiêu).
+
 ## Dự án và client
 
 Truyền `project` cho `multix_run` hoặc `POST /jobs` (1 đến 64 chữ cái, chữ số,

@@ -29,7 +29,8 @@
  *   POST /library/uploads/{id}/finish   add the file that was sent to the library
  *
  * lineage-api-handlers.ts has the routes about versions, origins and reruns,
- * trash-api-handlers.ts those about the trash, cleanups and duplicates.
+ * library-cost-handlers.ts those about costs, trash-api-handlers.ts those about
+ * the trash, cleanups and duplicates.
  */
 
 import { json } from "../http-responses.js";
@@ -37,6 +38,7 @@ import { editTarget } from "../library/library-organiser.js";
 import type { LibraryService } from "../library/library-service.js";
 import { type ApiCaller, logActivity } from "./account-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
+import { routeLibraryCosts } from "./library-cost-handlers.js";
 import { type RunContext, routeLineage } from "./lineage-api-handlers.js";
 import { routeTrash } from "./trash-api-handlers.js";
 
@@ -153,6 +155,7 @@ export async function routeLibrary(
   const [collection, id, action] = parts;
   const answer =
     (await routeLineage(library, caller, request, parts, query(url), runs)) ??
+    (await routeLibraryCosts(library, caller, request, parts, query(url))) ??
     (await routeTrash(library, caller, request, parts, query(url)));
   if (answer) return answer;
   if (!collection) {

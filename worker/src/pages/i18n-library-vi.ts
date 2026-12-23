@@ -225,6 +225,7 @@ export const LIBRARY_VI: LibraryMessages = {
     collection_not_found: "Bộ sưu tập này không còn nữa.",
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
     version_not_found: "File này không có phiên bản đó.",
+    alert_not_found: "Cảnh báo này không còn tồn tại.",
     share_not_found: "Liên kết công khai này không còn nữa.",
     share_empty:
       "Bộ sưu tập này chưa có tệp nào. Hãy thêm tệp, hoặc cho liên kết hiển thị cả tệp bạn thêm sau.",

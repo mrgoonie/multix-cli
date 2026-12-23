@@ -243,6 +243,7 @@ export const LIBRARY_EN = {
     collection_not_found: "This collection no longer exists.",
     wrong_collection_kind: "Files join this collection by its filters, not by hand.",
     version_not_found: "This file has no such version.",
+    alert_not_found: "This alert no longer exists.",
     share_not_found: "This public link no longer exists.",
     share_empty:
       "This collection has no files yet. Add some, or let the link show files you add later.",

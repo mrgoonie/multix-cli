@@ -17,6 +17,7 @@ export const LIBRARY_ERRORS = {
   collection_not_found: 404,
   run_not_found: 404,
   version_not_found: 404,
+  alert_not_found: 404,
   share_not_found: 404,
   /** A link that keeps today's files of a collection needs at least one. */
   share_empty: 409,

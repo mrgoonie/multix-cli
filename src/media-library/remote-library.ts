@@ -9,6 +9,7 @@ import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
 import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
+import { RemoteCosts } from "./remote-costs.js";
 import { RemoteLineage } from "./remote-lineage.js";
 import { RemoteSharing } from "./remote-sharing.js";
 import { RemoteTrash } from "./remote-trash.js";
@@ -200,6 +201,11 @@ function toLibraryError(error: unknown): unknown {
 export class RemoteLibrary {
   /** How files were made, and making one again. */
   readonly lineage = new RemoteLineage(
+    (path, options) => this.call(path, options),
+    (id, version) => this.filePath(id, version),
+  );
+  /** What files cost and take up. */
+  readonly costs = new RemoteCosts(
     (path, options) => this.call(path, options),
     (id, version) => this.filePath(id, version),
   );

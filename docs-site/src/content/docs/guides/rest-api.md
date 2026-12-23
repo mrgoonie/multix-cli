@@ -172,6 +172,12 @@ All paths are relative to `/api/v1`.
 | `GET` `POST` | `/library/uploads/{id}` | State of an upload; a new link to continue it. |
 | `POST` | `/library/uploads/{id}/finish` | Check the file in the bucket and add it. Safe to repeat. |
 | `GET` `POST` | `/library/backfill` | Progress of the last scan for older files; start one or continue it (`{ "dry_run"?, "directories"? }`). |
+| `GET` | `/library/costs` | [What files cost](/guides/media-library/#what-your-files-cost) in a period: `by` (`project`, `asset`, `media_type`, `provider`, `model`), `from`, `to`, `project`, `limit`. Needs `library:read` and `usage`. |
+| `GET` | `/library/assets/{id}/costs` | What one file cost to make, and apart from it what its sources cost (`version`). |
+| `GET` | `/library/costs/unused` | Files [without a use on record](/guides/media-library/#find-files-nobody-uses) for `days` (default 30), and how many cannot be told. |
+| `GET` `POST` | `/library/cost-alerts` | Your [alerts](/guides/media-library/#get-told-about-a-limit) and where they stand (also needs `usage`); create one (`name`, `metric`, `threshold`, `days`, `project_id`). |
+| `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Change an alert; delete it. |
+| `PUT` | `/library/storage-rate` | What a GB costs per month in the connected bucket (`usd_per_gb_month`; `null` for the list price). |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
 | `POST` | `/events/subscriptions` | Subscribe a callback URL to job events; returns the signing secret once. |
@@ -627,11 +633,11 @@ submitted values:
 | `409` | `limit_reached` | The account already has 10 active event subscriptions. |
 | `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, a workflow authorization names a revision or digest the skill does not serve, or an idempotency key was used for another workflow run. |
 | `409` | `storage_not_configured` | The [media library](/guides/media-library/) needs output storage and none is set up. |
-| `404` | `folder_not_found`, `project_not_found`, `collection_not_found` | Unknown media library folder, project or collection, or one of another account. |
+| `404` | `folder_not_found`, `project_not_found`, `collection_not_found`, `alert_not_found` | Unknown media library folder, project, collection or cost alert, or one of another account. |
 | `409` | `name_taken` | Another media library folder in the same place, project or collection has this name. |
 | `409` | `folder_cycle` | A folder cannot be moved into itself or a folder inside it. |
 | `409` | `wrong_collection_kind` | Files cannot be added to a smart collection by hand, and only a smart collection has a filter. |
-| `409` | `limit_reached`, `too_many_tags` | The media library has 500 folders, projects or collections, or the file would have more than 30 tags. |
+| `409` | `limit_reached`, `too_many_tags` | The media library has 500 folders, projects or collections or 50 cost alerts, or the file would have more than 30 tags. |
 | `409` | `storage_disconnected` | The library file is in a bucket that is no longer the connected one. |
 | `409` | `rerun_blocked` | A [problem of the preview](/guides/media-library/#make-a-file-again) is not settled. Nothing was started. |
 | `409` | `idempotency_conflict` | The idempotency key was used for another request. Use a new key. |

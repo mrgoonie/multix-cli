@@ -202,6 +202,33 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async recordReuse(...a: Parameters<LibraryCore["api"]["recordReuse"]>) {
     return this.library().api.recordReuse(...a);
   }
+  async costFiles(...a: Parameters<LibraryCore["api"]["costFiles"]>) {
+    return this.library().api.costFiles(...a);
+  }
+  async costStoredRuns(...a: Parameters<LibraryCore["api"]["costStoredRuns"]>) {
+    return this.library().api.costStoredRuns(...a);
+  }
+  async costStorage(...a: Parameters<LibraryCore["api"]["costStorage"]>) {
+    return this.library().api.costStorage(...a);
+  }
+  async costUnused(...a: Parameters<LibraryCore["api"]["costUnused"]>) {
+    return this.library().api.costUnused(...a);
+  }
+  async saveStorageRate(...a: Parameters<LibraryCore["api"]["saveStorageRate"]>) {
+    return this.library().api.saveStorageRate(...a);
+  }
+  async costAlerts(...a: Parameters<LibraryCore["api"]["costAlerts"]>) {
+    return this.library().api.costAlerts(...a);
+  }
+  async saveCostAlert(...a: Parameters<LibraryCore["api"]["saveCostAlert"]>) {
+    return this.library().api.saveCostAlert(...a);
+  }
+  async removeCostAlert(...a: Parameters<LibraryCore["api"]["removeCostAlert"]>) {
+    return this.library().api.removeCostAlert(...a);
+  }
+  async noteCostAlert(...a: Parameters<LibraryCore["api"]["noteCostAlert"]>) {
+    return this.library().api.noteCostAlert(...a);
+  }
   async shares() {
     return this.library().api.shares();
   }

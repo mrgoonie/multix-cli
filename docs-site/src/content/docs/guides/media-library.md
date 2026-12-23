@@ -177,6 +177,7 @@ Two facts can be unknown, and multix never guesses them:
 
 - **Cost** is what the whole run cost when it ended, so files of one run show the
   same amount. When the price is not known the file says unknown, never $0.
+  [What your files cost](#what-your-files-cost) splits it between them.
 - **Last opened** is set when a file is opened, downloaded or used in a run through multix. A file
   without it may still be in use somewhere, for example through an older link.
 
@@ -473,6 +474,85 @@ Results are never shared between accounts. To retry a request safely after a los
 connection, use an [idempotency key](/guides/rest-api/#run-a-job-and-poll-it) instead: it finds the job
 that request started, running or finished, and does not look at other runs.
 
+## What your files cost
+
+Open **Library → Costs** in the Dashboard, or ask from a terminal, over REST or MCP.
+The amounts come from the [usage records](/guides/usage-and-budgets/#how-costs-are-counted)
+of the same runs: the library reads them and charges nothing itself.
+
+```bash
+multix library costs                              # last 30 days, by project
+multix library costs --by model --from 2026-12-01 # or asset, media_type, provider
+multix library costs med_…                        # what one file cost to make
+```
+
+A period can be up to 400 days long. Every amount is in US dollars.
+
+- **A run is counted once.** Its cost is split evenly between the files it made, so a
+  $1 run with four files gives each $0.25, and the total stays $1 however often you
+  reuse them. A failed try that was charged is part of what the result cost.
+- **What the money was for** is kept apart: making media (`generation`), changing it
+  (`editing`), describing or transcribing it (`enrichment`) and `other`.
+- **Where an amount comes from** is shown with it: the provider's own bill, or a price
+  list with its version and date. `status` is `settled` (the provider reported it),
+  `estimated`, `mixed`, `partial` or `unknown`.
+- **Unknown stays unknown.** A run without a known price is counted in
+  `unknown_runs` and never as $0. When nothing is known, `known_usd` is `null`.
+- **Spending without a file** is listed too: runs that made none, and outputs that are
+  not in the library.
+- **A partial history says so.** `coverage` tells since when runs are on record and
+  how many files have a run that is not, such as files made before then or
+  uploads. The real cost is then higher than shown.
+
+The page of a file shows what the file cost, and separately what the files it was
+made from cost. Files can share a source, so do not add up these totals: use the
+report for that.
+
+### What storage costs
+
+Your bucket is billed by its provider, not through multix, so storage is an estimate
+that is never added to spending: the bytes in the library times a price per GB (10^9
+bytes) and month. For Cloudflare R2 the price is the standard storage list price of
+$0.0185, without the free amount or the price of requests. For another bucket it is
+unknown until you give it:
+
+```bash
+multix library storage-rate 0.023     # USD per GB and month
+multix library storage-rate default   # the list price again, where there is one
+```
+
+### Find files nobody uses
+
+`multix library unused --days 90` lists files that were not opened, downloaded,
+used in a run or made in that time, largest first. It deletes nothing.
+
+A file is on the list only when multix could have seen a use for the whole time, plus
+the 7 days that an earlier link can stay open. Otherwise it is only counted under
+`not_known`:
+
+| Reason | Meaning |
+|---|---|
+| `too_new` | The file was not there for the whole time. |
+| `not_watched` | Uses were not on record yet for a part of it. |
+| `public` | The bucket is open to the web, so a use may not pass through multix. |
+| `disconnected` | The bucket is no longer connected. |
+
+### Get told about a limit
+
+An alert watches one number: `spend_usd`, `unknown_runs`, `storage_bytes`,
+`storage_usd` (a month) or `unused_bytes`, for everything or one project.
+
+```bash
+multix library alerts create "Client A" --metric spend_usd --threshold 20 --days 30 --project prj_…
+multix library alerts                 # where each one stands
+```
+
+An alert that is passed shows on the Costs page and is written once to the account
+activity. The server looks every hour while runs are recorded, and daily otherwise. An
+alert never stops a run: to do that, set a [budget](/guides/usage-and-budgets/#budgets).
+When a number is not known, the alert says so instead of staying quiet. An account can
+have 50 alerts.
+
 ## Share files with a public link
 
 Your files are private. To show some of them to a person without an account, make a
@@ -644,7 +724,8 @@ and open files, `library:write` to upload,
 label and sort files, use the trash or start a scan, `library:share` to make
 [public links](#share-files-with-a-public-link), and `library:purge` to
 [delete files for good](#delete-files-for-good). Using library files in a run needs `jobs`
-and `library:read`; making a file again also needs `library:write`. None is ticked
+and `library:read`; making a file again also needs `library:write`. The cost
+report and the state of the alerts need `library:read` and `usage`. None is ticked
 by default, and keys created earlier do not have them: create a new key. Each
 account sees only its own files.
 

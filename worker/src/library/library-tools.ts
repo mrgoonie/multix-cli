@@ -2,8 +2,8 @@
  * MCP tools of the media library, over the same service as /api/v1/library:
  * `multix_library` reads, `multix_library_manage` adds files and
  * `multix_library_organize` sorts and labels them (jobs/rerun-tool.ts makes
- * one again); share-tool.ts has `multix_library_share` and trash-tool.ts
- * `multix_library_trash`. Failures carry
+ * one again); cost-tools.ts tells what they cost, share-tool.ts has
+ * `multix_library_share` and trash-tool.ts `multix_library_trash`. Failures carry
  * the service's own error code (mcp-server.ts).
  */
 
@@ -12,6 +12,8 @@ import { z } from "zod";
 import { TASKS } from "../../../src/capabilities/capability-types.js";
 import type { RunToolFn } from "../jobs/job-tools.js";
 import { toolInput } from "../jobs/tool-input-schema.js";
+import { MAX_COST_DAYS } from "./cost-input.js";
+import { ALERT_METRICS } from "./cost-types.js";
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE } from "./library-index.js";
 import { MAX_EDIT_FILES, editTarget } from "./library-organiser.js";
 import type { LibraryService } from "./library-service.js";
@@ -68,6 +70,9 @@ const ORGANIZE_ACTIONS = [
   "create_collection",
   "update_collection",
   "delete_collection",
+  "set_cost_alert",
+  "delete_cost_alert",
+  "set_storage_rate",
 ] as const;
 
 export function registerLibraryTools(
@@ -264,7 +269,7 @@ export function registerLibraryTools(
     {
       title: "Organize the multix media library",
       description:
-        "Label and sort files in your media library. Files are never deleted, moved in the bucket or changed, and their ids and refs stay the same. edit: apply `changes` to every file in `ids`; the answer has one result per file, so repeat it only for those with ok = false. Folders, projects and collections are only labels: deleting one never deletes files. A file is in one folder and one project, and in any number of collections. What is in a deleted folder moves one level up. create_collection with `filter` makes a smart collection that matching files join by themselves; without it, add files with edit and add_to_collections. List them with multix_library.",
+        "Label and sort files in your media library. Files are never deleted, moved in the bucket or changed, and their ids and refs stay the same. edit: apply `changes` to every file in `ids`; the answer has one result per file, so repeat it only for those with ok = false. Folders, projects and collections are only labels: deleting one never deletes files. A file is in one folder and one project, and in any number of collections. What is in a deleted folder moves one level up. create_collection with `filter` makes a smart collection that matching files join by themselves; without it, add files with edit and add_to_collections. List them with multix_library. set_cost_alert: a limit that tells when it is passed (name, metric, threshold, days; alert_id changes an existing one); it never stops a run. set_storage_rate: what a gigabyte costs per month in the connected bucket, for the estimates of multix_library_costs; take the number from the user or the provider's price page.",
       inputSchema: toolInput({
         action: z.enum(ORGANIZE_ACTIONS),
         ids: z
@@ -308,7 +313,13 @@ export function registerLibraryTools(
           .optional()
           .describe("edit: what to change; everything left out stays as it is"),
         folder_id: z.string().max(64).optional().describe("rename, move, delete_folder"),
-        project_id: z.string().max(64).optional().describe("rename, delete_project"),
+        project_id: z
+          .string()
+          .max(64)
+          .optional()
+          .describe(
+            "rename, delete_project; set_cost_alert: only this project (none = everything)",
+          ),
         collection_id: z.string().max(64).optional().describe("update, delete_collection"),
         name: z.string().max(200).optional().describe("create, rename, update_collection"),
         parent_id: z
@@ -322,6 +333,22 @@ export function registerLibraryTools(
           .describe(
             `create, update_collection: the filters of multix_library list: ${FILTER_FIELDS.filter((name) => name !== "collection_id").join(", ")}`,
           ),
+        alert_id: z.string().max(64).optional().describe("set, delete_cost_alert"),
+        metric: z
+          .enum(ALERT_METRICS)
+          .optional()
+          .describe(
+            "set_cost_alert: spend_usd, unknown_runs (of the last `days`), storage_bytes, storage_usd (a month), unused_bytes (without use for `days`)",
+          ),
+        threshold: z.number().positive().optional().describe("set_cost_alert"),
+        days: z.number().int().min(1).max(MAX_COST_DAYS).optional().describe("set_cost_alert"),
+        usd_per_gb_month: z
+          .number()
+          .min(0)
+          .max(100)
+          .nullable()
+          .optional()
+          .describe("set_storage_rate; null = the provider's list price"),
       }),
       annotations: {
         readOnlyHint: false,
@@ -340,6 +367,9 @@ export function registerLibraryTools(
       name,
       parent_id,
       filter,
+      alert_id,
+      usd_per_gb_month,
+      ...limits
     }) =>
       runTool("multix_library_organize", { action }, async () => {
         const { organise } = library;
@@ -398,6 +428,22 @@ export function registerLibraryTools(
             const collection = await organise.deleteCollection(collection_id);
             await record("library.collection_deleted", collection.id);
             return { deleted: true, collection };
+          }
+          case "set_cost_alert": {
+            const fields = { name, project_id, ...limits };
+            const alert = await library.watch.saveAlert(alert_id ?? null, fields);
+            await record(`library.cost_alert_${alert_id ? "changed" : "created"}`, alert.id);
+            return alert;
+          }
+          case "delete_cost_alert": {
+            const deleted = await library.watch.deleteAlert(alert_id);
+            await record("library.cost_alert_deleted", deleted.id);
+            return deleted;
+          }
+          case "set_storage_rate": {
+            const rate = await library.watch.setStorageRate({ usd_per_gb_month });
+            await record("library.storage_rate_set", rate.bucket);
+            return { ...rate };
           }
         }
       }),

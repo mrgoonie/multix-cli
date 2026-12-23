@@ -172,6 +172,12 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` `POST` | `/library/uploads/{id}` | Trạng thái của một lần tải lên; một liên kết mới để tiếp tục. |
 | `POST` | `/library/uploads/{id}/finish` | Kiểm tra file trong bucket rồi thêm vào thư viện. Lặp lại không sao. |
 | `GET` `POST` | `/library/backfill` | Tiến độ lần quét file cũ gần nhất; bắt đầu hoặc chạy tiếp (`{ "dry_run"?, "directories"? }`). |
+| `GET` | `/library/costs` | [Chi phí của file](/vi/guides/media-library/#file-của-bạn-tốn-bao-nhiêu) trong một khoảng thời gian: `by` (`project`, `asset`, `media_type`, `provider`, `model`), `from`, `to`, `project`, `limit`. Cần `library:read` và `usage`. |
+| `GET` | `/library/assets/{id}/costs` | Tạo một file tốn bao nhiêu, và tách riêng các file nguồn tốn bao nhiêu (`version`). |
+| `GET` | `/library/costs/unused` | Các file [không có lần dùng nào được ghi](/vi/guides/media-library/#tìm-file-không-ai-dùng) trong `days` ngày (mặc định 30), và số file không xác định được. |
+| `GET` `POST` | `/library/cost-alerts` | Các [cảnh báo](/vi/guides/media-library/#nhận-báo-khi-vượt-mức) và tình trạng của chúng (cần thêm `usage`); tạo cảnh báo (`name`, `metric`, `threshold`, `days`, `project_id`). |
+| `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Sửa một cảnh báo; xóa cảnh báo. |
+| `PUT` | `/library/storage-rate` | Giá mỗi GB mỗi tháng trong bucket đang kết nối (`usd_per_gb_month`; `null` là giá niêm yết). |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
 | `POST` | `/events/subscriptions` | Đăng ký một callback URL nhận sự kiện job; trả về secret ký một lần duy nhất. |
@@ -622,12 +628,12 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `413` | `payload_too_large` | Body lớn hơn 64 KiB (khoảng 11 MiB với `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body không gửi dưới dạng `application/json`. |
 | `409` | `limit_reached` | Tài khoản đã có 10 subscription sự kiện đang hoạt động. |
+| `404` | `folder_not_found`, `project_not_found`, `collection_not_found`, `alert_not_found` | Không có thư mục, dự án, bộ sưu tập hay cảnh báo chi phí này trong thư viện media, hoặc của tài khoản khác. |
 | `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, quyền workflow nêu revision hay digest mà skill không phục vụ, hoặc idempotency key đã dùng cho một lần chạy workflow khác. |
-| `404` | `folder_not_found`, `project_not_found`, `collection_not_found` | Không có thư mục, dự án hay bộ sưu tập này trong thư viện media, hoặc của tài khoản khác. |
 | `409` | `name_taken` | Một thư mục khác ở cùng chỗ, dự án hay bộ sưu tập khác trong thư viện media đã có tên này. |
 | `409` | `folder_cycle` | Không thể chuyển thư mục vào chính nó hoặc thư mục con của nó. |
 | `409` | `wrong_collection_kind` | Không thể tự thêm file vào bộ sưu tập thông minh, và chỉ bộ sưu tập thông minh có bộ lọc. |
-| `409` | `limit_reached`, `too_many_tags` | Thư viện media đã có 500 thư mục, dự án hoặc bộ sưu tập, hoặc file sẽ có quá 30 thẻ. |
+| `409` | `limit_reached`, `too_many_tags` | Thư viện media đã có 500 thư mục, dự án hoặc bộ sưu tập, hoặc 50 cảnh báo chi phí, hoặc file sẽ có quá 30 thẻ. |
 | `409` | `storage_not_configured` | [Thư viện media](/vi/guides/media-library/) cần nơi lưu đầu ra nhưng chưa cấu hình. |
 | `409` | `storage_disconnected` | File trong thư viện nằm ở bucket không còn là bucket đang kết nối. |
 | `409` | `rerun_blocked` | Còn [vấn đề trong bản xem trước](/vi/guides/media-library/#tạo-lại-một-file) chưa xử lý. Không có gì được chạy. |
