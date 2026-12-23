@@ -98,7 +98,7 @@ ${tile(m.unknown, unknown, escapeHtml(m.unknownSub))}
 ${tile(m.uncertain, count(k.uncertainRuns), escapeHtml(m.uncertainSub))}
 ${tile(m.jobs, count(k.jobs), escapeHtml(m.jobsSub(count(k.succeeded), count(k.failed), count(k.rejected))))}
 ${tile(m.success, percentText(k.successRate), escapeHtml(m.successSub))}
-${tile(m.duration, `${escapeHtml(durationText(k.p50Ms))} / ${escapeHtml(durationText(k.p95Ms))}`)}
+${tile(m.duration, escapeHtml(durationText(k.p50Ms)), escapeHtml(`p95 ${durationText(k.p95Ms)}`))}
 ${tile(m.retries, count(k.retries), escapeHtml(m.retriesSub))}
 ${tile(m.apiErrors, count(k.httpErrors), escapeHtml(m.apiErrorsSub(count(k.httpRequests))))}
 ${tile(m.perOutput, k.costPerOutputUsd === null ? "–" : escapeHtml(money(k.costPerOutputUsd)), escapeHtml(m.perOutputSub))}
@@ -148,16 +148,16 @@ export function breakdownCard(
         key = `<a href="${escapeHtml(`${link.path}?${params}`)}">${key}</a>`;
       }
       const perOutput = r.costPerOutputUsd === null ? "–" : escapeHtml(money(r.costPerOutputUsd));
-      return `<tr><td class="wrap">${key}</td><td class="num">${count(r.jobs)}</td><td class="num">${count(r.succeeded)}</td><td class="num">${knownWithUnknown(r.knownUsd, r.unknownCostRuns, t)}</td><td class="num">${perOutput}</td><td class="num">${escapeHtml(durationText(r.avgMs))}</td></tr>`;
+      return `<tr><td class="wrap">${key}</td><td class="num">${knownWithUnknown(r.knownUsd, r.unknownCostRuns, t)}</td><td class="num">${count(r.jobs)}</td><td class="num">${count(r.succeeded)}</td><td class="num">${perOutput}</td><td class="num">${escapeHtml(durationText(r.avgMs))}</td></tr>`;
     })
     .join("");
   const table = dataTable(
     title,
     [
       m.columns[dimension],
+      { num: m.known },
       { num: m.jobs },
       { num: m.ok },
-      { num: m.known },
       { num: m.perOutput },
       { num: m.avg },
     ],
@@ -223,7 +223,7 @@ export function eventTable(
         e.chargeState === "uncertain"
           ? ` <small class="unknown" title="${escapeHtml(t.uncertainHelp)}">${escapeHtml(t.uncertain)}</small>`
           : "";
-      return `<tr><td><a href="/dashboard/traces/${encodeURIComponent(e.id)}${zone}">${escapeHtml(timeText(e.startedAt, tz))}</a></td><td class="wrap">${escapeHtml(e.command)}</td><td class="wrap">${escapeHtml(model)}</td><td>${escapeHtml(t.sources[e.source] ?? e.source)}</td><td class="wrap">${escapeHtml(where)}</td><td>${statusHtml(e.status, t)}${uncertain}</td><td class="num">${escapeHtml(durationText(e.durationMs))}</td><td class="num">${eventCostHtml(e, t)}</td></tr>`;
+      return `<tr><td><a href="/dashboard/traces/${encodeURIComponent(e.id)}${zone}">${escapeHtml(timeText(e.startedAt, tz))}</a></td><td class="wrap">${escapeHtml(e.command)}</td><td>${statusHtml(e.status, t)}${uncertain}</td><td class="num">${eventCostHtml(e, t)}</td><td class="num">${escapeHtml(durationText(e.durationMs))}</td><td class="wrap">${escapeHtml(model)}</td><td>${escapeHtml(t.sources[e.source] ?? e.source)}</td><td class="wrap">${escapeHtml(where)}</td></tr>`;
     })
     .join("");
   return dataTable(
@@ -231,12 +231,12 @@ export function eventTable(
     [
       m.started(zoneLabel(tz)),
       m.command,
+      m.status,
+      { num: m.cost },
+      { num: m.duration },
       m.model,
       m.source,
       m.where,
-      m.status,
-      { num: m.duration },
-      { num: m.cost },
     ],
     rows,
   );

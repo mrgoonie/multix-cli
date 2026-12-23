@@ -213,8 +213,8 @@ export class UsageQueries {
         ${KNOWN_OK_OUTPUTS} AS known_ok_outputs,
         sum(coalesce(http_requests, 0)) AS http_requests,
         sum(coalesce(http_errors, 0)) AS http_errors,
-        sum(coalesce(tokens_input, 0)) AS tokens_input,
-        sum(coalesce(tokens_output, 0)) AS tokens_output
+        sum(tokens_input) AS tokens_input,
+        sum(tokens_output) AS tokens_output
       FROM ev`,
         ...b.params,
       )[0] ?? {};
@@ -250,8 +250,8 @@ export class UsageQueries {
       p95Ms,
       httpRequests: num(row.http_requests),
       httpErrors: num(row.http_errors),
-      tokensInput: num(row.tokens_input),
-      tokensOutput: num(row.tokens_output),
+      tokensInput: row.tokens_input == null ? null : num(row.tokens_input),
+      tokensOutput: row.tokens_output == null ? null : num(row.tokens_output),
     };
   }
 

@@ -359,8 +359,9 @@ export interface UsageKpis {
   p95Ms: number | null;
   httpRequests: number;
   httpErrors: number;
-  tokensInput: number;
-  tokensOutput: number;
+  /** Null when no run in the period reported tokens. */
+  tokensInput: number | null;
+  tokensOutput: number | null;
 }
 
 export interface UsageBucket {

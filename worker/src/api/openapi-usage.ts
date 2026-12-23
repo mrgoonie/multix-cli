@@ -499,7 +499,7 @@ export const USAGE_SCHEMAS: Json = {
       kpis: {
         type: "object",
         description:
-          "jobs, succeeded, failed, rejected, successRate, actualUsd, estimatedUsd, adjustmentsUsd, knownUsd, unknownCostRuns, uncertainRuns, retries, credits (per provider, units differ), outputs, outputBytes, costPerOutputUsd, costPerSucceededRunUsd, p50Ms, p95Ms, httpRequests, httpErrors, tokensInput, tokensOutput",
+          "jobs, succeeded, failed, rejected, successRate, actualUsd, estimatedUsd, adjustmentsUsd, knownUsd, unknownCostRuns, uncertainRuns, retries, credits (per provider, units differ), outputs, outputBytes, costPerOutputUsd, costPerSucceededRunUsd, p50Ms, p95Ms, httpRequests, httpErrors, tokensInput and tokensOutput (null when no run reported tokens)",
       },
       ingestion: {
         type: "object",

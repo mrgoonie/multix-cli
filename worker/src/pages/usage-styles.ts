@@ -17,6 +17,8 @@ table.data th{text-align:left;font-size:var(--mx-text-xs);font-weight:500;color:
 table.data td{padding:var(--mx-space-2) var(--mx-space-3) var(--mx-space-2) 0;white-space:nowrap;vertical-align:top;overflow-wrap:normal}
 table.data td.wrap{white-space:normal;overflow-wrap:anywhere;min-width:130px}
 table.data th:last-child,table.data td:last-child{padding-right:0}
+.grid2 table.data td,.grid2 table.data th{padding-right:var(--mx-space-2)}
+.grid2 table.data td.wrap{min-width:110px}
 table.data .num{text-align:right;font-variant-numeric:tabular-nums}
 .est{color:var(--mx-text-muted);font-size:var(--mx-text-xs)}
 .unknown{color:var(--mx-warn)}

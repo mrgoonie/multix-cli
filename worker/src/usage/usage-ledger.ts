@@ -331,7 +331,7 @@ export class UsageLedger {
       this.activities.record({
         actor,
         kind: enabled ? "debug_capture.enabled" : "debug_capture.disabled",
-        meta: enabled ? { until } : {},
+        meta: enabled ? { until: new Date(until).toISOString() } : {},
       });
       return until;
     });

@@ -401,6 +401,23 @@ describe("usage ledger: budgets", () => {
     expect(usage.budgets()[0]).toMatchObject({ committedUsd: 0, crossed: [] });
   });
 
+  it("checks thresholds when a budget is created or its limit changes", () => {
+    const { clock, usage } = setup();
+    const { input } = begin(usage, clock.now());
+    usage.settle(settled(input.jobId, clock.now() + 1000));
+    usage.createBudget(
+      { name: "Late", scope: "account", period: "day", limitUsd: 0.04, mode: "alert" },
+      "t",
+    );
+    const status = usage.budgets()[0];
+    expect(status?.percent).toBeCloseTo(100);
+    expect(status?.crossed).toEqual([50, 80, 100]);
+    usage.updateBudget(status?.budget.id ?? "", { limitUsd: 0.06 }, "t");
+    expect(usage.budgets()[0]?.crossed).toEqual([50]);
+    usage.updateBudget(status?.budget.id ?? "", { limitUsd: 10 }, "t");
+    expect(usage.budgets()[0]?.crossed).toEqual([]);
+  });
+
   it("validates budget input", () => {
     const { usage } = setup();
     expect(

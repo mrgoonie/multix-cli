@@ -181,7 +181,7 @@ describe("usage dashboard pages", () => {
     expect(kpis.unknownCostRuns).toBe(1);
     expect(tileValue(page, "Known cost")).toBe(money(kpis.knownUsd));
     expect(money(kpis.knownUsd)).toBe("$0.0723");
-    expect(tileValue(page, "Jobs")).toBe(String(kpis.jobs));
+    expect(tileValue(page, "Runs")).toBe(String(kpis.jobs));
     expect(tileValue(page, "Unknown-cost runs")).toContain(`>${kpis.unknownCostRuns}<`);
     expect(page).toContain('role="img"');
     expect(page).toContain("<title");
@@ -206,7 +206,7 @@ describe("usage dashboard pages", () => {
     expect(page).toContain("/dashboard/usage/export?range=7d&#38;format=csv");
 
     const filtered = await (await browser.request("/dashboard/usage?provider=openai")).text();
-    expect(tileValue(filtered, "Jobs")).toBe("1");
+    expect(tileValue(filtered, "Runs")).toBe("1");
 
     for (let i = 0; i < 55; i++) {
       remoteJob(service, Date.now() - 6 * DAY + i, {
@@ -305,9 +305,9 @@ describe("usage dashboard languages, time zones and data", () => {
     const id = remoteJob(service, at, { provider: "gemini", model: "m", client: "c", cost: 1 });
     const query = "range=custom&from=2026-09-11&to=2026-09-11";
     const utc = await (await browser.request(`/dashboard/usage?${query}`)).text();
-    expect(tileValue(utc, "Jobs")).toBe("0");
+    expect(tileValue(utc, "Runs")).toBe("0");
     const local = await (await browser.request(`/dashboard/usage?${query}&tz=420`)).text();
-    expect(tileValue(local, "Jobs")).toBe("1");
+    expect(tileValue(local, "Runs")).toBe("1");
     expect(local).toContain("Started (UTC+7)");
     expect(local).toContain(`/dashboard/traces/${id}?tz=420">2026-09-11 03:00</a>`);
     expect(local).toContain('type="date" name="from" value="2026-09-11"');
@@ -333,7 +333,7 @@ describe("usage dashboard languages, time zones and data", () => {
     }
     remoteJob(service, Date.now() - HOUR, { provider: "gemini", model: "m", client: "c" });
     const page = await (await browser.request(`/dashboard/usage?q=${traceId}`)).text();
-    expect(tileValue(page, "Jobs")).toBe("2");
+    expect(tileValue(page, "Runs")).toBe("2");
     const first = service.events({ from: 0, to: Date.now(), q: traceId }, null, 10);
     const id = first.ok ? first.value.items[0]?.id : "";
     const trace = await (await browser.request(`/dashboard/traces/${id}`)).text();
@@ -360,7 +360,7 @@ describe("usage dashboard languages, time zones and data", () => {
     expect(digest.kpis).toEqual(kpis);
     const page = await (await browser.request("/dashboard/usage")).text();
     expect(tileValue(page, "Known cost")).toBe(money(kpis.knownUsd));
-    expect(tileValue(page, "Jobs")).toBe(String(kpis.jobs));
+    expect(tileValue(page, "Runs")).toBe(String(kpis.jobs));
     expect(tileValue(page, "Unknown-cost runs")).toContain(`>${kpis.unknownCostRuns}<`);
     expect(tileValue(page, "Cost per output")).toBe(money(kpis.costPerOutputUsd ?? -1));
   });

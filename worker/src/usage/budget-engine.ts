@@ -267,6 +267,7 @@ export class BudgetEngine {
         target: id,
         meta: { name: input.name, scope: input.scope, limitUsd: input.limitUsd, mode: input.mode },
       });
+      this.checkAlerts(at);
       return this.get(id) as Budget;
     });
   }
@@ -282,8 +283,21 @@ export class BudgetEngine {
         target: id,
         meta: { name: input.name, scope: input.scope, limitUsd: input.limitUsd, mode: input.mode },
       });
+      this.clearUncrossedAlerts(id);
+      this.checkAlerts();
       return this.get(id);
     });
+  }
+
+  /** After an edit (a raised limit, say), forget thresholds the budget is below again. */
+  private clearUncrossedAlerts(id: string): void {
+    const status = this.status(this.get(id) as Budget, this.now());
+    this.sql.exec(
+      "DELETE FROM budget_alerts WHERE budget_id = ? AND window_start = ? AND threshold > ?",
+      id,
+      status.window.start,
+      status.percent,
+    );
   }
 
   remove(id: string, actor: string): boolean {
@@ -408,7 +422,9 @@ export class BudgetEngine {
           ok: false,
           reason: "over_budget",
           budgetId: budget.id,
-          message: `Budget "${budget.name}" would be exceeded: $${status.committedUsd.toFixed(2)} of $${budget.limitUsd.toFixed(2)} committed.`,
+          message: `Budget "${budget.name}" would be exceeded: $${status.committedUsd.toFixed(2)} of $${budget.limitUsd.toFixed(2)} committed${
+            amount === null ? "" : `, and this job holds up to $${amount.toFixed(2)}`
+          }.`,
         };
       }
     }
