@@ -1,6 +1,6 @@
 /**
  * Codes of the one-line notices the dashboard shows after a form POST
- * (`/dashboard?notice=<code>`). Routes redirect with a code; the page looks up
+ * (`/dashboard?notice=<code>`, and the usage tabs). Routes redirect with a code; the page looks up
  * its text in the visitor's language (i18n-*.ts). Unknown codes show nothing.
  */
 
@@ -41,6 +41,9 @@ const WARNINGS = [
   "api-key-invalid-name",
   "api-key-invalid-scopes",
   "api-key-limit",
+  "balances-failed",
+  "budget-not-found",
+  "usage-not-confirmed",
   ...R2_PROBLEMS.map((p) => `r2-invalid-${p}` as const),
   ...R2_CHECKS.map((c) => `r2-${c}` as const),
 ] as const;
@@ -52,6 +55,14 @@ const NOTICE_CODES = [
   "api-key-revoked",
   "r2-saved",
   "r2-removed",
+  "balances-refreshed",
+  "budget-created",
+  "budget-updated",
+  "budget-deleted",
+  "debug-on",
+  "debug-off",
+  "adjusted",
+  "usage-deleted",
   ...WARNINGS,
 ] as const;
 

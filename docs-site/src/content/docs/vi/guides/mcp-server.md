@@ -27,6 +27,7 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_job_status` | Đọc job `multix_run`: trạng thái, URL output, stdout và phần cuối của stderr. |
 | `multix_job_cancel` | Dừng job đang chạy cùng container của nó. |
 | `multix_presets` | Các [preset model](/vi/guides/model-presets/) của bạn trên server này: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` dùng model của preset mặc định khi lệnh nhận `--model` mà bạn không truyền. |
+| `multix_usage` | Tóm tắt chỉ đọc về [sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/) của bạn: số lượt chạy, chi phí đã biết và chưa rõ, thời gian chạy, model và nhà cung cấp dùng nhiều nhất, chi tiêu và dự báo của ngân sách. Được liệt kê cùng các công cụ job. |
 | `multix_skills` | Đọc (chỉ đọc) [danh mục skill](#skill): `search` để tìm skill, `get` để lấy mục của một skill, `read` để đọc một file văn bản của skill. |
 | `multix_skills_manage` | [Tự tạo skill của bạn](#tự-tạo-skill-của-bạn): bản nháp, xuất bản, revision, cài đặt và chia sẻ trong nhóm. Tool này không bao giờ chạy skill. |
 | `multix_workflow` | [Workflow của skill](#workflow-của-skill): `describe`, `run`, `status`, `cancel` và `list` các lần chạy `multix.workflow.json` của một skill. Tool này không thể cấp quyền cho workflow. |
@@ -59,7 +60,8 @@ binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `M
 - `wait_seconds`: thời gian lệnh gọi chờ job, tính từ lúc gọi nên đã gồm cả
   thời gian khởi động container (0–40, mặc định 25).
 - `estimate`: `true` ước tính chi phí như `--estimate` của CLI và trả về
-  `{ estimate_only, command, estimate, budget? }` mà không khởi động job.
+  `{ estimate_only, command, estimate, budget? }` mà không khởi động job. Giá
+  tính cả thời lượng, độ dài hoặc độ phân giải do server tự điền.
 - `max_cost_usd`: số ≥ 0. Job không khởi động trừ khi chi phí nằm trong giới
   hạn, theo cùng quy tắc với `--max-cost` của CLI; khi bị từ chối, lệnh gọi trả
   về lỗi của tool. Lần chạy mà giới hạn không chặn được cần trường này khi

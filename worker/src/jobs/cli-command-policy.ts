@@ -143,6 +143,7 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "history list",
   "history show",
   "history stats",
+  "history sync",
   "rerun",
   // Routes to a provider command chosen at run time, so its spend caps and file inputs cannot be
   // checked up front; remote callers run that provider command directly.

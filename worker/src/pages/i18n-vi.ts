@@ -2,6 +2,7 @@
 
 import { escapeHtml } from "../http-responses.js";
 import type { Messages } from "./i18n-en.js";
+import { USAGE_VI } from "./i18n-usage-vi.js";
 
 /** Thời hạn link theo đơn vị nguyên lớn nhất, ví dụ "7 ngày" hoặc "90 phút". */
 function durationText(seconds: number): string {
@@ -41,6 +42,7 @@ export const VI: Messages = {
     endpoints: "Endpoint",
     gettingStarted: "Bắt đầu",
     models: "Model và giá",
+    usage: "Sử dụng & ngân sách",
   },
   account: {
     signedInAs: "Đăng nhập với",
@@ -169,6 +171,10 @@ export const VI: Messages = {
       workflows: "xem workflow, bắt đầu, đọc và hủy lượt chạy, rút lại cấp quyền",
       "workflows:authorize":
         "cấp quyền cho workflow của skill chi tiêu qua khóa của bạn; chỉ dùng cho khóa do chính bạn giữ",
+      usage: "xem mức dùng, chi phí, ngân sách, hoạt động và số dư",
+      "usage:import": "thêm lượt chạy CLI trên máy (multix history sync), ngoài ra không gì khác",
+      "usage:manage":
+        "sửa ngân sách, chỉnh chi phí, làm mới số dư và xóa bản ghi sử dụng; đừng cấp cho khóa của agent",
     },
   },
   clients: {
@@ -391,7 +397,19 @@ export const VI: Messages = {
     notInvitedBody: (login) =>
       `Tài khoản GitHub ${login} không có trong danh sách truy cập của server này.`,
   },
+  usage: USAGE_VI,
   notices: {
+    "balances-refreshed": "Đã làm mới số dư.",
+    "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
+    "budget-created": "Đã tạo ngân sách.",
+    "budget-updated": "Đã lưu ngân sách.",
+    "budget-deleted": "Đã xóa ngân sách.",
+    "budget-not-found": "Không tìm thấy ngân sách đó; có thể đã bị xóa.",
+    "debug-on": "Đã bật ghi log gỡ lỗi trong 7 ngày.",
+    "debug-off": "Đã tắt ghi log gỡ lỗi và xóa các log đã giữ.",
+    adjusted: "Đã thêm điều chỉnh.",
+    "usage-deleted": "Đã xóa dữ liệu sử dụng.",
+    "usage-not-confirmed": "Chưa xóa gì: hãy đánh dấu ô xác nhận trước.",
     saved: "Đã lưu khóa.",
     removed: "Đã xóa khóa.",
     disconnected: "Đã ngắt kết nối client. Client phải đăng nhập lại để dùng tài khoản của bạn.",

@@ -357,6 +357,10 @@ known figures only; `cost_uncertain_ops` and
 `MULTIX_HISTORY=0` turns the ledger off. `MULTIX_HISTORY_FILE` moves it (shell
 or `~/.multix/.env` only, not a project `.env`).
 
+`multix history sync` uploads the ledger to a multix server for
+[usage reports](/guides/usage-and-budgets/#add-runs-from-the-cli). It is opt-in and
+never sends arguments, paths or error text.
+
 `multix catalog usage` groups the same ledger by offering, provider, model, task
 or command, and `multix catalog compare` prices one exact request across
 offerings before you run it; see [Catalogue](/commands/catalog/).

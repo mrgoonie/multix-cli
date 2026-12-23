@@ -9,17 +9,12 @@ import path from "node:path";
 import { isTransientHttpError } from "../../core/async-poll.js";
 import type { Logger } from "../../core/logger.js";
 import { getOutputDir } from "../../core/output-dir.js";
-import {
-  type FileInput,
-  STDIN_ARG,
-  type StdinLike,
-  labelError,
-  resolveFileInputs,
-} from "../../core/stdin-file.js";
+import { type FileInput, STDIN_ARG, type StdinLike, labelError } from "../../core/stdin-file.js";
 import { type ContentPart, extractText, generateContent } from "../../providers/gemini/client.js";
 import { isGeminiRateLimitError, withGeminiKey } from "../../providers/gemini/key-pool.js";
 import {
   inlinePart,
+  resolveGeminiInputs,
   shouldUseFileApi,
   uploadLocalFile,
 } from "../../providers/gemini/local-files.js";
@@ -60,8 +55,8 @@ export async function convertDocuments(opts: ConvertOptions): Promise<void> {
   const model = opts.model ?? DOC_MODEL_DEFAULT;
   const prompt = opts.prompt ?? DEFAULT_CONVERT_PROMPT;
 
-  // Checks that real files exist before reading stdin, then materializes `-`.
-  const { inputs, cleanup } = await resolveFileInputs(opts.inputs, {
+  // Checks that real files exist before reading stdin, materializes `-`, then checks the key.
+  const { inputs, cleanup } = await resolveGeminiInputs(opts.inputs, {
     stdinExt: opts.stdinExt,
     input: opts.stdin,
     flag: "--input",

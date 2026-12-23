@@ -26,6 +26,7 @@ does not change how `multix` behaves on your machine.
 | `multix_job_status` | Read a `multix_run` job: status, output URLs, stdout and the tail of stderr. |
 | `multix_job_cancel` | Stop a running job and its container. |
 | `multix_presets` | Your [model presets](/guides/model-presets/) on this server: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` uses the default preset's model when a command takes `--model` and you pass none. |
+| `multix_usage` | Read-only summary of your [usage, costs and budgets](/guides/usage-and-budgets/): run counts, known and unknown cost, durations, top models and providers, budget spend and forecast. Listed with the job tools. |
 | `multix_skills` | Read-only access to the [skills catalogue](#skills): `search` for a skill, `get` its entry, `read` one of its text files. |
 | `multix_skills_manage` | [Author your own skills](#author-your-own-skills): drafts, publishing, revisions, settings and team sharing. It never runs a skill. |
 | `multix_workflow` | [Skill workflows](#skill-workflows): `describe`, `run`, `status`, `cancel` and `list` runs of a skill's `multix.workflow.json`. It cannot authorize a workflow. |
@@ -60,7 +61,8 @@ JSON:
 - `wait_seconds`: how long the call waits for the job, counted from the
   call, so starting the container is included (0–40, default 25).
 - `estimate`: `true` prices the run like the CLI's `--estimate` and returns
-  `{ estimate_only, command, estimate, budget? }` without starting a job.
+  `{ estimate_only, command, estimate, budget? }` without starting a job. A
+  duration, length or resolution the server fills in is part of the price.
 - `max_cost_usd`: a number ≥ 0. The job does not start unless the cost fits,
   under the same rules as the CLI's `--max-cost`; a refusal comes back as a
   tool error. A run the caps cannot bound needs it when the server runs such

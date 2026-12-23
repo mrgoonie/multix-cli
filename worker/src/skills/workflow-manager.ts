@@ -24,14 +24,16 @@ import { MultixError } from "../../../src/core/errors.js";
 import { type Limits, secretValues } from "../config.js";
 import { isTerminal } from "../jobs/job-protocol.js";
 import {
+  BudgetBlockedError,
   JobCapacityError,
   JobNotFoundError,
   JobRunner,
   type JobToolsContext,
+  LedgerUnavailableError,
 } from "../jobs/job-runner.js";
-import { positionalModelDefaults, withInputNames } from "../jobs/job-tools.js";
 import { prepareRun } from "../jobs/run-argv-builder.js";
 import { assertSpendGuard } from "../jobs/run-option-caps.js";
+import { positionalModelDefaults, withInputNames } from "../jobs/run-price.js";
 import { sanitizeText } from "../redaction.js";
 import type { SkillAuthoringStub } from "./account-skills.js";
 import { locate } from "./skill-catalog.js";
@@ -622,7 +624,7 @@ export class WorkflowManager {
       if (!ready) return this.reload(run);
       current = ready;
       started = true;
-      const payload = await runner.run(prepared, 0, lease.jobId);
+      const payload = await runner.run(prepared, 0, lease.jobId, { traceId: run.id });
       const state = current.steps[current.step] as StepState;
       state.jobId = payload.job_id as string;
       state.status = payload.status as StepStatus;
@@ -633,7 +635,13 @@ export class WorkflowManager {
       if (error instanceof JobCapacityError) {
         state.status = "pending";
         state.note = `waiting for a free job slot (${error.message}); read the run again later`;
-      } else if (error instanceof MultixError && !started) {
+      } else if (error instanceof LedgerUnavailableError) {
+        state.status = "pending";
+        state.note = `${error.message} by reading the run again`;
+      } else if (
+        error instanceof MultixError &&
+        (!started || error instanceof BudgetBlockedError)
+      ) {
         const secrets = this.ctx.jobs ? secretValues(this.ctx.jobs.keys) : [];
         this.fail(current, state, "failed", sanitizeText(error.message, secrets));
       } else {

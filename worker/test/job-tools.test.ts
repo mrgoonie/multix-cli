@@ -73,6 +73,9 @@ const succeeded = (spec: JobSpec): JobView => ({
 
 /** In-memory JobQuota with the real slot rules, keyed by account plus one server-wide set. */
 class FakeQuota implements JobQuota {
+  async blockingBudget(): Promise<boolean> {
+    return false;
+  }
   readonly slots = new Map<string, Record<string, number>>();
   readonly released: string[] = [];
 
@@ -510,6 +513,48 @@ describe("CLI runner tools", () => {
       budget: { ok: true },
     });
     expect(backend.specs.size).toBe(0);
+  });
+
+  it("prices the resolution and length the server fills in, not the CLI's own defaults", async () => {
+    const quote = async (
+      args: Record<string, unknown>,
+      vars: Record<string, string> = {},
+      backend = new FakeBackend(succeeded),
+    ) => {
+      const result = await callTool({ ...env, ...vars }, "multix_run", args, {
+        jobs: jobsContext(backend),
+      });
+      return { result, backend };
+    };
+    const high = async (options: Record<string, unknown>, vars?: Record<string, string>) => {
+      const { result } = await quote({ command: "byteplus video", options, estimate: true }, vars);
+      return (result.structuredContent as { estimate: { high_usd: number } }).estimate.high_usd;
+    };
+    const omitted = await high({ prompt: "waves" });
+    expect(omitted).toBe(await high({ prompt: "waves", resolution: "720p" }));
+    expect(omitted).toBeLessThan(await high({ prompt: "waves", resolution: "1080p" }));
+
+    // An operator that allows only 4k makes the omitted resolution 4k: the cap must see that price.
+    const only4k = { MULTIX_MCP_ALLOWED_RESOLUTIONS: "4k" };
+    const fourK = await high({ prompt: "waves" }, only4k);
+    expect(fourK).toBe(await high({ prompt: "waves", resolution: "4k" }, only4k));
+    const run = {
+      command: "byteplus video",
+      options: { prompt: "waves" },
+      cost_policy: "estimate",
+    };
+    const refused = await quote({ ...run, max_cost_usd: fourK - 0.01 }, only4k);
+    expect(refused.result.isError).toBe(true);
+    expect(refused.backend.specs.size).toBe(0);
+
+    const music = await quote({
+      command: "elevenlabs music",
+      options: { prompt: "jazz" },
+      estimate: true,
+    });
+    expect(music.result.structuredContent).toMatchObject({
+      estimate: { units: { output_audio_seconds: { low: 30, high: 30 } } },
+    });
   });
 
   it("estimate returns a priced range and starts nothing", async () => {

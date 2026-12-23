@@ -25,6 +25,7 @@ import {
 } from "./provider-secret-names.js";
 import type { ReviewBookNamespace } from "./reviews/review-book.js";
 import type { AccountSkillsNamespace } from "./skills/account-skills.js";
+import type { AccountUsageNamespace } from "./usage/account-usage.js";
 
 export interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -136,6 +137,8 @@ export interface WorkerEnv extends ServerSettings {
    * note; bare logins are ignored (review-moderators.ts). Empty: only authors remove theirs.
    */
   MULTIX_REVIEW_MODERATORS?: string;
+  /** Durable Object namespace of AccountUsage (usage ledger, budgets and activities per account). */
+  MULTIX_USAGE?: AccountUsageNamespace;
   /** Jobs one account may run at the same time (default 2, at most 50). */
   MULTIX_MAX_JOBS_PER_ACCOUNT?: string;
   /** Jobs the server may run at the same time (default 10, at most 1000; keep <= containers max_instances). */

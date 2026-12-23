@@ -7,12 +7,21 @@
 
 import { linkExpirySeconds } from "../accounts/r2-settings.js";
 import type { AppContext, AppDeps } from "../app-context.js";
+import { usageLedgerFor } from "../app-context.js";
 import { type WorkerEnv, jobCapsFrom, outputLinkMaxSecondsFrom } from "../config.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { MAX_PRESIGN_SECONDS } from "../storage/r2-client.js";
+import type { UsageSource } from "../usage/usage-types.js";
 import { durableJobQuota } from "./account-job-quota.js";
 import type { JobToolsContext } from "./job-runner.js";
 import { JobStore, durableJobBackend } from "./job-store.js";
+
+/** Who is starting jobs, as the usage ledger records it. */
+export interface JobCaller {
+  source: UsageSource;
+  /** `mcp:<OAuth client id>` or `api_key:<key id>`. */
+  clientId?: string;
+}
 
 export function jobsContextFor(
   env: WorkerEnv,
@@ -20,6 +29,7 @@ export function jobsContextFor(
   userId: string,
   keys: ProviderKeys,
   deps: AppDeps,
+  caller?: JobCaller,
 ): JobToolsContext | undefined {
   // The CLI runner needs both Durable Objects: the per-job container and the job slots.
   if (!env.MULTIX_JOBS || !env.MULTIX_JOB_QUOTA) return undefined;
@@ -39,5 +49,8 @@ export function jobsContextFor(
       const { linkExpirySeconds: _chosen, ...rest } = settings;
       return seconds < MAX_PRESIGN_SECONDS ? { ...rest, linkExpirySeconds: seconds } : rest;
     },
+    usage: usageLedgerFor(env, deps, userId),
+    source: caller?.source,
+    clientId: caller?.clientId,
   };
 }
