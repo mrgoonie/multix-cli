@@ -4294,7 +4294,7 @@
         },
         {
           "command": "byteplus video",
-          "description": "Generate a video from a text prompt via BytePlus Seedance 2.0",
+          "description": "Generate a video from a text prompt via BytePlus Seedance",
           "positionals": [],
           "options": [
             {
@@ -4322,18 +4322,17 @@
             {
               "long": "--resolution",
               "flags": "--resolution <r>",
-              "description": "480p|720p|1080p|2k",
+              "description": "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
-              "negatable": false,
-              "default": "1080p"
+              "negatable": false
             },
             {
               "long": "--duration",
               "flags": "--duration <n>",
-              "description": "Duration seconds (4-15)",
+              "description": "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -4458,7 +4457,7 @@
         },
         {
           "command": "byteplus image-to-video",
-          "description": "Generate a video from an image (URL or local) via BytePlus Seedance 2.0",
+          "description": "Generate a video from an image (URL or local) via BytePlus Seedance",
           "positionals": [
             {
               "name": "image",
@@ -4493,18 +4492,17 @@
             {
               "long": "--resolution",
               "flags": "--resolution <r>",
-              "description": "480p|720p|1080p|2k",
+              "description": "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
-              "negatable": false,
-              "default": "1080p"
+              "negatable": false
             },
             {
               "long": "--duration",
               "flags": "--duration <n>",
-              "description": "Duration seconds",
+              "description": "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -4515,13 +4513,12 @@
             {
               "long": "--aspect-ratio",
               "flags": "--aspect-ratio <r>",
-              "description": "Aspect ratio",
+              "description": "Aspect ratio (default 16:9; Seedance 2.5 and 2.6 always keep the first frame's ratio)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
-              "negatable": false,
-              "default": "16:9"
+              "negatable": false
             },
             {
               "long": "--audio",
@@ -4639,7 +4636,7 @@
         },
         {
           "command": "byteplus reference-to-video",
-          "description": "Generate video from multimodal references (≤9 images, ≤3 videos, ≤3 audio; total ≤12). Use path:role syntax (escape literal colons with \\:).",
+          "description": "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Use path:role syntax (escape literal colons with \\:).",
           "positionals": [],
           "options": [
             {
@@ -4700,18 +4697,17 @@
             {
               "long": "--resolution",
               "flags": "--resolution <r>",
-              "description": "480p|720p|1080p|2k",
+              "description": "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
-              "negatable": false,
-              "default": "1080p"
+              "negatable": false
             },
             {
               "long": "--duration",
               "flags": "--duration <n>",
-              "description": "Duration seconds",
+              "description": "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

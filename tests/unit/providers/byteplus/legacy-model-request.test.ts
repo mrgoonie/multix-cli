@@ -1,6 +1,6 @@
 /**
- * The image-to-video and reference-to-video commands send the documented
- * Seedance model ID in place of a legacy multix name, and warn about it.
+ * What the Seedance commands put on the wire: the documented model ID in place
+ * of a legacy multix name (with a warning), and settings the model takes.
  */
 
 import { Command } from "commander";
@@ -79,5 +79,42 @@ describe("byteplus legacy Seedance names on the request", () => {
           w.includes("dreamina-seedance-2-0-260128"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("byteplus Seedance settings on the request", () => {
+  const text = () => (posted[0] as { content: { text: string }[] }).content[0]?.text;
+
+  it("lowers the default resolution for a model without 1080p", async () => {
+    await run(["video", "--prompt", "p", "-m", "dreamina-seedance-2-0-mini-260615", "--async"]);
+    expect(text()).toBe("p --rs 720p --dur 8 --rt 16:9");
+  });
+
+  it("sends the adaptive ratio for a first frame on Seedance 2.6", async () => {
+    const model = "dreamina-seedance-2-6-261215";
+    await run(["i2v", "https://example.com/a.png", "--prompt", "p", "-m", model, "--async"]);
+    expect(text()).toBe("p --rs 1080p --dur 8 --rt adaptive");
+  });
+
+  it("takes --duration -1 on reference-to-video", async () => {
+    const model = "dreamina-seedance-2-5-flash-261115";
+    const ref = ["--ref-video", "https\\://example.com/a.mp4:reference_video"];
+    await run(
+      ["r2v", "--prompt", "p", ...ref, "-m", model].concat([
+        "--duration",
+        "-1",
+        "--aspect-ratio",
+        "adaptive",
+        "--async",
+      ]),
+    );
+    expect(text()).toBe("p --rs 720p --dur -1 --rt adaptive");
+  });
+
+  it("submits nothing when the model does not take the settings", async () => {
+    const args = ["video", "--prompt", "p", "-m", "dreamina-seedance-2-5-flash-261115"];
+    await expect(run([...args, "--resolution", "1080p"])).rejects.toThrow(/use 480p, 720p/);
+    await expect(run([...args, "--duration", "45"])).rejects.toThrow(/4-30/);
+    expect(posted).toHaveLength(0);
   });
 });

@@ -1,6 +1,6 @@
 /**
- * multix byteplus reference-to-video — multimodal video gen with up to 12 refs
- * (≤9 images + ≤3 videos + ≤3 audio). Each ref accepts `path:role` syntax.
+ * multix byteplus reference-to-video — video from image, video and audio
+ * references (limits depend on the model). Each ref accepts `path:role` syntax.
  */
 
 import path from "node:path";
@@ -19,8 +19,13 @@ import {
   toTaskWaitError,
   waitForVideoTask,
 } from "../generators/video.js";
-import { BYTEPLUS_DEFAULTS, resolveBytePlusVideoModel } from "../models.js";
-import { REF_LIMITS, resolveRefSpecs, validateRefCounts } from "../reference-input.js";
+import {
+  BYTEPLUS_DEFAULTS,
+  bytePlusVideoSettings,
+  findBytePlusVideoModel,
+  resolveBytePlusVideoModel,
+} from "../models.js";
+import { resolveRefSpecs, validateRefCounts } from "../reference-input.js";
 
 function collect(value: string, prev: string[]): string[] {
   return [...prev, value];
@@ -31,7 +36,7 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
     .command("reference-to-video")
     .alias("r2v")
     .description(
-      `Generate video from multimodal references (≤${REF_LIMITS.image} images, ≤${REF_LIMITS.video} videos, ≤${REF_LIMITS.audio} audio; total ≤${REF_LIMITS.total}). Use path:role syntax (escape literal colons with \\:).`,
+      "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Use path:role syntax (escape literal colons with \\:).",
     )
     .requiredOption("--prompt <text>", "Text prompt")
     .option(
@@ -53,8 +58,15 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
       [] as string[],
     )
     .option("-m, --model <id>", "Model id", BYTEPLUS_DEFAULTS.videoModel)
-    .option("--resolution <r>", "480p|720p|1080p|2k", BYTEPLUS_DEFAULTS.videoResolution)
-    .option("--duration <n>", "Duration seconds", String(BYTEPLUS_DEFAULTS.videoDuration))
+    .option(
+      "--resolution <r>",
+      "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
+    )
+    .option(
+      "--duration <n>",
+      "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
+      String(BYTEPLUS_DEFAULTS.videoDuration),
+    )
     .option("--aspect-ratio <r>", "Aspect ratio", BYTEPLUS_DEFAULTS.videoAspectRatio)
     .option("--audio", "Generate an audio track (model default when omitted)")
     .option("--no-audio", "Generate no audio track")
@@ -73,7 +85,7 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
         refVideo: string[];
         refAudio: string[];
         model: string;
-        resolution: string;
+        resolution?: string;
         duration: string;
         aspectRatio: string;
         audio?: boolean;
@@ -89,6 +101,7 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
         const logger = createLogger({ verbose: opts.verbose ?? false });
         const { model, deprecation } = resolveBytePlusVideoModel(opts.model);
         if (deprecation) logger.warn(deprecation);
+        const settings = bytePlusVideoSettings(model, opts);
 
         const specs = [
           ...opts.refImage.map((s) => ({ kind: "image" as const, spec: s })),
@@ -101,16 +114,14 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
           );
         }
 
+        validateRefCounts(specs, findBytePlusVideoModel(model)?.refs);
         const refs = await resolveRefSpecs(specs, logger);
-        validateRefCounts(refs);
 
         const client = createBytePlusClient();
         const body = buildVideoTaskBody({
           model,
           prompt: opts.prompt,
-          resolution: opts.resolution,
-          duration: Number.parseInt(opts.duration, 10),
-          aspectRatio: opts.aspectRatio,
+          ...settings,
           audio: opts.audio,
           seed: opts.seed ? Number.parseInt(opts.seed, 10) : undefined,
           negativePrompt: opts.negative,
