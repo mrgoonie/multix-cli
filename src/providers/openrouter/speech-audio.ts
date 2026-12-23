@@ -77,33 +77,6 @@ export function pcmDurationSeconds(bytes: number, sampleRate: number, channels: 
   return Math.round((bytes / (sampleRate * channels * 2)) * 1000) / 1000;
 }
 
-/** Wrap 16-bit little-endian pcm in a RIFF/WAVE header. */
-export function pcmToWav(pcm: Uint8Array, sampleRate: number, channels: number): Uint8Array {
-  const header = new ArrayBuffer(44);
-  const view = new DataView(header);
-  const ascii = (offset: number, text: string) => {
-    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
-  };
-  const blockAlign = channels * 2;
-  ascii(0, "RIFF");
-  view.setUint32(4, 36 + pcm.byteLength, true);
-  ascii(8, "WAVE");
-  ascii(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, channels, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * blockAlign, true);
-  view.setUint16(32, blockAlign, true);
-  view.setUint16(34, 16, true);
-  ascii(36, "data");
-  view.setUint32(40, pcm.byteLength, true);
-  const out = new Uint8Array(44 + pcm.byteLength);
-  out.set(new Uint8Array(header), 0);
-  out.set(pcm, 44);
-  return out;
-}
-
 /** True when the bytes start like an MP3 (ID3 tag or MPEG frame sync). */
 export function looksLikeMp3(bytes: Uint8Array): boolean {
   if (bytes.length < 3) return false;
