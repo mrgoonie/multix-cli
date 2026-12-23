@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
-import { run, trackInFlight } from "../../../agent/run-state.js";
+import { nameJob, run, trackInFlight } from "../../../agent/run-state.js";
 import { ProviderError, ProviderJobFailedError, ValidationError } from "../../../core/errors.js";
 import { maxDownloadBytes } from "../../../core/http-client.js";
 import {
@@ -284,8 +284,13 @@ export async function executePrediction(o: ExecuteOptions): Promise<ExecuteResul
     },
   );
   const id = submitted.id;
+  // Even when the diagnostic ID cap hid data.id, retain the submit for its host and retry count.
+  if (!run.idCalls.has(id) && run.calls.at(-1)?.method === "POST") {
+    run.idCalls.set(id, run.calls.length - 1);
+  }
 
   if (opts.async) {
+    nameJob(id);
     console.log(id);
     console.error(`Prediction submitted. Resume with: ${resumeCommand(id, opts)}`);
     return { predictionId: id, files: [], texts: [] };

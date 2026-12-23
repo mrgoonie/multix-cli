@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.36.1-beta](https://github.com/mrgoonie/multix-cli/compare/v1.36.0...v1.36.1-beta) (2026-12-23)
+
+
+### Fixed
+
+* **atlas:** use confirmed prediction IDs in job receipts ([fd4fa03](https://github.com/mrgoonie/multix-cli/commit/fd4fa03f29c63a6f8616e19157dcf50251fb4854))
+* **atlas:** use confirmed prediction IDs in job receipts ([ad9a755](https://github.com/mrgoonie/multix-cli/commit/ad9a755d7d762ac8bb0773ab46199824fb8a81fb)), closes [#721](https://github.com/mrgoonie/multix-cli/issues/721)
+* **worker:** handle macOS executor locks and socket paths ([a4e813d](https://github.com/mrgoonie/multix-cli/commit/a4e813ddd6637ff9962ad9be8d3d20fa6e9c46ec))
+
 ## [1.36.0](https://github.com/mrgoonie/multix-cli/compare/v1.35.1...v1.36.0) (2026-12-17)
 
 

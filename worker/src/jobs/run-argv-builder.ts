@@ -9,6 +9,7 @@
  */
 
 import { ValidationError } from "../../../src/core/errors.js";
+import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
 import type { Limits } from "../config.js";
 import { assertPublicHttpsUrl } from "../url-guard.js";
 import type { RunPrice } from "../usage/run-cost.js";
@@ -49,6 +50,8 @@ export interface PreparedRun {
   keyGroups: string[];
   argv: string[];
   inputs: JobInputFile[];
+  /** Effective billing options after server defaults, without file paths, URLs or prompts. */
+  costOptions?: Record<string, RunOptionValue>;
   /** Why the operator caps cannot bound this run (see assertSpendGuard); undefined when they do. */
   uncappedSpend?: string;
   /** Pre-flight price, checked against the account's budgets before the job starts. */
@@ -236,6 +239,25 @@ export function prepareRun(
     }
   }
 
+  let costOptions: PreparedRun["costOptions"];
+  if (path === "openrouter image-to-video") {
+    assertVideoGuidance({
+      firstFrame: values.has("image-url"),
+      lastFrame: values.has("last-frame-url"),
+      references: values.has("ref-image"),
+    });
+    if (values.has("generate-audio") && values.has("no-generate-audio")) {
+      throw new ValidationError("Choose either --generate-audio or --no-generate-audio.");
+    }
+    // applyCaps can supply a duration missing from the request. Price exactly what argv sends.
+    costOptions = {};
+    for (const name of ["model", "duration", "resolution", "generate-audio", "no-generate-audio"]) {
+      const value = values.get(name);
+      if (value === true) costOptions[name] = true;
+      else if (value?.[0] !== undefined) costOptions[name] = value[0];
+    }
+  }
+
   const keyGroups = keyGroupsFor(path, group, policy, values);
   const positionals = positionalValues(path, command.positionals, request.args, {
     paths: resolved.paths,
@@ -257,6 +279,7 @@ export function prepareRun(
     argv,
     inputs: resolved.files,
     price: runPrice({ ...request, command: path, keyGroups, uncappedSpend }),
+    ...(costOptions ? { costOptions } : {}),
     ...(uncappedSpend ? { uncappedSpend } : {}),
     ...(target ? { target } : {}),
   };

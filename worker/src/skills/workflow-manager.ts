@@ -607,7 +607,7 @@ export class WorkflowManager {
         // read here (fish tts --dictionary-file) leaves the price unknown.
         const estimate = estimateCommand(
           prepared.command,
-          withInputNames(request.options, request.inputs),
+          withInputNames(prepared.costOptions ?? request.options, request.inputs),
           positionalModelDefaults(prepared.command, request.args),
         );
         checkBudget(estimate, remaining, prepared.uncappedSpend ? "strict" : current.costPolicy);

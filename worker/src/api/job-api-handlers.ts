@@ -234,7 +234,7 @@ export async function postJob(
   assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, budget.max_cost_usd);
   // The estimate cannot see the uncapped part, so only a proven ceiling counts.
   costPreflight(prepared.command, {
-    options: run.options,
+    options: prepared.costOptions ?? run.options,
     ...(run.args ? { args: run.args } : {}),
     inputs: run.inputs,
     ...budget,

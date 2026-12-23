@@ -30,6 +30,12 @@ export function buildFal3dInput(
     throw new ValidationError("Unsupported fal 3D preset. Use fal run for other models.");
   if (preset.mode === "text") {
     if (!prompt || refs.length) throw new ValidationError("Text-to-3D needs a prompt and no --ref");
+    // OpenAPI maxLength counts Unicode code points, not UTF-16 code units.
+    if (preset.maxPromptLength !== undefined && [...prompt].length > preset.maxPromptLength) {
+      throw new ValidationError(
+        `${model} accepts prompts up to ${preset.maxPromptLength} characters`,
+      );
+    }
     return { ...extras, prompt };
   }
   if (prompt) throw new ValidationError("Image-to-3D model does not take a text prompt");
@@ -64,7 +70,7 @@ const collect = (value: string, previous: string[]) => [...previous, value];
 export function registerFal3dCommand(parent: Command): void {
   parent
     .command("3d [prompt]")
-    .description("3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1")
+    .description("3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1/v7.5")
     .option("-m, --model <id>", "Model preset; defaults to Tripo H3.1 image/text")
     .option("--ref <path|url>", "Reference image, repeat for multi-image models", collect, [])
     .option("--input <json>", "Additional model-specific input JSON or @file.json")

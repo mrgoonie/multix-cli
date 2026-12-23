@@ -31,6 +31,9 @@ export function redactUrl(url: string): string {
   }
 }
 
+/** Providers may echo even a truncated image reference in JSON, sometimes escaping slashes. */
+const INLINE_IMAGE = /\bdata:image\\?\/[a-z0-9.+-]+;base64,(?:[a-z0-9+/_=-]|\\\/)+/gi;
+
 /**
  * URLs of any scheme; stops at whitespace, quotes, angle brackets and backslashes (JSON escapes).
  * The scheme is bounded so a long dash-joined word is not rescanned from every word start.
@@ -67,6 +70,7 @@ const ESCAPED_REST = /\?\[redacted\](?=\\[^"])(?:\\[^"\s]|[^\s"'<>\\])*/g;
  */
 export function redactUrlsInText(text: string): string {
   return text
+    .replace(INLINE_IMAGE, "data:[redacted]")
     .replace(URL_IN_TEXT, (u) => (u.includes("?[redacted]") ? u : redactUrl(u)))
     .replace(QUERY_TAIL, redactTail)
     .replace(APOSTROPHE_REST, "?[redacted]")
