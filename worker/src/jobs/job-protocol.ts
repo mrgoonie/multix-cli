@@ -73,6 +73,8 @@ export interface JobRunSummary {
   exitCode: number;
   durationMs: number;
   errorCode?: string;
+  /** HTTP status behind the failure, when a provider answered; absent from older containers. */
+  httpStatus?: number;
   usage?: JobRunUsage;
   http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
   /** The scene a `scene render` job worked on, when it was only one. */

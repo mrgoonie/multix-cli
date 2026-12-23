@@ -7,7 +7,10 @@
 
 import type { CostPolicy } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
+import type { CostReceipt } from "../budget/cost-receipt.js";
 import type { ResponseUsage, UsageTokens } from "../core/usage-extract.js";
+import type { RoutingOutcome } from "../routing/route-gate.js";
+import type { RoutePlan } from "../routing/route-types.js";
 
 export interface HttpCall {
   method: string;
@@ -48,6 +51,15 @@ export interface RunRoute {
   command: string;
   /** Its arguments (the prompt and other values included as given). */
   args: string[];
+}
+
+/** What `--route` did: not applied (an explicit choice won), planned, or run. */
+export interface RoutingView {
+  applied: boolean;
+  /** Why routing was not applied. */
+  reason?: string;
+  plan?: RoutePlan;
+  outcome?: RoutingOutcome;
 }
 
 /** A model preset that supplied the run's model. */
@@ -167,6 +179,16 @@ export interface RunState {
    * the request it was given and the command it chose. Reported in the envelope.
    */
   route?: RunRoute;
+  /**
+   * `multix generate --route`: the plan and, when attempts ran as their own
+   * processes, what each one did. Reported in the envelope as `routing`.
+   */
+  routing?: RoutingView;
+  /**
+   * The provider work ran in child processes that each wrote their own history
+   * entry and receipt: this process records none, so nothing is counted twice.
+   */
+  delegated?: { next: string[]; cost?: CostReceipt };
   /** The model preset that chose --model because none was given (src/presets/). */
   preset?: RunPreset;
   /** True once a command action started (help and parse errors never get there). */

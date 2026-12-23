@@ -11,7 +11,8 @@
  */
 
 import type { CostReceipt, CostRole, CostStatus } from "../budget/cost-receipt.js";
-import type { LedgerRun } from "./usage-aggregate.js";
+import { isNoSpend } from "../budget/cost-receipt.js";
+import { type LedgerRun, receiptOf } from "./usage-aggregate.js";
 
 export const USAGE_RUNS_SCHEMA = "multix.usage-runs/v1";
 
@@ -215,11 +216,76 @@ export function toLedgerRun(r: UsageRun): LedgerRun {
   };
 }
 
+/** From a machine's ledger, here or synced, not recorded by the server itself. */
+const isMachineRun = (r: LedgerRun) => r.id.startsWith("h_");
+
+/**
+ * Ledger entries in which no machine lowers a cost a server recorded. A run
+ * from a machine's ledger is that machine's word, so for an operation the
+ * server submitted itself, a machine's status read may raise what the server
+ * knows but never lower it; the usage ledger counts the same way.
+ */
+function keepServerCosts(entries: readonly LedgerRun[]): LedgerRun[] {
+  const operation = (e: LedgerRun, receipt: CostReceipt) => `${e.provider}|${receipt.operation_id}`;
+  interface Known {
+    charge: boolean;
+    read: boolean;
+    credits: boolean;
+    usd: number;
+    /** The highest cost a machine's read claims. */
+    claimed: number;
+  }
+  const own = new Map<string, Known>();
+  for (const e of entries) {
+    const receipt = isMachineRun(e) ? undefined : receiptOf(e);
+    if (!receipt || isNoSpend(receipt)) continue;
+    const key = operation(e, receipt);
+    const op = own.get(key) ?? { charge: false, read: false, credits: false, usd: 0, claimed: 0 };
+    if (receipt.role === "charge") op.charge = true;
+    // A read of the server's own settles the operation, whatever its submit reported.
+    if (receipt.role === "observation" && receipt.actual_usd !== null) op.read = true;
+    else op.usd += receipt.actual_usd ?? 0;
+    if (receipt.provider_reported.credits !== null) op.credits = true;
+    own.set(key, op);
+  }
+  const machineRead = (e: LedgerRun) => {
+    const receipt = isMachineRun(e) ? receiptOf(e) : undefined;
+    const op = receipt?.role === "observation" ? own.get(operation(e, receipt)) : undefined;
+    return receipt && op ? { receipt, op, usd: receipt.actual_usd ?? 0 } : undefined;
+  };
+  for (const e of entries) {
+    const read = machineRead(e);
+    if (read) read.op.claimed = Math.max(read.op.claimed, read.usd);
+  }
+  return entries.map((e) => {
+    const read = machineRead(e);
+    if (!read) return e;
+    const { receipt, op, usd } = read;
+    const raises = !op.read && usd > 0 && (!op.charge || (usd >= op.usd && usd === op.claimed));
+    if (raises && !op.credits) return e;
+    return {
+      ...e,
+      cost: {
+        ...receipt,
+        ...(raises ? {} : { status: "unknown", actual_usd: null, actual_source: null }),
+        provider_reported: {
+          cost_usd: raises ? receipt.provider_reported.cost_usd : null,
+          credits: op.credits ? null : receipt.provider_reported.credits,
+        },
+      },
+    };
+  });
+}
+
+/** A server's runs as ledger entries, counted as its usage ledger counts them. */
+export const serverLedger = (runs: readonly UsageRun[]): LedgerRun[] =>
+  keepServerCosts(runs.map(toLedgerRun));
+
 /**
  * Local ledger entries with the runs a server recorded. A run synced from this
  * ledger is the same run and is taken once, from here; other runs of the same
  * operation stay, and aggregateUsage counts that operation once by its
- * operation id.
+ * operation id. A local status read of a server job cannot lower its cost either.
  */
 export function mergeRemoteRuns(
   local: readonly LedgerRun[],
@@ -233,7 +299,9 @@ export function mergeRemoteRuns(
     added.push(toLedgerRun(run));
   }
   return {
-    entries: [...local, ...added].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)),
+    entries: keepServerCosts([...local, ...added]).sort(
+      (a, b) => Date.parse(a.ts) - Date.parse(b.ts),
+    ),
     added: added.length,
     duplicates: remote.length - added.length,
   };

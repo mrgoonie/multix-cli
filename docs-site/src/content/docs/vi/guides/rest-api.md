@@ -49,7 +49,7 @@ trong `security`.
 | Scope | Cho phép |
 |---|---|
 | `account` | `/provider-keys`, `/storage` và `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` và `/events` (tiêu credit provider). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/routes`, `/jobs` và `/events` (tiêu credit provider). |
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
@@ -109,7 +109,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `PUT` | `/storage` | Kiểm tra quyền truy cập bucket, rồi lưu cấu hình lưu trữ. |
 | `DELETE` | `/storage` | Xóa cấu hình lưu trữ. |
 | `GET` | `/catalog[?group=&task=&model=]` | Các lệnh CLI server chạy được; cùng payload và bộ lọc với `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=&provider=&since=`; cần scope `usage` để có dòng dữ liệu), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). `view=quotes` và `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) đọc [giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba), chỉ để hiển thị; trả `503` khi người vận hành đã tắt. Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=&provider=&since=`; cần scope `usage` để có dòng dữ liệu), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
 | `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Các model media mà fal, Atlas Cloud và WaveSpeedAI đang niêm yết, và multix có chạy được không; cùng payload với `multix_model_discovery`. `view` là `models` (mặc định), `schema` (kèm `model`), `changes` hoặc `sources`. `503` `unavailable` khi chưa từng đọc được danh sách nào. Xem [Khám phá model provider đang niêm yết](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết). |
 | `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: kiểm tra input theo schema của model. Miễn phí, không khởi chạy job; `valid: false` liệt kê các lỗi. |
 | `POST` | `/model-reviews` | Lưu [review team hoặc public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering (một review cho mỗi offering và use case); cùng các trường với `multix_model_review`. |
@@ -119,6 +119,9 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Các [preset model](/vi/guides/model-presets/) của bạn và preset mặc định; `PATCH` `{ "default": "<name>" \| null }` đặt hoặc bỏ preset mặc định. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | Một preset: đọc, tạo hoặc thay thế (`{ "models", "description"?, "default"? }`), xóa. Cùng kho lưu với `multix_presets`. |
 | `POST` | `/jobs` | Chạy một lệnh CLI; cùng input với `multix_run`. |
+| `GET` | `/routes` | Các model portable cho [định tuyến provider](/vi/guides/provider-routing/) và cam kết của từng provider. |
+| `POST` | `/routes/plan` | So sánh các route provider của đúng một request; cùng các trường với `multix_route`. Không gửi gì. Lượt chạy trước đây của bạn chỉ được tính khi key cũng có scope `usage`. |
+| `POST` | `/routes/run` | Chạy request đó trên một route được duyệt; cùng các trường với `multix_route_run`. Trả lời như `POST /jobs`, thêm `plan`, `routing` và `trace_id`. |
 | `GET` | `/jobs/{id}` | Trạng thái job, output, stdout và phần cuối stderr. |
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
 | `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`), không bao giờ có chính key. |

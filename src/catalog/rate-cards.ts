@@ -24,9 +24,11 @@ import type { PriceComponent } from "../budget/pricing-catalog.js";
 import type { ConfigKey, OfferingConfig, RateCard } from "./catalog-types.js";
 
 const CHECKED = "2026-10-28";
+const ROUTED_CHECKED = "2026-12-23";
 const falPage = (endpoint: string) => `https://fal.ai/models/${endpoint}`;
 const ATLAS_PRICING = "https://www.atlascloud.ai/pricing/models";
 
+const perRun = (usd: number): PriceComponent[] => [{ meter: "requests", usd, per: 1 }];
 const perSecond = (usd: number): PriceComponent[] => [
   { meter: "output_video_seconds", usd, per: 1 },
 ];
@@ -75,19 +77,22 @@ function seedanceFal(resolution: string, usdPerK: number): RateCard {
 const SEEDANCE_25_ATLAS = "bytedance/seedance-2.5/text-to-video";
 
 function seedanceAtlas(resolution: string, usdPerS: number, officialPerS: number): RateCard {
-  return card({
-    id: `atlas/seedance-2.5-t2v-${resolution}@api`,
-    provider: "atlas",
-    models: [SEEDANCE_25_ATLAS],
-    family: "seedance-2.5",
-    task: "video",
-    // Atlas does not say whether its per-second estimate includes audio.
-    config: { resolution },
-    basis: "estimated",
-    components: perSecond(usdPerS),
-    source: ATLAS_PRICING,
-    notes: `Atlas price after its 20% discount (list $${officialPerS}/s); an estimate from video tokens, the final charge uses the tokens the task used.`,
-  });
+  return {
+    ...card({
+      id: `atlas/seedance-2.5-t2v-${resolution}@api`,
+      provider: "atlas",
+      models: [SEEDANCE_25_ATLAS],
+      family: "seedance-2.5",
+      task: "video",
+      // Atlas does not say whether its per-second estimate includes audio.
+      config: { resolution },
+      basis: "estimated",
+      components: perSecond(usdPerS),
+      source: ATLAS_PRICING,
+      notes: `Atlas price after its 25% discount (list $${officialPerS}/s); an estimate from video tokens, the final charge uses the tokens the task used.`,
+    }),
+    last_checked: ROUTED_CHECKED,
+  };
 }
 
 function klingFal(
@@ -126,6 +131,68 @@ function kling4k(endpoint: string): RateCard {
     components: perSecond(0.42),
     source: falPage(endpoint),
   });
+}
+
+const ATLAS_QUOTED =
+  "Atlas quotes the final price of each request at submit time (requires_runtime_quote); this is its listed price, not a cap.";
+
+/** Atlas Cloud Kling v3: per second of output, with and without sound. */
+function klingAtlas(
+  tier: "pro" | "std" | "4k",
+  operation: "text-to-video" | "image-to-video",
+  prices: { off: number; on: number },
+): RateCard[] {
+  const model = `kwaivgi/kling-v3.0-${tier}/${operation}`;
+  const variant = (id: string, config: OfferingConfig, usd: number): RateCard => ({
+    ...card({
+      id: `atlas/kling-v3-${tier}-${operation}${id}@api`,
+      provider: "atlas",
+      models: [model],
+      family: tier === "std" ? "kling-v3-standard" : `kling-v3-${tier}`,
+      task: operation === "image-to-video" ? "image-to-video" : "video",
+      config,
+      basis: "estimated",
+      components: perSecond(usd),
+      source: ATLAS_PRICING,
+      notes: ATLAS_QUOTED,
+      ...(tier === "4k" ? { config_independent: ["audio"] as const } : {}),
+    }),
+    last_checked: ROUTED_CHECKED,
+  });
+  if (tier === "4k") return [variant("", { resolution: "4k" }, prices.on)];
+  return [
+    variant("-audio-off", { audio: false }, prices.off),
+    variant("-audio-on", { audio: true }, prices.on),
+  ];
+}
+
+/** Tripo H3.1 at standard textures and geometry: one flat price per model. */
+function tripo(
+  provider: "fal" | "atlas" | "wavespeed",
+  operation: "text-to-3d" | "image-to-3d",
+  usd: number,
+): RateCard {
+  const model = provider === "atlas" ? `tripo-h3.1/${operation}` : `tripo3d/h3.1/${operation}`;
+  return {
+    ...card({
+      id: `${provider}/tripo-h3.1-${operation}@api`,
+      provider,
+      models: [model],
+      family: "tripo-h3.1",
+      task: "3d",
+      config: {},
+      basis: provider === "atlas" ? "estimated" : "list",
+      components: perRun(usd),
+      source:
+        provider === "fal"
+          ? falPage(model)
+          : provider === "atlas"
+            ? ATLAS_PRICING
+            : `https://wavespeed.ai/models/${model}`,
+      notes: `Standard textures and geometry, no quads; other settings have other prices.${provider === "atlas" ? ` ${ATLAS_QUOTED}` : ""}`,
+    }),
+    last_checked: ROUTED_CHECKED,
+  };
 }
 
 const KLING_PREVIEW_CHECKED = "2026-12-16";
@@ -224,9 +291,9 @@ export const RATE_CARDS: readonly RateCard[] = [
   seedanceFal("480p", 0.0214),
   seedanceFal("720p", 0.0214),
   seedanceFal("1080p", 0.0234),
-  seedanceAtlas("480p", 0.13971204, 0.17464005),
-  seedanceAtlas("720p", 0.300456, 0.37557),
-  seedanceAtlas("1080p", 0.591364559916, 0.739205699895),
+  seedanceAtlas("480p", 0.1309800375, 0.17464005),
+  seedanceAtlas("720p", 0.2816775, 0.37557),
+  seedanceAtlas("1080p", 0.6971518125, 0.92953575),
   ...klingFal("fal-ai/kling-video/v3/pro/text-to-video", "pro", {
     off: 0.112,
     on: 0.168,
@@ -250,6 +317,24 @@ export const RATE_CARDS: readonly RateCard[] = [
   kling4k("fal-ai/kling-video/v3/4k/text-to-video"),
   kling4k("fal-ai/kling-video/v3/4k/image-to-video"),
   ...KLING_PREVIEW_RATE_CARDS,
+  ...(["text-to-video", "image-to-video"] as const).flatMap((operation) => [
+    ...klingAtlas("pro", operation, { off: 0.0952, on: 0.1428 }),
+    ...klingAtlas("std", operation, { off: 0.0714, on: 0.1071 }),
+    ...klingAtlas("4k", operation, { off: 0.357, on: 0.357 }),
+  ]),
+  tripo("fal", "text-to-3d", 0.2),
+  tripo("fal", "image-to-3d", 0.3),
+  tripo("wavespeed", "text-to-3d", 0.24),
+  tripo("wavespeed", "image-to-3d", 0.36),
+];
+
+/**
+ * Atlas Cloud's Tripo H3.1 prices, for a caller without Atlas's live 3D price
+ * list (the server). Kept out of RATE_CARDS: the CLI catalogue adds the live rows.
+ */
+export const ATLAS_TRIPO_RATE_CARDS: readonly RateCard[] = [
+  tripo("atlas", "text-to-3d", 0.22),
+  tripo("atlas", "image-to-3d", 0.22),
 ];
 
 /**

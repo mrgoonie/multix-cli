@@ -10,6 +10,7 @@ export const USAGE_VI: UsageMessages = {
     usage: "Sử dụng & chi phí",
     budgets: "Ngân sách",
     traces: "Lượt chạy",
+    routes: "Chọn nhà cung cấp",
     activities: "Hoạt động",
     settings: "Cài đặt",
   },

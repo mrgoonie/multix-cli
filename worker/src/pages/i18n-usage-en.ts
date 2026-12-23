@@ -27,6 +27,7 @@ export const USAGE_EN = {
     usage: "Usage & costs",
     budgets: "Budgets",
     traces: "Traces",
+    routes: "Provider routes",
     activities: "Activities",
     settings: "Settings",
   },
