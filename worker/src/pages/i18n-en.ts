@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { BACKUPS_EN } from "./i18n-backups-en.js";
 import { COSTS_EN } from "./i18n-costs-en.js";
 import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
@@ -416,6 +417,7 @@ export const EN = {
   run: RUN_EN,
   history: HISTORY_EN,
   costs: COSTS_EN,
+  backups: BACKUPS_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
     "balances-failed": "Balances could not be refreshed. Try again later.",
@@ -429,6 +431,12 @@ export const EN = {
     "library-added": "File added to your library.",
     "cost-alert-saved": "Alert created.",
     "cost-alert-deleted": "Alert deleted.",
+    "recovery-key-saved": "Backups use this key now.",
+    "backup-created": "Backup made.",
+    "backup-deleted": "Backup deleted. Your media files are untouched.",
+    "library-restored":
+      "Restored. Your files are being looked up; reload this page to see how far it is.",
+    "restore-checking": "Looking for the files again; reload this page to see how far it is.",
     "library-saved": "Saved.",
     "library-not-reused": "There was no equal earlier result to give you, so this is a new run.",
     "folder-saved": "Folder saved.",

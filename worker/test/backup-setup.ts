@@ -2,6 +2,7 @@
 
 import { vi } from "vitest";
 import type { R2Settings } from "../src/accounts/r2-settings.js";
+import { storageBindingOf } from "../src/library/storage-binding.js";
 import { S3_KEYS, SETTINGS } from "./library-helpers.js";
 import { send } from "./library-runs.js";
 import { lineageSetup } from "./lineage-setup.js";
@@ -33,7 +34,13 @@ export async function backupServer({ settings = SETTINGS }: { settings?: R2Setti
     w.clock.set(Date.now() + ms);
     vi.setSystemTime(Date.now() + ms);
   };
-  return { ...w, ok, pass, bucket: settings.bucket };
+  const binding = await storageBindingOf(settings);
+  /** A stored file, in a bucket the library knows as it does after a job or an upload. */
+  const add: typeof w.add = (...file) => {
+    w.core(w.a.userId).index.saveBinding(binding);
+    return w.add(...file);
+  };
+  return { ...w, add, ok, pass, bucket: settings.bucket };
 }
 export type Server = Awaited<ReturnType<typeof backupServer>>;
 

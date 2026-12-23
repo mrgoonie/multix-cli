@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backupTime, newRecoveryKey } from "../src/library/backup-format.js";
 import { migrateLibrary } from "../src/library/library-schema.js";
 import { NOT_IN_BACKUPS, SNAPSHOT_TABLES } from "../src/library/snapshot-tables.js";
-import { storageBindingOf } from "../src/library/storage-binding.js";
 import { ELSEWHERE, type Server, backupServer, copyFiles, sendBackup } from "./backup-setup.js";
 import { DAY, SETTINGS } from "./library-helpers.js";
 import { send } from "./library-runs.js";
@@ -419,7 +418,6 @@ it("takes a library of many parts and pages", { timeout: 60_000 }, async () => {
   const from = await backupServer();
   const many = 1201;
   const { index } = from.core(from.a.userId);
-  index.saveBinding(await storageBindingOf(SETTINGS));
   index.sql.transaction(() => {
     for (let i = 0; i < many; i++) from.add(`file-${i}-${"x".repeat(200)}.png`);
   });

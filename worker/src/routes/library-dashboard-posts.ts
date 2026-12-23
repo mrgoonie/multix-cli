@@ -9,6 +9,7 @@
  *   POST /dashboard/library/projects  create, rename or remove a project
  *   POST /dashboard/library/collections  the same for a collection, and its filters
  *   POST /dashboard/library/costs/…   see library-costs-dashboard.ts
+ *   POST /dashboard/library/backups…  see library-backups-dashboard.ts
  *
  * A form gets a redirect, or the page with what went wrong. The page's script
  * asks for JSON and gets the changed files as markup.
@@ -27,6 +28,7 @@ import { LIBRARY_PATH, type LibraryQuery, libraryHref, readQuery } from "../page
 import type { NoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences } from "../pages/preferences.js";
 import { recordActivity } from "../usage/record-activity.js";
+import { BACKUP_POSTS, postBackups } from "./library-backups-dashboard.js";
 import { COST_POSTS, costsResponse } from "./library-costs-dashboard.js";
 import { libraryResponse } from "./library-dashboard-routes.js";
 
@@ -264,6 +266,13 @@ const POSTS: Record<string, Post> = {
       path,
       (ctx, deps, _request, { account }, form) =>
         change(libraryServiceFor(ctx, deps, account.id), form, logTo(ctx, deps, account.id)),
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.keys(BACKUP_POSTS).map((path): [string, Post] => [
+      path,
+      (ctx, deps, request, signedIn, form) =>
+        postBackups(ctx, deps, request, signedIn, form, logTo(ctx, deps, signedIn.account.id)),
     ]),
   ),
 };
