@@ -1,6 +1,6 @@
 /** One account's library in memory over a mock S3 bucket, with a clock tests can move. */
 
-import type { R2Settings } from "../src/accounts/r2-settings.js";
+import { type R2Settings, R2SettingsUnreadableError } from "../src/accounts/r2-settings.js";
 import type {
   AccountLibraryNamespace,
   AccountLibraryStub,
@@ -46,6 +46,8 @@ export function world(options: { pageSize?: number } = {}) {
   const s3 = mockS3({ ...S3_KEYS, now: clock.now, ...options });
   /** What each account has saved as its storage; SETTINGS unless changed. */
   const settings = new Map<string, R2Settings | null>();
+  /** Accounts whose saved settings cannot be read at the moment. */
+  const unreadable = new Set<string>();
   const settingsOf = (name: string) =>
     settings.has(name) ? (settings.get(name) as R2Settings | null) : SETTINGS;
   const cores = new Map<string, LibraryCore>();
@@ -54,7 +56,10 @@ export function world(options: { pageSize?: number } = {}) {
       sql,
       name,
       now: clock.now,
-      storage: (user) => connect(settingsOf(user), s3.fetch),
+      storage: async (user) => {
+        if (unreadable.has(user)) throw new R2SettingsUnreadableError();
+        return connect(settingsOf(user), s3.fetch);
+      },
       jobPrefix: (user, current, jobId) => jobPrefixOf(user)(current, jobId),
     });
     cores.set(name, core);
@@ -86,5 +91,5 @@ export function world(options: { pageSize?: number } = {}) {
               },
       }),
   };
-  return { clock, s3, settings, open, core, settle, namespace };
+  return { clock, s3, settings, unreadable, open, core, settle, namespace };
 }

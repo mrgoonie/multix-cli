@@ -37,11 +37,13 @@ export interface ReconcilerDeps {
   index: LibraryIndex;
   captures: CaptureQueue;
   backfills: BackfillStore;
-  /** Null when the account has no storage configured. */
+  /** Null when the account has no storage configured; throws when its settings cannot be read. */
   storage(): Promise<ConnectedStorage | null>;
   /** Key prefix of a job under the current settings, for a job whose registration was lost. */
   jobPrefix(settings: R2Settings, jobId: string): Promise<string>;
 }
+
+const SETTINGS_UNREADABLE = "The storage settings could not be read";
 
 function errorText(error: unknown): string {
   if (error instanceof R2RequestError) return error.message;
@@ -58,7 +60,15 @@ export class LibraryReconciler {
     const jobs = captures.due(JOBS_PER_RUN);
     const step = backfills.due();
     if (jobs.length === 0 && !step) return;
-    const storage = await this.deps.storage();
+    let storage: ConnectedStorage | null;
+    try {
+      storage = await this.deps.storage();
+    } catch {
+      // Not the same as "no storage": there may be files to find, so everything waits.
+      for (const job of jobs) captures.retry(job.jobId, SETTINGS_UNREADABLE);
+      if (step) backfills.fail(step.id, SETTINGS_UNREADABLE);
+      return;
+    }
     for (const job of jobs) await this.scanJob(job, storage);
     if (step) await this.backfillPage(storage);
   }

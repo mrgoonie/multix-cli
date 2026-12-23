@@ -24,7 +24,7 @@ file của mỗi job tự xuất hiện, thường chỉ vài giây sau khi job 
   lên), `not_sent` (job bị dừng trước đó) hoặc `missing` (không thấy trong
   bucket).
 
-Nếu không đọc được bucket, thư viện thử lại trong khoảng 30 ngày.
+Nếu không đọc được bucket hoặc cài đặt lưu trữ của bạn, thư viện thử lại trong khoảng 30 ngày.
 
 Trường nào server không biết, như thời lượng của ảnh hay mã kiểm tra của file có
 từ trước khi có thư viện, sẽ là `null`.

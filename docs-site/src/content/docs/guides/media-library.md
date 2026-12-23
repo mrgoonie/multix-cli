@@ -25,7 +25,7 @@ ending:
   /library` names it under `skipped_files`, with the reason: `too_large` (over
   500 MB), `failed`, `not_sent` (the job was stopped first) or `missing`.
 
-If the bucket cannot be read, the library tries again for about 30 days.
+If the bucket or your storage settings cannot be read, the library tries again for about 30 days.
 
 A field the server does not know, such as the length of an image or the
 checksum of a file made before the library existed, is `null`.
