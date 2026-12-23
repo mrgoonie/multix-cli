@@ -452,6 +452,75 @@ describe("jobs", () => {
     await expect(ai.control(off.id, "retry")).rejects.toEqual(code("ai_nothing_to_do"));
   });
 
+  it.each([
+    ["failed", "is queued in"],
+    ["failed", "was done by"],
+    ["was canceled", "is queued in"],
+    ["was canceled", "was done by"],
+  ])("does not pay again for a file that %s and %s another job", async (how, where) => {
+    const { ai, add, allow, settle, state, sent, core } = await aiSetup();
+    add("a.png");
+    allow();
+    const old = await ai.start(ALL, "rest");
+    if (how === "failed") {
+      state.respond = async () => new Response("no", { status: 400 });
+      await settle();
+      state.respond = async () => answer();
+    } else {
+      await ai.control(old.id, "cancel");
+    }
+    expect((await ai.job(old.id)).retryable).toBe(1);
+    const before = sent.length;
+    const next = await ai.start(ALL, "rest");
+    if (where === "was done by") await settle();
+    expect((await ai.job(old.id)).retryable).toBe(0);
+    await expect(ai.control(old.id, "retry")).rejects.toEqual(code("ai_nothing_to_do"));
+    await settle();
+    expect(sent).toHaveLength(before + 1);
+    expect((await ai.job(next.id)).counts.done).toBe(1);
+    // Another version, model or an ended job is no reason to leave it out.
+    core.index.sql.exec("UPDATE ai_items SET version = 9 WHERE job_id = ?", next.id);
+    expect((await ai.job(old.id)).retryable).toBe(1);
+  });
+
+  it("does not pay again for a file that an older job has done since", async () => {
+    const { ai, add, allow, settle, state, clock, sent } = await aiSetup();
+    add("a.png");
+    allow();
+    state.respond = async () => new Response("no", { status: 400 });
+    const first = await ai.start(ALL, "rest");
+    await settle();
+    clock.advance(1000);
+    const second = await ai.start(ALL, "rest");
+    await settle();
+    clock.advance(1000);
+    state.respond = async () => answer();
+    await ai.control(first.id, "retry");
+    await settle();
+    await expect(ai.control(second.id, "retry")).rejects.toEqual(code("ai_nothing_to_do"));
+    expect(sent).toHaveLength(3);
+    // Asked for on purpose: what was done before that job does not count.
+    clock.advance(1000);
+    const third = await ai.start({ ...ALL, again: true }, "rest");
+    await ai.control(third.id, "cancel");
+    await ai.control(third.id, "retry");
+    await settle();
+    expect(sent).toHaveLength(4);
+  });
+
+  it("is done when it was paused during its last request", async () => {
+    const { ai, add, allow, settle, state } = await aiSetup();
+    add("a.png");
+    allow();
+    const { id } = await ai.start(ALL, "rest");
+    state.respond = async () => {
+      await ai.control(id, "pause");
+      return answer();
+    };
+    await settle();
+    expect(await ai.job(id)).toMatchObject({ state: "done", reason: null, counts: { done: 1 } });
+  });
+
   it("keeps both of two settings that change at once", async () => {
     const { ai, allow, core } = await aiSetup();
     for (const changes of [

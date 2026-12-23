@@ -107,6 +107,8 @@ function jobView(job: AiJob) {
     max_usd: job.maxUsd,
     files,
     counts: job.counts,
+    /** Files that `retry` would send again. */
+    retryable: job.retryable,
     created_at: iso(job.createdAt),
     updated_at: iso(job.updatedAt),
     finished_at: job.finishedAt === null ? null : iso(job.finishedAt),

@@ -526,7 +526,7 @@ that run at the same time share these limits.
 
 `multix library ai pause|resume|cancel|retry <job>` control a job; files that are done keep
 their description. `retry` sends the files that failed, got no answer or were left when you
-canceled the job. Turning the feature off, or allowing less than a job was started with,
+canceled the job, apart from those another job has taken over since. Turning the feature off, or allowing less than a job was started with,
 cancels that job for good: start a new one for the files that are left.
 `multix library ai clear` removes everything models wrote.
 

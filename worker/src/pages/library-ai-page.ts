@@ -133,11 +133,10 @@ function previewPart(p: AiPreviewView, choice: AiChoice, csrf: string, t: AiMess
 }
 
 /** Which buttons a job has. */
-function actionsOf({ state, reason, counts }: AiJobView) {
+function actionsOf({ state, retryable }: AiJobView) {
   if (state === "running") return ["pause", "cancel"] as const;
   if (state === "paused") return ["resume", "cancel"] as const;
-  const rest = counts.failed + counts.uncertain + (reason === "you" ? counts.canceled : 0);
-  return rest > 0 ? (["retry"] as const) : [];
+  return retryable > 0 ? (["retry"] as const) : [];
 }
 
 function jobItem(job: AiJobView, csrf: string, t: AiMessages, s: SearchMessages): string {
