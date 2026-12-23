@@ -103,7 +103,7 @@ function row(c: RouteCandidate, plan: RoutePlan, t: RoutesMessages): string {
       : `${percentText(e.success_rate === null ? null : Math.round(e.success_rate * 1000) / 10)} <small class="muted">${count(e.completed)}/${count(e.operations)}${e.sample === "low" ? ` · ${escapeHtml(t.fewRuns)}` : ""}</small>`;
   const first =
     plan.selected === c.offering ? ` <small class="muted">${escapeHtml(t.selected)}</small>` : "";
-  return `<tr><td class="num">${c.rank ?? "–"}</td><td class="wrap"><span class="mono">${escapeHtml(c.offering)}</span>${first}</td><td class="num">${price}</td><td>${success}</td><td class="num">${e.p95_s === null ? "–" : `${count(e.p95_s)} s`}</td><td class="num">${e.cost_per_success_usd === null ? "–" : escapeHtml(money(e.cost_per_success_usd))}</td><td>${e.last_at ? escapeHtml(timeText(Date.parse(e.last_at), 0)) : "–"}</td><td class="wrap">${reasons(c.reasons)}</td></tr>`;
+  return `<tr><td class="num">${c.rank ?? "–"}</td><td class="wrap"><span class="mono">${escapeHtml(c.offering)}</span>${first}</td><td class="wrap">${reasons(c.reasons)}</td><td class="num">${price}</td><td>${success}</td><td class="num">${e.p95_s === null ? "–" : `${count(e.p95_s)} s`}</td><td class="num">${e.cost_per_success_usd === null ? "–" : escapeHtml(money(e.cost_per_success_usd))}</td><td>${e.last_at ? escapeHtml(timeText(Date.parse(e.last_at), 0)) : "–"}</td></tr>`;
 }
 
 function planHtml(plan: RoutePlan, t: RoutesMessages): string {
@@ -114,12 +114,12 @@ function planHtml(plan: RoutePlan, t: RoutesMessages): string {
         [
           { num: c.rank },
           c.route,
+          c.why,
           { num: c.price },
           c.success,
           { num: c.p95 },
           { num: c.perSuccess },
           c.last,
-          c.why,
         ],
         plan.candidates.map((x) => row(x, plan, t)).join(""),
       )

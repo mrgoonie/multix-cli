@@ -174,7 +174,7 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
   );
   registerRouteTools(
     server,
-    { keys: env, limits, usage: deps.jobs?.usage, reviews: deps.reviews },
+    { keys: env, limits, usage: deps.jobs?.usage, reviews: deps.reviews, now: deps.jobs?.now },
     deps.jobs,
     (tool, fields, body) => runTool(env, tool, fields, body),
   );
