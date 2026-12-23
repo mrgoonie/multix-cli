@@ -373,6 +373,7 @@ offerings before you run it; see [Catalogue](/commands/catalog/).
 | Need | Start with |
 | --- | --- |
 | Compare providers, models and prices for one exact request; your usage, ratings and notes | [Catalogue](/commands/catalog/) |
+| Compare or pick providers of the same model and tier under your own policy (`routing` in the envelope) | [Provider routing](/guides/provider-routing/) |
 | Analyze or transcribe files | [Gemini](/commands/gemini/) |
 | Speech from any TTS provider: compare models by language, one request shape | [Speech](/commands/speech/) |
 | Generate or edit images, speech, or transcription | [OpenAI](/commands/openai/) |

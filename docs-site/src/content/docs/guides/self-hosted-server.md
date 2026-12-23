@@ -307,6 +307,7 @@ Jobs:
 | `MULTIX_LOCAL_MAX_CONCURRENT_JOBS` | `1` | CLI processes that may run at once (1 to 64). Also caps `MULTIX_MAX_JOBS_TOTAL`. |
 | `MULTIX_MAX_JOBS_PER_ACCOUNT` | `2` | Jobs one account may run at once. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | `deny` refuses runs the operator caps cannot bound (recommended, the template default); `budget` needs `max_cost_usd`; `allow` runs them. |
+| `MULTIX_ROUTE_FALLBACK` | `false` | `true` allows opted-in [provider fallback](/guides/provider-routing/#enable-fallback-on-a-server); needs jobs and the usage ledger. |
 
 The `MULTIX_MCP_*` tool limits in the [Worker configuration](/guides/mcp-server/#configuration)
 are read the same way. An invalid number in the server table stops the process

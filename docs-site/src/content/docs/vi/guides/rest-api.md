@@ -49,7 +49,7 @@ trong `security`.
 | Scope | Cho phép |
 |---|---|
 | `account` | `/provider-keys`, `/storage` và `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` và `/events` (tiêu credit provider). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/routes`, `/jobs` và `/events` (tiêu credit provider). |
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
@@ -112,6 +112,9 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Các [preset model](/vi/guides/model-presets/) của bạn và preset mặc định; `PATCH` `{ "default": "<name>" \| null }` đặt hoặc bỏ preset mặc định. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | Một preset: đọc, tạo hoặc thay thế (`{ "models", "description"?, "default"? }`), xóa. Cùng kho lưu với `multix_presets`. |
 | `POST` | `/jobs` | Chạy một lệnh CLI; cùng input với `multix_run`. |
+| `GET` | `/routes` | Các model portable cho [định tuyến provider](/vi/guides/provider-routing/) và cam kết của từng provider. |
+| `POST` | `/routes/plan` | So sánh các route provider của đúng một request; cùng các trường với `multix_route`. Không gửi gì. Lượt chạy trước đây của bạn chỉ được tính khi key cũng có scope `usage`. |
+| `POST` | `/routes/run` | Chạy request đó trên một route được duyệt; cùng các trường với `multix_route_run`. Trả lời như `POST /jobs`, thêm `plan`, `routing` và `trace_id`. |
 | `GET` | `/jobs/{id}` | Trạng thái job, output, stdout và phần cuối stderr. |
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
 | `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`), không bao giờ có chính key. |

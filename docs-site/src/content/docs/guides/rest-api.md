@@ -49,7 +49,7 @@ scope under `security`.
 | Scope | Allows |
 |---|---|
 | `account` | `/provider-keys`, `/storage` and `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` and `/events` (spends provider credits). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/routes`, `/jobs` and `/events` (spends provider credits). |
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
@@ -112,6 +112,9 @@ All paths are relative to `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Your [model presets](/guides/model-presets/) and the default; `PATCH` `{ "default": "<name>" \| null }` sets or clears the default. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | One preset: read, create or replace (`{ "models", "description"?, "default"? }`), delete. Same store as `multix_presets`. |
 | `POST` | `/jobs` | Run one CLI command; same input as `multix_run`. |
+| `GET` | `/routes` | Portable models for [provider routing](/guides/provider-routing/) and what each provider guarantees. |
+| `POST` | `/routes/plan` | Compare the provider routes of one exact request; same fields as `multix_route`. Sends nothing. Your past runs are included only when the key also has the `usage` scope. |
+| `POST` | `/routes/run` | Run it on an approved route; same fields as `multix_route_run`. Answers like `POST /jobs`, plus `plan`, `routing` and `trace_id`. |
 | `GET` | `/jobs/{id}` | Job status, outputs, stdout and the tail of stderr. |
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
 | `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`), never the keys. |

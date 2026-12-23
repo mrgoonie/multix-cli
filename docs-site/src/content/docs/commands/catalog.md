@@ -408,6 +408,14 @@ An offering whose only quotes are priced but not ranked gets no price factor; it
 shows `quote not ranked` with the price and the reasons (`unranked_quote` in
 JSON).
 
+## Routes for one request
+
+`multix catalog route <task> --model <portable model>` compares the providers
+that can serve the same model at exactly the same settings, with the price, your
+own runs of each route and the reason for every exclusion. It sends nothing.
+[Provider routing](/guides/provider-routing/) explains the plan, the policies of
+`multix generate --route` and the fallback rules.
+
 ## Remote access
 
 The [remote MCP server](/guides/mcp-server/) tool `multix_model_catalog` and the

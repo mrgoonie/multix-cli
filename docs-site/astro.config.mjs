@@ -187,6 +187,11 @@ export default defineConfig({
               translations: { vi: "Sử dụng và ngân sách" },
               slug: "guides/usage-and-budgets",
             },
+            {
+              label: "Provider routing",
+              translations: { vi: "Định tuyến provider" },
+              slug: "guides/provider-routing",
+            },
           ],
         },
         {

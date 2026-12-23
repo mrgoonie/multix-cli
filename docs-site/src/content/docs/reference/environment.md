@@ -45,6 +45,11 @@ the `.claude` credentials from your home folder.
 [`multix history sync`](/guides/usage-and-budgets/#add-runs-from-the-cli) and are
 refused as well.
 
+`MULTIX_ROUTE_PROVIDERS` (default of `--route-providers`, such as `fal,atlas`) and
+`MULTIX_ROUTE_FALLBACK` (`true` allows `--route-fallback`) belong to
+[provider routing](/guides/provider-routing/). They decide which provider may
+charge you, so a project `.env` cannot set them.
+
 `MULTIX_OPERATION_ID` is refused too. It names the logical operation a run's
 [cost receipt](/reference/for-ai-agents/#cost-receipt) belongs to, so several
 runs (submit, status polls, downloads, webhook replays) are counted once; the

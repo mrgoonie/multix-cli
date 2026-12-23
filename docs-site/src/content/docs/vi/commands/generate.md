@@ -69,13 +69,15 @@ multix generate 3d --provider wavespeed --image front.png --image left.png --mod
 
 | Flag | Ý nghĩa |
 | --- | --- |
-| `--provider <id>` | Provider. Bắt buộc, trừ khi `--model <provider>:<model>` đã nêu. Không có fallback tự động. |
+| `--provider <id>` | Provider. Bắt buộc, trừ khi `--model <provider>:<model>` đã nêu. Không có gì tự chọn thay bạn, trừ khi bạn truyền `--route`. |
 | `--model <id>` | Model id, hoặc `<provider>:<model>`. Mặc định là model mặc định của lệnh provider. |
 | `--image <path\|url>` | Ảnh đầu vào, lặp lại được: sửa ảnh, frame đầu, chủ thể lip-sync, nguồn upscale, góc nhìn của vật thể cho 3D. |
 | `--end-image <path\|url>` | Frame cuối của lần chạy image-to-video (cần `--image`). |
 | `--video`, `--audio` | Video nguồn và track âm thanh (lip-sync). |
 | `--aspect-ratio`, `--resolution`, `--duration`, `--num-images` | Được ánh xạ sang flag và giá trị riêng của provider. |
 | `--generate-audio` / `--no-generate-audio` | Âm thanh cho model video có tạo âm thanh. |
+| `--route <policy>`, `--route-providers`, `--route-region` | Để `priority`, `price`, `latency` hoặc `reliability` chọn trong số provider bạn duyệt, cho một model portable; xem [Định tuyến provider](/vi/guides/provider-routing/). |
+| `--route-fallback`, `--route-attempts <n>` | Thử provider được duyệt tiếp theo sau một lần từ chối chứng minh rằng chưa mua gì. Tắt trừ khi `MULTIX_ROUTE_FALLBACK=true`; cần `--max-cost`. |
 | `--output <path>` | Lưu kết quả tại đây (sao chép từ file của lệnh provider khi lệnh đó không có `--output`). |
 | `--async` | Gửi job và trả về job id cùng lệnh resume thay vì chờ. |
 | `--wait-timeout <ms>` | Thời gian chờ. Mặc định: `MULTIX_WAIT_TIMEOUT`, nếu không thì theo lệnh provider. |
