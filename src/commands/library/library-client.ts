@@ -24,7 +24,7 @@ export function print(value: unknown, lines: string[]): void {
 
 export function connect(
   opts: ServerOptions,
-  scope: "library:read" | "library:write" | "library:share" | "library:purge",
+  scope: "library:read" | "library:write" | "library:share" | "library:purge" | "library:ai",
 ): RemoteLibrary {
   const url = resolveRemoteUrl(opts.url);
   return new RemoteLibrary(url, requireApiKey(url, scope));

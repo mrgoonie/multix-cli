@@ -15,6 +15,7 @@ import {
 } from "../library/library-types.js";
 import { MAX_UPLOAD_BYTES, UPLOAD_SOURCES } from "../library/upload-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+import { AI_PATHS, AI_SCHEMAS } from "./openapi-library-ai.js";
 import { BACKUP_PATHS, BACKUP_SCHEMAS, BACKUP_STATUS } from "./openapi-library-backups.js";
 import { COST_PATHS, COST_SCHEMAS } from "./openapi-library-costs.js";
 import { FILTER_PARAMS } from "./openapi-library-filters.js";
@@ -67,6 +68,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
   ...LINEAGE_PATHS,
   ...COST_PATHS,
   ...BACKUP_PATHS,
+  ...AI_PATHS,
   ...SHARING_PATHS,
   ...TRASH_PATHS,
   "/library": {
@@ -312,6 +314,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...LINEAGE_SCHEMAS,
   ...COST_SCHEMAS,
   ...BACKUP_SCHEMAS,
+  ...AI_SCHEMAS,
   ...SHARING_SCHEMAS,
   ...TRASH_SCHEMAS,
   LibraryAsset: {
@@ -334,6 +337,24 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
         description: "null: nobody reviewed it",
       },
       tags: { type: "array", items: { type: "string" } },
+      ai_tags: {
+        type: "array",
+        items: { type: "string" },
+        description: "Those of `tags` that a model wrote. Name one in `add_tags` to make it yours",
+      },
+      description: {
+        type: ["object", "null"],
+        description: "What the file shows, and who wrote that",
+        properties: {
+          text: { type: "string" },
+          source: { type: "string", enum: ["ai", "user"] },
+          version: { type: "integer", description: "Version it was written for" },
+          provider: nullable("string"),
+          model: nullable("string"),
+          run_id: { ...nullable("string"), description: "Its entry in the usage ledger" },
+          created_at: { type: "string", format: "date-time" },
+        },
+      },
       folder_id: nullable("string"),
       project_id: nullable("string"),
       project: { ...nullable("string"), description: "Present name of its project" },

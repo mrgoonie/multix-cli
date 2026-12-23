@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { AI_EN } from "./i18n-ai-en.js";
 import { BACKUPS_EN } from "./i18n-backups-en.js";
 import { COSTS_EN } from "./i18n-costs-en.js";
 import { HISTORY_EN } from "./i18n-history-en.js";
@@ -196,6 +197,8 @@ export const EN = {
         "make and turn off public links, which let anyone open files of your media library",
       "library:purge":
         "delete files of your library's trash from the bucket for good; not for an agent's key",
+      "library:ai":
+        "start AI descriptions of library files, within the budget you set: sends their content to your AI provider and spends its credits",
     },
   },
   clients: {
@@ -427,6 +430,7 @@ export const EN = {
   history: HISTORY_EN,
   costs: COSTS_EN,
   backups: BACKUPS_EN,
+  ai: AI_EN,
   share: SHARE_EN,
   trash: TRASH_EN,
   notices: {
@@ -443,6 +447,9 @@ export const EN = {
     "cost-alert-saved": "Alert created.",
     "cost-alert-deleted": "Alert deleted.",
     "recovery-key-saved": "Backups use this key now.",
+    "ai-started": "Started. It goes on by itself; reload this page to see how far it is.",
+    "ai-changed": "Done.",
+    "ai-cleared": "Removed what AI wrote. What you wrote is still there.",
     "backup-created": "Backup made.",
     "backup-deleted": "Backup deleted. Your media files are untouched.",
     "backup-restored":

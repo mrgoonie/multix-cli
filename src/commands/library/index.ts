@@ -4,7 +4,8 @@
  * ids, cursors and error codes; organise.ts has the commands that
  * label and sort, lineage.ts those about how files were made, costs.ts those
  * about costs, shares.ts those for public links, trash.ts those for the trash
- * and cleanups, backups.ts those about backups. `upload` sends files you name;
+ * and cleanups, backups.ts those about backups, ai.ts
+ * those for descriptions by AI models. `upload` sends files you name;
  * `sync` (off unless turned on) sends the outputs of local runs.
  */
 
@@ -26,6 +27,7 @@ import {
   updateProfile,
 } from "../../media-library/sync-profiles.js";
 import { resolveRemoteUrl, validateProject } from "../agent/history-sync.js";
+import { registerAiCommands } from "./ai.js";
 import { registerBackupCommands } from "./backups.js";
 import { registerCostCommands } from "./costs.js";
 import { type FilterOptions, addFilterOptions, filterFields } from "./filter-options.js";
@@ -334,6 +336,7 @@ export function registerLibraryCommands(program: Command): void {
   registerLineageCommands(library);
   registerCostCommands(library);
   registerBackupCommands(library);
+  registerAiCommands(library);
   registerShareCommands(library);
   registerTrashCommands(library);
 

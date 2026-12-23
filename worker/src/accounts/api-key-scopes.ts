@@ -18,7 +18,8 @@
  * `library:share` makes and revokes public links, which let people without an
  * account open files, so `library:write` does not include it. `library:purge`
  * deletes files of the trash from the bucket, which nothing can undo; no other
- * scope includes it. Keys created before
+ * scope includes it. `library:ai` sends library content to the AI provider the
+ * owner turned on and spends money there, so no other scope includes it either. Keys created before
  * scopes existed hold LEGACY_API_KEY_SCOPES and gain none of these.
  */
 
@@ -35,6 +36,7 @@ export const API_KEY_SCOPES = [
   "library:write",
   "library:share",
   "library:purge",
+  "library:ai",
 ] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
@@ -137,8 +139,10 @@ export function requiredScope(
   }
   // It takes a body, but only reads. A rerun itself also needs `jobs` and `library:read`.
   if (resource === "library" && parts[3] === "rerun-preview") return "library:read";
+  if (resource === "library" && id === "ai" && parts[2] === "preview") return "library:read";
   if (resource === "library" && method !== "GET" && method !== "HEAD") {
     if (id === "purge") return "library:purge";
+    if (id === "ai") return "library:ai";
     return id === "shares" ? "library:share" : "library:write";
   }
   const scope =

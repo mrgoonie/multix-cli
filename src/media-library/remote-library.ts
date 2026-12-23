@@ -9,6 +9,7 @@ import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
 import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
+import { RemoteAi } from "./remote-ai.js";
 import { RemoteBackups } from "./remote-backups.js";
 import { RemoteCosts } from "./remote-costs.js";
 import { RemoteLineage } from "./remote-lineage.js";
@@ -30,6 +31,9 @@ export interface LibraryAsset {
   color: string | null;
   review: string | null;
   tags: string[];
+  /** Those of `tags` that a model wrote. */
+  ai_tags: string[];
+  description: { text: string; source: "ai" | "user"; model: string | null } | null;
   folder_id: string | null;
   project_id: string | null;
   alias: string | null;
@@ -118,6 +122,7 @@ export interface DownloadLink {
 /** What to change about files; what is left out stays. */
 export interface AssetChanges {
   name?: string;
+  description?: string;
   favorite?: boolean;
   rating?: number;
   color?: string;
@@ -211,6 +216,9 @@ export class RemoteLibrary {
   );
   /** Encrypted copies of the library and restoring them. */
   readonly backups = new RemoteBackups((path, options) => this.call(path, options));
+
+  /** Descriptions and tags by an AI model. */
+  readonly ai = new RemoteAi((path, options) => this.call(path, options));
 
   /** Public links. */
   readonly sharing = new RemoteSharing((path, options) => this.call(path, options));
