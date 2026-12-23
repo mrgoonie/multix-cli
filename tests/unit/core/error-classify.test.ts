@@ -16,7 +16,7 @@ import {
   ResponseTooLargeError,
   ValidationError,
 } from "../../../src/core/errors.js";
-import { RemoteLibraryError } from "../../../src/media-library/remote-library.js";
+import { RemoteLibrary } from "../../../src/media-library/remote-library.js";
 import { AtlasPredictionFailedError } from "../../../src/providers/atlascloud/client.js";
 import { HeygenJobFailedError } from "../../../src/providers/heygen/heygen-errors.js";
 import { ReplicatePredictionError } from "../../../src/providers/replicate/client.js";
@@ -290,14 +290,23 @@ describe("classifyError", () => {
 });
 
 describe("refusals of a multix server", () => {
-  const refusal = (status: number, code: string, reason?: string) => {
-    const message = `refused: quota of the ${code} request`;
-    const body = JSON.stringify({ error: { code, message, ...(reason ? { reason } : {}) } });
-    const cause = new HttpError(status, body, "https://multix.example/api/v1/workflow-runs");
-    return classifyError(new RemoteLibraryError(code, message, cause));
+  /** What the client makes of a server's answer. */
+  const refusal = async (
+    status: number,
+    code: string,
+    {
+      reason,
+      message = `quota of the ${code} request`,
+    }: { reason?: string; message?: string } = {},
+  ) => {
+    const body = { error: { code, message, ...(reason ? { reason } : {}) } };
+    const library = new RemoteLibrary("https://multix.example", "test-key", async () =>
+      Response.json(body, { status }),
+    );
+    return classifyError(await library.status().catch((error: unknown) => error));
   };
 
-  it("never presents them as a provider's verdict", () => {
+  it("never presents them as a provider's verdict", async () => {
     for (const [status, remote, code, exit] of [
       [401, "unauthorized", "INVALID_KEY", EXIT_CODES.config],
       [403, "forbidden", "CONFIG_ERROR", EXIT_CODES.config],
@@ -309,16 +318,25 @@ describe("refusals of a multix server", () => {
       [429, "busy", "RATE_LIMITED", EXIT_CODES.retryable],
       [503, "unavailable", "PROVIDER_UNAVAILABLE", EXIT_CODES.retryable],
     ] as const) {
-      const info = refusal(status, remote);
+      const info = await refusal(status, remote);
       expect(info).toMatchObject({ code, exit_code: exit, http_status: status });
       expect(info.remote_code).toBe(remote);
       expect(info.hint).not.toMatch(/provider/i);
     }
   });
 
-  it("tells the budget refusals of a run apart", () => {
+  it("reads the server's code from a long answer too", async () => {
+    const message = `${"file x is still in the waiting time and not allowed; ".repeat(40)}end`;
+    const info = await refusal(409, "purge_blocked", { message });
+    expect(info).toMatchObject({ code: "INVALID_INPUT", remote_code: "purge_blocked", message });
+  });
+
+  it("tells the budget refusals of a run apart, without advice for the CLI's own limit", async () => {
     for (const reason of ["BUDGET_EXCEEDED", "BUDGET_UNPROVEN", "BUDGET_REQUIRED"]) {
-      expect(refusal(400, "bad_request", reason).code).toBe(reason);
+      const info = await refusal(400, "bad_request", { reason });
+      expect(info.code).toBe(reason);
+      expect(info.hint).toMatch(/multix server/);
+      expect(info.hint).not.toMatch(/--/);
     }
   });
 

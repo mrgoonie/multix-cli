@@ -5,7 +5,7 @@
  * MCP callers see.
  */
 
-import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
+import { HttpError, ProviderError } from "../core/errors.js";
 import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
@@ -252,12 +252,16 @@ export class RemoteLibrary {
         body: options.body,
         timeoutMs: options.timeoutMs ?? 60_000,
         maxBytes: 16 * 1024 * 1024,
+        // Enough to parse any refusal, such as one that names every file it is about.
+        errorBodyMax: 64 * 1024,
         fetch: this.fetch,
       });
     } catch (error) {
       if (error instanceof HttpError && error.status === 401) {
-        throw new ConfigError(
+        throw new RemoteLibraryError(
+          "unauthorized",
           `${this.url} rejected MULTIX_API_KEY (invalid API key). Check it in the API keys card at ${this.url}/dashboard.`,
+          error,
         );
       }
       throw toLibraryError(error);

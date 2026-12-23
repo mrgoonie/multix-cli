@@ -146,6 +146,8 @@ export function nextForError(
   group: string,
   historyId: string | undefined,
 ): string[] {
+  // No other key, model or provider helps when a multix server refused the account.
+  if (info.remote_code && (info.code === "INVALID_KEY" || info.code === "CONFIG_ERROR")) return [];
   const task = taskOf(command);
   switch (info.code) {
     case "MISSING_KEY":

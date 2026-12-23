@@ -37,6 +37,8 @@ export interface FetchJsonOptions {
    * rest of `timeoutMs`.
    */
   idleTimeoutMs?: number;
+  /** Characters of a failed answer's body kept in HttpError.snippet. Default 500. */
+  errorBodyMax?: number;
   /** Defaults to globalThis.fetch, resolved at call time so tests can stub it. */
   fetch?: FetchLike;
 }
@@ -58,11 +60,15 @@ export function parseRetryAfter(
 }
 
 /** Build an HttpError from a non-2xx response, reading a bounded body snippet. */
-export async function httpErrorFromResponse(response: Response, url: string): Promise<HttpError> {
+export async function httpErrorFromResponse(
+  response: Response,
+  url: string,
+  max = SNIPPET_MAX,
+): Promise<HttpError> {
   let snippet = "";
   try {
     const text = await response.text();
-    snippet = text.slice(0, SNIPPET_MAX);
+    snippet = text.slice(0, max);
   } catch {
     snippet = "(could not read body)";
   }
@@ -127,7 +133,7 @@ export async function fetchJson<T>(opts: FetchJsonOptions): Promise<T> {
   let text: string;
   try {
     if (!response.ok) {
-      throw await httpErrorFromResponse(response, url);
+      throw await httpErrorFromResponse(response, url, opts.errorBodyMax);
     }
     text = await readText(response, opts, url);
   } catch (cause) {

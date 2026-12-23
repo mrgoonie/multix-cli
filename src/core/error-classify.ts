@@ -278,6 +278,10 @@ const SERVER_HINTS: Partial<Record<ErrorCode, string>> = {
   INVALID_INPUT: `${SERVER_REFUSED} and error.remote_code, then change the request; the same one is refused again.`,
   BUDGET_EXCEEDED:
     "Nothing was sent: a budget or cost cap on the multix server stops this run. Only the account's owner should raise it.",
+  BUDGET_UNPROVEN:
+    "Nothing was sent: the multix server cannot bound the cost of this run, so it does not fit a cost limit. Tell the account's owner before running it without one.",
+  BUDGET_REQUIRED:
+    "Nothing was sent: the multix server needs a cost limit for this run; agree on one with the account's owner.",
   PROVIDER_UNAVAILABLE: "The multix server could not answer: retry later.",
 };
 
