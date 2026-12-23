@@ -1,9 +1,19 @@
 /** Backups made on one server and restored on another one with its own bucket. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backupTime, newRecoveryKey } from "../src/library/backup-format.js";
+import {
+  BackupCipher,
+  type SnapshotPart,
+  backupTime,
+  newRecoveryKey,
+  openHeader,
+  parseHeader,
+  sealHeader,
+  sha256Of,
+} from "../src/library/backup-format.js";
 import { migrateLibrary } from "../src/library/library-schema.js";
 import { NOT_IN_BACKUPS, SNAPSHOT_TABLES } from "../src/library/snapshot-tables.js";
+import { columnType } from "../src/library/snapshot-values.js";
 import { ELSEWHERE, type Server, backupServer, copyFiles, sendBackup } from "./backup-setup.js";
 import { DAY, SETTINGS } from "./library-helpers.js";
 import { send } from "./library-runs.js";
@@ -337,12 +347,67 @@ describe("a backup that cannot be trusted", () => {
     await refused("recovery_key_needed", { recovery_key: undefined });
   });
 
+  it("is refused when it holds a value its column cannot have, though its key is right", async () => {
+    const { to, refused, restore, recoveryKey, backup } = await copied();
+    const cipher = (await BackupCipher.of(recoveryKey)) as BackupCipher;
+    const original = to.s3.objects.get(headerKey(to));
+    const header = parseHeader(new TextDecoder().decode(original?.body), backup.id);
+    const { seal, manifest } = await openHeader(cipher, header);
+    const salt = Uint8Array.from(atob(header.salt), (c) => c.charCodeAt(0));
+    /** The same backup with one value in every row of a table, sealed as its owner would. */
+    const change = async (table: string, column: string, value: unknown) => {
+      const at = manifest.parts.findIndex((part) => part.table === table);
+      const part = manifest.parts[at] as (typeof manifest.parts)[number];
+      const key = headerKey(to).replace("backup.json", part.name);
+      const kept = to.s3.objects.get(key);
+      const { columns, rows } = JSON.parse(
+        await seal.open(part.name, kept?.body as Uint8Array),
+      ) as SnapshotPart;
+      const index = columns.indexOf(column);
+      const changed = rows.map((row) => row.map((old, i) => (i === index ? value : old)));
+      const body = await seal.seal(part.name, JSON.stringify({ table, columns, rows: changed }));
+      to.s3.objects.set(key, { body, mime: null, storedAt: 1 });
+      const parts = manifest.parts.with(at, {
+        ...part,
+        bytes: body.byteLength,
+        sha256: await sha256Of(body),
+      });
+      const again = await sealHeader(cipher, seal, backup.id, salt, { ...manifest, parts });
+      to.s3.seed(headerKey(to), JSON.stringify(again));
+      return () => {
+        to.s3.objects.set(key, kept as never);
+        to.s3.objects.set(headerKey(to), original as never);
+      };
+    };
+    for (const [table, column, value] of [
+      ["assets", "created_at", "zzz"],
+      ["assets", "created_at", 8.64e15],
+      ["assets", "name", 5],
+      ["assets", "rating", 1.5],
+      ["assets", "color", "zzz"],
+      ["assets", "folder_id", "a b"],
+      ["asset_versions", "bytes", -1],
+      ["asset_versions", "cost_usd", "free"],
+      ["runs", "outputs_json", "[null]"],
+      ["runs", "request_json", "{}"],
+      ["collection_filters", "filter_json", "{"],
+    ] as const) {
+      const undo = await change(table, column, value);
+      expect(await refused("backup_corrupt")).toContain(`${table}.${column}`);
+      await refused("backup_corrupt", { preview: true });
+      undo();
+    }
+    // A value that is missing altogether shows only when the row goes in.
+    const undo = await change("assets", "created_at", null);
+    expect(await refused("backup_corrupt")).toContain("assets");
+    undo();
+    expect((await restore()).status).toBe(201);
+    expect((await to.call("/library/assets")).status).toBe(200);
+  });
+
   it("is refused when it is from a schema this server does not read", async () => {
     const { from, refused, recoveryKey, backup, to } = await copied();
     // The same backup, sealed again with another schema number.
-    const { BackupCipher, openHeader, parseHeader, sealHeader } = await import(
-      "../src/library/backup-format.js"
-    );
     const cipher = await BackupCipher.of(recoveryKey);
     if (!cipher) throw new Error("no key");
     const text = new TextDecoder().decode(from.s3.objects.get(headerKey(from))?.body);
@@ -556,7 +621,7 @@ describe("a restore into a library that has something already", () => {
   });
 });
 
-it("decides for every table and column of the schema whether it is in a backup", () => {
+it("decides for every table and column of the schema whether and how it is in a backup", () => {
   const sql = memorySql();
   migrateLibrary(sql);
   const tables = sql.exec<{ name: string }>(
@@ -564,7 +629,13 @@ it("decides for every table and column of the schema whether it is in a backup",
   );
   for (const { name } of tables) {
     if (NOT_IN_BACKUPS[name]) continue;
-    const columns = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info(?)", name);
+    const columns = sql.exec<{ name: string; type: string }>(
+      "SELECT name, type FROM pragma_table_info(?)",
+      name,
+    );
+    for (const column of columns) {
+      expect(columnType(column.name), `${name}.${column.name}`).toBe(column.type);
+    }
     expect([...(SNAPSHOT_TABLES[name]?.columns ?? [])].sort(), name).toEqual(
       columns.map((c) => c.name).sort(),
     );

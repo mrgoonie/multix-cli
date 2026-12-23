@@ -60,7 +60,10 @@ lưu cả hai sang máy khác:
 multix library backups download bkp_… --files --output ./library-backup
 ```
 
-Chạy lại lệnh để tiếp tục sau khi mất kết nối. `--files` lưu cả file media, và đối chiếu
+Chạy lại lệnh để tiếp tục sau khi mất kết nối, hoặc để sửa bản sao: lệnh tải lại các phần
+đã mã hóa, và chỉ tải những file media còn thiếu hoặc bị hỏng.
+
+`--files` lưu cả file media, và đối chiếu
 từng file với mã kiểm tra. **File media không được mã hóa**: hãy bảo vệ thư mục này như bảo
 vệ chính các file. Lệnh thoát với mã `1` khi một file không còn trong bucket, và liệt kê
 file đó trong `media.gone`.
@@ -134,7 +137,7 @@ có gì được khôi phục:
 | `error.remote_code` | Cần làm gì |
 |---|---|
 | `backup_incomplete` | Thiếu một phần, chẳng hạn sau khi sao chép dở dang. Hãy chép lại, hoặc dùng bản khác. |
-| `backup_corrupt` | Một phần đã bị sửa hoặc hỏng. Hãy dùng bản sao khác hoặc bản sao lưu khác. |
+| `backup_corrupt` | Một phần đã bị sửa hoặc hỏng, hoặc chứa giá trị không thể có trong thư viện. Hãy tải lại bản sao, hoặc dùng bản sao lưu khác. |
 | `backup_unsupported` | Bản này từ server mới hơn: hãy cập nhật server này. Hoặc từ định dạng cũ mà server không còn đọc: hãy khôi phục bằng phiên bản multix đó rồi tạo bản sao lưu mới. |
 | `wrong_recovery_key` | Bản này được tạo bằng khóa khác. |
 | `recovery_key_needed` | Hãy đưa khóa bằng `--recovery-key-file`. |
