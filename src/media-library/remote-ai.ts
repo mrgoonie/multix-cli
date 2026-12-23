@@ -32,6 +32,8 @@ export interface AiJob {
   max_usd: number;
   files: number;
   counts: Record<string, number>;
+  /** Files that `retry` would send again. */
+  retryable: number;
   created_at: string;
   updated_at: string;
   finished_at: string | null;

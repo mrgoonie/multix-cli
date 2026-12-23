@@ -180,6 +180,20 @@ describe("clients", () => {
 });
 
 describe("dashboard", () => {
+  it("offers to try a job again only while it has files that are not taken over", async () => {
+    const w = await aiClients();
+    w.add("fox.png");
+    await w.rest("PATCH", "/library/ai", ON);
+    const start = async () =>
+      (await w.rest("POST", "/library/ai/jobs", { max_usd: 0.1 })).body.id as string;
+    const page = async () => (await w.a.browser.request("/dashboard/library/ai")).text();
+    const old = await start();
+    expect((await w.rest("POST", `/library/ai/jobs/${old}/cancel`)).body.retryable).toBe(1);
+    expect(await page()).toContain("Try the rest again");
+    await start();
+    expect(await page()).not.toContain("Try the rest again");
+  });
+
   it("turns it on, previews, starts, controls and clears without script", async () => {
     const w = await aiClients();
     const { browser } = w.a;

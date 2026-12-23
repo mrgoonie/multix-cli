@@ -201,7 +201,7 @@ export const AI_PATHS: Record<string, Json> = {
     post: {
       summary: "Pause, resume, cancel or retry a job",
       description:
-        "Needs the `library:ai` scope. `retry` queues the files that failed, those without a known outcome and, in a job you canceled, those that were not sent. The ones without a known outcome may have been charged already.",
+        "Needs the `library:ai` scope. `retry` queues the files that failed, those without a known outcome and, in a job you canceled, those that were not sent. The ones without a known outcome may have been charged already. Files that another job has queued, or has sent since for the same version and model, are left out; `ai_nothing_to_do` when none is left.",
       operationId: "controlLibraryAiJob",
       parameters: [
         pathId("ai"),
@@ -264,6 +264,7 @@ const jobFields: Json = {
     AI_ITEM_STATES,
     "Files by state. `uncertain`: sent, but no answer came; it may have been charged and is not sent again by itself",
   ),
+  retryable: { type: "integer", description: "Files that `retry` would send again" },
   created_at: time,
   updated_at: time,
   finished_at: nullable("string"),

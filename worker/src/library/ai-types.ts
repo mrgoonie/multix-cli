@@ -198,6 +198,8 @@ export interface AiJob {
   updatedAt: number;
   finishedAt: number | null;
   counts: Record<AiItemState, number>;
+  /** Files that `retry` would send again. */
+  retryable: number;
 }
 
 export interface AiItem {

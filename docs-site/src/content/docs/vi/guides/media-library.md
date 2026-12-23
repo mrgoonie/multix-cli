@@ -523,7 +523,8 @@ chung những giới hạn này.
 ### Tạm dừng, hủy và gỡ bỏ
 
 `multix library ai pause|resume|cancel|retry <job>` điều khiển job; file đã xong vẫn giữ mô
-tả. `retry` gửi lại các file bị lỗi, không có phản hồi hoặc còn lại khi bạn hủy job. Khi bạn tắt
+tả. `retry` gửi lại các file bị lỗi, không có phản hồi hoặc còn lại khi bạn hủy job, trừ những
+file mà một job khác đã nhận sau đó. Khi bạn tắt
 tính năng, hoặc cho phép ít hơn lúc bắt đầu job, job đó bị hủy hẳn: hãy bắt đầu job mới cho các
 file còn lại.
 `multix library ai clear` gỡ mọi thứ model đã viết.

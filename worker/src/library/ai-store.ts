@@ -29,6 +29,27 @@ const MAX_JOBS_LISTED = 20;
 const MAX_ITEMS_LISTED = 100;
 const MINUTE = 60_000;
 
+/**
+ * Files of a job that failed, got no answer or were canceled by the owner. Left
+ * out are those another job has queued, or has sent since for the same version
+ * and model: they are not paid for twice.
+ */
+const RETRYABLE = `
+  SELECT i.asset_id FROM ai_items i JOIN ai_jobs own ON own.id = i.job_id
+  WHERE i.job_id = ?
+    AND (i.state IN ('failed', 'uncertain')
+      OR (i.state = 'canceled' AND own.state = 'canceled' AND own.reason = 'you'))
+    AND NOT EXISTS (
+      SELECT 1 FROM ai_items o JOIN ai_jobs j ON j.id = o.job_id
+      WHERE o.asset_id = i.asset_id AND o.job_id != i.job_id AND j.work = own.work
+        AND (o.state = 'sending'
+          OR (o.state = 'queued' AND j.state IN ('running', 'paused'))
+          OR (o.state IN ('done', 'uncertain') AND o.version = i.version
+            AND j.provider = own.provider AND j.model = own.model
+            AND (j.rowid > own.rowid OR EXISTS (
+              SELECT 1 FROM ai_charges c WHERE c.job_id = j.id AND c.asset_id = o.asset_id
+                AND c.created_at > own.created_at)))))`;
+
 interface JobRow extends SqlRow {
   id: string;
   work: string;
@@ -122,6 +143,7 @@ export class AiStore {
       updatedAt: row.updated_at,
       finishedAt: row.finished_at,
       counts,
+      retryable: this.retryable(row.id).length,
     };
   }
 
@@ -271,22 +293,24 @@ export class AiStore {
     this.finishJob(id);
   }
 
-  /**
-   * Queue files again that failed or got no answer, and those the owner
-   * canceled; the only way an uncertain one is sent twice.
-   */
+  /** Queue the files of RETRYABLE again; the only way an uncertain one is sent twice. */
   retry(id: string): number {
-    const job = this.job(id);
-    const canceled = job?.state === "canceled" && job.reason === "you" ? ", 'canceled'" : "";
-    const again = `job_id = ? AND state IN ('failed', 'uncertain'${canceled})`;
-    const n = this.sql.exec(`SELECT 1 FROM ai_items WHERE ${again}`, id).length;
+    const ids = this.retryable(id);
     this.sql.exec(
-      `UPDATE ai_items SET state = 'queued', error = NULL, attempts = 0, due_at = ? WHERE ${again}`,
+      `UPDATE ai_items SET state = 'queued', error = NULL, attempts = 0, due_at = ?
+       WHERE job_id = ? AND asset_id IN (SELECT value FROM json_each(?))`,
       this.now(),
       id,
+      JSON.stringify(ids),
     );
-    if (n > 0) this.setJob(id, "running", null);
-    return n;
+    if (ids.length > 0) this.setJob(id, "running", null);
+    return ids.length;
+  }
+
+  private retryable(id: string): string[] {
+    return this.sql
+      .exec<{ asset_id: string }>(RETRYABLE, id)
+      .map(({ asset_id: assetId }) => assetId);
   }
 
   /** A job without queued or sent files is done. */
@@ -295,7 +319,8 @@ export class AiStore {
       "SELECT 1 FROM ai_items WHERE job_id = ? AND state IN ('queued', 'sending') LIMIT 1",
       id,
     ).length;
-    if (open === 0 && this.job(id)?.state === "running") this.setJob(id, "done", null);
+    const state = this.job(id)?.state;
+    if (open === 0 && (state === "running" || state === "paused")) this.setJob(id, "done", null);
   }
 
   /** Files whose turn it is, of the oldest job first. */
