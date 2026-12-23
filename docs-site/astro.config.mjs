@@ -197,6 +197,12 @@ export default defineConfig({
               translations: { vi: "Sao lưu thư viện" },
               slug: "guides/library-backups",
             },
+            {
+              label: "Provider routing",
+              translations: { vi: "Định tuyến provider" },
+              slug: "guides/provider-routing",
+            },
+            { label: "Workflows", translations: { vi: "Workflow" }, slug: "guides/workflows" },
           ],
         },
         {

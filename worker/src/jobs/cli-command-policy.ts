@@ -216,12 +216,24 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "library collections create",
   "library collections update",
   "library collections delete",
+  // Remote callers have multix_workflow.
+  "workflow describe",
+  "workflow plan",
+  "workflow authorize",
+  "workflow revoke",
+  "workflow run",
+  "workflow status",
+  "workflow record",
+  "workflow cancel",
+  "workflow list",
   "rerun",
   // Routes to a provider command chosen at run time, so its spend caps and file inputs cannot be
   // checked up front; remote callers run that provider command directly.
   "generate",
   // The catalogue reads local usage and reviews; remote callers use multix_model_catalog
-  // and multix_model_discovery.
+  // and multix_model_discovery, and multix_route for routes.
+  "catalog route",
+  "catalog quotes",
   "catalog providers",
   "catalog models",
   "catalog show",

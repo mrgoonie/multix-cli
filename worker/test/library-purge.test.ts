@@ -420,6 +420,46 @@ describe("a bucket that fails", () => {
     expect((await w.get("/assets")).assets.map((a: Json) => a.name)).toEqual(["c.png"]);
   });
 
+  it("leaves a file alone that was restored while the deletion stood still", async () => {
+    const names = ["a.png", "b.png", "c.png"];
+    const w = await trashSetup(names);
+    await w.trash(...names);
+    const { api } = w.core(w.a.userId);
+    let first = true;
+    // The server is suspended during the first deletion, and people go on meanwhile.
+    w.s3.failWith((method) => {
+      if (method !== "DELETE" || !first) return undefined;
+      first = false;
+      w.clock.advance(11 * 60_000);
+      expect(api.restoreAssets([w.idOf("b.png")])).toMatchObject([{ problem: null }]);
+      expect(api.restoreAssets([w.idOf("c.png")])).toMatchObject([{ problem: null }]);
+      api.trashAssets([w.idOf("c.png")], false);
+      return undefined;
+    });
+    const answer = await w.purge(names, NOW);
+    expect(answer.body.results.map((r: Json) => r.state)).toEqual(["purged", "failed", "failed"]);
+    expect(w.deletes()).toBe(1);
+    expect(w.objects()).toEqual(["b.png", "c.png"]);
+    expect((await w.get(`/assets/${w.idOf("b.png")}`)).status).toBe("ready");
+    expect((await w.get("/trash")).files).toMatchObject([
+      { asset: { name: "c.png" }, purge_failed: false },
+    ]);
+  });
+
+  it("keeps a file that was restored during the deletion of its own object", async () => {
+    const w = await trashSetup();
+    await w.trash("fox.png");
+    const id = w.idOf("fox.png");
+    w.s3.failWith((method) => {
+      if (method !== "DELETE") return undefined;
+      w.clock.advance(11 * 60_000);
+      w.core(w.a.userId).api.restoreAssets([id]);
+      return undefined;
+    });
+    expect((await w.purge(["fox.png"], NOW)).body).toMatchObject({ purged: 0, failed: 1 });
+    expect(await w.get(`/assets/${id}`)).toMatchObject({ name: "fox.png", status: "missing" });
+  });
+
   it("forgets a file whose object was gone already", async () => {
     const w = await trashSetup();
     await w.trash("fox.png");

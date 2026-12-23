@@ -61,10 +61,12 @@ lost. Save both on another machine:
 multix library backups download bkp_… --files --output ./library-backup
 ```
 
-Run it again to continue after a broken connection. `--files` also saves the media files,
-each checked against its checksum. **The media files are not encrypted**: protect the
-folder as you protect the files. The command exits with `1` when a file is no longer in
-the bucket, and lists it under `media.gone`.
+Run it again to continue after a broken connection, or to repair the copy: it fetches the
+encrypted parts again, and only the media files that are missing or damaged.
+
+`--files` also saves the media files, each checked against its checksum. **The media files
+are not encrypted**: protect the folder as you protect the files. The command exits with
+`1` when a file is no longer in the bucket, and lists it under `media.gone`.
 
 ## Restore
 
@@ -134,7 +136,7 @@ Every part is read and checked before anything changes. In these cases nothing i
 | `error.remote_code` | What to do |
 |---|---|
 | `backup_incomplete` | A part is not there, such as after an interrupted copy. Copy it again, or use another backup. |
-| `backup_corrupt` | A part was changed or damaged. Use another copy or another backup. |
+| `backup_corrupt` | A part was changed or damaged, or holds a value that cannot be in a library. Download the copy again, or use another backup. |
 | `backup_unsupported` | It is from a newer server: update this one. Or it is from an older format this server no longer reads: restore it with that version of multix and make a new backup. |
 | `wrong_recovery_key` | It was made with another key. |
 | `recovery_key_needed` | Give the key with `--recovery-key-file`. |

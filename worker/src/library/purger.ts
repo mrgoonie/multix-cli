@@ -9,7 +9,8 @@
  * bucket and the objects themselves. Any doubt or storage error stops the
  * whole request. Then it writes down which objects go, deletes them, and only
  * then forgets the file. A file whose object could not be deleted stays in
- * the trash; nothing tries again by itself.
+ * the trash; nothing tries again by itself. A deletion that stood still for so
+ * long that the file could be restored has lost it, and stops.
  */
 
 import { logEvent } from "../redaction.js";
@@ -49,6 +50,12 @@ export interface PurgerDeps {
   storage(): Promise<ConnectedStorage | null>;
   /** Name of the account's own folders: a key outside them is somebody else's. */
   accountName(): Promise<string>;
+}
+
+/** One file of a deletion, as its rows in `purged_objects` name it. */
+interface Claim {
+  id: string;
+  startedAt: number;
 }
 
 export class Purger {
@@ -106,10 +113,11 @@ export class Purger {
     }
 
     // Other requests ran meanwhile. From this look to the note there is no pause.
+    const startedAt = index.now();
     const claimed = this.sql.transaction(() => {
       const before = JSON.stringify(this.facts(request, storage, files));
       if (JSON.stringify(this.facts(request, storage, look())) !== before) return false;
-      for (const version of versions) this.note(version);
+      for (const version of versions) this.note(version, startedAt);
       return true;
     });
     if (!claimed) return { problem: "plan_changed" };
@@ -117,8 +125,9 @@ export class Purger {
     const failed = new Set<string>();
     for (const { id } of left) {
       // After the first failure the bucket is not asked again.
-      if (failed.size > 0) this.giveUp(id);
-      if (failed.size > 0 || !(await this.remove(id, gone, storage))) failed.add(id);
+      const claim: Claim = { id, startedAt };
+      if (failed.size > 0) this.giveUp(claim);
+      if (failed.size > 0 || !(await this.remove(claim, gone, storage))) failed.add(id);
     }
     return {
       plan: null,
@@ -192,7 +201,7 @@ export class Purger {
     ];
   }
 
-  private note(version: StoredVersion): void {
+  private note(version: StoredVersion, startedAt: number): void {
     this.sql.exec(
       `INSERT INTO purged_objects (binding_id, object_key, asset_id, bytes, state, started_at)
        VALUES (?, ?, ?, ?, 'deleting', ?)
@@ -202,23 +211,65 @@ export class Purger {
       version.object_key,
       version.asset_id,
       version.bytes,
-      this.deps.index.now(),
+      startedAt,
     );
   }
 
-  private giveUp(id: string): void {
-    this.sql.exec("UPDATE purged_objects SET state = 'failed' WHERE asset_id = ?", id);
+  /**
+   * Whether the file is still in the trash and this deletion's to delete. A restore, and a later
+   * deletion, are possible once this one has said nothing for a while: then it is not. Saying yes
+   * starts that while anew.
+   */
+  private holds(claim: Claim): boolean {
+    const { sql } = this;
+    return sql.transaction(() => {
+      const mine = sql.exec(
+        `SELECT 1 FROM purged_objects p JOIN assets a ON a.id = p.asset_id
+         WHERE p.asset_id = ? AND p.state = 'deleting' AND p.started_at = ?
+           AND a.trashed_at IS NOT NULL LIMIT 1`,
+        claim.id,
+        claim.startedAt,
+      );
+      if (mine.length === 0) return false;
+      const now = this.deps.index.now();
+      sql.exec(
+        "UPDATE purged_objects SET started_at = ? WHERE asset_id = ? AND state = 'deleting'",
+        now,
+        claim.id,
+      );
+      claim.startedAt = now;
+      return true;
+    });
   }
 
-  /** Delete the objects of one file, then the file. False: it stays in the trash. */
-  private async remove(id: string, gone: Set<string>, storage: ConnectedStorage): Promise<boolean> {
+  private giveUp({ id, startedAt }: Claim): void {
+    this.sql.exec(
+      `UPDATE purged_objects SET state = 'failed'
+       WHERE asset_id = ? AND state = 'deleting' AND started_at = ?`,
+      id,
+      startedAt,
+    );
+  }
+
+  /** Delete the objects of one file, then the file. False: it stays in the library. */
+  private async remove(
+    claim: Claim,
+    gone: Set<string>,
+    storage: ConnectedStorage,
+  ): Promise<boolean> {
+    const { id } = claim;
+    const lost = (): false => {
+      logEvent("warn", "library_purge_lost", { asset: id });
+      return false;
+    };
     try {
       for (const { object_key: key, version } of this.versions(id)) {
+        if (!this.holds(claim)) return lost();
         if (!gone.has(key)) await storage.client.deleteObject(storage.binding.bucket, key);
         this.deps.index.markMissing(id, true, version);
       }
     } catch (error) {
-      this.giveUp(id);
+      this.giveUp(claim);
       logEvent("warn", "library_purge_failed", {
         asset: id,
         status: error instanceof R2RequestError ? error.status : 0,
@@ -226,6 +277,7 @@ export class Purger {
       if (error instanceof R2RequestError) return false;
       throw error;
     }
+    if (!this.holds(claim)) return lost();
     this.sql.transaction(() => {
       this.sql.exec(
         "UPDATE purged_objects SET state = 'done', finished_at = ? WHERE asset_id = ?",

@@ -778,7 +778,8 @@ nào bị xóa:
 - Các lần chạy đã dùng file vẫn nằm trong lịch sử mà không còn file đó, và các file được
   tạo từ nó vẫn còn.
 - Nếu bucket ngừng phản hồi giữa chừng, phần còn lại ở lại thùng rác với trạng thái
-  `failed`. Không có gì tự thử lại: hãy xem trước lần nữa, hoặc khôi phục file. File
+  `failed`. File được khôi phục trong lúc server bị treo cũng là `failed` và được giữ lại.
+  Không có gì tự thử lại: hãy xem trước lần nữa, hoặc khôi phục file. File
   được khôi phục với các phiên bản mà bucket còn giữ; các phiên bản khác hiện `missing`.
 - Bản sao do chính bucket giữ, như phiên bản object hoặc bản sao lưu, không bị xóa. Hãy
   xóa chúng ở nhà cung cấp lưu trữ của bạn.

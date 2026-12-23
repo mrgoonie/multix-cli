@@ -4,18 +4,18 @@
  * input checks, ownership and output scrubbing are the same on both surfaces.
  */
 
+import { isFeedView } from "../../../src/catalog/feeds/price-feed-query.js";
 import type { Limits } from "../config.js";
 import { json } from "../http-responses.js";
 import { MODEL_ID_RE, catalogPayload } from "../jobs/catalog-view.js";
 import { type JobStatus, isTerminal } from "../jobs/job-protocol.js";
 import { JobRunner } from "../jobs/job-runner.js";
 import type { JobToolsContext } from "../jobs/job-runner.js";
-import { modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
+import { type CatalogSources, modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
 import { submitRun } from "../jobs/submit-run.js";
 import type { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
-import { MAX_PAGE, type ReviewsContext } from "../reviews/shared-review-service.js";
-import type { AccountUsageStub } from "../usage/account-usage.js";
+import { MAX_PAGE } from "../reviews/shared-review-service.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 import { runRequest, withIdempotencyHeader } from "./run-request.js";
 
@@ -71,8 +71,7 @@ function wholeParam(url: URL, name: string): number | undefined {
 export async function getModelCatalog(
   keys: ProviderKeys,
   url: URL,
-  reviews?: ReviewsContext,
-  usage?: AccountUsageStub,
+  sources: Omit<CatalogSources, "fetchFn"> = {},
 ): Promise<Response> {
   const p = url.searchParams;
   const text = (name: string, max: number) => {
@@ -100,16 +99,20 @@ export async function getModelCatalog(
     use_case: text("use_case", 120),
     scope: text("scope", 20),
     by: text("by", 20),
-    since: text("since", 40),
     mine: boolParam(url, "mine"),
     limit: numberParam(url, "limit", MAX_PAGE, true),
     offset: wholeParam(url, "offset"),
+    kind: text("kind", 20),
+    feed_model: text("feed_model", 120),
+    mode: text("mode", 40),
+    quality: text("quality", 40),
+    since: text("since", 40),
   };
+  if (isFeedView(query.view) && !sources.feed) {
+    throw new ApiError(503, "unavailable", "Third-party price quotes are off on this server");
+  }
   const defined = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined));
-  return json(
-    200,
-    await modelCatalogPayloadAsync(keys, defined as typeof query, undefined, reviews, usage),
-  );
+  return json(200, await modelCatalogPayloadAsync(keys, defined as typeof query, sources));
 }
 
 export function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {

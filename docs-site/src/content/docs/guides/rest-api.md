@@ -49,7 +49,7 @@ scope under `security`.
 | Scope | Allows |
 |---|---|
 | `account` | `/provider-keys`, `/storage` and `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` and `/events` (spends provider credits). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/routes`, `/jobs` and `/events` (spends provider credits). |
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
@@ -110,7 +110,7 @@ All paths are relative to `/api/v1`.
 | `PUT` | `/storage` | Check access to the bucket, then save the storage settings. |
 | `DELETE` | `/storage` | Remove the storage settings. |
 | `GET` | `/catalog[?group=&task=&model=]` | CLI commands the server can run; same payload and filters as `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=&provider=&since=`; rows need the `usage` scope), see [Remote access](/commands/catalog/#remote-access). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). `view=quotes` and `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) read [third-party prices](/commands/catalog/#third-party-price-quotes), display only; `503` when the operator turned them off. Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=&provider=&since=`; rows need the `usage` scope), see [Remote access](/commands/catalog/#remote-access). |
 | `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Media models fal, Atlas Cloud and WaveSpeedAI list now, and whether multix can run them; same payload as `multix_model_discovery`. `view` is `models` (default), `schema` (with `model`), `changes` or `sources`. `503` `unavailable` when no list could ever be read. See [Discover what providers list now](/commands/catalog/#discover-what-providers-list-now). |
 | `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: check an input against the model's schema. Free, starts no job; `valid: false` lists the errors. |
 | `POST` | `/model-reviews` | Save your [team or public review](/commands/catalog/#team-and-public-reviews) of an offering (one per offering and use case); same fields as `multix_model_review`. |
@@ -120,6 +120,9 @@ All paths are relative to `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Your [model presets](/guides/model-presets/) and the default; `PATCH` `{ "default": "<name>" \| null }` sets or clears the default. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | One preset: read, create or replace (`{ "models", "description"?, "default"? }`), delete. Same store as `multix_presets`. |
 | `POST` | `/jobs` | Run one CLI command; same input as `multix_run`. |
+| `GET` | `/routes` | Portable models for [provider routing](/guides/provider-routing/) and what each provider guarantees. |
+| `POST` | `/routes/plan` | Compare the provider routes of one exact request; same fields as `multix_route`. Sends nothing. Your past runs are included only when the key also has the `usage` scope. |
+| `POST` | `/routes/run` | Run it on an approved route; same fields as `multix_route_run`. Answers like `POST /jobs`, plus `plan`, `routing` and `trace_id`. |
 | `GET` | `/jobs/{id}` | Job status, outputs, stdout and the tail of stderr. |
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
 | `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`), never the keys. |
@@ -214,9 +217,11 @@ All paths are relative to `/api/v1`.
 | `GET` | `/workflows?uri=` | A skill's [workflow](#workflows): steps, inputs, revision and digest, and whether you authorized it. |
 | `GET` `POST` | `/workflow-authorizations` | Your workflow authorizations; authorize one: `{ "uri", "revision", "digest", "max_cost_usd"?, "cost_policy"? }` (`201`). |
 | `DELETE` | `/workflow-authorizations/{owner}/{skill}` | Withdraw an authorization (`{owner}` is your own account id for a private skill). |
-| `GET` `POST` | `/workflow-runs` | Your runs and authorizations; start a run: `{ "uri", "inputs"? }` (`201`). |
+| `POST` | `/workflows/plan` | A dry run: `{ "uri", "inputs"?, "max_cost_usd"?, "cost_policy"? }` gives every step with its price, and whether a run would start. |
+| `GET` `POST` | `/workflow-runs` | Your runs and authorizations; start a run: `{ "uri", "inputs"?, "idempotency_key"?, "reuse"? }` (`201`, or `200` with `replayed: true` for a repeated key). |
 | `GET` | `/workflow-runs/{id}` | Read a run; reading advances it. |
-| `POST` | `/workflow-runs/{id}/cancel` | Stop a run and its current job. |
+| `GET` | `/workflow-runs/{id}/record` | What the run did, for keeping: digest, models, hashes, receipts and costs. |
+| `POST` | `/workflow-runs/{id}/cancel` | Stop a run and its jobs. |
 
 Provider key names are the env names the CLI reads (for example
 `GEMINI_API_KEY`), plus the Cloudflare Workers AI names; `GET /provider-keys`
@@ -591,7 +596,7 @@ curl -s -X POST https://multix.zuey.me/api/v1/skills/brand-voice/publish \
 The `/workflows`, `/workflow-authorizations` and `/workflow-runs` routes run a
 skill's `multix.workflow.json` with the same code as `multix_workflow`; the
 [MCP guide](/guides/mcp-server/#skill-workflows) explains the manifest and the
-rules. Authorizing is REST only and needs a key with the
+rules, and the [Workflows guide](/guides/workflows/) explains graphs. Authorizing is REST only and needs a key with the
 [`workflows:authorize` scope](#scopes): review the workflow, then authorize exactly
 the `revision` and `digest` that `GET /workflows` returns (another one is
 `409`). A new revision needs a new authorization.
@@ -607,12 +612,18 @@ curl -s -X POST https://multix.zuey.me/api/v1/workflow-authorizations \
 curl -s -X POST https://multix.zuey.me/api/v1/workflow-runs \
   -H "Authorization: Bearer $MULTIX_API_KEY" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: bicycle-1" \
   -d '{"uri":"'"$URI"'","inputs":{"subject":"a red bicycle"}}'
 ```
 
+`POST /workflows/plan` with the same `uri` and `inputs` shows the price first and
+starts nothing. Send an `idempotency_key` in the body, or an `Idempotency-Key`
+header, with every start: repeating it returns the same run instead of a second
+paid one.
+
 Poll `GET /workflow-runs/{id}` until `status` is `succeeded`, `failed` or
-`canceled`: each read collects the finished step's outputs and starts the
-next step, which runs as a normal job under the same caps and checks as
+`canceled`: each read collects finished steps' outputs and starts the steps
+that waited for them. Every step runs as a normal job under the same caps and checks as
 `POST /jobs`.
 
 ## Errors
@@ -636,7 +647,7 @@ submitted values:
 | `413` | `payload_too_large` | Body over 64 KiB (about 11 MiB for `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body not sent as `application/json`. |
 | `409` | `limit_reached` | The account already has 10 active event subscriptions. |
-| `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, or a workflow authorization names a revision or digest the skill does not serve. |
+| `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, a workflow authorization names a revision or digest the skill does not serve, or an idempotency key was used for another workflow run. |
 | `409` | `storage_not_configured` | The [media library](/guides/media-library/) needs output storage and none is set up. |
 | `404` | `folder_not_found`, `project_not_found`, `collection_not_found`, `alert_not_found` | Unknown media library folder, project, collection or cost alert, or one of another account. |
 | `409` | `name_taken` | Another media library folder in the same place, project or collection has this name. |

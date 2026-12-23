@@ -105,6 +105,9 @@
     "MULTIX_MCP_ALLOWED_VIDEO_MODELS": "",
     // Runs the caps above cannot bound (fal run, heygen translate, ...): budget | deny | allow.
     "MULTIX_MCP_UNCAPPED_SPEND": "budget",
+    // "true" lets a multix_route_run that asks for it try another approved provider after a
+    // refusal that proves nothing was bought. Set it back to "false" to turn fallback off.
+    "MULTIX_ROUTE_FALLBACK": "false",
     // multix_run jobs running at once: per account, and across the server.
     "MULTIX_MAX_JOBS_PER_ACCOUNT": "2",
     "MULTIX_MAX_JOBS_TOTAL": "10"

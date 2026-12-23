@@ -406,6 +406,14 @@ with `--preview`; on `storage_map_needed`, ask where the files are now instead o
 a `--map`. A `partial` restore exits with `1`: report what is missing. See
 [Library backups](/guides/library-backups/).
 
+When several paid steps depend on each other, use a
+[workflow](/guides/workflows/) on the server instead of a chain of commands:
+`multix workflow plan <skill> --input name=value` shows every step and the whole
+price and starts nothing. Show it to the user and let them authorize the revision
+and digest; do not authorize it for them. After `multix workflow run`, a step in
+`unresolved_steps` may have cost money: tell the user and check its job before you
+run anything again.
+
 `multix catalog usage` groups the same ledger by offering, provider, model, task
 or command, and `multix catalog compare` prices one exact request across
 offerings before you run it; see [Catalogue](/commands/catalog/).
@@ -422,6 +430,7 @@ offerings before you run it; see [Catalogue](/commands/catalog/).
 | Need | Start with |
 | --- | --- |
 | Compare providers, models and prices for one exact request; your usage, ratings and notes | [Catalogue](/commands/catalog/) |
+| Compare or pick providers of the same model and tier under your own policy (`routing` in the envelope) | [Provider routing](/guides/provider-routing/) |
 | Analyze or transcribe files | [Gemini](/commands/gemini/) |
 | Speech from any TTS provider: compare models by language, one request shape | [Speech](/commands/speech/) |
 | Generate or edit images, speech, or transcription | [OpenAI](/commands/openai/) |

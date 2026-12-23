@@ -390,7 +390,16 @@ export class BudgetEngine {
       window.end,
       ...scope.params,
     ]);
-    const { committedUsd } = spent;
+    // Jobs a workflow run holds before it starts them.
+    const planned = this.sql.exec<{ held: number | null }>(
+      `SELECT sum(e.amount_usd) AS held FROM planned_jobs e
+       WHERE e.started_at >= ? AND e.started_at < ? AND ${scope.sql}`,
+      window.start,
+      window.end,
+      ...scope.params,
+    )[0];
+    const heldUsd = round(spent.heldUsd + (planned?.held ?? 0));
+    const committedUsd = round(spent.actualUsd + spent.estimatedUsd + heldUsd);
     const elapsed = Math.min(at, window.end) - window.start;
     const forecastUsd =
       at >= window.start && at < window.end
@@ -407,6 +416,8 @@ export class BudgetEngine {
       budget,
       window,
       ...spent,
+      heldUsd,
+      committedUsd,
       percent: Math.round((committedUsd / budget.limitUsd) * 1000) / 10,
       forecastUsd,
       crossed,
@@ -441,6 +452,21 @@ export class BudgetEngine {
         return { ...refused, reason: "over_budget", message };
       }
     }
+    const result = this.check(job, holdUsd, at);
+    if (result.ok && result.reservedUsd !== null) {
+      this.sql.exec(
+        "INSERT OR REPLACE INTO reservations (job_id, amount_usd, state, created_at, updated_at) VALUES (?, ?, 'held', ?, ?)",
+        jobId,
+        result.reservedUsd,
+        at,
+        at,
+      );
+    }
+    return result;
+  }
+
+  /** Whether the budgets that cover a job leave room for it, and what to hold; writes nothing. */
+  check(job: JobScope, holdUsd: number | null, at: number): PreflightResult {
     const covering = this.list().filter((b) => {
       if (!covers(b, job)) return false;
       const w = budgetWindow(b, at);
@@ -472,15 +498,6 @@ export class BudgetEngine {
           }.`,
         };
       }
-    }
-    if (amount !== null) {
-      this.sql.exec(
-        "INSERT OR REPLACE INTO reservations (job_id, amount_usd, state, created_at, updated_at) VALUES (?, ?, 'held', ?, ?)",
-        jobId,
-        amount,
-        at,
-        at,
-      );
     }
     return { ok: true, reservedUsd: amount };
   }

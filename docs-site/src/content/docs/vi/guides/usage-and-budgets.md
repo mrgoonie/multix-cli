@@ -119,7 +119,8 @@ cảnh, kích thước đầu ra, id job của nhà cung cấp, mức sử dụn
 [ledger lịch sử chạy](/vi/reference/for-ai-agents/) trên máy. Lệnh không gửi tham
 số, prompt, đường dẫn hay nội dung lỗi. Mỗi lượt chạy có khóa là id lịch sử của
 nó, nên bạn có thể chạy lại lệnh an toàn. Lượt chạy bắt đầu hoặc kết thúc muộn hơn
-hiện tại quá một giờ bị từ chối. Lượt đồng bộ có thể làm tăng chi phí của job mà
+hiện tại quá một giờ, hoặc ghi chi phí trên 10.000 USD hay hơn một tỷ credit, bị
+từ chối. Lượt đồng bộ có thể làm tăng chi phí của job mà
 server này đã chạy, nhưng không bao giờ làm giảm chi phí đó hay giải phóng khoản
 ngân sách đang giữ cho job. Với server của riêng bạn, truyền
 `--url <origin>` hoặc đặt `MULTIX_REMOTE_URL`. Cả hai biến được đọc từ shell hoặc

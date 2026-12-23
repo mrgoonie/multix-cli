@@ -1,8 +1,8 @@
 /**
  * A backup kept on this machine: its encrypted files under their own names,
- * and the media files it is about in `files/`. What is there already and right
- * is not fetched or sent again, so both directions can be repeated after a
- * connection broke off.
+ * and the media files it is about in `files/`. Media files that are there
+ * already and right are not fetched or sent again, so both directions can be
+ * repeated after a connection broke off.
  */
 
 import { existsSync } from "node:fs";
@@ -68,7 +68,11 @@ async function patiently<T>(
   }
 }
 
-/** Save the encrypted files; `backup.json` last, so that a folder with it is a whole backup. */
+/**
+ * Save the encrypted files; `backup.json` last, so that a folder with it is a whole backup.
+ * They are small, and without the recovery key nobody can tell a damaged one, so those that
+ * are there already are fetched again: this repairs a folder.
+ */
 export async function saveBackup(
   library: RemoteLibrary,
   id: string,
@@ -81,7 +85,6 @@ export async function saveBackup(
   await mkdir(folder, { recursive: true });
   for (const { name, bytes, url } of [...parts, ...header]) {
     const dest = path.join(folder, name);
-    if ((await stat(dest).catch(() => null))?.size === bytes) continue;
     options.onFile?.(name);
     const saved = await patiently(
       () => downloadToFile(url, { dest, maxBytes: bytes, fetch: options.fetch }),

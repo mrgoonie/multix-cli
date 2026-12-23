@@ -260,7 +260,7 @@ export function registerDiscoveryCommands(catalog: Command): void {
       )
       .option("-p, --provider <group>", "Only this provider: fal, atlas, wavespeed")
       .option("--kind <kind>", `Only ${CHANGE_KINDS.join(", ")}`)
-      .option("--since <date>", "Only changes observed at or after this ISO date")
+      .option("--since <age>", "Only changes newer than 30m, 12h, 7d or an ISO date")
       .option("-q, --query <text>", "Text in the model id"),
   ).action(async (opts: PageFlags & { kind?: string; since?: string }) => {
     const payload = await load(

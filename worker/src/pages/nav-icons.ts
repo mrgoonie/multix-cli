@@ -23,6 +23,9 @@ export const NAV_ICONS = {
   ),
   trace: icon('<path d="M4 6h9M8 12h9M12 18h8"/>'),
   activity: icon('<path d="M3.5 12.5h4l2.5-7 4 13 2.5-6h4"/>'),
+  route: icon(
+    '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8"/>',
+  ),
   back: icon('<path d="M10 6l-6 6 6 6M4.5 12h15"/>'),
 } as const;
 

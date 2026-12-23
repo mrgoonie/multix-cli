@@ -161,6 +161,22 @@ describe("CLI", () => {
     expect(text).toContain("1 saved, 0 already there, 1 gone or changed");
   });
 
+  it("repairs a damaged copy when it is downloaded again", async () => {
+    const { server } = await filled();
+    const cli = await cliFor(server);
+    const id = /bkp_\w+/.exec((await cli("create")).text)?.[0] as string;
+    const folder = join(dir, "c");
+    await cli("download", id, "--output", folder);
+    for (const name of ["part-00001.bin", "backup.json"]) {
+      const right = readFileSync(join(folder, name));
+      const damaged = Buffer.from(right);
+      damaged[40] = (damaged[40] as number) ^ 1;
+      writeFileSync(join(folder, name), damaged);
+      expect((await cli("download", id, "--output", folder)).code).toBe(0);
+      expect(readFileSync(join(folder, name)).equals(right), name).toBe(true);
+    }
+  });
+
   it("does not lose a new key when it cannot be written down", async () => {
     const server = await backupServer();
     const cli = await cliFor(server);
