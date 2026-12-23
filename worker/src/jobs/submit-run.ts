@@ -56,7 +56,7 @@ export interface LateSubmission extends Omit<Submission, "request" | "rerun" | "
 export const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,200}$/;
 
 /** The same text for the same values, whatever the order of their names. */
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   return JSON.stringify(value, (_name, item: unknown) =>
     item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
@@ -133,12 +133,12 @@ class RepeatedRequest {
 }
 
 /** The stored result of an equal earlier run, or why there is none to hand out. */
-async function reuseResult(
+export async function reuseResult(
   ctx: JobToolsContext,
   prepared: PreparedRun,
   jobId: string,
-  { project, rerun }: Submission,
-): Promise<Record<string, unknown> | { miss: ReuseMiss }> {
+  { project, rerun, traceId, step }: Pick<RunMeta, "project" | "rerun" | "traceId" | "step">,
+): Promise<{ answer: Record<string, unknown>; hashes: (string | null)[] } | { miss: ReuseMiss }> {
   const { library, media, userId } = ctx;
   if (!library || !media) {
     throw new LibraryError("unavailable", "Results can only be reused on a server with a library");
@@ -166,6 +166,8 @@ async function reuseResult(
       provider: prepared.target?.provider ?? prepared.group,
       model: prepared.target?.model ?? null,
       project,
+      traceId,
+      step,
       request: recordedRequest(prepared, scrubList(ctx.keys, storage), redacted),
       fingerprint: found.fingerprint,
       inputs,
@@ -174,7 +176,7 @@ async function reuseResult(
     match.runId,
   );
   if (problem) throw lineageError(problem);
-  return {
+  const answer = {
     job_id: match.runId,
     status: "succeeded",
     outputs,
@@ -193,6 +195,8 @@ async function reuseResult(
     },
     ...(prepared.media ? { media_inputs: mediaView(prepared.media) } : {}),
   };
+  // In the order of the outputs.
+  return { answer, hashes: match.outputs.map(({ sha256 }) => sha256) };
 }
 
 /**
@@ -223,8 +227,8 @@ export async function submitRun(
   let reuse: ReuseMiss | undefined;
   if (submission.reuse && !estimate) {
     const result = await reuseResult(ctx, prepared, jobId, submission);
-    if (!("miss" in result)) return { ...result, ...summary };
-    reuse = result.miss as ReuseMiss;
+    if (!("miss" in result)) return { ...result.answer, ...summary };
+    reuse = result.miss;
   }
   // An estimate starts nothing, so the guard does not apply to it.
   if (!estimate) assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, maxCostUsd);

@@ -173,6 +173,17 @@ export class AccountUsage extends DurableObject<AccountUsageEnv> implements Acco
   async hold(...a: Parameters<Rpc["hold"]>) {
     return this.service.hold(...a);
   }
+  async holdPlan(...a: Parameters<Rpc["holdPlan"]>) {
+    await this.keepAlarm();
+    if (!this.guardSynced) await this.ctx.blockConcurrencyWhile(() => this.syncGuard());
+    return this.service.holdPlan(...a);
+  }
+  async dropPlan(...a: Parameters<Rpc["dropPlan"]>) {
+    return this.service.dropPlan(...a);
+  }
+  async postpone(...a: Parameters<Rpc["postpone"]>) {
+    return this.service.postpone(...a);
+  }
   async settle(...a: Parameters<Rpc["settle"]>) {
     await this.keepAlarm();
     return this.service.settle(...a);

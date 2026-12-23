@@ -210,9 +210,11 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` | `/workflows?uri=` | [Workflow](#workflow) của một skill: các bước, input, revision và digest, và bạn đã cấp quyền cho nó chưa. |
 | `GET` `POST` | `/workflow-authorizations` | Các quyền chạy workflow của bạn; cấp quyền: `{ "uri", "revision", "digest", "max_cost_usd"?, "cost_policy"? }` (`201`). |
 | `DELETE` | `/workflow-authorizations/{owner}/{skill}` | Thu hồi một quyền (`{owner}` là id tài khoản của chính bạn với skill riêng tư). |
-| `GET` `POST` | `/workflow-runs` | Các lần chạy và các quyền của bạn; bắt đầu một lần chạy: `{ "uri", "inputs"? }` (`201`). |
+| `POST` | `/workflows/plan` | Chạy thử: `{ "uri", "inputs"?, "max_cost_usd"?, "cost_policy"? }` trả về từng bước kèm giá, và liệu lần chạy có bắt đầu được không. |
+| `GET` `POST` | `/workflow-runs` | Các lần chạy và các quyền của bạn; bắt đầu một lần chạy: `{ "uri", "inputs"?, "idempotency_key"?, "reuse"? }` (`201`, hoặc `200` kèm `replayed: true` khi key được gửi lại). |
 | `GET` | `/workflow-runs/{id}` | Đọc một lần chạy; việc đọc làm nó tiến lên. |
-| `POST` | `/workflow-runs/{id}/cancel` | Dừng một lần chạy và job hiện tại của nó. |
+| `GET` | `/workflow-runs/{id}/record` | Những gì lần chạy đã làm, để lưu lại: digest, model, hash, biên nhận và chi phí. |
+| `POST` | `/workflow-runs/{id}/cancel` | Dừng một lần chạy và các job của nó. |
 
 Tên provider key là tên biến môi trường mà CLI đọc (ví dụ `GEMINI_API_KEY`),
 cùng các tên của Cloudflare Workers AI; `GET /provider-keys` liệt kê tất cả.
@@ -586,7 +588,7 @@ curl -s -X POST https://multix.zuey.me/api/v1/skills/brand-voice/publish \
 Các route `/workflows`, `/workflow-authorizations` và `/workflow-runs` chạy
 `multix.workflow.json` của một skill bằng cùng đoạn code với `multix_workflow`;
 [hướng dẫn MCP](/vi/guides/mcp-server/#workflow-của-skill) giải thích manifest
-và các quy tắc. Chỉ cấp quyền được qua REST, bằng key có
+và các quy tắc, còn [hướng dẫn Workflow](/vi/guides/workflows/) giải thích đồ thị. Chỉ cấp quyền được qua REST, bằng key có
 [scope `workflows:authorize`](#scope): xem lại workflow, rồi cấp quyền
 cho đúng `revision` và `digest` mà `GET /workflows` trả về (giá trị khác trả về
 `409`). Revision mới cần được cấp quyền lại.
@@ -602,12 +604,17 @@ curl -s -X POST https://multix.zuey.me/api/v1/workflow-authorizations \
 curl -s -X POST https://multix.zuey.me/api/v1/workflow-runs \
   -H "Authorization: Bearer $MULTIX_API_KEY" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: bicycle-1" \
   -d '{"uri":"'"$URI"'","inputs":{"subject":"a red bicycle"}}'
 ```
 
+`POST /workflows/plan` với cùng `uri` và `inputs` cho xem giá trước và không khởi
+động gì. Hãy gửi `idempotency_key` trong body, hoặc header `Idempotency-Key`, mỗi
+khi bắt đầu: gửi lại sẽ trả về đúng lần chạy đó thay vì một lần trả phí thứ hai.
+
 Poll `GET /workflow-runs/{id}` đến khi `status` là `succeeded`, `failed` hoặc
-`canceled`: mỗi lần đọc thu output của bước đã xong và khởi động bước tiếp
-theo, bước này chạy như một job bình thường với cùng giới hạn và cách kiểm tra
+`canceled`: mỗi lần đọc thu output của các bước đã xong và khởi động các bước
+đang chờ chúng. Mỗi bước chạy như một job bình thường với cùng giới hạn và cách kiểm tra
 như `POST /jobs`.
 
 ## Lỗi
@@ -630,8 +637,8 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `413` | `payload_too_large` | Body lớn hơn 64 KiB (khoảng 11 MiB với `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body không gửi dưới dạng `application/json`. |
 | `409` | `limit_reached` | Tài khoản đã có 10 subscription sự kiện đang hoạt động. |
-| `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, hoặc quyền workflow nêu revision hay digest mà skill không phục vụ. |
 | `404` | `folder_not_found`, `project_not_found`, `collection_not_found`, `alert_not_found` | Không có thư mục, dự án, bộ sưu tập hay cảnh báo chi phí này trong thư viện media, hoặc của tài khoản khác. |
+| `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, quyền workflow nêu revision hay digest mà skill không phục vụ, hoặc idempotency key đã dùng cho một lần chạy workflow khác. |
 | `409` | `name_taken` | Một thư mục khác ở cùng chỗ, dự án hay bộ sưu tập khác trong thư viện media đã có tên này. |
 | `409` | `folder_cycle` | Không thể chuyển thư mục vào chính nó hoặc thư mục con của nó. |
 | `409` | `wrong_collection_kind` | Không thể tự thêm file vào bộ sưu tập thông minh, và chỉ bộ sưu tập thông minh có bộ lọc. |

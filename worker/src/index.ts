@@ -40,6 +40,7 @@ import {
 } from "./app-context.js";
 import { type WorkerEnv, serverSettings } from "./config.js";
 import { eventsContextFor } from "./events/events-context.js";
+import { FAVICON_PATH, faviconResponse } from "./favicon.js";
 import { html, json, text } from "./http-responses.js";
 import { jobsContextFor } from "./jobs/job-context.js";
 import { serverDiscovery } from "./jobs/server-discovery.js";
@@ -47,7 +48,6 @@ import { serverPriceFeed } from "./jobs/server-price-feed.js";
 import { libraryServiceFor } from "./library/library-service.js";
 import { handleMcpRequest } from "./mcp-api-handler.js";
 import { apiDocsPage } from "./pages/api-docs-page.js";
-import { FAVICON_PATH, faviconResponse } from "./pages/favicon.js";
 import { resolvePreferences, withPreferenceCookies } from "./pages/preferences.js";
 import { PresetStore } from "./presets/preset-store.js";
 import { logEvent } from "./redaction.js";

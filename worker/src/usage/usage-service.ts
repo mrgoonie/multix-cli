@@ -104,6 +104,19 @@ export class UsageService {
     this.ledger.hold(jobId, code, reason);
   }
 
+  /** Hold the price of every job of a workflow run, or of none (usage-plans.ts). */
+  holdPlan(jobs: BeginInput[], preview = false): BeginResult {
+    return this.ledger.plans.hold(jobs, preview);
+  }
+
+  dropPlan(traceId: string, jobIds?: string[]): void {
+    this.ledger.plans.drop(traceId, jobIds);
+  }
+
+  postpone(jobId: string, nextId: string, code: string, reason: string): void {
+    this.ledger.postpone(jobId, nextId, code, reason);
+  }
+
   settle(input: SettleInput): UsageEvent | null {
     return this.ledger.settle(input);
   }

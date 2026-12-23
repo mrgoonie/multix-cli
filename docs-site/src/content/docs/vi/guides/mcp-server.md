@@ -39,7 +39,7 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_rerun` | [Tạo lại một file trong thư viện](/vi/guides/media-library/#tạo-lại-một-file) thành phiên bản mới, kèm thay đổi của bạn. `preview: true` trả về yêu cầu, giá và những gì còn thiếu, và không chạy gì cả. Được liệt kê khi server có cả job và thư viện. |
 | `multix_skills` | Đọc (chỉ đọc) [danh mục skill](#skill): `search` để tìm skill, `get` để lấy mục của một skill, `read` để đọc một file văn bản của skill. |
 | `multix_skills_manage` | [Tự tạo skill của bạn](#tự-tạo-skill-của-bạn): bản nháp, xuất bản, revision, cài đặt và chia sẻ trong nhóm. Tool này không bao giờ chạy skill. |
-| `multix_workflow` | [Workflow của skill](#workflow-của-skill): `describe`, `run`, `status`, `cancel` và `list` các lần chạy `multix.workflow.json` của một skill. Tool này không thể cấp quyền cho workflow. |
+| `multix_workflow` | [Workflow của skill](#workflow-của-skill): `describe`, `plan`, `run`, `status`, `record`, `cancel` và `list` các lần chạy `multix.workflow.json` của một skill. Tool này không thể cấp quyền cho workflow. |
 
 `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_route`, `multix_skills` và `multix_presets` luôn được liệt kê. `multix_run`,
 `multix_route_run`, `multix_job_status` và `multix_job_cancel` chỉ xuất hiện khi Worker có các binding chạy job
@@ -841,6 +841,11 @@ thư mục gốc: một danh sách cố định các bước multix CLI với in
 [`/api/v1/workflow-*`](/vi/guides/rest-api/#workflow) chạy nó cho tài khoản của
 bạn. Skill dựng sẵn không có workflow.
 
+Dưới đây là phiên bản 1, một danh sách có các bước chạy lần lượt. Phiên bản 2 là
+một đồ thị có các bước độc lập chạy cùng lúc; xem
+[hướng dẫn Workflow](/vi/guides/workflows/). Cách cấp quyền và tool giống nhau cho
+cả hai.
+
 ```json
 {
   "version": 1,
@@ -854,7 +859,8 @@ bạn. Skill dựng sẵn không có workflow.
 }
 ```
 
-- `version` là `1`; `description` không bắt buộc.
+- `version` là `1` (hoặc `2` cho [đồ thị](/vi/guides/workflows/)); `description`
+  không bắt buộc.
 - `inputs` (tối đa 20) có `type` (`string`, `integer`, `number`, `boolean`
   hoặc `url`) và các trường tùy chọn `description`, `required`, `default`,
   `enum` (string, integer và number), `min` và `max` (integer và number), và
@@ -889,11 +895,22 @@ Các action của `multix_workflow`:
 
 - `describe` (`uri`): các bước, input, revision và digest, và bạn đã cấp quyền
   cho chúng chưa; nếu chưa, kèm request REST để cấp quyền.
-- `run` (`uri`, `inputs`): bắt đầu một lần chạy cùng bước đầu tiên.
+- `plan` (`uri`, `inputs`, `max_cost_usd`, `cost_policy`): chạy thử, không khởi
+  động và không ghi lại gì: từng bước với lệnh, provider, model, thiết lập và giá
+  (đã được chứng minh, ước tính hoặc chưa biết), tổng giá, và liệu lần chạy có bắt
+  đầu được không.
+- `run` (`uri`, `inputs`, `idempotency_key`, `reuse`): bắt đầu một lần chạy cùng
+  các bước không phải chờ bước nào. Gọi lại với cùng key và cùng input sẽ trả về
+  lần chạy đầu tiên (`replayed: true`). `reuse` (phiên bản 2) dùng kết quả giống
+  hệt đã có thay vì trả tiền lại.
 - `status` (`run_id`): lần chạy tiến lên khi được đọc: người đọc thu output của
-  bước đã xong và khởi động bước tiếp theo. Poll đến khi là `succeeded`,
+  bước đã xong và khởi động các bước đang chờ nó. Poll đến khi là `succeeded`,
   `failed` hoặc `canceled`. Bước đang chờ một slot job trống vẫn ở `pending`.
-- `cancel` (`run_id`): dừng lần chạy và job hiện tại của nó.
+  `unresolved_steps` (phiên bản 2) nêu các bước có thể đã tốn tiền
+  [mà chưa rõ kết quả](/vi/guides/workflows/#khoản-phí-chưa-rõ).
+- `record` (`run_id`): những gì đã chạy, để lưu lại: digest, model, hash, biên
+  nhận, chi phí và bước nào đã đọc gì. Không có key hay link có chữ ký.
+- `cancel` (`run_id`): dừng lần chạy và các job của nó.
 - `list`: các lần chạy và các quyền đã cấp của bạn.
 
 Mỗi bước là một job `multix_run` bình thường với key đã lưu của bạn, cùng
@@ -905,8 +922,8 @@ khởi động. Mỗi tài khoản có tối đa 5 lần chạy đang hoạt đ�
 Một lần chạy đang hoạt động không được cập nhật trong 24 giờ sẽ hết hạn (lần
 chạy chỉ được cập nhật khi nó tiến lên, tức là khi một lần đọc thu kết quả của
 bước đã xong hoặc khởi động job tiếp theo; một lần đọc chỉ thấy job hiện tại
-vẫn đang chạy thì không tính): khi danh sách lần chạy được đọc hoặc một lần chạy mới bắt đầu, nó thất
-bại với lỗi `expired: …`, job hiện tại của nó bị hủy và slot hoạt động được giải
+vẫn đang chạy thì không tính): khi nó được đọc, danh sách lần chạy được đọc hoặc một
+lần chạy mới bắt đầu, nó thất bại với lỗi `expired: …`, job hiện tại của nó bị hủy và slot hoạt động được giải
 phóng. Lần chạy đã hết hạn không được tiếp tục; hãy bắt đầu lại.
 Lỗi của tool bắt đầu bằng `INVALID_INPUT`, `NOT_FOUND`, `NOT_AUTHORIZED`,
 `CONFLICT`, `busy` hoặc `UNAVAILABLE`.
