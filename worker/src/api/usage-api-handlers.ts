@@ -248,12 +248,8 @@ export async function refreshBalances(
   usage: AccountUsageStub,
   caller: ApiCaller,
 ): Promise<Response> {
-  const readings = await readAccountBalances(
-    app.accounts,
-    app.fetch,
-    caller.account.id,
-    Date.now(),
-  );
-  await usage.saveBalances(readings, actorOf(caller));
+  const now = Date.now();
+  const readings = await readAccountBalances(app.accounts, app.fetch, caller.account.id, now);
+  await usage.saveBalances(readings, actorOf(caller), now);
   return listBalances(usage);
 }

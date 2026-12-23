@@ -66,7 +66,7 @@ export class AccountUsage extends DurableObject<AccountUsageEnv> implements Acco
       const now = Date.now();
       const fresh = this.service.balanceBook.checkedSince(now - HOUR);
       const readings = await readAccountBalances(app.accounts, app.fetch, account, now, fresh);
-      this.service.balanceBook.save(readings, fresh);
+      this.service.balanceBook.save(readings, now, fresh);
     } catch (error) {
       logEvent("warn", "balances_refresh_failed", {
         user: account,

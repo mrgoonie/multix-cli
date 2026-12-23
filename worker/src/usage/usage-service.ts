@@ -227,10 +227,17 @@ export class UsageService {
     return this.balanceBook.view();
   }
 
-  /** Store a manual refresh; the ledger alarm saves through the book without an activity. */
-  saveBalances(readings: BalanceReading[], actor: string): void {
+  /**
+   * Store a manual refresh that read the account's keys at `checkedAt`; the
+   * ledger alarm saves through the book without an activity.
+   */
+  saveBalances(
+    readings: BalanceReading[],
+    actor: string,
+    checkedAt = readings[0]?.checkedAt ?? this.ledger.now(),
+  ): void {
     this.ledger.sql.transaction(() => {
-      this.balanceBook.save(readings);
+      this.balanceBook.save(readings, checkedAt);
       this.ledger.activities.record({
         actor,
         kind: "balances.refreshed",

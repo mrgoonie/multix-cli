@@ -127,8 +127,9 @@ async function balancesPost(
   accountId: string,
 ): Promise<Response> {
   try {
-    const balances = await readAccountBalances(ctx.accounts, ctx.fetch, accountId, Date.now());
-    await usage.saveBalances(balances, actor);
+    const now = Date.now();
+    const balances = await readAccountBalances(ctx.accounts, ctx.fetch, accountId, now);
+    await usage.saveBalances(balances, actor, now);
     return back("overview", "balances-refreshed");
   } catch (error) {
     logEvent("warn", "balances_refresh_failed", {
