@@ -79,6 +79,13 @@ Open a new issue for it (with evidence) rather than widening the current PR.
   typecheck, build, test) and merges its own beta release PR, then publishes
   `vX.Y.Z-beta.N` to npm with dist-tag `beta` through `publish.yml`, so every
   such merge into `dev` publishes a beta with no manual step.
+- release-please can put an older text of a file on its branch when a merge lands
+  while it builds the release PR. Both workflows therefore run
+  `.github/scripts/repair-release-branch.mjs` before they validate and merge: it
+  rebuilds the version files from the current branch and stops the release when
+  the PR changes any other file. Its known file set is `extra-files` in the
+  release-please config plus `package.json`, `package-lock.json`, the changelog
+  and the manifest.
 - Betas track their version in `.release-please-manifest-beta.json`; only
   stable releases write `.release-please-manifest.json`, and the stable
   workflow refuses a version with a prerelease suffix. After a stable release,
