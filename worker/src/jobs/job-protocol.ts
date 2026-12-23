@@ -5,6 +5,7 @@
  * holds them is ever stored or logged.
  */
 
+import type { HttpPhases } from "../../../src/agent/run-state.js";
 import type { R2Settings } from "../accounts/r2-settings.js";
 import type { RunCost } from "../usage/run-cost.js";
 
@@ -70,7 +71,9 @@ export interface JobRunSummary {
   durationMs: number;
   errorCode?: string;
   usage?: JobRunUsage;
-  http?: { requests: number; errors: number; ms: number };
+  http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
+  /** The scene a `scene render` job worked on, when it was only one. */
+  scene?: string;
   providerIds?: string[];
   /** Provider job of the run and its sends; absent from an older container. */
   job?: { id: string; attempt: number };

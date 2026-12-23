@@ -18,7 +18,7 @@ SQLite file. Use it on your own host, in Docker Compose or on Kubernetes.
   [Job execution](#job-execution)). Without it, `multix_run`,
   `multix_job_status` and `multix_job_cancel` are not listed, the REST job
   routes answer `503`, and a workflow cannot start a run. `multix_catalog`,
-  `multix_model_catalog`, team and public catalogue reviews, skills, events,
+  `multix_model_catalog`, `multix_model_discovery`, team and public catalogue reviews, skills, events,
   accounts, API keys and the dashboard work either way (without jobs, a review
   cannot be marked verified with a `job_id`).
 - **One server is one team.** The team of

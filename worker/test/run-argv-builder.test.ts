@@ -308,6 +308,16 @@ describe("prepareRun: argv", () => {
     );
   }, 120_000);
 
+  it("sends an allowed resolution when a BytePlus video run omits it", () => {
+    const video = run({ command: "byteplus video", options: { prompt: "p" } });
+    expect(video.argv).toContain("--resolution=720p");
+    rejects(
+      { command: "byteplus video", options: { prompt: "p", resolution: "4k" } },
+      /resolution must be one of/,
+    );
+    rejects({ command: "byteplus video", options: { prompt: "p", duration: -1 } }, /duration/);
+  });
+
   it("runs the Gemini Omni video commands with downloaded inputs and capped duration", async () => {
     const generate = run({ command: "gemini generate-video", options: { prompt: "a fox" } });
     expect(generate.argv).toContain("--duration=5");

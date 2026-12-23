@@ -199,7 +199,14 @@ export class UsageService {
     return attempt(() => {
       const current = this.ledger.budgets.get(id);
       if (!current) return null;
-      const merged = { ...current, ...((input ?? {}) as object) };
+      const change = { ...((input ?? {}) as Record<string, unknown>) };
+      // An alert budget never chose what to do with unpriced jobs, so its stored value is
+      // no consent to let them through: becoming a block starts from the closed default.
+      const becomesBlock = current.mode !== "block" && change.mode === "block";
+      if (becomesBlock && (change.unknown_price ?? change.unknownPrice) === undefined) {
+        change.unknownPrice = "block";
+      }
+      const merged = { ...current, ...change };
       return this.ledger.budgets.update(id, parseBudgetInput(merged), actor);
     });
   }
@@ -234,10 +241,17 @@ export class UsageService {
     return this.balanceBook.view();
   }
 
-  /** Store a manual refresh; the ledger alarm saves through the book without an activity. */
-  saveBalances(readings: BalanceReading[], actor: string): void {
+  /**
+   * Store a manual refresh that read the account's keys at `checkedAt`; the
+   * ledger alarm saves through the book without an activity.
+   */
+  saveBalances(
+    readings: BalanceReading[],
+    actor: string,
+    checkedAt = readings[0]?.checkedAt ?? this.ledger.now(),
+  ): void {
     this.ledger.sql.transaction(() => {
-      this.balanceBook.save(readings);
+      this.balanceBook.save(readings, checkedAt);
       this.ledger.activities.record({
         actor,
         kind: "balances.refreshed",

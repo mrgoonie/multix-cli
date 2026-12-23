@@ -1,22 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveKey } from "../../core/env-loader.js";
-import { ConfigError, HttpError, ValidationError } from "../../core/errors.js";
+import { HttpError, ValidationError } from "../../core/errors.js";
 import { toFetchError } from "../../core/fetch-error.js";
 import { httpJson } from "../../core/http-client.js";
 import { fetchSameOrigin } from "../../core/redirect-fetch.js";
+import { requireKey } from "../../core/required-key.js";
 import { OPENAI_BASE_URL } from "./models.js";
 
 const DEFAULT_TIMEOUT_MS = 240_000;
 
 export function requireOpenAIKey(): string {
-  const key = resolveKey("OPENAI_API_KEY");
-  if (!key) {
-    throw new ConfigError(
-      "OPENAI_API_KEY is not set. Get one at https://platform.openai.com/api-keys",
-    );
-  }
-  return key;
+  return requireKey(
+    "OPENAI_API_KEY",
+    resolveKey("OPENAI_API_KEY"),
+    "OPENAI_API_KEY is not set. Get one at https://platform.openai.com/api-keys",
+  );
 }
 
 function endpoint(pathname: string): string {

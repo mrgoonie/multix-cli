@@ -25,6 +25,7 @@ import {
 import { MAX_RUN_PAGE } from "../usage/usage-runs.js";
 import type { Result } from "../usage/usage-service.js";
 import type { UsageFilter } from "../usage/usage-types.js";
+import { isDateMs } from "../usage/usage-values.js";
 import type { ApiCaller } from "./account-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 
@@ -83,7 +84,7 @@ function timeParam(url: URL, name: string): number | undefined {
   const raw = url.searchParams.get(name);
   if (raw === null || raw === "") return undefined;
   const n = /^\d{1,16}$/.test(raw) ? Number(raw) : Date.parse(raw);
-  if (!Number.isFinite(n)) badRequest(`${name} must be a date or epoch milliseconds`);
+  if (!isDateMs(n)) badRequest(`${name} must be a date or epoch milliseconds`);
   return n;
 }
 
@@ -260,12 +261,8 @@ export async function refreshBalances(
   usage: AccountUsageStub,
   caller: ApiCaller,
 ): Promise<Response> {
-  const readings = await readAccountBalances(
-    app.accounts,
-    app.fetch,
-    caller.account.id,
-    Date.now(),
-  );
-  await usage.saveBalances(readings, actorOf(caller));
+  const now = Date.now();
+  const readings = await readAccountBalances(app.accounts, app.fetch, caller.account.id, now);
+  await usage.saveBalances(readings, actorOf(caller), now);
   return listBalances(usage);
 }

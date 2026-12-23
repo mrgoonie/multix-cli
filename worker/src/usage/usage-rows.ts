@@ -25,6 +25,7 @@ export interface EventRow extends SqlRow {
   op_role: string;
   command: string;
   task: string | null;
+  scene: string | null;
   provider: string;
   model_requested: string | null;
   model_resolved: string | null;
@@ -86,6 +87,7 @@ export const EVENT_COLUMNS = [
   "op_role",
   "command",
   "task",
+  "scene",
   "provider",
   "model_requested",
   "model_resolved",
@@ -166,6 +168,7 @@ export function toEvent(row: EventRow, adjustmentUsd = 0): UsageEvent {
     operationId: row.operation_id,
     command: row.command,
     task: row.task,
+    scene: row.scene,
     provider: row.provider,
     modelRequested: row.model_requested,
     modelResolved: row.model_resolved,

@@ -61,6 +61,74 @@ có sẵn: `catalog models --task 3d` (và `catalog show` một model 3D) đọc
 cấu hình; model mà Atlas không báo giá lại lúc submit (Hi3D) là giá niêm yết,
 các model khác là ước tính.
 
+## Khám phá model provider đang niêm yết
+
+`multix catalog models` hiển thị các offering multix đã biết. `multix catalog
+discover` hiển thị các model media mà fal, Atlas Cloud và WaveSpeedAI đang niêm
+yết ngay lúc này, kể cả model multix chưa xác minh, và cho biết multix có chạy
+được từng model hay không. Bốn lệnh dưới đây chỉ đọc danh sách và schema: không
+bao giờ khởi chạy job hay tiêu tiền.
+
+```bash
+multix catalog discover -t image-to-video --sort released      # model mới niêm yết trước
+multix catalog discover -p atlas --run discovery_only          # có niêm yết nhưng multix không chạy
+multix catalog schema fal:fal-ai/flux/schnell                  # trường bắt buộc, giới hạn, mặc định, phiên bản
+multix catalog validate fal:fal-ai/flux/schnell --input '{"prompt":"a red bicycle"}'
+multix catalog changes --kind removed                          # model đã rời danh sách, theo máy này
+```
+
+fal và Atlas Cloud không cần key cho việc này. Danh sách của WaveSpeedAI cần
+`WAVESPEED_API_KEY`; không có key thì nguồn đó là `unavailable`, và chỉ các model
+WaveSpeedAI multix đã xác minh được hiển thị, đánh dấu là chưa xác nhận. Model
+chỉ trả về text và model huấn luyện bị loại ra.
+
+Mỗi dòng có một `run.state`:
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| `verified` | multix đã kiểm tra model này. Dùng lệnh trong `run.command`. |
+| `runnable` | Provider công bố schema mà multix đọc được, và lệnh gọi submit đúng là lệnh gọi mà runner của multix thực hiện. Chạy bằng `fal run`, `atlas run` hoặc `wavespeed run`. |
+| `schema_unread` | Có niêm yết nhưng chưa đọc schema. `catalog schema <id>` sẽ trả lời. |
+| `discovery_only` | multix không chạy model này: không có schema dùng được, lệnh gọi submit thuộc loại khác, hoặc model đã ngừng. `run.reasons` nêu lý do. |
+
+Việc được niêm yết không thay đổi gì khác. Model được khám phá không bao giờ
+trở thành model đã xác minh, model mặc định hay bảng giá, và không phải ứng viên
+trong `compare` hay `recommend`. Giá trong danh sách chỉ để hiển thị:
+`--max-cost` vẫn từ chối lần chạy mà multix không chứng minh được giá.
+
+`catalog validate` kiểm tra input theo schema của provider: trường bắt buộc,
+kiểu dữ liệu, giá trị cho phép, khoảng giá trị và độ dài. Lệnh cảnh báo về những
+gì schema không trả lời được, như một trường nó không nêu. Khi input hợp lệ, lệnh in ra lần chạy tương ứng, với chi phí không rõ. Khi schema từ chối,
+lệnh liệt kê mọi vấn đề và thất bại với `INVALID_INPUT`. Vượt qua bước kiểm tra
+không chứng minh provider sẽ chấp nhận request: quy tắc mà provider chỉ nêu
+trong văn bản không có trong schema.
+
+Mỗi nguồn cũng cho biết độ mới:
+
+- `fresh` hoặc `cached`: vừa đọc, hoặc đọc chưa quá một ngày (sáu giờ trên
+  server). `--refresh` đọc lại.
+- `stale`: lần đọc gần nhất thất bại, nên bản tốt gần nhất được hiển thị kèm
+  lỗi. Bản cũ hơn bảy ngày không được dùng.
+- `unavailable`: không có bản nào dùng được. Model đã xác minh vẫn được liệt kê,
+  đánh dấu là chưa xác nhận.
+- `partial: true`: danh sách chưa được đọc đến hết, nên không model nào bị báo
+  là đã gỡ.
+
+`revision` là hash nội dung danh sách, còn `source_url` và `fetched_at` cho biết
+đọc ở đâu và lúc nào. Sau một lần đọc lỗi hoặc `429`, multix chờ trước khi hỏi
+lại (ít nhất bằng `Retry-After` của provider, tối đa sáu giờ), kể cả với
+`--refresh`. `catalog changes` so các lần đọc sau với lần đọc đầu tiên, nên máy
+mới bắt đầu mà chưa có thay đổi nào. Một model chỉ được tính là đã gỡ khi danh
+sách đầy đủ không còn nó và, với fal, khi hỏi riêng model đó theo id cũng không
+thấy. Các bản sao nằm trong `~/.multix/cache/discovery` (`MULTIX_CACHE_DIR` đổi
+vị trí).
+
+Với `--json`, `data` mang `schema: "multix.discovery/v1"`. MCP tool
+`multix_model_discovery` và endpoint `/api/v1/model-discovery` của
+[REST API](/vi/guides/rest-api/) trả về cùng payload. Server giữ bản sao riêng,
+chỉ đọc WaveSpeedAI khi operator đặt `MULTIX_DISCOVERY_WAVESPEED_KEY`, và không
+cho người gọi ép làm mới.
+
 ## Giá trên web
 
 [multix.zuey.me/models](https://multix.zuey.me/models) liệt kê mọi model multix
@@ -83,6 +151,13 @@ ngày ra mắt, ngày kiểm giá). Dữ liệu cũng có dạng JSON tại
    [Giá dự phòng từ OpenRouter](#giá-dự-phòng-từ-openrouter)); multix cũng đọc
    các model video của OpenRouter (`/api/v1/videos/models`, giá theo SKU);
 4. nếu không có, hiển thị "không rõ giá" kèm link tới trang giá của provider.
+
+Trang này cũng có các model chỉ [khám phá](#khám-phá-model-provider-đang-niêm-yết)
+mới biết, gắn nhãn multix làm được gì với chúng; một bộ lọc chỉ giữ model multix
+chạy được. Model có category không ứng với một task duy nhất nằm trong nhóm
+"Model media khác". Mục danh sách model của provider trên trang cho biết mỗi danh
+sách được đọc khi nào và có cũ không; `/models.json` mang cùng thông tin trong
+`discovery`.
 
 ## Giá dự phòng từ OpenRouter
 

@@ -137,6 +137,32 @@ describe("usage import", () => {
     expect(events.items[0]).toMatchObject({ source: "cli", project: "website" });
   });
 
+  it("rejects runs outside the date range, so the export keeps working", async () => {
+    const { a } = await setup();
+    const tooLong = entry({ duration_ms: 1e20 });
+    const future = entry({ ts: new Date(Date.now() + 2 * 86_400_000).toISOString() });
+    const farFuture = entry({ ts: "+200000-01-01T00:00:00.000Z" });
+    const good = entry();
+    const response = await post(a.browser, a.key, "/usage/import", {
+      entries: [tooLong, future, farFuture, good],
+    });
+    expect(await body(response)).toEqual({
+      accepted: 1,
+      duplicates: 0,
+      rejected: [
+        { id: tooLong.id, reason: "starts or ends in the future" },
+        { id: future.id, reason: "starts or ends in the future" },
+        { id: farFuture.id, reason: "invalid ts" },
+      ],
+    });
+    for (const format of ["csv", "json"]) {
+      const exported = await api(a.browser, a.key, `/usage/export?format=${format}`);
+      expect(exported.status).toBe(200);
+    }
+    const outOfRange = await api(a.browser, a.key, "/usage/summary?from=99999999999999990");
+    expect(outOfRange.status).toBe(400);
+  });
+
   it("takes a full sync batch above the default body limit and rejects malformed bodies", async () => {
     const { a } = await setup();
     const batch = Array.from({ length: 500 }, () => entry());
@@ -311,6 +337,31 @@ describe("budgets and activities", () => {
     expect(invalid.status).toBe(400);
     expect((await post(a.browser, a.key, "/budgets", { name: "" })).status).toBe(400);
 
+    // Turning an alert budget into a blocking one fails closed unless the call says otherwise.
+    const blocking = await post(
+      a.browser,
+      a.key,
+      `/budgets/${budget.id}`,
+      { mode: "block" },
+      "PATCH",
+    );
+    expect(await body(blocking)).toMatchObject({ mode: "block", unknownPrice: "block" });
+
+    for (const window of [
+      { windowStart: 1e17, windowEnd: 2e17 },
+      { windowStart: 0, windowEnd: 1e17 },
+      { windowStart: -1, windowEnd: 10 },
+    ]) {
+      const custom = await post(a.browser, a.key, "/budgets", {
+        name: "Custom",
+        scope: "account",
+        period: "custom",
+        limitUsd: 5,
+        ...window,
+      });
+      expect(custom.status, JSON.stringify(window)).toBe(400);
+    }
+
     const removed = await api(a.browser, a.key, `/budgets/${budget.id}`, { method: "DELETE" });
     expect(removed.status).toBe(204);
     expect(await removed.text()).toBe("");
@@ -320,7 +371,12 @@ describe("budgets and activities", () => {
     const kinds = (await usage.service("gh-1").activities({ kind: "budget." })).items.map(
       (i) => i.kind,
     );
-    expect(kinds.sort()).toEqual(["budget.created", "budget.deleted", "budget.updated"]);
+    expect(kinds.sort()).toEqual([
+      "budget.created",
+      "budget.deleted",
+      "budget.updated",
+      "budget.updated",
+    ]);
   });
 
   it("lists and verifies the activity log, with key changes logged by name only", async () => {

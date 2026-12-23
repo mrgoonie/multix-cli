@@ -193,9 +193,7 @@ in input có kiểu dạng JSON):
   đúng hai `speakers` với `speaker_id` khác nhau và giọng thuộc danh sách, cùng
   một hoặc nhiều `turns`, mỗi lượt gọi tên một trong hai người nói và có `text`
   không rỗng. `--voice` và văn bản bị từ chối khi có hội thoại. Hội thoại sai
-  cấu trúc bị từ chối trước khi vào hàng đợi nên không tốn phí; hiện fal vẫn
-  trả HTTP 422 cho cả hội thoại đúng cấu trúc sau khi đã xếp hàng
-  ([#310](https://github.com/mrgoonie/multix-cli/issues/310)).
+  cấu trúc bị từ chối trước khi vào hàng đợi nên không tốn phí.
 
   ```bash
   multix fal tts --input '{"speakers":[{"speaker_id":"A","voice":"Kore"},{"speaker_id":"B","voice":"Puck"}],"turns":[{"speaker_id":"A","text":"Xin chào!"},{"speaker_id":"B","text":"Chào bạn."}]}'
@@ -269,6 +267,29 @@ multix fal 3d --ref ./object.png --model meshy/v7.5/image-to-3d --input '{"enabl
 multix fal 3d --ref ./front.png --ref ./side.png --model meshy/v7.5/multi-image-to-3d
 multix fal 3d "a wooden chest" --model meshy/v7.5/text-to-3d
 ```
+
+`--estimate` và `--max-cost` tính giá Meshy v7.5 từ `--input` trước khi tải tệp
+lên, cho cả `fal 3d` và `fal run` với cùng ID model. Giá niêm yết của fal (kiểm
+tra ngày 2026-12-23, giống nhau ở cả ba endpoint):
+
+| Thành phần | Giá |
+| --- | --- |
+| Model cơ bản, không texture (`should_texture: false`, hoặc `mode: "preview"` với text) | $0.80 |
+| Texture: `2k` (mặc định) hoặc `4k` / `8k` | +$0.40 / +$0.60 |
+| `geometry_resolution` `2k` hoặc `4k` (Ultra) | +$0.20 |
+| `add_low_poly` (không tính phí nếu Meshy không tạo được) | +$0.40 |
+| `enable_rigging` (fal yêu cầu kèm `should_remesh: true`) | +$0.20 |
+| `enable_animation` (cần `enable_rigging`) | +$0.12 |
+
+```bash
+# $0.80 + $0.40 + $0.20 = $1.40
+multix fal run meshy/v7.5/image-to-3d --max-cost 1.5 --input '{"image_url":"https://example.com/a.png","should_remesh":true,"texture_resolution":"4k","enable_rigging":true}'
+```
+
+Tùy chọn mà endpoint không liệt kê, hoặc `texture_model` khác `meshy-7` (fal không
+công bố giá), khiến giá là `unknown`: khi đó `--max-cost` từ chối chạy với
+`BUDGET_UNPROVEN` và nêu tên tùy chọn. Các model `fal 3d` khác chưa có giá trước
+khi chạy.
 
 Với [`multix generate 3d`](/vi/commands/generate/), chọn `--provider fal` và giữ nguyên ID của model. Dùng `--image` cho từng ảnh và `--output chest.glb` để lưu mô hình chính.
 

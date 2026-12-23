@@ -120,6 +120,20 @@ describe("toImportEntry", () => {
     }
   });
 
+  it("sends request phases and a scene id, and drops malformed ones", () => {
+    const http = { requests: 2, errors: 0, ms: 300 };
+    const mapped = toImportEntry(
+      entry(1, {
+        command: "scene render",
+        scene: "s01",
+        http: { ...http, phases: { submit: [0, 200], poll: ["x"], extra: [1, 2] } as never },
+      }),
+    );
+    expect(mapped).toMatchObject({ scene: "s01", http: { phases: { submit: [0, 200] } } });
+    expect(Object.keys(mapped?.http?.phases ?? {})).toEqual(["submit"]);
+    expect(toImportEntry(entry(1, { scene: "../private path" }))).not.toHaveProperty("scene");
+  });
+
   it("sends the run's operation, cost and price, and prefers the model that answered", () => {
     const mapped = toImportEntry(
       entry(1, {

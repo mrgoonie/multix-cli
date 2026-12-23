@@ -55,6 +55,7 @@ import {
 import { mergeRemoteRuns } from "../../catalog/usage-run.js";
 import { ValidationError } from "../../core/errors.js";
 import { atlas3dCatalogCards } from "./atlas-3d-prices.js";
+import { registerDiscoveryCommands } from "./catalog-discovery-commands.js";
 import { fetchRemoteRuns } from "./catalog-remote-usage.js";
 import {
   addNote,
@@ -752,5 +753,6 @@ export function registerCatalogCommands(program: Command): void {
       "Model & provider catalogue: prices per configuration with sources, comparisons, your usage, ratings, reviews and use-case notes",
     );
   registerBrowse(catalog);
+  registerDiscoveryCommands(catalog);
   registerReviews(catalog);
 }

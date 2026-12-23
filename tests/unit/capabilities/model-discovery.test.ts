@@ -58,6 +58,17 @@ describe("catalog parsing", () => {
     expect(calls.every((u) => u.startsWith("https://api.fal.ai/v1/models?"))).toBe(true);
   });
 
+  it("asks fal for active models only and drops a retired one it returns anyway", async () => {
+    const page = falPage(["a/image", "old/image"]);
+    page.models[1].metadata.status = "deprecated";
+    const { fn, calls } = fakeFetch([["category=text-to-image", { body: page }]]);
+    const read = await readCatalog("fal", "image", fn);
+    expect(read.models.map((m) => m.model)).toEqual(["a/image"]);
+    expect(calls).toEqual([
+      "https://api.fal.ai/v1/models?category=text-to-image&status=active&limit=100",
+    ]);
+  });
+
   it("stops after a bounded number of fal pages and says the list is truncated", async () => {
     const pages: Array<[string, Route]> = Array.from({ length: 10 }, (_, i) => [
       "api.fal.ai",

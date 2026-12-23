@@ -23,6 +23,7 @@ export const MIGRATIONS: readonly string[][] = [
       op_role TEXT NOT NULL DEFAULT 'charge',
       command TEXT NOT NULL,
       task TEXT,
+      scene TEXT,
       provider TEXT NOT NULL,
       model_requested TEXT,
       model_resolved TEXT,

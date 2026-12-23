@@ -32,6 +32,7 @@ import type {
   SettleInput,
   UsageEvent,
   UsageOutput,
+  UsageStatus,
 } from "./usage-types.js";
 import {
   ERROR_CODE_RE,
@@ -140,14 +141,22 @@ export class UsageLedger {
         charge_state: "pending",
       });
       // A run that cannot bill (a status read, a local media command) needs no budget.
-      if (input.price.free) return { ok: true, reservedUsd: null };
-      const result = this.budgets.preflight(
-        input.jobId,
-        { provider: input.provider, model, project, clientId, command: input.command, task },
-        input.price.holdUsd,
-        input.startedAt,
-      );
-      if (!result.ok) {
+      const result: BeginResult = input.price.free
+        ? { ok: true, reservedUsd: null }
+        : this.budgets.preflight(
+            input.jobId,
+            { provider: input.provider, model, project, clientId, command: input.command, task },
+            input.price.holdUsd,
+            input.startedAt,
+          );
+      if (result.ok) {
+        this.activities.record({
+          actor: input.clientId ?? input.source,
+          kind: "job.submitted",
+          target: input.jobId,
+          meta: { command: input.command, provider: input.provider, project },
+        });
+      } else {
         store.update(input.jobId, {
           status: "rejected",
           error_code:
@@ -203,6 +212,31 @@ export class UsageLedger {
         charge_state: "no_charge",
       });
       this.store.setReservation(jobId, "released");
+      this.recordFinish(row, "rejected", ERROR_CODE_RE.test(code) ? code : "NOT_STARTED", []);
+    });
+  }
+
+  /** The end of a job, and the files it stored, in the activity log: names and counts only. */
+  private recordFinish(
+    row: EventRow,
+    status: UsageStatus,
+    code: string | null,
+    outputs: UsageOutput[],
+  ): void {
+    const actor = "system";
+    this.activities.record({
+      actor,
+      kind: "job.finished",
+      target: row.id,
+      meta: { command: row.command, status, ...(code ? { errorCode: code } : {}) },
+    });
+    const stored = outputs.filter((o) => o.stored);
+    if (stored.length === 0) return;
+    this.activities.record({
+      actor,
+      kind: "upload.stored",
+      target: row.id,
+      meta: { files: stored.length, bytes: stored.reduce((sum, o) => sum + o.bytes, 0) },
     });
   }
 
@@ -266,15 +300,17 @@ export class UsageLedger {
         }
       }
       const runningAt = input.runningAt ?? null;
+      const outputs = settledOutputs(input);
       store.update(input.jobId, {
         status: input.status,
         model_resolved: safeName(run?.model),
+        scene: safeName(run?.scene),
         error_code: errorCode(input),
         error_reason: succeeded || !input.error ? null : clip(sanitizeText(input.error, []), 200),
         running_at: runningAt,
         finished_at: input.finishedAt,
         duration_ms: Math.max(0, input.finishedAt - row.started_at),
-        ...outputsValues(settledOutputs(input)),
+        ...outputsValues(outputs),
         provider_ids_json: providerIds(run?.providerIds),
         ...usageValues(run?.usage),
         ...cost,
@@ -292,6 +328,7 @@ export class UsageLedger {
         known ? "settled" : outcome.charge === "no_charge" ? "released" : "uncertain",
       );
       store.reconcile(outcome.operationId);
+      this.recordFinish(row, input.status, errorCode(input), outputs);
       if (input.stderrTail && this.debugCaptureUntil() > this.now()) {
         this.sql.exec(
           "INSERT OR REPLACE INTO debug_logs (event_id, text, created_at, expires_at) VALUES (?, ?, ?, ?)",

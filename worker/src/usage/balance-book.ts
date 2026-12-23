@@ -14,6 +14,8 @@ import type {
   ProviderBalance,
 } from "./usage-types.js";
 
+/** Setting: when the newest stored check read the account's keys. */
+const LAST_CHECK = "balances_checked_at";
 const RECONCILE_MS = 30 * 86_400_000;
 
 interface SnapshotRow {
@@ -88,18 +90,39 @@ export class BalanceBook {
    * Store the outcome of a check. Providers in neither `readings` nor `keep`
    * have no key any more and drop out of the list; their history stays until
    * retention ends. A failed check never touches the last known amounts.
+   * `checkedAt` is when the check read the keys. Checks can overlap, so one
+   * that finishes late neither drops a provider a newer check found nor
+   * brings back one it no longer found.
    */
-  save(readings: readonly BalanceReading[], keep: readonly string[] = []): void {
+  save(readings: readonly BalanceReading[], checkedAt: number, keep: readonly string[] = []): void {
     this.sql.transaction(() => {
+      const newest = Number(
+        this.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = ?", LAST_CHECK)[0]
+          ?.value ?? 0,
+      );
       const known = new Set([...readings.map((r) => r.provider), ...keep]);
       for (const { provider } of this.sql.exec<{ provider: string }>(
         "SELECT provider FROM balances",
       )) {
         if (!known.has(provider)) {
-          this.sql.exec("DELETE FROM balances WHERE provider = ?", provider);
+          this.sql.exec(
+            "DELETE FROM balances WHERE provider = ? AND checked_at < ?",
+            provider,
+            checkedAt,
+          );
         }
       }
-      for (const r of readings) this.saveOne(r);
+      for (const r of readings) {
+        const dropped =
+          checkedAt < newest &&
+          this.sql.exec("SELECT 1 FROM balances WHERE provider = ?", r.provider).length === 0;
+        if (!dropped) this.saveOne(r);
+      }
+      this.sql.exec(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+        LAST_CHECK,
+        String(Math.max(newest, checkedAt)),
+      );
     });
   }
 

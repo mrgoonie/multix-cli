@@ -9,6 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { run } from "../../../src/agent/run-state.js";
 import {
   type SceneManifest,
   allLines,
@@ -152,6 +153,7 @@ describe("scene render", () => {
       profiles: loadProfiles(tmp),
     });
     expect(r1.rendered).toHaveLength(8);
+    expect([...run.scenes]).toEqual(["s01", "s02", "s03"]);
     expect(calls).toHaveLength(8);
     const before = selectedSha(first);
 
@@ -174,12 +176,14 @@ describe("scene render", () => {
     const edited = plan(again);
     expect(edited.invalidated).toEqual(["s02/002"]);
     calls = [];
+    run.scenes.clear();
     const r3 = await renderScenes({
       projectDir: tmp,
       manifest: edited.manifest,
       profiles: loadProfiles(tmp),
     });
     expect(r3.rendered).toEqual(["s02/002"]);
+    expect([...run.scenes]).toEqual(["s02"]);
     expect(calls).toHaveLength(1);
     const after = selectedSha(edited.manifest);
     for (const [id, sha] of Object.entries(before)) {
