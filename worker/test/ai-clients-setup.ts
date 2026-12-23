@@ -7,7 +7,7 @@ import { registerLibraryCommands } from "../../src/commands/library/index.js";
 import { classifyError } from "../../src/core/error-classify.js";
 import type { AiHost } from "../src/library/ai-runner.js";
 import type { ObjectRecord } from "../src/library/library-types.js";
-import { storageBindingOf } from "../src/library/storage-binding.js";
+import { accountFolder, storageBindingOf } from "../src/library/storage-binding.js";
 import { type Sent, answer } from "./ai-setup.js";
 import { SETTINGS } from "./library-helpers.js";
 import { librarySetup } from "./library-rest.js";
@@ -90,9 +90,10 @@ export async function aiClients() {
     }
   };
   const bindingId = (await storageBindingOf(SETTINGS)).id;
+  const folder = await accountFolder(a.userId, "multix");
   let n = 0;
   const add = (name: string, extra: Partial<ObjectRecord> = {}): string => {
-    const key = `multix/files/${n++}/${name}`;
+    const key = `${folder}/${n++}/${name}`;
     w.s3.seed(`${SETTINGS.bucket}/${key}`, name);
     return w.core(a.userId).index.record({
       bindingId,

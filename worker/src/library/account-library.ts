@@ -153,6 +153,15 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async aiRunsOf(...a: Parameters<LibraryCore["api"]["aiRunsOf"]>) {
     return this.library().api.aiRunsOf(...a);
   }
+  async searchFiles(...a: Parameters<LibraryCore["api"]["searchFiles"]>) {
+    return this.write(await this.library().api.searchFiles(...a));
+  }
+  async similarFiles(...a: Parameters<LibraryCore["api"]["similarFiles"]>) {
+    return this.library().api.similarFiles(...a);
+  }
+  async aiCoverage() {
+    return this.library().api.aiCoverage();
+  }
   async aiSettings() {
     return this.library().api.aiSettings();
   }

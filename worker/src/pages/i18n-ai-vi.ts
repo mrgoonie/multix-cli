@@ -3,9 +3,9 @@
 import type { AiMessages } from "./i18n-ai-en.js";
 
 export const AI_VI: AiMessages = {
-  title: "Mô tả bằng AI",
+  title: "Mô tả và tìm kiếm bằng AI",
   link: "Mô tả bằng AI",
-  lede: "Model AI có thể viết mô tả ngắn và gắn thẻ cho file, để bạn tìm file theo nội dung. Tính năng này tắt cho đến khi bạn bật.",
+  lede: "Model AI có thể viết mô tả ngắn và gắn thẻ cho file, để bạn tìm file theo nội dung, và giúp bạn tìm theo ý nghĩa. Tính năng này tắt cho đến khi bạn bật.",
   back: "Về thư viện",
   settings: "Điều bạn cho phép",
   settingsHelp: (host) =>
@@ -29,7 +29,7 @@ export const AI_VI: AiMessages = {
   addKey: "Thêm khóa",
   month: (spent, limit) => `Đã dùng ${spent} trên ${limit} trong tháng này.`,
   monthUnknown: "Máy chủ này không ghi lại mức sử dụng nên không chạy được lượt nào.",
-  describe: "Mô tả file",
+  describe: "Gửi file cho model",
   describeHelp: "Hãy xem trước: xem trước miễn phí và chưa gửi gì cho đến khi bạn bắt đầu.",
   oneFile: (name) => `Chỉ file này: ${name}`,
   allFiles: "Chọn trong tất cả file",
@@ -62,6 +62,7 @@ export const AI_VI: AiMessages = {
   },
   blocked: {
     off: "Mô tả bằng AI đang tắt. Hãy bật ở phần trên trước.",
+    search_off: "Tìm theo ý nghĩa đang tắt. Hãy bật ở trên trước.",
     no_ledger: "Máy chủ này không ghi lại mức sử dụng nên không giữ được ngân sách.",
     no_key: "Chưa lưu khóa của nhà cung cấp này. Hãy thêm ở phần Khóa nhà cung cấp.",
     nothing_to_do: "Không có file nào để gửi.",
@@ -100,7 +101,7 @@ export const AI_VI: AiMessages = {
   reload: "Các lượt tự chạy tiếp. Tải lại trang này để xem tiến độ.",
   clear: "Gỡ những gì AI đã viết",
   clearHelp:
-    "Xóa mọi mô tả và thẻ do model viết. Phần bạn viết hoặc đã sửa vẫn còn, chi phí đã ghi cũng vậy.",
+    "Xóa mọi mô tả và thẻ do model viết, cùng phần đã chuẩn bị để tìm theo ý nghĩa. Phần bạn viết hoặc đã sửa vẫn còn, chi phí đã ghi cũng vậy.",
   clearButton: "Xóa mô tả và thẻ của AI",
   description: "Mô tả",
   descriptionHelp: "Model không bao giờ thay phần bạn viết ở đây.",

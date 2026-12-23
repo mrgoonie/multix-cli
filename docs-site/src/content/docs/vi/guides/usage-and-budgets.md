@@ -95,8 +95,9 @@ lượt chưa rõ chi phí vượt một mức mà không dừng gì cả, hãy 
 cho biết [mỗi file tốn bao nhiêu](/vi/guides/media-library/#file-của-bạn-tốn-bao-nhiêu).
 
 [Mô tả bằng AI](/vi/guides/media-library/#để-ai-mô-tả-file) cho file trong thư viện được ghi là
-lượt chạy `library-ai describe` và tính vào ngân sách của bạn. Chúng còn có giới hạn riêng
-theo tháng.
+lượt chạy `library-ai describe`, còn [tìm theo ý nghĩa](/vi/guides/media-library/#tìm-theo-ý-nghĩa)
+là `library-ai embed` (chuẩn bị file) và `library-ai search`. Chúng tính vào ngân sách của bạn
+và dùng chung một giới hạn riêng theo tháng.
 
 ## Dự án và client
 

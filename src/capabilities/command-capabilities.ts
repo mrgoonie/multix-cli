@@ -228,6 +228,8 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "history sync",
   "library status",
   "library list",
+  "library search",
+  "library similar",
   "library get",
   "library resolve",
   "library actions",

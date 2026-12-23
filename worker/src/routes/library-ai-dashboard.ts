@@ -1,7 +1,7 @@
 /**
  * The AI descriptions page of the media library, called by library-dashboard-routes.ts.
  *
- *   GET  /dashboard/library/ai           what is allowed, and the jobs; `?file=` chooses one file
+ *   GET  /dashboard/library/ai           what is allowed, and the jobs; `?file=` chooses one file, `?work=` what to do
  *   POST /dashboard/library/ai           change settings, start or control a job, take back results
  *   POST /dashboard/library/ai/preview   what a job would send and cost; sends nothing
  */
@@ -60,8 +60,12 @@ export async function aiResponse(
     );
   const library = libraryServiceFor(ctx, deps, signedIn.account.id);
   try {
-    const file = new URL(request.url).searchParams.get("file") ?? undefined;
-    return answer(problem, await viewOf(library, extra ?? { choice: { ids: file } }));
+    const { searchParams } = new URL(request.url);
+    const chosen = {
+      ids: searchParams.get("file") ?? undefined,
+      work: searchParams.get("work") ?? undefined,
+    };
+    return answer(problem, await viewOf(library, extra ?? { choice: chosen }));
   } catch (error) {
     if (!(error instanceof LibraryError)) throw error;
     return answer(problem ?? error.code, null);
@@ -77,7 +81,8 @@ function choiceIn(form: FormData): AiChoice {
 }
 
 /** A choice as the service takes it: a single file has no other filters. */
-const requestOf = ({ ids, ...rest }: AiChoice) => (ids ? { ids, again: rest.again } : rest);
+const requestOf = ({ ids, ...rest }: AiChoice) =>
+  ids ? { ids, work: rest.work, again: rest.again } : rest;
 
 type Log = (kind: string, target: string) => Promise<void>;
 
@@ -87,6 +92,8 @@ async function change({ ai }: LibraryService, form: FormData, log: Log): Promise
       const [provider, ...model] = field(form, "model").split("/");
       const settings = await ai.updateSettings({
         enabled: field(form, "enabled") === "true",
+        semantic_search: field(form, "semantic_search") === "true",
+        embedding_model: field(form, "embedding_model"),
         provider,
         model: model.join("/"),
         content: form.getAll("content").map(String),

@@ -28,6 +28,7 @@ import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE, isAssetCursor } from "./library-ind
 import { LibraryLineage } from "./library-lineage.js";
 import { LibraryOrganiser } from "./library-organiser.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
+import { LibrarySearch } from "./library-search.js";
 import { LibrarySharing, type ShareLinks } from "./library-sharing.js";
 import { LibraryTrash } from "./library-trash.js";
 import {
@@ -124,6 +125,8 @@ export class LibraryService {
   readonly backups: LibraryBackups;
   /** Optional help of an AI model. */
   readonly ai: LibraryAi;
+  /** Files by meaning, and files like another one. */
+  readonly search: LibrarySearch;
   /** Public links. */
   readonly sharing: LibrarySharing;
   /** Trash, rules, cleanups, duplicates, missing files and deleting for good. */
@@ -152,6 +155,11 @@ export class LibraryService {
       sealer: deps.sealer,
       now: this.now,
     });
+    this.search = new LibrarySearch(
+      deps.index,
+      () => this.storage(),
+      (id) => this.find(id),
+    );
     this.ai = new LibraryAi({
       index: deps.index,
       ledger: deps.usage,

@@ -106,5 +106,21 @@ export async function aiSetup() {
       "SELECT * FROM reservations WHERE state IN ('held', 'uncertain')",
     );
   const settle = () => w.settle(OWNER);
-  return { ...w, core, ai, add, allow, sent, state, usage, ledger, runs, held, settle, binding };
+  return {
+    ...w,
+    coreOf: w.core,
+    settleFor: w.settle,
+    core,
+    ai,
+    add,
+    allow,
+    sent,
+    state,
+    usage,
+    ledger,
+    runs,
+    held,
+    settle,
+    binding,
+  };
 }

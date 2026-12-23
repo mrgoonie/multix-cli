@@ -244,6 +244,7 @@ export const LIBRARY_VI: LibraryMessages = {
     share_too_large:
       "Bộ sưu tập này có quá nhiều tệp cho một liên kết cố định. Hãy cho liên kết hiển thị cả tệp bạn thêm sau.",
     not_in_trash: "File này không có trong thùng rác.",
+    ai_search_off: "Tìm theo ý nghĩa đang tắt. Hãy bật ở trang Mô tả bằng AI trước.",
     ai_off:
       "Mô tả bằng AI đang tắt, hoặc cài đặt của bạn không còn cho phép nội dung mà lượt này dùng. Chưa gửi gì cả.",
     ai_key_missing:

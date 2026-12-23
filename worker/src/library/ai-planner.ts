@@ -7,7 +7,16 @@
 import type { TokenPrice } from "../../../src/budget/text-model-prices.js";
 import { describePrice, describePrompt, fileText, promptOf, sendsImage } from "./ai-request.js";
 import type { AiStore } from "./ai-store.js";
-import type { AiPlan, AiPlanRequest, AiSettings, AiSkip } from "./ai-types.js";
+import {
+  type AiPlan,
+  type AiPlanRequest,
+  type AiSettings,
+  type AiSkip,
+  type AiWork,
+  settingsFor,
+} from "./ai-types.js";
+import type { EmbeddingStore } from "./embedding-store.js";
+import { embeddingPrice, embeddingText, identityOf } from "./embedding.js";
 import type { LibraryIndex } from "./library-index.js";
 import type { Asset, AssetFilter } from "./library-types.js";
 import type { RecordedRequest } from "./lineage-types.js";
@@ -19,8 +28,6 @@ const PAGE = 200;
 /** What leaves for one file. */
 export interface AiParcel {
   asset: Asset;
-  /** The lines about the file, as a preview shows them. */
-  file: string;
   /** The whole text, instructions included. */
   text: string;
   image: boolean;
@@ -36,23 +43,32 @@ export class AiPlanner {
   constructor(
     private readonly index: LibraryIndex,
     private readonly store: AiStore,
+    private readonly embeddings: EmbeddingStore,
     /** What finds the files of a filter; null when its collection does not exist. */
     private readonly filtersOf: (filter: AssetFilter) => AssetFilter[] | null,
   ) {}
 
   /** What would be sent for a file under these settings, or why nothing is. */
   parcel(
+    work: AiWork,
     asset: Asset,
     settings: Pick<AiSettings, "provider" | "model" | "content" | "language" | "excludedProjects">,
     at: Date,
   ): AiParcel | AiSkip {
     if (asset.projectId && settings.excludedProjects.includes(asset.projectId)) return "excluded";
-    const file = fileText(asset, this.promptFor(asset), settings.content);
+    const prompt = this.promptFor(asset);
+    if (work === "embed") {
+      const { provider, model, content } = settings;
+      const text = embeddingText(asset, prompt, content, provider);
+      if (!text) return "nothing_to_send";
+      return { asset, text, image: false, price: embeddingPrice(provider, model, text, at) };
+    }
+    const file = fileText(asset, prompt, settings.content);
     const image = sendsImage(asset, settings);
     if (!file && !image) return "nothing_to_send";
     const text = describePrompt(settings.language, file, image);
     const price = describePrice(settings.provider, settings.model, text, image, at);
-    return { asset, file, text, image, price };
+    return { asset, text, image, price };
   }
 
   private promptFor(asset: Asset): string | null {
@@ -65,7 +81,8 @@ export class AiPlanner {
   }
 
   /** Null when the collection to take files from does not exist. */
-  plan(request: AiPlanRequest, settings: AiSettings): PlannedFiles | null {
+  plan(request: AiPlanRequest, all: AiSettings): PlannedFiles | null {
+    const settings = settingsFor(all, request.work);
     const limit = Math.min(request.limit ?? settings.batchSize, settings.batchSize);
     const at = new Date(this.index.now());
     const parcels: AiParcel[] = [];
@@ -102,10 +119,18 @@ export class AiPlanner {
     settings: AiSettings,
     at: Date,
   ): AiParcel | AiSkip {
-    const parcel = this.parcel(asset, settings, at);
+    const parcel = this.parcel(work, asset, settings, at);
     if (typeof parcel === "string") return parcel;
     const known = this.store.progress(work, asset.id, asset.version, settings);
-    if (known && (known === "queued" || !again)) return known;
+    if (known === "queued" || (known === "uncertain" && !again)) return known;
+    if (work === "embed") {
+      const { provider, model } = settings;
+      const identity = identityOf(provider, model);
+      // By its text, so a file is done again after its name, tags or description changed.
+      const current = this.embeddings.isCurrent(asset.id, asset.version, identity, parcel.text);
+      return current && !again ? "done" : parcel;
+    }
+    if (known && !again) return known;
     if (asset.missingAt !== null && parcel.image) return "not_readable";
     if (again || !asset.description) return parcel;
     const { source, version, provider, model } = asset.description;

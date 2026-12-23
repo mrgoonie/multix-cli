@@ -94,8 +94,9 @@ unknown cost pass a number without stopping anything, set a
 [what each file cost](/guides/media-library/#what-your-files-cost).
 
 [AI descriptions](/guides/media-library/#let-ai-describe-your-files) of library files are
-recorded as runs of `library-ai describe` and count towards your budgets. They also have a
-monthly limit of their own.
+recorded as runs of `library-ai describe`, and
+[search by meaning](/guides/media-library/#search-by-meaning) as `library-ai embed` (preparing files) and
+`library-ai search`. They count towards your budgets and share a monthly limit of their own.
 
 ## Projects and clients
 

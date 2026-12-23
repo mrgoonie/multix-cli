@@ -3,6 +3,7 @@
 import {
   AI_CONTENT,
   AI_LANGUAGES,
+  AI_MODELS,
   AI_PROVIDERS,
   AI_WORKS,
   type AiPlanRequest,
@@ -17,6 +18,8 @@ import { FILTER_FIELDS, type FilterInput, parseFilter, parseProjectId } from "./
 
 export const AI_SETTING_FIELDS = [
   "enabled",
+  "semantic_search",
+  "embedding_model",
   "provider",
   "model",
   "content",
@@ -74,6 +77,12 @@ export function parseAiSettings(input: AiInput): AiSettingsChange {
   }
   const next: AiSettingsChange = {};
   if (input.enabled !== undefined) next.enabled = flag(input.enabled, "enabled");
+  if (input.semantic_search !== undefined) {
+    next.semanticSearch = flag(input.semantic_search, "semantic_search");
+  }
+  const embedders = AI_MODELS.filter((m) => m.work === "embed").map((m) => m.model);
+  const embedder = oneOf(input.embedding_model, "embedding_model", embedders);
+  if (embedder) next.embeddingModel = embedder;
   const names = Object.keys(AI_PROVIDERS) as AiProvider[];
   const provider = oneOf(input.provider, "provider", names);
   if (provider) next.provider = provider;

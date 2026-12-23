@@ -1,0 +1,56 @@
+/** Vietnamese strings of the pages that find files by meaning. */
+
+import type { SearchMessages } from "./i18n-search-en.js";
+
+export const SEARCH_VI: SearchMessages = {
+  title: "Tìm theo ý nghĩa",
+  link: "Tìm theo ý nghĩa",
+  lede: "Hãy mô tả thứ bạn cần tìm bằng lời của bạn, bằng ngôn ngữ nào cũng được.",
+  back: "Về thư viện",
+  query: "Bạn đang tìm gì?",
+  example: "buổi chiều yên bình bên bờ biển",
+  go: "Tìm",
+  sendsTo: (host) =>
+    `Nội dung bạn gõ được gửi tới ${host} và tốn một khoản rất nhỏ, trong hạn mức hằng tháng của bạn.`,
+  offTitle: "Tìm theo ý nghĩa đang tắt",
+  offHelp: "Khi chưa bật, trang này chỉ tìm đúng các từ bạn gõ và không gửi gì đi.",
+  turnOn: "Bật lên",
+  coverage: (prepared, files) => `Có thể tìm theo ý nghĩa ${prepared} trên ${files} file.`,
+  prepare: "Chuẩn bị file",
+  fallback: {
+    off: "Tìm theo ý nghĩa đang tắt nên chỉ tìm theo từ.",
+    not_prepared: "Chưa có file nào được chuẩn bị để tìm theo ý nghĩa nên chỉ tìm theo từ.",
+    no_ledger: "Máy chủ này không ghi lại mức sử dụng nên chỉ tìm theo từ.",
+    no_key: "Chưa lưu khóa của nhà cung cấp nên chỉ tìm theo từ.",
+    key_refused: "Nhà cung cấp từ chối khóa của bạn nên chỉ tìm theo từ.",
+    account_blocked: "Tài khoản này đang bị chặn nên chỉ tìm theo từ.",
+    price_unknown: "Chưa rõ giá của model này nên chỉ tìm theo từ.",
+    budget: "Lần tìm này không còn vừa ngân sách nên chỉ tìm theo từ.",
+    rate_limited: "Nhà cung cấp yêu cầu chờ nên chỉ tìm theo từ.",
+    unreachable: "Nhà cung cấp không trả lời nên chỉ tìm theo từ.",
+  },
+  results: "Kết quả",
+  resultsHelp: "Kết quả tốt nhất ở trên cùng. Hãy kiểm tra đúng file bạn cần trước khi dùng.",
+  allWords: "có đủ các từ bạn gõ",
+  close: "gần nghĩa",
+  none: "Không có file nào phù hợp.",
+  similarLink: "File tương tự",
+  similarTitle: (name) => `File giống ${name}`,
+  similarLede: "Tìm trong thư viện của bạn, không gửi gì đi.",
+  copies: "Cùng nội dung",
+  copiesHelp: "Các file này có nội dung giống hệt nhau.",
+  similar: "Tương tự",
+  similarHelp: "Phỏng đoán từ những gì đã biết về file, giống nhất ở trên cùng.",
+  noSimilar: "Không có file nào khác để so sánh.",
+  problems: {
+    off: "Muốn xem file tương tự cần bật tìm theo ý nghĩa, hiện đang tắt.",
+    not_prepared: "File này chưa được chuẩn bị để tìm theo ý nghĩa.",
+  },
+  allow: "Cho phép tìm theo ý nghĩa",
+  allowHelp:
+    "Gửi các thông tin bạn cho phép dưới dạng chữ, không bao giờ gửi ảnh, khi bạn chuẩn bị file, và gửi nội dung bạn gõ khi tìm. Khi tắt mục này hoặc mô tả bằng AI, hay cho phép gửi ít chữ hơn, phần đã chuẩn bị bị xóa.",
+  model: "Model để tìm kiếm",
+  modelHelp: "khi đổi, phải chuẩn bị lại file.",
+  what: "Việc cần làm",
+  works: { describe: "Viết mô tả và thẻ", embed: "Chuẩn bị để tìm theo ý nghĩa" },
+};

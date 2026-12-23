@@ -12,6 +12,7 @@ import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
 import { ROUTES_EN } from "./i18n-routes.js";
 import { RUN_EN } from "./i18n-run-en.js";
+import { SEARCH_EN } from "./i18n-search-en.js";
 import { SHARE_EN } from "./i18n-share-en.js";
 import { TRASH_EN } from "./i18n-trash-en.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
@@ -199,7 +200,7 @@ export const EN = {
       "library:purge":
         "delete files of your library's trash from the bucket for good; not for an agent's key",
       "library:ai":
-        "start AI descriptions of library files, within the budget you set: sends their content to your AI provider and spends its credits",
+        "start AI descriptions of library files and search them by meaning, within the budget you set: sends their content and searches to your AI provider and spends its credits",
     },
   },
   clients: {
@@ -449,6 +450,7 @@ export const EN = {
   costs: COSTS_EN,
   backups: BACKUPS_EN,
   ai: AI_EN,
+  search: SEARCH_EN,
   share: SHARE_EN,
   trash: TRASH_EN,
   routes: ROUTES_EN,

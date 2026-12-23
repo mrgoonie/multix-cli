@@ -1,4 +1,4 @@
-/** AI descriptions on the self-hosted server, over real HTTP, with SQLite and a provider in this process. */
+/** AI descriptions and search by meaning on the self-hosted server, over real HTTP, with SQLite and a provider in this process. */
 
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { S3_KEYS } from "../../test/library-helpers.js";
@@ -17,6 +17,12 @@ beforeAll(async () => {
   restore = routeBuckets();
   answerFor("generativelanguage.googleapis.com", async (_input, init) => {
     sent.push(String(init?.body));
+    if (JSON.parse(String(init?.body)).content) {
+      return Response.json({
+        embedding: { values: new Array(768).fill(0.5) },
+        usageMetadata: { promptTokenCount: 20 },
+      });
+    }
     const text = JSON.stringify({ description: "Một con cáo đỏ.", tags: ["cáo"] });
     return Response.json({
       candidates: [{ content: { parts: [{ text }] } }],
@@ -36,7 +42,7 @@ afterAll(async () => {
   restore();
 });
 
-it("describes an uploaded file in the background and records the cost", async () => {
+it("describes an uploaded file in the background, records the cost and finds it by meaning", async () => {
   const { api } = server;
   const bytes = "a red fox";
   const sha256 = Buffer.from(
@@ -64,4 +70,15 @@ it("describes an uploaded file in the background and records the cost", async ()
   const { assets } = await api("GET", "/library/assets?q=cao");
   expect(assets).toMatchObject([{ id, description: { text: "Một con cáo đỏ.", source: "ai" } }]);
   expect((await api("GET", `/library/assets/${id}/costs`)).enrichment.known_usd).toBeGreaterThan(0);
+
+  await api("PATCH", "/library/ai", { semantic_search: true });
+  const prepare = await api("POST", "/library/ai/jobs", { work: "embed", max_usd: 0.1 });
+  await expect
+    .poll(async () => (await api("GET", `/library/ai/jobs/${prepare.id}`)).state, {
+      timeout: 10_000,
+    })
+    .toBe("done");
+  const found = await api("POST", "/library/search", { q: "a wild animal in winter" });
+  expect(found).toMatchObject({ by: "meaning", results: [{ asset: { id }, words: false }] });
+  expect(sent).toHaveLength(3);
 }, 30_000);

@@ -60,7 +60,7 @@ trong `security`.
 | `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file, quét file cũ, và [sao lưu](/vi/guides/library-backups/), khôi phục. |
 | `library:share` | Tạo và thu hồi [liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai), cho phép bất kỳ ai mở file. `library:write` không bao gồm quyền này. |
 | `library:purge` | Chỉ `POST /library/purge`: xem trước và thực hiện việc [xóa hẳn](/vi/guides/media-library/#xóa-hẳn-file) file trong thùng rác. `library:write` không bao gồm quyền này. |
-| `library:ai` | Gửi nội dung thư viện tới nhà cung cấp AI của bạn để [mô tả file](/vi/guides/media-library/#để-ai-mô-tả-file), và gỡ mô tả đó. Đổi cài đặt cần thêm `usage:manage`. Không scope nào khác bao gồm quyền này. |
+| `library:ai` | Gửi nội dung thư viện tới nhà cung cấp AI của bạn để [mô tả file](/vi/guides/media-library/#để-ai-mô-tả-file) hoặc [tìm theo ý nghĩa](/vi/guides/media-library/#tìm-theo-ý-nghĩa), và gỡ những thứ đó. Đổi cài đặt cần thêm `usage:manage`. Không scope nào khác bao gồm quyền này. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -179,12 +179,14 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` `POST` | `/library/cost-alerts` | Các [cảnh báo](/vi/guides/media-library/#nhận-báo-khi-vượt-mức) và tình trạng của chúng (cần thêm `usage`); tạo cảnh báo (`name`, `metric`, `threshold`, `days`, `project_id`). |
 | `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Sửa một cảnh báo; xóa cảnh báo. |
 | `PUT` | `/library/storage-rate` | Giá mỗi GB mỗi tháng trong bucket đang kết nối (`usd_per_gb_month`; `null` là giá niêm yết). |
-| `GET` `PATCH` | `/library/ai` | [Mô tả bằng AI](/vi/guides/media-library/#để-ai-mô-tả-file): cài đặt, ngân sách còn lại trong tháng, các model và job; đổi cài đặt (`enabled`, `provider`, `model`, `content`, `language`, `monthly_budget_usd`, `batch_size`, `exclude_projects`; cần `library:ai` và `usage:manage`). |
-| `POST` | `/library/ai/preview` | Job sẽ gửi gì và tốn bao nhiêu (`ids` hoặc bộ lọc, `limit`, `again`), và `blocked_by`. Miễn phí, không gửi gì. |
+| `GET` `PATCH` | `/library/ai` | [Mô tả bằng AI](/vi/guides/media-library/#để-ai-mô-tả-file): cài đặt, ngân sách còn lại trong tháng, các model và job; đổi cài đặt (`enabled`, `semantic_search`, `embedding_model`, `provider`, `model`, `content`, `language`, `monthly_budget_usd`, `batch_size`, `exclude_projects`; cần `library:ai` và `usage:manage`). |
+| `POST` | `/library/ai/preview` | Job sẽ gửi gì và tốn bao nhiêu (`work`: `describe` hoặc `embed`, `ids` hoặc bộ lọc, `limit`, `again`), và `blocked_by`. Miễn phí, không gửi gì. |
 | `POST` | `/library/ai/jobs` | Bắt đầu job đó; `max_usd` là số tiền cao nhất job được tốn. Cần `library:ai`. |
 | `GET` | `/library/ai/jobs/{id}` | Một job và các file chưa xong của nó. |
 | `POST` | `/library/ai/jobs/{id}/{action}` | `pause`, `resume`, `cancel` hoặc `retry` job. Cần `library:ai`. |
-| `DELETE` | `/library/ai/results` | Gỡ mọi mô tả và thẻ do model viết. Cần `library:ai`. |
+| `DELETE` | `/library/ai/results` | Gỡ mọi mô tả và thẻ do model viết, cùng phần đã chuẩn bị để tìm theo ý nghĩa. Cần `library:ai`. |
+| `POST` | `/library/search` | [Tìm theo ý nghĩa](/vi/guides/media-library/#tìm-theo-ý-nghĩa) (`q`, `limit` 1–50, và các bộ lọc của danh sách file). Gửi `q` tới nhà cung cấp AI của bạn. Khi không làm được, nó tìm theo từ và `fallback.reason` cho biết lý do. Cần `library:ai`. |
+| `GET` | `/library/assets/{id}/similar` | File giống file này (`similar`, là phỏng đoán) và file có nội dung giống hệt (`copies`). Miễn phí, không gửi gì. |
 | `POST` | `/library/recovery-key` | Tạo [khóa mã hóa bản sao lưu](/vi/guides/library-backups/#tạo-khóa-khôi-phục), chỉ hiện một lần; hoặc nhập khóa có sẵn (`recovery_key`, `replace`). |
 | `GET` `POST` | `/library/backups` | Các [bản sao lưu](/vi/guides/library-backups/) và tuổi của bản mới nhất; tạo một bản (`project_id` cho một dự án). |
 | `DELETE` | `/library/backups/{id}` | Xóa một bản sao lưu. Không xóa file media nào. |
@@ -653,7 +655,7 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `409` | `storage_not_configured` | [Thư viện media](/vi/guides/media-library/) cần nơi lưu đầu ra nhưng chưa cấu hình. |
 | `409` | `storage_disconnected` | File trong thư viện nằm ở bucket không còn là bucket đang kết nối. |
 | `409` | `rerun_blocked` | Còn [vấn đề trong bản xem trước](/vi/guides/media-library/#tạo-lại-một-file) chưa xử lý. Không có gì được chạy. |
-| `409` | `ai_off`, `ai_key_missing`, `ai_price_unknown`, `ai_over_limit`, `ai_nothing_to_do`, `ai_job_finished` | [Mô tả bằng AI](/vi/guides/media-library/#để-ai-mô-tả-file) đang tắt hoặc cho phép ít hơn job cần, chưa lưu key, không ai biết giá, có thể tốn hơn mức cho phép, không có file để gửi, hoặc job đã kết thúc. Chưa gửi gì. |
+| `409` | `ai_off`, `ai_search_off`, `ai_key_missing`, `ai_price_unknown`, `ai_over_limit`, `ai_nothing_to_do`, `ai_job_finished` | [Mô tả bằng AI](/vi/guides/media-library/#để-ai-mô-tả-file) hoặc [tìm theo ý nghĩa](/vi/guides/media-library/#tìm-theo-ý-nghĩa) đang tắt hoặc cho phép ít hơn job cần, chưa lưu key, không ai biết giá, có thể tốn hơn mức cho phép, không có file để gửi, hoặc job đã kết thúc. Chưa gửi gì. |
 | `404` | `ai_job_not_found` | Không có job AI này của thư viện, hoặc nó thuộc tài khoản khác. |
 | `409` | `idempotency_conflict` | Idempotency key đã dùng cho một yêu cầu khác. Hãy dùng key mới. |
 | `409` | `lineage_conflict`, `lineage_cycle` | File tải lên nêu một lần chạy đã được ghi khác đi, hoặc lần chạy đó đã dùng chính kết quả của nó. |

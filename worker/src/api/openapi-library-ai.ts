@@ -7,6 +7,7 @@ import {
   AI_JOB_REASONS,
   AI_JOB_STATES,
   AI_LANGUAGES,
+  AI_MODELS,
   AI_PROVIDERS,
   AI_SKIPS,
   AI_WORKS,
@@ -33,6 +34,19 @@ const settingFields: Json = {
     type: "boolean",
     default: DEFAULT_AI_SETTINGS.enabled,
     description: "While false, nothing is sent and jobs under way stop",
+  },
+  semantic_search: {
+    type: "boolean",
+    default: DEFAULT_AI_SETTINGS.semanticSearch,
+    description:
+      "Search by meaning, while `enabled` is true as well. Setting either to false, or no longer allowing `details` or `prompt`, deletes what was prepared for it",
+  },
+  embedding_model: {
+    type: "string",
+    enum: AI_MODELS.filter(({ work }) => work === "embed").map(({ model }) => model),
+    default: DEFAULT_AI_SETTINGS.embeddingModel,
+    description:
+      "Model that prepares files and reads searches. Another one deletes what was prepared, so files have to be prepared again",
   },
   provider: { type: "string", enum: Object.keys(AI_PROVIDERS) },
   model: { type: "string", description: "One of `models` of the status, whose price is known" },
@@ -71,7 +85,13 @@ const filterFields: Json = Object.fromEntries(
   ]),
 );
 const planFields: Json = {
-  work: { type: "string", enum: [...AI_WORKS], default: "describe" },
+  work: {
+    type: "string",
+    enum: [...AI_WORKS],
+    default: "describe",
+    description:
+      "`describe` writes a description and tags. `embed` prepares files for search by meaning; it sends the same details as text, with the description and all tags, and never a picture",
+  },
   ids: {
     type: "array",
     maxItems: MAX_AI_BATCH,
@@ -178,7 +198,7 @@ export const AI_PATHS: Record<string, Json> = {
         ...BODY_ERRORS,
         "404": error("`collection_not_found`: no such collection"),
         "409": error(
-          "`ai_off`: not turned on. `ai_key_missing`: no key saved for the provider. `ai_nothing_to_do`: every file is done or left out. `ai_price_unknown`: the model has no known price. `ai_over_limit`: more than `max_usd` or the monthly budget",
+          "`ai_off`: not turned on. `ai_search_off`: `embed` needs search by meaning. `ai_key_missing`: no key saved for the provider. `ai_nothing_to_do`: every file is done or left out. `ai_price_unknown`: the model has no known price. `ai_over_limit`: more than `max_usd` or the monthly budget",
         ),
         ...UNAVAILABLE,
       },
@@ -224,7 +244,7 @@ export const AI_PATHS: Record<string, Json> = {
     delete: {
       summary: "Take back what models wrote",
       description:
-        "Needs the `library:ai` scope. Removes every description and tag a model wrote. What you wrote or edited stays, and so do the costs.",
+        "Needs the `library:ai` scope. Removes every description and tag a model wrote, and what was prepared for search by meaning. What you wrote or edited stays, and so do the costs.",
       operationId: "clearLibraryAiResults",
       responses: {
         ...ok("Done", { type: "object", properties: { files: count("Files that had some") } }),
@@ -277,7 +297,7 @@ export const AI_SCHEMAS: Record<string, Json> = {
   },
   LibraryAi: {
     type: "object",
-    required: ["settings", "month", "models", "jobs"],
+    required: ["settings", "month", "models", "search", "jobs"],
     properties: {
       settings: ref("LibraryAiSettings"),
       sends_to: { type: "string", description: "Host the content goes to" },
@@ -291,6 +311,24 @@ export const AI_SCHEMAS: Record<string, Json> = {
             provider: { type: "string" },
             model: { type: "string" },
             image: { type: "boolean", description: "Pictures can be sent to it" },
+          },
+        },
+      },
+      search: {
+        type: "object",
+        description: "Search by meaning",
+        properties: {
+          enabled: { type: "boolean" },
+          sends_to: { type: "string", description: "Host searches and prepared files go to" },
+          key_saved: { type: "boolean" },
+          prepared: count("Files it can find with the current model"),
+          files: count("Files of the library, without the trash"),
+          models: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { provider: { type: "string" }, model: { type: "string" } },
+            },
           },
         },
       },

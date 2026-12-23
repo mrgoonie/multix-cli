@@ -1,6 +1,6 @@
 /**
  * `multix library ai`: descriptions and tags an AI model writes for library
- * files. The server does the work with the key saved there, within the budget
+ * files, and preparing files for search by meaning (search.ts). The server does the work with the key saved there, within the budget
  * of its settings; `preview` is free, and only `start` and `retry` spend money.
  */
 
@@ -25,7 +25,7 @@ const monthLine = ({ committed_usd: spent, limit_usd: limit }: AiMonth): string 
     : `${usd(spent)} of ${usd(limit)} used this month.`;
 
 const jobLine = (job: AiJob): string =>
-  `${job.id}  ${job.state}${job.reason ? ` (${words(job.reason)})` : ""}  ${job.model}  up to ${usd(job.max_usd)}  ${counts(job.counts)}`;
+  `${job.id}  ${job.state}${job.reason ? ` (${words(job.reason)})` : ""}  ${job.work}  ${job.model}  up to ${usd(job.max_usd)}  ${counts(job.counts)}`;
 
 const jobLines = (job: AiJobDetails): string[] => [
   jobLine(job),
@@ -42,6 +42,9 @@ async function status(opts: ServerOptions): Promise<void> {
   print(answer, [
     `AI descriptions are ${s.enabled ? "on" : "off"}. ${s.enabled ? `Jobs send ${s.content.join(", ")} to ${answer.sends_to} (${s.model}).` : "Nothing is sent."}`,
     ...(answer.key_saved ? [] : [`No key for ${s.provider} is saved in this account.`]),
+    answer.search.enabled
+      ? `Search by meaning is on: ${answer.search.prepared} of ${answer.search.files} file(s) prepared. Searches go to ${answer.search.sends_to} (${s.embedding_model}).`
+      : "Search by meaning is off.",
     monthLine(answer.month),
     ...answer.jobs.map(jobLine),
   ]);
@@ -50,6 +53,8 @@ async function status(opts: ServerOptions): Promise<void> {
 interface SettingOptions extends ServerOptions {
   on?: boolean;
   off?: boolean;
+  semanticSearch?: string;
+  embeddingModel?: string;
   provider?: string;
   model?: string;
   content?: string;
@@ -61,8 +66,13 @@ interface SettingOptions extends ServerOptions {
 
 async function settings(opts: SettingOptions): Promise<void> {
   if (opts.on && opts.off) throw new ValidationError("Use --on or --off, not both");
+  if (opts.semanticSearch !== undefined && !["on", "off"].includes(opts.semanticSearch)) {
+    throw new ValidationError("--semantic-search must be on or off");
+  }
   const change: AiRequest = {
     enabled: opts.on ? true : opts.off ? false : undefined,
+    semantic_search: opts.semanticSearch === undefined ? undefined : opts.semanticSearch === "on",
+    embedding_model: opts.embeddingModel,
     provider: opts.provider,
     model: opts.model,
     content: opts.content,
@@ -77,6 +87,7 @@ async function settings(opts: SettingOptions): Promise<void> {
     : (await connect(opts, "library:read").ai.status()).settings;
   print(now, [
     `${now.enabled ? "On" : "Off"}: ${now.provider} ${now.model}, writes ${now.language}`,
+    `Search by meaning: ${now.semantic_search ? "on" : "off"}, ${now.embedding_model}`,
     `May send: ${now.content.join(", ")}`,
     `At most ${usd(now.monthly_budget_usd)} a month and ${now.batch_size} file(s) per job`,
     ...(now.exclude_projects.length ? [`Never sends: ${now.exclude_projects.join(", ")}`] : []),
@@ -85,6 +96,7 @@ async function settings(opts: SettingOptions): Promise<void> {
 
 interface ChooseOptions extends ServerOptions, FilterOptions {
   collection?: string;
+  work?: string;
   limit?: string;
   again?: boolean;
 }
@@ -95,6 +107,7 @@ function requestOf(ids: string[], opts: ChooseOptions): AiRequest {
     throw new ValidationError("Name files or use filters, not both");
   }
   return {
+    work: opts.work,
     ...(ids.length > 0 ? { ids } : filters),
     limit: opts.limit,
     again: opts.again,
@@ -146,7 +159,13 @@ async function clear(opts: ServerOptions): Promise<void> {
 
 const chooseOptions = (command: Command): Command =>
   addFilterOptions(
-    command.option(...URL_OPTION).option("--collection <id>", "Files of this collection"),
+    command
+      .option(...URL_OPTION)
+      .option(
+        "--work <what>",
+        "describe: write a description and tags (default); embed: prepare files for search by meaning",
+      )
+      .option("--collection <id>", "Files of this collection"),
   )
     .option("--limit <n>", "The most files, newest first (default: the batch size)")
     .option("--again", "Also files this model has done already; they cost again");
@@ -155,7 +174,7 @@ export function registerAiCommands(library: Command): void {
   const ai = library
     .command("ai")
     .description(
-      "Descriptions and tags an AI model writes for files; off until you turn it on, paid with the key saved on the server",
+      "Descriptions and tags an AI model writes for files, and search by meaning; off until you turn it on, paid with the key saved on the server",
     );
   ai.command("status", { isDefault: true })
     .description("Show what is allowed, what is left of the budget, and the jobs")
@@ -167,7 +186,15 @@ export function registerAiCommands(library: Command): void {
     )
     .option(...URL_OPTION)
     .option("--on", "Allow AI descriptions")
-    .option("--off", "Turn them off; jobs under way stop")
+    .option(
+      "--off",
+      "Turn them off, and search by meaning; jobs under way end, and what was prepared for search is deleted",
+    )
+    .option("--semantic-search <on|off>", "Search by meaning; off deletes what was prepared for it")
+    .option(
+      "--embedding-model <id>",
+      "Model for search by meaning; another one means preparing files again",
+    )
     .option("--provider <name>", "gemini or openai")
     .option("--model <id>", "Model of that provider, as listed by: library ai status --json")
     .option("--content <a,b>", "What may be sent: details, prompt, image")
@@ -188,7 +215,7 @@ export function registerAiCommands(library: Command): void {
     ai
       .command("start [ids...]")
       .description(
-        "Describe files, by id or filter. Spends money: preview first. Needs an API key with the library:ai scope",
+        "Describe files or prepare them for search, by id or filter. Spends money: preview first. Needs an API key with the library:ai scope",
       ),
   )
     .requiredOption("--max-usd <usd>", "The most this job may cost")
@@ -211,7 +238,9 @@ export function registerAiCommands(library: Command): void {
       .action(control(action as keyof typeof actions));
   }
   ai.command("clear")
-    .description("Remove every description and tag a model wrote; yours stay")
+    .description(
+      "Remove every description and tag a model wrote, and what was prepared for search; yours stay",
+    )
     .option(...URL_OPTION)
     .action(clear);
 }

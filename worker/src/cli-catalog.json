@@ -18851,6 +18851,264 @@
           ]
         },
         {
+          "command": "library search",
+          "description": "Find files by meaning, in any language; sends the text to your AI provider and needs an API key with the library:ai scope. Off until you turn it on: library ai settings",
+          "positionals": [
+            {
+              "name": "text",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--collection",
+              "flags": "--collection <id>",
+              "description": "Files of this collection",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "image, video, audio, document, model (3D) or other",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--source",
+              "flags": "--source <source>",
+              "description": "generated, synced or uploaded",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--provider",
+              "flags": "--provider <name>",
+              "description": "Provider that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <name>",
+              "description": "Model that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <project>",
+              "description": "Project id or name; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--favorite",
+              "flags": "--favorite",
+              "description": "Only favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-rating",
+              "flags": "--min-rating <1-5>",
+              "description": "This rating or higher",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--color",
+              "flags": "--color <color>",
+              "description": "red, orange, yellow, green, blue, purple or gray",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--review",
+              "flags": "--review <state>",
+              "description": "needs_review, approved, rejected or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tags",
+              "flags": "--tags <a,b>",
+              "description": "Files with all of these tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--folder",
+              "flags": "--folder <id>",
+              "description": "Files directly in this folder; none: in no folder",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost",
+              "flags": "--cost <state>",
+              "description": "known or unknown: the cost of the run that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-cost",
+              "flags": "--min-cost <usd>",
+              "description": "Known cost of the run, at least",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Known cost of the run, at most",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--used",
+              "flags": "--used <state>",
+              "description": "known: opened or downloaded; unknown: no use on record",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "Created on or after this UTC date, such as 2026-01-31",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Created on or before this UTC date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--job",
+              "flags": "--job <id>",
+              "description": "Files of one server job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "The most files, 1-50 (default 10)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library similar",
+          "description": "Show files like this one, and files with the very same content; sends nothing",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "The most similar files, 1-50 (default 10)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
           "command": "library get",
           "description": "Show one file by id (med_…) or reference (multix://media/med_…, @project/alias)",
           "positionals": [
@@ -20957,9 +21215,29 @@
             {
               "long": "--off",
               "flags": "--off",
-              "description": "Turn them off; jobs under way stop",
+              "description": "Turn them off, and search by meaning; jobs under way end, and what was prepared for search is deleted",
               "required": false,
               "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--semantic-search",
+              "flags": "--semantic-search <on|off>",
+              "description": "Search by meaning; off deletes what was prepared for it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--embedding-model",
+              "flags": "--embedding-model <id>",
+              "description": "Model for search by meaning; another one means preparing files again",
+              "required": false,
+              "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false
@@ -21052,6 +21330,16 @@
               "long": "--url",
               "flags": "--url <origin>",
               "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--work",
+              "flags": "--work <what>",
+              "description": "describe: write a description and tags (default); embed: prepare files for search by meaning",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -21283,7 +21571,7 @@
         },
         {
           "command": "library ai start",
-          "description": "Describe files, by id or filter. Spends money: preview first. Needs an API key with the library:ai scope",
+          "description": "Describe files or prepare them for search, by id or filter. Spends money: preview first. Needs an API key with the library:ai scope",
           "positionals": [
             {
               "name": "ids",
@@ -21297,6 +21585,16 @@
               "long": "--url",
               "flags": "--url <origin>",
               "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--work",
+              "flags": "--work <what>",
+              "description": "describe: write a description and tags (default); embed: prepare files for search by meaning",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -21658,7 +21956,7 @@
         },
         {
           "command": "library ai clear",
-          "description": "Remove every description and tag a model wrote; yours stay",
+          "description": "Remove every description and tag a model wrote, and what was prepared for search; yours stay",
           "positionals": [],
           "options": [
             {

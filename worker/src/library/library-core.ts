@@ -11,6 +11,7 @@ import { AiPlanner } from "./ai-planner.js";
 import { AiQueue } from "./ai-queue.js";
 import { AiResults } from "./ai-results.js";
 import { type AiHost, AiRunner } from "./ai-runner.js";
+import { AiSearch, type SearchAnswer, type SearchRequest, type SimilarFiles } from "./ai-search.js";
 import { AiStore } from "./ai-store.js";
 import type {
   AiAction,
@@ -47,6 +48,7 @@ import type {
   UnusedFiles,
 } from "./cost-types.js";
 import { findDuplicates } from "./duplicate-finder.js";
+import { EmbeddingStore } from "./embedding-store.js";
 import { ReferenceFinder } from "./file-references.js";
 import { type FolderResult, FolderStore } from "./folder-store.js";
 import { LibraryError } from "./library-errors.js";
@@ -258,6 +260,10 @@ export interface LibraryApi {
   clearAi(): number;
   /** Requests to a model about this version of a file. */
   aiRunsOf(id: string, version: number): string[];
+  aiCoverage(): { prepared: number; files: number };
+  /** By meaning where the owner allows it, by words otherwise; see AiSearch. Null without that collection. */
+  searchFiles(request: SearchRequest): Promise<SearchAnswer | null>;
+  similarFiles(id: string, limit: number): SimilarFiles | null;
   /** The last check, and the files that are missing as far as is known. */
   check(): { run: Backfill | null; total: number; files: Asset[] };
   stats(): LibraryStats;
@@ -329,16 +335,26 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   };
   const aiStore = new AiStore(sql, now);
   const aiResults = new AiResults(index);
-  const planner = new AiPlanner(index, aiStore, (filter) =>
-    filter.collectionId === undefined ? [filter] : filtersOf(filter.collectionId, filter),
-  );
-  const ai = new AiQueue(aiStore, planner, aiResults);
+  const embeddings = new EmbeddingStore(sql, now);
+  const filtersFor = (filter: AssetFilter) =>
+    filter.collectionId === undefined ? [filter] : filtersOf(filter.collectionId, filter);
+  const planner = new AiPlanner(index, aiStore, embeddings, filtersFor);
+  const ai = new AiQueue(index, aiStore, planner, aiResults, embeddings);
+  const aiHost = options.ai?.(userId) ?? NO_AI;
+  const aiSearch = new AiSearch({
+    index,
+    store: aiStore,
+    embeddings,
+    host: aiHost,
+    filtersOf: filtersFor,
+  });
   const aiRunner = new AiRunner({
     index,
     store: aiStore,
     planner,
     results: aiResults,
-    host: options.ai?.(userId) ?? NO_AI,
+    embeddings,
+    host: aiHost,
     storage: () => options.storage(userId),
   });
   const shares = new ShareStore(index, filtersOf);
@@ -498,7 +514,10 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     aiJob: (id) => ai.job(id),
     controlAi: (id, action) => ai.control(id, action),
     clearAi: () => ai.clear(),
-    aiRunsOf: (id, version) => aiStore.runsOf(id, version),
+    aiRunsOf: (id, version) => aiStore.charges.runsOf(id, version),
+    aiCoverage: () => ai.coverage(),
+    searchFiles: (request) => aiSearch.search(request),
+    similarFiles: (id, limit) => aiSearch.similar(id, limit),
     check: () => ({ run: checks.latest(), ...trash.missing() }),
     stats() {
       const bySource = index.countBySource();

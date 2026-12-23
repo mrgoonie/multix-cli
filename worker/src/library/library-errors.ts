@@ -70,6 +70,7 @@ export const LIBRARY_ERRORS = {
   incompatible_media: 422,
   /** AI descriptions are turned off, or no longer allow what a job was started with. */
   ai_off: 409,
+  ai_search_off: 409,
   /** The account has no key for the provider that was chosen. */
   ai_key_missing: 409,
   /** Every file is done, queued or left out already. */

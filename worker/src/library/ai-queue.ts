@@ -3,26 +3,31 @@
 import type { AiPlanner } from "./ai-planner.js";
 import type { AiResults } from "./ai-results.js";
 import { type AiStore, allows } from "./ai-store.js";
-import type {
-  AiAction,
-  AiJob,
-  AiJobDetails,
-  AiPlan,
-  AiPlanRequest,
-  AiProblem,
-  AiSettings,
-  AiSettingsChange,
-  AiStartRequest,
+import {
+  type AiAction,
+  type AiJob,
+  type AiJobDetails,
+  type AiPlan,
+  type AiPlanRequest,
+  type AiProblem,
+  type AiSettings,
+  type AiSettingsChange,
+  type AiStartRequest,
+  settingsFor,
 } from "./ai-types.js";
+import { type EmbeddingStore, identityFor } from "./embedding-store.js";
+import type { LibraryIndex } from "./library-index.js";
 
 /** Less than the smallest amount shown. */
 const ROUNDING = 1e-9;
 
 export class AiQueue {
   constructor(
+    private readonly index: LibraryIndex,
     private readonly store: AiStore,
     private readonly planner: AiPlanner,
     private readonly results: AiResults,
+    private readonly embeddings: EmbeddingStore,
   ) {}
 
   /** Null when the collection to take files from does not exist. */
@@ -35,6 +40,9 @@ export class AiQueue {
     return this.store.sql.transaction((): AiJob | AiProblem | null => {
       const settings = this.store.settings();
       if (!settings.enabled) return { problem: "ai_off" };
+      if (request.work === "embed" && !settings.semanticSearch) {
+        return { problem: "ai_search_off" };
+      }
       const planned = this.planner.plan(request, settings);
       if (!planned) return null;
       const { files, highestUsd, priceProblem } = planned.plan;
@@ -44,7 +52,7 @@ export class AiQueue {
         const detail = `These files may cost up to $${highestUsd.toFixed(4)}.`;
         return { problem: "over_limit", detail };
       }
-      return this.store.create(request, settings, planned.files);
+      return this.store.create(request, settingsFor(settings, request.work), planned.files);
     });
   }
 
@@ -76,7 +84,15 @@ export class AiQueue {
   }
 
   saveSettings(change: AiSettingsChange): AiSettings {
-    return this.store.saveSettings(change);
+    return this.store.sql.transaction(() => {
+      const before = this.store.settings();
+      const saved = this.store.saveSettings(change);
+      const gone = before.content.some((kind) => kind !== "image" && !saved.content.includes(kind));
+      // What was made from content that is no longer allowed goes too; pictures are never part of it.
+      if (gone) this.embeddings.clear();
+      else this.embeddings.prune(saved);
+      return saved;
+    });
   }
 
   jobs(): AiJob[] {
@@ -87,8 +103,18 @@ export class AiQueue {
     return this.store.details(id);
   }
 
-  /** Take back what models wrote; people's own words stay. */
+  /** Files a search by meaning can find now, and all there are. */
+  coverage(): { prepared: number; files: number } {
+    const identity = identityFor(this.store.settings());
+    return {
+      prepared: identity ? this.embeddings.count(identity) : 0,
+      files: this.index.count({}),
+    };
+  }
+
+  /** Take back what models wrote, and what a search by meaning uses; people's own words stay. */
   clear(): number {
+    this.embeddings.clear();
     return this.results.clear();
   }
 }

@@ -24,12 +24,17 @@ export interface FilterOptions {
   job?: string;
 }
 
-export function addFilterOptions(command: Command): Command {
-  return command
-    .option(
+export const addFilterOptions = (command: Command): Command =>
+  addPlaceOptions(
+    command.option(
       "-q, --search <words>",
       "Words in the file name, tags, description, model, command or project",
-    )
+    ),
+  );
+
+/** Every filter but the words to search for. */
+export function addPlaceOptions(command: Command): Command {
+  return command
     .option("--kind <kind>", "image, video, audio, document, model (3D) or other")
     .option("--source <source>", "generated, synced or uploaded")
     .option("--provider <name>", "Provider that made the file")

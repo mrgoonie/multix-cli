@@ -28,6 +28,7 @@ import { VERSION_PATH, historyHref } from "../pages/history-pages.js";
 import { messagesFor } from "../pages/i18n.js";
 import { itemHtml } from "../pages/library-items.js";
 import { LIBRARY_PATH, readQuery } from "../pages/library-query.js";
+import { SEARCH_PATH } from "../pages/library-search-page.js";
 import { SHARES_PATH } from "../pages/library-shares.js";
 import { CLEANUP_PATH, TRASH_PATH } from "../pages/library-trash.js";
 import type { NoticeCode } from "../pages/notice-codes.js";
@@ -37,6 +38,7 @@ import { BACKUP_POSTS, postBackups } from "./library-backups-dashboard.js";
 import { COST_POSTS, costsResponse } from "./library-costs-dashboard.js";
 import { type Post, backOf, logTo, savedAt } from "./library-dashboard-forms.js";
 import { libraryResponse, sharesResponse } from "./library-dashboard-routes.js";
+import { searchResponse } from "./library-search-dashboard.js";
 import { cleanupPost, trashPost } from "./library-trash-routes.js";
 
 export const LIBRARY_UPLOAD_PATH = `${LIBRARY_PATH}/upload`;
@@ -297,6 +299,7 @@ const POSTS: Record<string, Post> = {
         postAi(ctx, deps, request, signedIn, form, logTo(ctx, deps, signedIn.account.id)),
     ]),
   ),
+  [SEARCH_PATH]: searchResponse,
   [SHARES_PATH]: shares,
   [TRASH_PATH]: trashPost,
   [CLEANUP_PATH]: cleanupPost,
