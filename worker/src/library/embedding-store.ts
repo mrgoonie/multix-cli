@@ -1,8 +1,8 @@
 /**
  * The numbers of the account's files for a search by meaning, in the account's
  * own database. They are made from data of the library and can be made again,
- * so they go when the owner turns the search off, picks another model or
- * leaves a project out.
+ * so they go when the owner turns AI or the search off, picks another model,
+ * allows less content or leaves a project out.
  */
 
 import type { SqlPort } from "../usage/sql-port.js";
@@ -91,7 +91,7 @@ export class EmbeddingStore {
 
   /** Drop what the settings no longer allow or cannot use. */
   prune(settings: AiSettings): void {
-    if (!settings.semanticSearch) {
+    if (!settings.enabled || !settings.semanticSearch) {
       this.clear();
       return;
     }

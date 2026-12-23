@@ -77,7 +77,7 @@ export interface SearchAnswer {
   compared: number;
   /** Files that match the filters but are not prepared, or beyond the most that are compared. */
   notCompared: number;
-  /** What this search cost; null when the provider did not say. */
+  /** What this search cost, whoever answered it; null when that is not known. */
   costUsd: number | null;
 }
 
@@ -90,8 +90,20 @@ export interface SimilarFiles {
 }
 
 type Meaning =
-  | { vector: Float32Array; costUsd: number | null }
-  | { fallback: SearchFallback; detail?: string };
+  | { vector: Float32Array; identity: string; costUsd: number | null }
+  | {
+      fallback: SearchFallback;
+      detail?: string;
+      /** Null when a request left and nobody knows what became of it. */
+      costUsd: number | null;
+    };
+
+/** Words answer, and nothing was charged. */
+const free = (fallback: SearchFallback, detail?: string): Meaning => ({
+  fallback,
+  ...(detail === undefined ? {} : { detail }),
+  costUsd: 0,
+});
 
 export interface AiSearchDeps {
   index: LibraryIndex;
@@ -116,16 +128,17 @@ export class AiSearch {
     const meaning = await this.meaningOf(query, filters, source);
     const byWords = index.list([...filters, { query }], null, MAX_BY_WORDS).assets;
     const identity = identityFor(store.settings());
-    if ("fallback" in meaning || !identity) {
-      const why = "fallback" in meaning ? meaning : { fallback: "off" as const, detail: undefined };
+    if ("fallback" in meaning || meaning.identity !== identity) {
+      // The settings may have changed while the answer was on its way.
+      const changed = identity ? "not_prepared" : "off";
       return {
         by: "words",
-        fallback: why.fallback,
-        detail: why.detail ?? null,
+        fallback: "fallback" in meaning ? meaning.fallback : changed,
+        detail: "fallback" in meaning ? (meaning.detail ?? null) : null,
         hits: byWords.slice(0, limit).map((asset) => ({ asset, score: null, words: true })),
         compared: 0,
         notCompared: 0,
-        costUsd: 0,
+        costUsd: meaning.costUsd,
       };
     }
     // Files with every word of the search come first: a name or a number says more than closeness.
@@ -161,19 +174,17 @@ export class AiSearch {
     const { store, embeddings } = this.deps;
     const settings = store.settings();
     const identity = identityFor(settings);
-    if (!identity) return { fallback: "off" };
+    if (!identity) return free("off");
     embeddings.prune(settings);
     // Without anything to compare with it is not worth a request.
-    if (embeddings.count(identity, filters) === 0) return { fallback: "not_prepared" };
+    if (embeddings.count(identity, filters) === 0) return free("not_prepared");
     const text = searchText(query);
     const known = embeddings.search(text, identity);
-    if (known) return { vector: known, costUsd: 0 };
+    if (known) return { vector: known, identity, costUsd: 0 };
     const key = `${identity}\n${text}`;
     const asked = this.asking.get(key);
-    if (asked) {
-      const answer = await asked;
-      return "vector" in answer ? { ...answer, costUsd: 0 } : answer;
-    }
+    // Its cost is part of the answer to whoever asked first.
+    if (asked) return { ...(await asked), costUsd: 0 };
     const asking = this.ask(text, settings, identity, source).finally(() =>
       this.asking.delete(key),
     );
@@ -192,15 +203,16 @@ export class AiSearch {
     const { provider, model } = settingsFor(settings, "embed");
     const sent = searchPrompt(text, provider);
     const price = embeddingPrice(provider, model, sent, new Date(index.now()));
-    if (!price.ok) return { fallback: "price_unknown", detail: price.detail };
+    if (!price.ok) return free("price_unknown", price.detail);
     const ledger = host.ledger();
-    if (!ledger) return { fallback: "no_ledger" };
+    if (!ledger) return free("no_ledger");
     const runId = `ai-${crypto.randomUUID()}`;
     charges.inFlight.add(runId);
+    let costUsd: number | null = 0;
     try {
       const access = await host.key(AI_PROVIDERS[provider].key);
-      if (access === "blocked") return { fallback: "account_blocked" };
-      if (!access.key) return { fallback: "no_key" };
+      if (access === "blocked") return free("account_blocked");
+      if (!access.key) return free("no_key");
       const run = {
         runId,
         command: LIBRARY_SEARCH_COMMAND,
@@ -223,11 +235,12 @@ export class AiSearch {
       if (!begun.ok) {
         charges.drop(runId);
         const unknown = begun.reason === "unknown_price";
-        return { fallback: unknown ? "price_unknown" : "budget", detail: begun.message };
+        return free(unknown ? "price_unknown" : "budget", begun.message);
       }
       // Waiting for the ledger took time: the owner may have turned it off or changed the model.
-      if (identityFor(store.settings()) !== identity) return { fallback: "off" };
+      if (identityFor(store.settings()) !== identity) return free("off");
       charges.set(runId, "sent", settlement(run, null, index.now(), held));
+      costUsd = null;
       const outcome = await askToEmbed({
         provider,
         model,
@@ -237,19 +250,21 @@ export class AiSearch {
         fetch: host.fetch,
         timeoutMs: TIMEOUT_MS,
       });
+      if (outcome.ok) costUsd = outcome.costUsd;
+      else if (outcome.why !== "uncertain") costUsd = 0;
       charges.set(runId, "settling", settlement(run, outcome, index.now(), held));
       if (outcome.ok) {
         const vector = packVector(outcome.value);
         if (identityFor(store.settings()) === identity) {
           embeddings.saveSearch(text, identity, vector);
         }
-        return { vector: unpackVector(vector), costUsd: outcome.costUsd };
+        return { vector: unpackVector(vector), identity, costUsd };
       }
-      if (outcome.why === "rate_limited") return { fallback: "rate_limited" };
-      if (outcome.why === "key_refused") return { fallback: "key_refused" };
-      return { fallback: "unreachable" };
+      if (outcome.why === "rate_limited") return free("rate_limited");
+      if (outcome.why === "key_refused") return free("key_refused");
+      return { fallback: "unreachable", costUsd };
     } catch {
-      return { fallback: "unreachable" };
+      return { fallback: "unreachable", costUsd };
     } finally {
       charges.inFlight.delete(runId);
     }

@@ -120,7 +120,8 @@ export const SEARCH_SCHEMAS: Record<string, Json> = {
       },
       cost_usd: {
         ...nullable("number"),
-        description: "Of this search; 0 when nothing was sent. null: the provider did not say",
+        description:
+          "Of this search, also when words answered it; 0 when nothing was sent or the provider refused. null: not known, because no answer came or it did not say",
       },
     },
   },

@@ -62,7 +62,7 @@ export class LibrarySearch {
       compared: answer.compared,
       /** Files that could not be compared, so a search by meaning does not find them. */
       not_compared: answer.notCompared,
-      /** null: the provider did not say. */
+      /** Also when words answered. null: not known, because no answer came or it did not say. */
       cost_usd: answer.costUsd,
     };
   }

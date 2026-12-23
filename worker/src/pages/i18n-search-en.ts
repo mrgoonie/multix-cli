@@ -53,7 +53,7 @@ export const SEARCH_EN = {
   // On the settings page.
   allow: "Allow search by meaning",
   allowHelp:
-    "Sends the details you allow as text, never the picture, when you prepare files, and what you type when you search. Turning it off deletes what was prepared.",
+    "Sends the details you allow as text, never the picture, when you prepare files, and what you type when you search. Turning it or AI descriptions off, or allowing less text, deletes what was prepared.",
   model: "Model for search",
   modelHelp: "with another one, files have to be prepared again.",
   what: "What to do",

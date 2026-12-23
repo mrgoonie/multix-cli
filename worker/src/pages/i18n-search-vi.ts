@@ -48,7 +48,7 @@ export const SEARCH_VI: SearchMessages = {
   },
   allow: "Cho phép tìm theo ý nghĩa",
   allowHelp:
-    "Gửi các thông tin bạn cho phép dưới dạng chữ, không bao giờ gửi ảnh, khi bạn chuẩn bị file, và gửi nội dung bạn gõ khi tìm. Tắt đi thì phần đã chuẩn bị bị xóa.",
+    "Gửi các thông tin bạn cho phép dưới dạng chữ, không bao giờ gửi ảnh, khi bạn chuẩn bị file, và gửi nội dung bạn gõ khi tìm. Khi tắt mục này hoặc mô tả bằng AI, hay cho phép gửi ít chữ hơn, phần đã chuẩn bị bị xóa.",
   model: "Model để tìm kiếm",
   modelHelp: "khi đổi, phải chuẩn bị lại file.",
   what: "Việc cần làm",

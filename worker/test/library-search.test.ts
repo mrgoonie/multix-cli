@@ -233,6 +233,60 @@ describe("searching by words instead", () => {
     expect(w.sent).toHaveLength(sent);
   });
 
+  it.each([429, 401, 400])("costs nothing when the provider refuses with %i", async (status) => {
+    const w = await searchSetup();
+    w.add("fox.png");
+    await w.prepare();
+    w.state.respond = async () => new Response("no", { status });
+    expect(await w.find("fox")).toMatchObject({ by: "words", cost_usd: 0 });
+  });
+
+  it("tells what an answer without a direction cost", async () => {
+    const w = await searchSetup();
+    w.add("fox.png");
+    await w.prepare();
+    w.state.respond = async () => Response.json({ usageMetadata: { promptTokenCount: 20 } });
+    const { by, cost_usd: cost } = await w.find("fox");
+    await w.settle();
+    expect(by).toBe("words");
+    expect(cost).toBeGreaterThan(0);
+    expect(w.runs().at(-1)?.estimated_cost_usd).toBe(cost);
+  });
+
+  it.each([
+    ["AI is turned off", { enabled: false }, "off"],
+    ["the model is changed", { embedding_model: "text-embedding-3-small" }, "not_prepared"],
+  ])("tells what a search cost when %s meanwhile", async (_name, change, reason) => {
+    const w = await searchSetup();
+    w.add("fox.png");
+    await w.prepare();
+    w.state.respond = async (request) => {
+      await w.ai.updateSettings(change);
+      return embedded(request);
+    };
+    const answer = await w.find("fox");
+    expect(answer).toMatchObject({ by: "words", fallback: { reason } });
+    expect(answer.cost_usd).toBeGreaterThan(0);
+  });
+
+  it("does not know the cost of an answer without token counts, and counts the most", async () => {
+    const w = await searchSetup();
+    w.add("fox.png");
+    await w.prepare();
+    w.state.respond = async (request) => {
+      const { embedding } = (await (await embedded(request)).json()) as { embedding: unknown };
+      return Response.json({ embedding });
+    };
+    const before = (await w.ai.status()).month.committed_usd as number;
+    expect(await w.find("fox")).toMatchObject({ by: "meaning", cost_usd: null });
+    const held = (await w.ai.status()).month.committed_usd as number;
+    expect(held).toBeGreaterThan(before);
+    await w.settle();
+    expect((await w.ai.status()).month.committed_usd).toBeCloseTo(held, 6);
+    expect(w.runs().at(-1)?.charge_state).toBe("charged");
+    expect(w.held()).toEqual([]);
+  });
+
   it("holds the cost of a search that got no answer", async () => {
     const w = await searchSetup();
     w.add("fox.png");
@@ -240,7 +294,11 @@ describe("searching by words instead", () => {
     w.state.respond = async () => {
       throw new TypeError("connection lost");
     };
-    expect(await w.find("fox")).toMatchObject({ by: "words", fallback: { reason: "unreachable" } });
+    expect(await w.find("fox")).toMatchObject({
+      by: "words",
+      fallback: { reason: "unreachable" },
+      cost_usd: null,
+    });
     await w.settle();
     expect(w.held()).toMatchObject([{ state: "uncertain" }]);
     expect((await w.ai.status()).month.committed_usd).toBeGreaterThan(0);
@@ -286,6 +344,25 @@ describe("who and what can be found", () => {
     expect(await seen()).toEqual({ found: [kept], similar: [] });
     // Moving a file into that project is enough: what was prepared for it is deleted.
     expect(w.vectors().map((row) => row.asset_id)).not.toContain(left);
+  });
+
+  it.each([
+    ["AI is turned off", { enabled: false }],
+    ["the details are no longer allowed", { content: ["prompt"] }],
+    ["the prompt is no longer allowed", { content: ["details"] }],
+  ])("deletes what was prepared when %s", async (_name, change) => {
+    const w = await searchSetup({ semanticSearch: true, content: ["details", "prompt"] });
+    w.add("fox.png");
+    await w.prepare();
+    await w.find("fox");
+    await w.ai.updateSettings({ monthly_budget_usd: 2, content: ["details", "prompt", "image"] });
+    await w.ai.updateSettings({ content: ["details", "prompt"] });
+    expect(w.vectors()).toHaveLength(1);
+    await w.ai.updateSettings(change);
+    expect(w.vectors()).toEqual([]);
+    expect(w.core.index.sql.exec("SELECT * FROM search_embeddings")).toEqual([]);
+    await w.ai.updateSettings({ enabled: true });
+    expect(await w.find("fox")).toMatchObject({ fallback: { reason: "not_prepared" } });
   });
 
   it("deletes what was prepared on opting out and on clearing", async () => {
