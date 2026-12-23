@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.4](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.3...v1.37.0-beta.4) (2026-12-23)
+
+
+### Fixed
+
+* **fal:** price Meshy 7.5 runs before they start and separate budget errors ([cbc56fa](https://github.com/mrgoonie/multix-cli/commit/cbc56faf0e99468e12f584936e560cc050b4aeb0))
+
 ## [1.37.0-beta.3](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.2...v1.37.0-beta.3) (2026-12-23)
 
 
