@@ -298,6 +298,55 @@ describe("one library, every client", () => {
     expect((await a.call("/library/assets")).body.assets).toHaveLength(3);
   });
 
+  it("makes, lists and revokes public links alike", async () => {
+    const w = await fixtures();
+    const { cli, useCli, a } = w;
+    const [first] = (await cli("list", "--kind", "image")).data.assets;
+    expect((await cli("shares", "create", first.id)).code).toBe("insufficient_scope");
+
+    useCli(await a.key([...BOTH, "library:share"]));
+    const secret = path.join(dir, "password.txt");
+    fs.writeFileSync(secret, "correct horse battery\n");
+    const made = await cli(
+      "shares",
+      "create",
+      first.ref,
+      "--title",
+      "Poster",
+      "--password-file",
+      secret,
+    );
+    const { share, url } = made.data;
+    expect(share).toMatchObject({
+      title: "Poster",
+      pinned: true,
+      password: true,
+      asset_id: first.id,
+    });
+    // It ends by itself unless asked for otherwise.
+    const days = (Date.parse(share.expires_at) - Date.parse(share.created_at)) / 86_400_000;
+    expect(days).toBe(7);
+    expect(url).toContain("/share/");
+    const lists = [
+      (await cli("shares")).data,
+      (await a.call("/library/shares")).body,
+      (await w.mcp("multix_library_share", { action: "list" })).data,
+    ];
+    for (const list of lists) expect(list).toEqual({ shares: [share] });
+
+    const collection = (await cli("collections", "create", "Set")).data;
+    await cli("edit", first.id, "--add-to", collection.id);
+    const live = ["--collection", collection.id, "--follow", "--expires", "never"];
+    const followed = (await cli("shares", "create", ...live)).data.share;
+    expect(followed).toMatchObject({ kind: "collection", pinned: false, files: null });
+    expect(followed.expires_at).toBeNull();
+    expect((await cli("shares", "create", first.id, "--expires", "soon")).code).toBeDefined();
+    expect((await cli("shares", "create")).code).toBeDefined();
+
+    expect((await cli("shares", "revoke", share.id)).data.share.state).toBe("revoked");
+    expect((await cli("shares", "revoke", `shr_${"0".repeat(32)}`)).code).toBe("share_not_found");
+  });
+
   it("offers no library tools and says so when the server has it turned off", async () => {
     const w = await librarySetup({ MULTIX_LIBRARY_ENABLED: "false" });
     const { cli, page } = await clientsOf(w, w.a);

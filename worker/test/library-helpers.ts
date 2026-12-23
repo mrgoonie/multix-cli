@@ -51,6 +51,7 @@ export function world(options: { pageSize?: number } = {}) {
   const settingsOf = (name: string) =>
     settings.has(name) ? (settings.get(name) as R2Settings | null) : SETTINGS;
   const cores = new Map<string, LibraryCore>();
+  const databases: SqlPort[] = [];
   const open = (name: string, sql: SqlPort = memorySql()) => {
     const core = createLibraryCore({
       sql,
@@ -63,6 +64,7 @@ export function world(options: { pageSize?: number } = {}) {
       jobPrefix: (user, current, jobId) => jobPrefixOf(user)(current, jobId),
     });
     cores.set(name, core);
+    databases.push(sql);
     return core;
   };
   const core = (name: string) => cores.get(name) ?? open(name);
@@ -91,5 +93,7 @@ export function world(options: { pageSize?: number } = {}) {
               },
       }),
   };
-  return { clock, s3, settings, unreadable, open, core, settle, namespace };
+  /** Every row of a table, as it is stored. */
+  const dump = (table: string) => databases.flatMap((sql) => sql.exec(`SELECT * FROM ${table}`));
+  return { clock, s3, settings, unreadable, open, core, settle, namespace, dump };
 }
