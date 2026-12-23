@@ -49,6 +49,8 @@ export interface SnapshotRead<T> {
   requests: number;
   /** Entries the source lists that are out of scope, by reason. */
   excluded?: Record<string, number>;
+  /** The reader's own item format changed, so differences from the last copy are not the source's. */
+  reformatted?: boolean;
   /** What the reader keeps for its next read (ETags) or states about the source (its own date). */
   meta?: Record<string, string>;
 }
@@ -285,15 +287,16 @@ async function buildSnapshot<T extends { id: string }>(
   const items = [...seen.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const unresolved = [...read.unresolved].filter((id) => !seen.has(id)).sort();
   const revision = await contentRevision(items.map((i) => strip(i, opts.volatile ?? [])));
-  const changes = previous
-    ? diffItems(previous.items, items, {
-        at,
-        revision,
-        complete: !read.partial,
-        ...(opts.volatile ? { volatile: opts.volatile } : {}),
-        ...(opts.record_removed ? { record_removed: true } : {}),
-      })
-    : [];
+  const changes =
+    previous && !read.reformatted
+      ? diffItems(previous.items, items, {
+          at,
+          revision,
+          complete: !read.partial,
+          ...(opts.volatile ? { volatile: opts.volatile } : {}),
+          ...(opts.record_removed ? { record_removed: true } : {}),
+        })
+      : [];
   return {
     schema: SNAPSHOT_SCHEMA,
     source: opts.source,

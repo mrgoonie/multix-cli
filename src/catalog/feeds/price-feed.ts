@@ -39,6 +39,11 @@ const KINDS = ["video", "image"] as const;
 const TIMEOUT_MS = 30_000;
 /** For answers the quotes are only an extra of (`show`, /models), as for the OpenRouter price. */
 const BRIEF_TIMEOUT_MS = 5_000;
+/**
+ * How normalizeRows writes a quote. Raise it when that changes: copies in the
+ * old form are then read and normalized again even if the feed did not change.
+ */
+const QUOTE_FORMAT = "1";
 const MAX_CHARS = 12 * 1024 * 1024;
 
 export interface PriceFeedDeps {
@@ -76,10 +81,13 @@ export async function loadPriceFeed(deps: PriceFeedDeps): Promise<FeedView> {
     ...(deps.refresh ? { refresh: true } : {}),
     ...(deps.brief ? { brief: true } : {}),
     read: async (previous) => {
+      const reformatted = previous !== undefined && previous.meta?.format !== QUOTE_FORMAT;
       const files = await Promise.all(
-        KINDS.map((kind) => readFile(kind, deps, previous?.meta?.[`etag_${kind}`])),
+        KINDS.map((kind) =>
+          readFile(kind, deps, reformatted ? undefined : previous?.meta?.[`etag_${kind}`]),
+        ),
       );
-      const meta: Record<string, string> = {};
+      const meta: Record<string, string> = { format: QUOTE_FORMAT };
       const items: ExternalQuote[] = [];
       let skipped = 0;
       for (const f of files) {
@@ -104,6 +112,7 @@ export async function loadPriceFeed(deps: PriceFeedDeps): Promise<FeedView> {
         items,
         requests: files.length,
         meta,
+        ...(reformatted ? { reformatted } : {}),
         ...(skipped ? { excluded: { unreadable: skipped } } : {}),
       };
     },

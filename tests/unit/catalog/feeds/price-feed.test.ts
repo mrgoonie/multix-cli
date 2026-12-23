@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildOfferings } from "../../../../src/catalog/catalog-build.js";
 import type { RateView } from "../../../../src/catalog/catalog-types.js";
-import type { JsonStore } from "../../../../src/catalog/discovery/snapshot.js";
+import { type JsonStore, snapshotKey } from "../../../../src/catalog/discovery/snapshot.js";
 import {
   type FeedQuery,
   type QuoteChange,
@@ -290,6 +290,20 @@ describe("history", () => {
     expect(http.calls.slice(2).every((c) => c.etag)).toBe(true);
     expect(http.calls).toHaveLength(4);
     expect([feed.state, total]).toEqual(["fresh", 10]);
+  });
+
+  it("normalizes an unchanged feed again when its copy has an older form, without reporting changes", async () => {
+    await ask({});
+    const key = snapshotKey("price-feed-jutsu");
+    const copy = (await store.get(key)) as Json;
+    const old = copy.items.map((q: Json) => ({ ...q, provider: q.provider.toUpperCase() }));
+    await store.put(key, { ...copy, items: old, meta: { ...copy.meta, format: "0" } });
+    nextDay();
+    const { feed, quotes } = await ask({ provider: "fal" });
+    expect(http.calls.slice(2).map((c) => c.etag)).toEqual([undefined, undefined]);
+    expect(feed.state).toBe("fresh");
+    expect(quotes[0].provider).toBe("fal");
+    expect(await changes()).toEqual([]);
   });
 });
 
