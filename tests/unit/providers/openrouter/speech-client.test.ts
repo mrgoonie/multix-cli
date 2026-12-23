@@ -8,12 +8,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { classifyError } from "../../../../src/core/error-classify.js";
 import { HttpError, ProviderError, ResponseTooLargeError } from "../../../../src/core/errors.js";
+import { pcmToWav } from "../../../../src/core/wav-chunks.js";
 import {
   looksLikeMp3,
   parseAudioContentType,
   parseSpeechFormat,
   pcmDurationSeconds,
-  pcmToWav,
   resolveSpeechFormat,
 } from "../../../../src/providers/openrouter/speech-audio.js";
 import {
