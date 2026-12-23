@@ -13,15 +13,18 @@
  * the server's review store, multix_model_review writes team and public
  * catalogue reviews and notes (reviews/review-tool.ts). multix_presets keeps
  * the caller's model presets, which multix_run applies when a run names no
- * model (presets/).
+ * model (presets/). multix_model_discovery reads what providers list now
+ * (jobs/server-discovery.ts).
  */
 
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/validators/cf-worker";
+import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
 import { type ErrorInfo, classifyMessage } from "../../src/core/error-classify.js";
 import { MultixError } from "../../src/core/errors.js";
 import { type Env, limitsFrom, secretValues } from "./config.js";
 import { type EventsContext, registerEventMethods } from "./events/events-methods.js";
+import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
 import type { PresetStore } from "./presets/preset-store.js";
@@ -61,6 +64,8 @@ export interface ServerDeps {
   reviews?: ReviewsContext;
   /** The caller's model presets; multix_presets only when present, and multix_run then applies them. */
   presets?: PresetStore;
+  /** Provider discovery; multix_model_discovery only when present. */
+  discovery?: DiscoveryDeps;
 }
 
 function ok(payload: Record<string, unknown>): CallToolResult {
@@ -160,6 +165,11 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
     (tool, fields, body) => runTool(env, tool, fields, body),
     deps.presets,
   );
+  if (deps.discovery) {
+    registerDiscoveryTool(server, deps.discovery, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+  }
   if (deps.presets) {
     registerPresetsTool(server, deps.presets, (tool, fields, body) =>
       runTool(env, tool, fields, body),

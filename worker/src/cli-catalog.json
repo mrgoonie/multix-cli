@@ -18978,6 +18978,258 @@
           ]
         },
         {
+          "command": "catalog discover",
+          "description": "Media models fal, Atlas Cloud and WaveSpeedAI list now, and whether multix can run each one (verified, runnable, schema_unread, discovery_only). Free: lists only",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--task",
+              "flags": "-t, --task <task>",
+              "description": "Only this task: image, image-edit, video, image-to-video, video-edit, speech, transcription, music, sfx, voice, 3d, analysis, document, avatar-video, lipsync, upscale, any",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-t"
+            },
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <group>",
+              "description": "Only this provider: fal, atlas, wavespeed",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--output",
+              "flags": "--output <modality>",
+              "description": "Only this output: image, video, audio, 3d, text (also finds models whose category names no single task)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--category",
+              "flags": "--category <name>",
+              "description": "Only this provider category, e.g. text-to-audio",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--run",
+              "flags": "--run <state>",
+              "description": "Only this state: verified, runnable, schema_unread, discovery_only",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--query",
+              "flags": "-q, --query <text>",
+              "description": "Text in the id or name",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--sort",
+              "flags": "--sort <field>",
+              "description": "id or released (newest first)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "id"
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows to return (max 200)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "50"
+            },
+            {
+              "long": "--offset",
+              "flags": "--offset <n>",
+              "description": "Rows to skip",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "0"
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the providers again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog schema",
+          "description": "A listed model's input and output schema from the provider (<provider>:<model>): required fields, allowed values, defaults, limits, version",
+          "positionals": [
+            {
+              "name": "model",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the provider again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog validate",
+          "description": "Check a request against a listed model's schema and show the run it is for, without sending anything (free; fails when the schema refuses the input)",
+          "positionals": [
+            {
+              "name": "model",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--input",
+              "flags": "--input <json>",
+              "description": "Model input as JSON, or @path/to/input.json",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the provider again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog changes",
+          "description": "Models that providers added, changed, deprecated or removed since multix first read their lists on this machine",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <group>",
+              "description": "Only this provider: fal, atlas, wavespeed",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "Only added, changed, deprecated, removed",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--since",
+              "flags": "--since <date>",
+              "description": "Only changes observed at or after this ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--query",
+              "flags": "-q, --query <text>",
+              "description": "Text in the model id",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows to return (max 200)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "50"
+            },
+            {
+              "long": "--offset",
+              "flags": "--offset <n>",
+              "description": "Rows to skip",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "0"
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the providers again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
           "command": "catalog rate",
           "description": "Rate an offering 1-5 stars (updates your earlier rating for the same use case)",
           "positionals": [
