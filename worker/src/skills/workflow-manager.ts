@@ -54,6 +54,7 @@ import {
   MAX_ACTIVE_RUNS,
   MAX_AUTHORIZATIONS,
   RUN_IDLE_EXPIRY_MS,
+  type StepLease,
   type StepState,
   type WorkflowAuthorization,
   type WorkflowRun,
@@ -115,22 +116,29 @@ function matches(auth: WorkflowAuthorization | null, loaded: LoadedWorkflow): bo
   );
 }
 
+/** The provider may have been paid for a step in flight; the ledger learns it when the job reports. */
+function markUnclear(step: StepState, lease: StepLease | undefined): void {
+  step.charge = "unknown";
+  if (step.jobId || !lease) return;
+  step.jobId = lease.jobId;
+  step.unansweredAt = lease.until;
+}
+
 /** Stop every step that is not done: what runs is canceled, what waits is left out. */
 function stopSteps(run: WorkflowRun): void {
   if (!run.graph) {
     const step = run.steps[run.step] as StepState;
     step.status = "canceled";
-    step.jobId ??= run.lease?.jobId;
-    if (step.jobId) step.charge = "unknown";
+    if (step.jobId || run.lease) markUnclear(step, run.lease);
     return;
   }
   for (const step of run.steps) {
     if (step.status === "pending") step.status = "skipped";
     else if (inFlight(step)) {
       step.status = "canceled";
-      // The provider may have been paid; the ledger learns it when the job reports.
-      step.charge = "unknown";
-      step.jobId ??= step.lease?.jobId;
+      // Its price is saved before a job is handed over, so without one there is no job.
+      if (step.estimateUsd === undefined) step.charge = "none";
+      else markUnclear(step, step.lease);
       step.lease = undefined;
     }
   }
@@ -395,6 +403,15 @@ export class WorkflowManager {
       // A repeat gets the run it started, whatever became of its authorization since.
       const earlier = await this.own.workflowRun(this.me, id);
       if (earlier) return this.replay(earlier, request);
+      if (await this.usedBefore(id)) {
+        // Unless another request with the key has only just started it.
+        const started = await this.own.workflowRun(this.me, id);
+        if (started) return this.replay(started, request);
+        throw new WorkflowError(
+          "the run this idempotency key started is no longer kept, and it may have been paid for: use a new key to run the workflow again",
+          "conflict",
+        );
+      }
     }
     const loaded = await this.load(ref);
     const auth = await this.authorizationOf(loaded);
@@ -460,6 +477,22 @@ export class WorkflowManager {
     return stored.createdAt === at && stored.request === request
       ? runView(await this.advance(stored, runner, quote))
       : this.replay(stored, request);
+  }
+
+  /** Whether the ledger knows jobs of a run that is not kept any more. */
+  private async usedBefore(runId: string): Promise<boolean> {
+    const usage = this.ctx.jobs?.usage;
+    if (!usage) return false;
+    let page: Awaited<ReturnType<typeof usage.events>>;
+    try {
+      page = await usage.events({ from: 0, to: Number.MAX_SAFE_INTEGER, q: runId }, null, 200);
+    } catch {
+      throw new WorkflowError(
+        "the usage ledger is unavailable, so nobody can tell whether this idempotency key was used before; send the same request again later",
+        "unavailable",
+      );
+    }
+    return page.ok && page.value.items.some((e) => e.traceId === runId && e.status !== "rejected");
   }
 
   private async replay(run: WorkflowRun, request: string) {
@@ -529,9 +562,8 @@ export class WorkflowManager {
   async record(runId: string) {
     const runner = this.runner();
     const stored = await this.getRun(runId);
-    const run = stored.graph
-      ? await new GraphScheduler(this.ctx, this.own, runner).reconcile(stored)
-      : structuredClone(stored);
+    const scheduler = new GraphScheduler(this.ctx, this.own, runner);
+    const run = stored.graph ? await scheduler.reconcile(stored) : structuredClone(stored);
     if (!run.graph) {
       // A list keeps its outputs only; the rest is in the job for as long as that is kept.
       for (const step of run.steps) {
@@ -542,6 +574,8 @@ export class WorkflowManager {
           files: filesOf(step.outputs ?? [], job.view),
         });
       }
+      const charges = await scheduler.charges(run);
+      for (const step of run.steps) Object.assign(step, charges.get(step.id));
     }
     const { library, media, keys } = this.ctx.jobs ?? {};
     let trace: Map<string, RunDetails> | null = null;

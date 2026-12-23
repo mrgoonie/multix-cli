@@ -1,9 +1,12 @@
 /** Runs of workflow graphs: scheduling, prices, budgets, crashes and what each leaves behind. */
 
+import { serialize } from "node:v8";
 import { describe, expect, it } from "vitest";
 import { STEP_LEASE_MS } from "../src/skills/workflow-manager.js";
 import { MAX_ACTIVE_RUNS, RUN_IDLE_EXPIRY_MS } from "../src/skills/workflow-store.js";
+import { OWNER } from "./skills-helpers.js";
 import {
+  DrivenBackend,
   FILM,
   FILM_USD,
   KEYS,
@@ -441,9 +444,7 @@ describe("workflow graphs after a crash or a repeat", () => {
         expect(steps[0]).toMatchObject({ charge: "charged", actual_usd: 0.1 });
       }
     }
-    expect((await w.manager().record(late.run_id)).cost.unresolved_steps).toEqual(
-      version === 2 ? [] : ["a"],
-    );
+    expect((await w.manager().record(late.run_id)).cost.unresolved_steps).toEqual([]);
   });
 
   it("waits with an unanswered start while the ledger cannot say what became of it", async () => {
@@ -470,6 +471,109 @@ describe("workflow graphs after a crash or a repeat", () => {
       expect(view.steps[0].status).toBe("starting");
       expect(w.backend.submitted).toHaveLength(before);
     }
+  });
+
+  it("refuses to repeat a key whose run is no longer kept, once it bought something", async () => {
+    const w = graphSetup();
+    for (const version of [1, 2]) {
+      await w.ready({ version, steps: [music("a")] });
+      const again = () => w.manager().start(URI, {}, { idempotencyKey: `k${version}` });
+      const first = await again();
+      await drive(w, first.run_id);
+      w.registries.data(OWNER).delete(`wfrun:${first.run_id}`);
+      w.advance(8 * 86_400_000);
+      for (const id of w.backend.submitted) w.backend.forget(id);
+      await expect(again()).rejects.toMatchObject({ reason: "conflict", message: /new key/ });
+      expect(w.backend.submitted).toHaveLength(version);
+    }
+  });
+
+  it.each(["stop", "continue"])(
+    "after a failure tries a lost start again only when the run goes on (%s)",
+    async (onFailure) => {
+      const w = graphSetup();
+      await w.ready(graph([music("a"), music("b")], { on_failure: onFailure }));
+      w.backend.next = ["lost"];
+      const run = (await w.manager().start(URI)) as View;
+      const [b] = w.backend.submitted;
+      const failed = run.steps.find((s: View) => s.job_id === b).id;
+      const lost = failed === "a" ? "b" : "a";
+      w.backend.end(b as string, { status: "failed", files: [] });
+      w.advance(STEP_LEASE_MS + 1);
+      const after = (await w.manager().status(run.run_id)) as View;
+      if (onFailure === "continue") {
+        expect(states(after)).toMatchObject({ [failed]: "failed", [lost]: "running" });
+        return;
+      }
+      expect(after.status).toBe("failed");
+      expect(step(after, lost)).toMatchObject({ status: "skipped", charge: "none" });
+      expect(after.unresolved_steps).not.toContain(lost);
+      expect(w.backend.submitted).toEqual([b]);
+      expect(w.heldUsd()).toEqual({ planned: 0, running: 0 });
+    },
+  );
+
+  it.each([1, 2])("stops a job whose unanswered start outlived its run (v%i)", async (version) => {
+    const w = graphSetup();
+    await w.ready({ version, steps: [music("a")] });
+    const start = w.backend.start.bind(w.backend);
+    w.backend.start = async (...args) => {
+      await start(...args);
+      const [run] = (await w.manager().list()).runs;
+      // The cancel arrives before the job is visible.
+      w.backend.cancel = async () => null;
+      await w.manager().cancel(run?.run_id as string);
+      w.backend.cancel = DrivenBackend.prototype.cancel;
+      throw new Error("answer lost");
+    };
+    await w
+      .manager()
+      .start(URI)
+      .catch(() => undefined);
+    expect((await w.manager().list()).runs[0]?.status).toBe("canceled");
+    expect(w.backend.submitted).toHaveLength(1);
+    expect(w.backend.running()).toEqual([]);
+  });
+
+  it.each([1, 2])(
+    "knows that a canceled step whose job never was is free (v%i)",
+    async (version) => {
+      const w = graphSetup();
+      await w.ready({ version, steps: [music("a")] });
+      const r2Settings = async () => {
+        throw new Error("storage settings away");
+      };
+      await w
+        .manager({ r2Settings })
+        .start(URI)
+        .catch(() => undefined);
+      const run_id = (await w.manager().list()).runs[0]?.run_id as string;
+      await w.manager().cancel(run_id);
+      w.advance(STEP_LEASE_MS + 1);
+      await w.manager().status(run_id);
+      const { cost, steps } = (await w.manager().record(run_id)) as View;
+      expect(cost.unresolved_steps).toEqual([]);
+      expect(steps[0]).toMatchObject({ status: "canceled", charge: "none", job_id: null });
+      expect(w.backend.submitted).toEqual([]);
+    },
+  );
+
+  it("stores a large matrix without a copy of its texts per step", async () => {
+    const w = graphSetup();
+    const prompt = "ư".repeat(15_000);
+    const axis = [1, 2, 3, 4, 5].map((n) => `${n}`);
+    const steps = ["a", "b"].map((id) => ({
+      ...music(id, { matrix: ["x", "y"] }),
+      options: { prompt: `${prompt} {{matrix.x}} {{matrix.y}}` },
+    }));
+    await w.ready(graph(steps, { matrix: { x: axis, y: axis.slice(0, 3) } }), {
+      max_cost_usd: 500,
+    });
+    const run = (await w.manager().start(URI)) as View;
+    expect(run.steps).toHaveLength(30);
+    const kept = w.registries.data(OWNER).get(`wfrun:${run.run_id}`);
+    expect(serialize(kept).byteLength).toBeLessThan(200_000);
+    expect((await drive(w, run.run_id)).status).toBe("succeeded");
   });
 
   it("starts a list's step again under the same id when its start was lost", async () => {

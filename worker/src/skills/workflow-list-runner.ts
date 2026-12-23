@@ -25,7 +25,13 @@ import {
   prepareStep,
   startedBefore,
 } from "./workflow-step.js";
-import type { StepLease, StepState, StepStatus, WorkflowRun } from "./workflow-store.js";
+import {
+  type StepLease,
+  type StepState,
+  type StepStatus,
+  type WorkflowRun,
+  isFinished,
+} from "./workflow-store.js";
 
 export class ListRunner {
   private readonly now: () => number;
@@ -189,6 +195,10 @@ export class ListRunner {
         this.fail(current, state, "failed", sanitizeText(error.message, secrets));
       } else {
         // The job may have started: keep the lease, so a later reader adopts it or starts again.
+        // Nobody reads on a run that was canceled meanwhile, so its job is stopped here.
+        if (started && isFinished(await this.reload(run))) {
+          await runner.cancel(lease.jobId).catch(() => undefined);
+        }
         throw error;
       }
     }

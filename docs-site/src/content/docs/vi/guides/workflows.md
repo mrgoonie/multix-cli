@@ -153,7 +153,8 @@ Gửi kèm `idempotency_key` khi bắt đầu. Gửi lại với cùng key và c
 lần chạy đầu tiên (`replayed: true`) thay vì bắt đầu lần thứ hai; cùng key mà input
 khác thì bị từ chối. CLI luôn gửi một key và in key đó ra khi không nhận được câu
 trả lời. Đọc một lần chạy hai lần, hay khởi động lại server giữa chừng, cũng không
-làm một bước chạy hai lần.
+làm một bước chạy hai lần. Server giữ 50 lần chạy: key có lần chạy không còn được
+giữ, nhưng vẫn có trong phần sử dụng của bạn, sẽ bị từ chối, nên hãy dùng key mới.
 
 ## Chạy lại
 

@@ -19,7 +19,12 @@ import { MultixError } from "../../../src/core/errors.js";
 import { judgeAttempt } from "../../../src/routing/route-gate.js";
 import type { RouteProvider } from "../../../src/routing/route-types.js";
 import { secretValues } from "../config.js";
-import { type JobView, SERVER_AT_CAPACITY_ERROR, isTerminal } from "../jobs/job-protocol.js";
+import {
+  JOB_RETENTION_SECONDS,
+  type JobView,
+  SERVER_AT_CAPACITY_ERROR,
+  isTerminal,
+} from "../jobs/job-protocol.js";
 import {
   BudgetBlockedError,
   JobCapacityError,
@@ -67,6 +72,7 @@ import {
 /** How often a change is applied again to a run other readers keep changing. */
 const MAX_SAVES = 25;
 
+const STOPPED_NOTE = "not started: the run stopped after a failure";
 const FAILED: ReadonlySet<StepStatus> = new Set(["failed", "timed_out", "canceled"]);
 const usd = (n: number) => Math.round(n * 1e6) / 1e6;
 
@@ -89,6 +95,12 @@ function remainingUsd(run: WorkflowRun, id: string): number | undefined {
 }
 
 const started = (step: StepState) => step.status !== "pending" && step.status !== "skipped";
+
+/** After a failure under `on_failure: stop`, or once the run may not go on, nothing more is started. */
+const isStopping = (run: WorkflowRun): boolean =>
+  run.halted !== undefined ||
+  ((run.manifest as GraphManifest).on_failure === "stop" &&
+    run.steps.some((s) => FAILED.has(s.status)));
 
 /** Sum of the price estimates of every step that was started. */
 export const spentUsd = (run: WorkflowRun): number =>
@@ -296,19 +308,47 @@ export class GraphScheduler {
     return (await this.own.saveWorkflowRun(this.ctx.userId, next)) ?? next;
   }
 
-  /** Ask the ledger what became of the steps nobody could tell the cost of. */
-  async reconcile(run: WorkflowRun): Promise<WorkflowRun> {
+  /** What the ledger says became of the steps nobody could tell the cost of. */
+  async charges(run: WorkflowRun): Promise<Map<string, Partial<StepState>>> {
+    const found = new Map<string, Partial<StepState>>();
     const usage = this.ctx.jobs?.usage;
-    const open = run.steps.filter((s) => s.charge === "unknown" && s.jobId);
-    if (!usage || open.length === 0) return run;
-    const found = new Map<string, Pick<StepState, "charge" | "actualUsd">>();
-    for (const { id, jobId } of open) {
-      const detail = await usage.event(jobId as string).catch(() => null);
-      const charge = detail ? chargeOf(detail.event.chargeState) : "unknown";
-      if (charge === "unknown") continue;
-      const actualUsd = charge === "none" ? 0 : (detail?.event.actualCostUsd ?? null);
-      found.set(id, { charge, actualUsd });
+    if (!usage) return found;
+    for (const { id, jobId, unansweredAt } of run.steps.filter((s) => s.charge === "unknown")) {
+      if (!jobId) continue;
+      const detail = await usage.event(jobId).catch(() => undefined);
+      if (detail) {
+        const charge = chargeOf(detail.event.chargeState);
+        if (charge === "unknown") continue;
+        found.set(id, {
+          charge,
+          actualUsd: charge === "none" ? 0 : (detail.event.actualCostUsd ?? null),
+        });
+      } else if (
+        detail === null &&
+        // While its lease lasts, the request that starts the job may still be at it.
+        unansweredAt !== undefined &&
+        this.now() >= unansweredAt &&
+        this.now() - unansweredAt < JOB_RETENTION_SECONDS * 1000 &&
+        (await this.neverRan(jobId))
+      ) {
+        found.set(id, { charge: "none", actualUsd: 0, jobId: undefined });
+      }
     }
+    return found;
+  }
+
+  private async neverRan(jobId: string): Promise<boolean> {
+    try {
+      await this.runner.inspect(jobId);
+      return false;
+    } catch (error) {
+      return error instanceof JobNotFoundError;
+    }
+  }
+
+  /** Save what the ledger has learned about unclear charges. */
+  async reconcile(run: WorkflowRun): Promise<WorkflowRun> {
+    const found = await this.charges(run);
     if (found.size === 0) return run;
     return this.update(run, (next) => {
       for (const [id, facts] of found) Object.assign(find(next, id), facts);
@@ -388,9 +428,14 @@ export class GraphScheduler {
         await this.recordLost(run, claim);
         return;
       }
+      if (claim.retry && isStopping(run)) {
+        // Neither the server nor the ledger knows the job, so the lost start never reached it.
+        await this.leaveOut(run, claim);
+        return;
+      }
       await assertAuthorized(this.ctx, run);
       const work = await this.price(run, claim);
-      // Canceled, or taken over by another request, which starts the same job.
+      // Canceled, stopped, or taken over by another request, which starts the same job.
       if (!work) return;
       const meta: RunMeta = {
         traceId: run.id,
@@ -426,6 +471,7 @@ export class GraphScheduler {
       const requestSha256 = await requestHash(work.prepared.request);
       let late = false;
       const mine = await this.updateStep(current, claim, (step, next) => {
+        if (isStopping(next)) return false;
         const remaining = remainingUsd(next, claim.id);
         late = remaining !== undefined && (work.price.highUsd ?? 0) > remaining;
         if (late) return false;
@@ -435,8 +481,12 @@ export class GraphScheduler {
         step.estimateUsd = work.price.highUsd;
         return true;
       });
-      if (!late) return mine ? work : undefined;
+      if (mine) return work;
       current = await this.reload(current);
+      if (!late) {
+        if (isStopping(current)) await this.leaveOut(current, claim);
+        return undefined;
+      }
     }
     throw new Error("the prices of the other steps kept changing");
   }
@@ -500,6 +550,24 @@ export class GraphScheduler {
       });
       settle(next);
     });
+  }
+
+  /** Another step failed while this one was about to start, and nothing more may start. */
+  private async leaveOut(run: WorkflowRun, claim: Claim): Promise<void> {
+    const mine = await this.updateStep(run, claim, (step, next) => {
+      Object.assign(step, {
+        status: "skipped",
+        note: STOPPED_NOTE,
+        lease: undefined,
+        estimateUsd: undefined,
+      });
+      settle(next);
+    });
+    if (!mine) return;
+    await this.ctx.jobs?.usage
+      ?.release(claim.jobId, "NOT_STARTED", "The workflow stopped before the job started")
+      .catch(() => undefined);
+    await this.runner.unplan(run.id, [claim.jobId]).catch(() => undefined);
   }
 
   private async record(run: WorkflowRun, claim: Claim, payload: Record<string, unknown>) {
@@ -597,11 +665,15 @@ export class GraphScheduler {
     } else {
       // The job may have started. The lease keeps its id, and the next reader after it looks that
       // job up, or starts it under the same id, which cannot make a second one.
-      await this.updateStep(run, claim, (step) => {
+      const mine = await this.updateStep(run, claim, (step) => {
         step.note = submitted
           ? "the start had no clear answer, so the job may be running; it is looked up under its id before anything else is started"
           : "the step could not be started; it is tried again";
       });
+      // The run was canceled while the job started: stop the job too.
+      if (!mine && submitted && isFinished(await this.reload(run))) {
+        await this.runner.cancel(claim.jobId).catch(() => undefined);
+      }
     }
   }
 }
@@ -638,9 +710,7 @@ const isReady = (run: WorkflowRun, id: string): boolean =>
  */
 export function settle(run: WorkflowRun): void {
   const failed = run.steps.filter((s) => FAILED.has(s.status));
-  const stop =
-    run.halted !== undefined ||
-    (failed.length > 0 && (run.manifest as GraphManifest).on_failure === "stop");
+  const stop = isStopping(run);
   // The graph is in dependency order, so one pass reaches every descendant.
   for (const node of run.graph ?? []) {
     const step = find(run, node.id);
@@ -652,9 +722,7 @@ export function settle(run: WorkflowRun): void {
     if (missing === undefined && !stop) continue;
     step.status = "skipped";
     step.note =
-      missing !== undefined
-        ? `not started: step "${missing}" did not succeed`
-        : "not started: the run stopped after a failure";
+      missing !== undefined ? `not started: step "${missing}" did not succeed` : STOPPED_NOTE;
   }
   if (run.steps.some((s) => s.status === "pending" || inFlight(s))) return;
   const [first] = failed;

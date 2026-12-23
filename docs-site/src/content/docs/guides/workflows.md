@@ -151,7 +151,8 @@ Send an `idempotency_key` with a start. Repeating it with the same key and input
 returns the first run (`replayed: true`) instead of starting a second one; the
 same key with other inputs is refused. The CLI always sends one and prints it when
 the answer was lost. Reading a run twice, or restarting the server during a run,
-does not start a step twice either.
+does not start a step twice either. The server keeps 50 runs: a key whose run is no
+longer kept, but which your usage still shows, is refused, so use a new key.
 
 ## Run it again
 
