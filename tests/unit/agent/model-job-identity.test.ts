@@ -5,6 +5,12 @@
 
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  BASE,
+  SEEDANCE_T2V_SCHEMA,
+  TEST_KEY,
+  catalog,
+} from "../providers/atlascloud/fake-atlas.js";
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -14,12 +20,13 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 
 /**
  * Fresh run state per case: install the fetch wrapper over `responses`, let
- * `send` make the calls, then finalize and return the envelope written to fd 1.
+ * `send` make the calls and return any expected command error for finalization.
+ * Unexpected throws fail the test. Read the resulting envelope from fd 1.
  */
 async function runWith(
   group: string,
   responses: Response[],
-  send: () => Promise<void>,
+  send: () => Promise<void> | Promise<Error | undefined>,
   setup: (run: typeof import("../../../src/agent/run-state.js").run) => void = () => {},
   settle = true,
 ) {
@@ -48,10 +55,10 @@ async function runWith(
     run.command = `${group} generate`;
     run.group = group;
     setup(run);
-    await send();
+    const error = await send();
     // Without settling, finalize runs as the process.exit wrapper does: synchronously.
     if (settle) await telemetry.settleTelemetry();
-    finalizeRun({ exitCode: settle ? 0 : 1 });
+    finalizeRun({ exitCode: settle && !error ? 0 : 1, error });
     return JSON.parse(written.join(""));
   } finally {
     spy.mockRestore();
@@ -324,6 +331,151 @@ describe("job identity", () => {
       fetch("https://example.com/a").then(() => undefined),
     );
     expect(out.job).toBeUndefined();
+  });
+});
+
+describe("Atlas prediction receipts", () => {
+  const model = "bytedance/seedance-v1-pro-fast/text-to-video";
+  const asyncRun = ["run", model, "--input", '{"prompt":"sunset"}', "--async"];
+  const discovery = () => [
+    json(catalog([{ model, type: "Video", schema: "https://static.test/video.json" }]), 200, {
+      "x-request-id": "catalog",
+    }),
+    json(SEEDANCE_T2V_SCHEMA, 200, { "x-request-id": "schema" }),
+  ];
+
+  beforeEach(() => {
+    vi.stubEnv("MULTIX_HISTORY", "0");
+    vi.stubEnv("ATLASCLOUD_API_KEY", TEST_KEY);
+    vi.stubEnv("ATLASCLOUD_BASE_URL", BASE);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  // Load the real command after runWith resets modules so it shares the receipt's run state.
+  async function invoke(args: string[]) {
+    const { Command } = await import("commander");
+    const { registerAtlasCloudCommands } = await import(
+      "../../../src/providers/atlascloud/commands/index.js"
+    );
+    const program = new Command().exitOverride();
+    registerAtlasCloudCommands(program);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await program.parseAsync(["atlas", ...args], { from: "user" });
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      return error;
+    } finally {
+      log.mockRestore();
+      stderr.mockRestore();
+    }
+  }
+
+  const receipt = (args: string[], responses: Response[]) =>
+    runWith(
+      "atlas",
+      responses,
+      () => invoke(args),
+      (run) => {
+        run.command = `atlas ${args[0]}`;
+      },
+    );
+
+  it("keeps discovery ids diagnostic when schema validation rejects the input", async () => {
+    const out = await receipt(["run", model, "--input", "{}"], discovery());
+    expect(out.exit_code).toBe(2);
+    expect(out.error.message).toContain("requires: prompt");
+    expect(out.http.requests).toBe(2);
+    expect(out.provider_ids).toEqual(["catalog", "schema"]);
+    expect(out.job).toBeUndefined();
+    expect(out.cost.operation_id).toBe("atlas:catalog");
+  });
+
+  it.each([
+    [422, { error: "rejected" }, /rejected/],
+    [200, { data: { status: "processing" } }, /no prediction id/],
+  ] as const)("rejects a submit without a prediction (HTTP %i)", async (status, body, message) => {
+    const out = await receipt(asyncRun, [
+      ...discovery(),
+      json(body, status, { "x-request-id": "submit" }),
+    ]);
+    expect(out.ok).toBe(false);
+    expect(out.exit_code).toBeGreaterThan(0);
+    expect(out.error.message).toMatch(message);
+    expect(out.http.requests).toBe(3);
+    expect(out.provider_ids).toEqual(["catalog", "schema", "submit"]);
+    expect(out.job).toBeUndefined();
+  });
+
+  it("names the accepted async prediction even when request metadata comes first", async () => {
+    const out = await receipt(asyncRun, [
+      ...discovery(),
+      json({ requestId: "submit", data: { id: "pred_1", status: "processing" } }),
+    ]);
+    expect(out.exit_code).toBe(0);
+    expect(out.provider_ids).toEqual(["catalog", "schema", "submit", "pred_1"]);
+    expect(out.job).toEqual({ provider: "atlas", id: "pred_1", attempt: 1 });
+    expect(out.cost.operation_id).toBe("atlas:pred_1");
+  });
+
+  it.each([200, 404])(
+    "names the requested prediction on a status read (HTTP %i)",
+    async (status) => {
+      const out = await receipt(
+        ["status", "pred_2"],
+        [json({ data: { status: "processing" } }, status, { "x-request-id": "status" })],
+      );
+      expect(out.ok).toBe(status === 200);
+      expect(out.provider_ids).toEqual(["pred_2", "status"]);
+      expect(out.job).toEqual({ provider: "atlas", id: "pred_2", attempt: 1 });
+      expect(out.cost.operation_id).toBe("atlas:pred_2");
+    },
+  );
+
+  it("keeps the resume command when a wait fails after validation", async () => {
+    const out = await receipt(
+      ["status", "pred_2", "--wait"],
+      [json({ error: "unauthorized" }, 401, { "x-request-id": "status" })],
+    );
+    expect(out.exit_code).toBeGreaterThan(0);
+    expect(out.job).toEqual({ provider: "atlas", id: "pred_2", attempt: 1 });
+    expect(out.next[0]).toBe("multix atlas status pred_2 --wait");
+  });
+
+  it.each([[], ["--wait"]])(
+    "validates the status id before naming or tracking it (%#)",
+    async (...flags) => {
+      const out = await receipt(["status", "bad/id", ...flags], []);
+      expect(out.exit_code).toBe(2);
+      expect(out.http).toBeUndefined();
+      expect(out.job).toBeUndefined();
+      expect(out.provider_ids).toBeUndefined();
+    },
+  );
+
+  it("keeps only the accepted prediction beyond the id cap and counts its failed send", async () => {
+    const uploads = Array.from({ length: 10 }, (_, i) => json({ id: `file-${i}` }));
+    const out = await runWith(
+      "atlas",
+      [
+        ...uploads,
+        json({ error: "busy" }, 429),
+        json({ requestId: "submit", data: { id: "pred_3", status: "processing" } }),
+      ],
+      async () => {
+        for (let i = 0; i < uploads.length; i++) {
+          await fetch(`${BASE}/model/uploadMedia`, { method: "POST" }).then((r) => r.json());
+        }
+        await post(`${BASE}/model/generateVideo`, { model });
+        return invoke([...asyncRun, "--type", "video", "--no-validate"]);
+      },
+    );
+    expect(out.exit_code).toBe(0);
+    expect(out.provider_ids).toHaveLength(11);
+    expect(out.provider_ids).toContain("pred_3");
+    expect(out.provider_ids).not.toContain("submit");
+    expect(out.job).toEqual({ provider: "atlas", id: "pred_3", attempt: 2 });
   });
 });
 

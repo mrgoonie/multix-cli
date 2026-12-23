@@ -6,7 +6,7 @@
  *   GET  /api/v1/videos/{jobId}/content → download (binary)
  *   GET  /api/v1/videos/models       → list video models
  *
- * Auth: Bearer OPENROUTER_API_KEY. Image inputs are URL-only (no base64/upload).
+ * Auth: Bearer OPENROUTER_API_KEY. Frame URLs and reference images use separate request fields.
  */
 
 import { resolveKey } from "../../core/env-loader.js";

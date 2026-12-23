@@ -15,6 +15,7 @@ import {
   ELEVENLABS_TTS_MODEL_CAPS,
   type ElevenLabsTtsModel,
 } from "../providers/elevenlabs/models.js";
+import { FAL_ROUTING } from "../providers/fal/models.js";
 import { FAL_SPEECH_MODELS, type FalSpeechModel } from "../providers/fal/speech-models.js";
 import {
   FISH_PUBLIC_VOICES,
@@ -174,7 +175,7 @@ export const SPEECH_PROVIDER_INFO: Readonly<Record<SpeechProvider, SpeechProvide
   },
   fal: {
     provider: "fal",
-    keys: ["FAL_KEY"],
+    keys: FAL_ROUTING.keyEnvs,
     default_voice: "Kore",
     voice_kind: "names",
     voices_command: "multix fal voices",

@@ -487,6 +487,31 @@ describe("CLI runner tools", () => {
     expect(backend.specs.size).toBe(0);
   });
 
+  it("prices the duration supplied by the server for OpenRouter image guidance", async () => {
+    const backend = new FakeBackend(succeeded);
+    const result = await callTool(
+      env,
+      "multix_run",
+      {
+        command: "openrouter image-to-video",
+        options: { model: "meta/muse-video-2", prompt: "waves", resolution: "720p" },
+        inputs: { "ref-image": ["https://cdn.example.com/wave.jpg"] },
+        estimate: true,
+        max_cost_usd: 0.4,
+      },
+      { jobs: jobsContext(backend) },
+    );
+    expect(result.structuredContent).toMatchObject({
+      estimate: {
+        upper_bound: "proven",
+        high_usd: 0.4,
+        units: { output_video_seconds: { high: 5 } },
+      },
+      budget: { ok: true },
+    });
+    expect(backend.specs.size).toBe(0);
+  });
+
   it("estimate returns a priced range and starts nothing", async () => {
     const backend = new FakeBackend(succeeded);
     const jobs = jobsContext(backend);
@@ -750,6 +775,33 @@ describe("multix_run: runs the operator caps cannot bound", () => {
 });
 
 describe("model presets over MCP", () => {
+  it("quotes OpenRouter guidance using the preset model and server duration together", async () => {
+    const presets = new PresetStore(fakeKv(), "gh-1");
+    await presets.save("film", {
+      models: { "image-to-video": "openrouter:meta/muse-video-2" },
+      default: true,
+    });
+    const backend = new FakeBackend(succeeded);
+    const result = await callTool(
+      env,
+      "multix_run",
+      {
+        command: "openrouter image-to-video",
+        options: { prompt: "waves", resolution: "720p" },
+        inputs: { "ref-image": ["https://cdn.example.com/wave.jpg"] },
+        estimate: true,
+        max_cost_usd: 0.4,
+      },
+      { jobs: jobsContext(backend), presets },
+    );
+    expect(result.structuredContent).toMatchObject({
+      preset: { name: "film", model: "openrouter:meta/muse-video-2" },
+      estimate: { high_usd: 0.4, units: { output_video_seconds: { high: 5 } } },
+      budget: { ok: true },
+    });
+    expect(backend.specs.size).toBe(0);
+  });
+
   it("saves presets with multix_presets and multix_run takes the default preset's model", async () => {
     const presets = new PresetStore(fakeKv(), "gh-1");
     const backend = new FakeBackend(succeeded, 0);

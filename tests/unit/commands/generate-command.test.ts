@@ -108,7 +108,37 @@ describe("planGenerate", () => {
     expect(r.plan.args.join(" ")).toContain("landscape_16_9");
   });
 
+  it.each([true, false, undefined])(
+    "forwards OpenRouter audio preference %s while keeping frame mode",
+    (generateAudio) => {
+      const { plan } = planGenerate("video", ["wave"], {
+        provider: "openrouter",
+        image: [URL_IMG],
+        endImage: URL_IMG,
+        generateAudio,
+        async: true,
+      });
+      expect(plan.args).toEqual([
+        "--prompt",
+        "wave",
+        "--image-url",
+        URL_IMG,
+        "--last-frame-url",
+        URL_IMG,
+        ...(generateAudio === undefined
+          ? []
+          : [generateAudio ? "--generate-audio" : "--no-generate-audio"]),
+      ]);
+    },
+  );
+
   it.each([
+    [
+      "OpenRouter with multiple first frames",
+      "video",
+      { provider: "openrouter", image: [URL_IMG, URL_IMG] },
+    ],
+    ["a local OpenRouter first frame", "video", { provider: "openrouter", image: ["file.png"] }],
     ["no provider", "image", { ...opts }],
     ["an unknown task", "audio", { ...opts, provider: "fal" }],
     ["an unknown provider", "image", { ...opts, provider: "nope" }],

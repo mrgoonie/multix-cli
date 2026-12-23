@@ -41,7 +41,18 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { chmod, link, mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";
+import {
+  chmod,
+  link,
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { startEgressProxy as defaultStartEgressProxy } from "./egress-proxy.mjs";
@@ -62,8 +73,8 @@ const TAKEOVER_FILE = "executor.takeover";
 const TAKEOVER_STALE_MS = 5_000;
 /** How long start-up keeps trying while another contender holds the takeover marker. */
 const LOCK_DEADLINE_MS = TAKEOVER_STALE_MS + 3_000;
-/** Linux `sun_path` is 108 bytes with its NUL; Node truncates a longer path silently. */
-export const MAX_SOCKET_PATH_BYTES = 107;
+/** Darwin accepts 104 path bytes. Linux reserves one of its 108 bytes for the NUL. */
+export const MAX_SOCKET_PATH_BYTES = process.platform === "darwin" ? 104 : 107;
 /** How long close() waits for running CLI processes to exit after stopping them. */
 export const DEFAULT_CLOSE_TIMEOUT_MS = 10_000;
 const PRUNE_INTERVAL_MS = 60 * 60_000;
@@ -172,6 +183,17 @@ function probeSocket(path) {
   });
 }
 
+// A Unix bind can follow a dangling symlink on macOS. Never adopt a non-socket as the lock.
+async function lockSocketEntry(path) {
+  const entry = await lstat(path, { bigint: true }).catch((error) => {
+    if (error?.code !== "ENOENT") throw error;
+  });
+  if (entry && !entry.isSocket()) {
+    throw Object.assign(new Error("The executor lock path is not a socket"), { code: "ENOTSOCK" });
+  }
+  return entry;
+}
+
 function listenOn(path) {
   return new Promise((resolveListen, reject) => {
     // Contenders only probe: accept and drop their connections.
@@ -202,10 +224,13 @@ async function acquireLock(stateDir) {
   }
   const giveUpAt = Date.now() + LOCK_DEADLINE_MS;
   while (Date.now() < giveUpAt) {
+    const entry = await lockSocketEntry(path);
     try {
       return { path, server: await listenOn(path) };
     } catch (error) {
-      if (error?.code !== "EADDRINUSE") throw error;
+      // Competing Unix socket binds can return EEXIST on macOS.
+      if (error?.code !== "EADDRINUSE" && error?.code !== "EEXIST") throw error;
+      if (!entry) continue;
     }
     if ((await probeSocket(path)) === "live") throw new ExecutorLockedError();
     let marked = false;
@@ -222,7 +247,12 @@ async function acquireLock(stateDir) {
     }
     if (marked) {
       try {
-        if ((await probeSocket(path)) === "dead") await rm(path, { force: true });
+        if ((await probeSocket(path)) === "dead") {
+          // A contender may already have replaced the socket that failed our first probe.
+          const current = await lockSocketEntry(path);
+          if (current?.ino === entry.ino && current.dev === entry.dev)
+            await rm(path, { force: true });
+        }
       } finally {
         await rm(marker, { force: true });
       }

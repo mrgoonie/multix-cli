@@ -33,6 +33,7 @@ const CLI_KEY_NAMES = [
   "FISH_API_KEY",
   "VIENEU_API_KEY",
   "FAL_KEY",
+  "FALAI_KEY",
   "WAVESPEED_API_KEY",
   "ATLASCLOUD_API_KEY",
   "REPLICATE_API_TOKEN",
@@ -96,7 +97,7 @@ export const CLI_PROVIDER_KEY_GROUPS: readonly ProviderKeyGroup[] = [
     link: "https://docs.vieneu.io/docs/cloud-api/quickstart/",
     names: ["VIENEU_API_KEY"],
   },
-  { provider: "fal.ai", link: "https://fal.ai/dashboard/keys", names: ["FAL_KEY"] },
+  { provider: "fal.ai", link: "https://fal.ai/dashboard/keys", names: ["FAL_KEY", "FALAI_KEY"] },
   { provider: "WaveSpeedAI", link: "https://wavespeed.ai/accesskey", names: ["WAVESPEED_API_KEY"] },
   {
     provider: "Atlas Cloud",
