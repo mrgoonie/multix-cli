@@ -9,9 +9,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execa } from "execa";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PROJECT_ENV_NAMES } from "../../src/project-env-names.js";
 import { PROVIDER_KEYS } from "../../src/providers/provider-keys.js";
+import { SUME_CATALOG_URL } from "../../src/providers/sume/models.js";
 import { isolatedEnv } from "./child-env.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -168,6 +169,52 @@ describe("dry run without a provider key (smoke)", { timeout: TIMEOUT }, () => {
       expect(fs.existsSync(netLog), "a request left the process").toBe(false);
     },
   );
+
+  it("ignores the model list cached in the developer's home", async () => {
+    const home = path.join(tmp, "developer");
+    const cache = path.join(home, ".multix", "cache", "models");
+    fs.mkdirSync(cache, { recursive: true });
+    fs.writeFileSync(
+      path.join(cache, "sume-catalog.json"),
+      JSON.stringify({
+        schema: "multix.sume-catalog/v1",
+        url: SUME_CATALOG_URL,
+        fetched_at: new Date().toISOString(),
+        currency: "USD",
+        models: [],
+      }),
+    );
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    const { HOME, USERPROFILE } = isolatedEnv(tmp);
+    vi.unstubAllEnvs();
+    const args = ["sume", "image", "a fox", "-m", "acme/model", "--dry-run", "--json"];
+    const fromHome = await run(args, { HOME: home, USERPROFILE: home });
+    expect(fromHome.exitCode, "the cached list decides when it is read").not.toBe(0);
+    const isolated = await run(args, { HOME, USERPROFILE });
+    expect(isolated.exitCode, isolated.stdout).toBe(0);
+  });
+
+  it.each([
+    ["gemini", "analyze", "--files", "a.png"],
+    ["gemini", "transcribe", "--files", "a.wav"],
+    ["gemini", "extract", "--files", "a.png", "--prompt", "names"],
+    ["doc", "convert", "--input", "a.pdf"],
+  ])("leaves an existing output file alone: %s %s", async (...args) => {
+    const output = path.join(tmp, "notes.md");
+    fs.writeFileSync(output, "my notes");
+    const real = await run([...args, "--output", output, "--json"]);
+    expect(real.exitCode, real.stdout).toBe(3);
+    expect(JSON.parse(real.stdout).error).toMatchObject({ code: "MISSING_KEY" });
+    expect(fs.readFileSync(output, "utf8")).toBe("my notes");
+  });
+
+  it("reads no price list before atlas 3d reports the missing key", async () => {
+    const real = await run(["atlas", "3d", "a cube", "--json"]);
+    expect(real.exitCode, real.stdout).toBe(3);
+    expect(JSON.parse(real.stdout).error).toMatchObject({ code: "MISSING_KEY" });
+    expect(fs.existsSync(netLog), "a request left the process").toBe(false);
+  });
 
   it("shows the stand-in where the key would be", async () => {
     const { stdout } = await run(["fal", "image", "a fox", "--dry-run", "--json"]);

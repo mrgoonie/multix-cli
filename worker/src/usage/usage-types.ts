@@ -320,6 +320,37 @@ export interface ProviderBalance {
   used: number | null;
   limit: number | null;
   detail: string | null;
+  /** When the amounts were read; older than checkedAt when the latest check failed. */
+  observedAt: number | null;
+  /** The endpoint the amounts came from, without a scheme or parameters. */
+  source: string | null;
+}
+
+/** One provider's answer to a balance check. A failed check carries no amounts. */
+export interface BalanceReading extends ProviderBalance {
+  /** When the key that read it was saved: amounts read with different keys are never compared. */
+  keySavedAt: number | null;
+}
+
+/** Balance movement next to the spend recorded in the same time, over the last 30 days. */
+export interface BalanceReconciliation {
+  from: number;
+  to: number;
+  unit: string;
+  /** How much the balance went down between the compared snapshots. */
+  spent: number;
+  /** Spend recorded by the ledger in the same time; null when it does not record this unit. */
+  recorded: number | null;
+  /** spent - recorded: use of the key outside this ledger, or runs with an unknown cost. */
+  unattributed: number | null;
+  /** Runs in the same time that may have cost something and recorded no amount in this unit. */
+  unknownRuns: number;
+  /** Times left out because the balance went up (a top-up or a quota reset). */
+  topUps: number;
+}
+
+export interface BalanceView extends ProviderBalance {
+  reconciliation: BalanceReconciliation | null;
 }
 
 /** Filters shared by summaries, event lists and exports. */

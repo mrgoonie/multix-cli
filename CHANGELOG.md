@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.7](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.6...v1.37.0-beta.7) (2026-12-23)
+
+
+### Added
+
+* **worker:** add a usage ledger with budgets, traces and activities ([4d4df08](https://github.com/mrgoonie/multix-cli/commit/4d4df083d3a46374940f0b5096e5eab2d4365af7))
+
+## [1.37.0-beta.6](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.5...v1.37.0-beta.6) (2026-12-23)
+
+
+### Fixed
+
+* stop earlier on a missing key and read reference URLs and fal's live list correctly ([3e7967e](https://github.com/mrgoonie/multix-cli/commit/3e7967e7b5e62db91117dbb0ba3385950d5c5d7b))
+
+## [1.37.0-beta.5](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.4...v1.37.0-beta.5) (2026-12-23)
+
+
+### Fixed
+
+* **worker:** price hosted runs on the options the server fills in ([613ec9e](https://github.com/mrgoonie/multix-cli/commit/613ec9e0de475c21d1b2e69d42c06f34cb579ceb))
+* **worker:** price hosted runs on the options the server fills in ([67573a1](https://github.com/mrgoonie/multix-cli/commit/67573a16d01f0723192c4a3532f2b31003b3d5da))
+
 ## [1.37.0-beta.4](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.3...v1.37.0-beta.4) (2026-12-23)
 
 

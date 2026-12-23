@@ -377,19 +377,20 @@ export const USAGE_PATHS: Record<string, Json> = {
       },
     },
   },
-  "/balances": {
+  "/usage/balances": {
     get: {
-      summary: "Stored provider balances",
-      description: "The balances saved by the last refresh.",
+      summary: "Provider balances",
+      description:
+        "The last known balance per provider, with the time it was read. The server reads them again hourly while the account has runs, daily otherwise, and on refresh. A failed check changes `status` and `checkedAt` and keeps the last amounts with their `observedAt`.",
       operationId: "listBalances",
       responses: { ...ok("Balances", ref("BalanceList")), ...ERRORS, ...USAGE_ERRORS },
     },
   },
-  "/balances/refresh": {
+  "/usage/balances/refresh": {
     post: {
       summary: "Refresh provider balances",
       description:
-        "Reads live balances with your saved keys (OpenRouter credits, ElevenLabs character quota) and stores them. Other providers you have a key for are listed as `unsupported`; a refused key is `forbidden`.",
+        "Reads live balances with your saved keys and stores them: ElevenLabs, fal, Fish Audio, HeyGen, OpenRouter, Runway, Sume, TopView, VieNeu and WaveSpeed. Other providers you have a key for are listed as `unsupported`; a refused key is `forbidden`.",
       operationId: "refreshBalances",
       responses: { ...ok("Balances", ref("BalanceList")), ...ERRORS, ...USAGE_ERRORS },
     },
@@ -695,6 +696,36 @@ export const USAGE_SCHEMAS: Json = {
             used: nullable("number"),
             limit: nullable("number"),
             detail: nullable("string"),
+            observedAt: {
+              ...nullable("integer"),
+              description: "When the amounts were read; null when no check has succeeded yet",
+            },
+            source: {
+              ...nullable("string"),
+              description: "The provider endpoint the amounts came from",
+            },
+            reconciliation: {
+              type: ["object", "null"],
+              description:
+                "How far the balance went down in the last 30 days, next to the spend this ledger recorded in the same time. Null until two readings with the same key exist.",
+              properties: {
+                from: { type: "integer" },
+                to: { type: "integer" },
+                unit: { type: "string" },
+                spent: { type: "number", description: "How much the balance went down" },
+                recorded: nullable("number"),
+                unattributed: {
+                  ...nullable("number"),
+                  description:
+                    "`spent` minus `recorded`; null when the ledger does not record this unit. No usage event is changed.",
+                },
+                unknownRuns: { type: "integer" },
+                topUps: {
+                  type: "integer",
+                  description: "Times left out because the balance went up",
+                },
+              },
+            },
           },
         },
       },

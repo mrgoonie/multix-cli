@@ -116,9 +116,33 @@ lowers it or frees the amount a budget holds for it. For your own server, pass `
 
 ## Provider balances
 
-**Refresh balances** asks OpenRouter (credits) and ElevenLabs (character quota)
-with your saved keys. Other providers are shown as not offered. The request
-only reads, and multix keeps the last answer.
+The Overview shows what is left at each provider that lets multix read it with
+your saved key:
+
+| Provider | Unit |
+| --- | --- |
+| fal, Fish Audio, OpenRouter, WaveSpeed | USD |
+| HeyGen | USD or credits, by plan |
+| Runway, Sume, TopView (Legacy key) | credits |
+| ElevenLabs | characters left in the billing period |
+| VieNeu | tokens the key can still spend |
+
+A fal key needs the `billing:usage:read` permission, and an OpenRouter key of an
+organization must be a management key or belong to an admin. A refused key is
+shown as refused. Other providers are shown as not offered.
+
+multix reads each balance at most once an hour while your account has runs, once
+a day otherwise, and at once when you press **Refresh balances**. These requests
+only read and cost nothing. When a check fails, the last amount stays with the
+time it was read ("As of"); a balance multix never read is empty, not 0.
+
+**Unattributed** compares two numbers over the last 30 days: how far the balance
+went down, and the spend multix recorded for that provider in the same time. A
+difference usually means the same key was used somewhere else, runs with an
+unknown cost, or an estimate that differs from the real charge. ElevenLabs can
+count more or fewer characters than the text has, by model. Hours in which a
+balance went up (a top-up or a new period) are left out, and readings made with
+different keys are never compared. The comparison never changes a run.
 
 ## Debug logs
 
@@ -134,7 +158,7 @@ the logs.
 - **Export CSV** and **Export JSON** write up to 10,000 runs of the current
   filter.
 - **Delete usage records** on the Usage & costs tab removes all runs, adjustments,
-  holds, debug logs and balances. Budgets and the activity log stay. A budget
+  holds, debug logs and balance history. Budgets and the activity log stay. A budget
   then starts from zero.
 - Each activity carries a hash of the one before it. **Verify chain** reports a
   changed or removed entry. It does not protect against someone who can rewrite
