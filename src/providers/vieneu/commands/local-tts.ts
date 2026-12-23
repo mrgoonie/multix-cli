@@ -12,7 +12,7 @@ import { ValidationError } from "../../../core/errors.js";
 import { maxDownloadBytes } from "../../../core/http-client.js";
 import type { Logger } from "../../../core/logger.js";
 import { parseWaitTimeoutMs } from "../../../core/wait-timeout.js";
-import { pcmToWav } from "../../openrouter/speech-audio.js";
+import { pcmToWav } from "../../../core/wav-chunks.js";
 import { localVieneuClient } from "../client.js";
 import { type VieneuLocalSpeechResult, streamVieneuLocalSpeech } from "../local-speech.js";
 import {
