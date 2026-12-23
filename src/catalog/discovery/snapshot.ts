@@ -49,6 +49,8 @@ export interface SnapshotRead<T> {
   requests: number;
   /** Entries the source lists that are out of scope, by reason. */
   excluded?: Record<string, number>;
+  /** What the reader keeps for its next read (ETags) or states about the source (its own date). */
+  meta?: Record<string, string>;
 }
 
 export interface FieldChange {
@@ -65,6 +67,8 @@ export interface SnapshotChange {
   /** Snapshot revision that first contained the change. */
   revision: string;
   fields?: FieldChange[];
+  /** The item as last seen, for a removal in a source that asks for it (`record_removed`). */
+  item?: unknown;
 }
 
 export interface Snapshot<T> extends Provenance {
@@ -77,6 +81,7 @@ export interface Snapshot<T> extends Provenance {
   /** Expected ids the list lacks and the source could not be asked about. */
   unresolved?: string[];
   excluded?: Record<string, number>;
+  meta?: Record<string, string>;
   requests: number;
   duration_ms: number;
   /** Observed changes, newest first (bounded). The first snapshot is the baseline: no changes. */
@@ -121,6 +126,8 @@ export interface RefreshOptions<T> {
   blocked?: string;
   /** Item fields that change without meaning (left out of revisions and changes). */
   volatile?: readonly string[];
+  /** Keep the last seen item in a removal's change record. */
+  record_removed?: boolean;
 }
 
 export function snapshotKey(source: string): string {
@@ -147,7 +154,13 @@ export function diffFields(from: object, to: object, skip: readonly string[] = [
 export function diffItems<T extends { id: string }>(
   previous: readonly T[],
   next: readonly T[],
-  meta: { at: string; revision: string; complete: boolean; volatile?: readonly string[] },
+  meta: {
+    at: string;
+    revision: string;
+    complete: boolean;
+    volatile?: readonly string[];
+    record_removed?: boolean;
+  },
 ): SnapshotChange[] {
   const before = new Map(previous.map((i) => [i.id, i]));
   const after = new Map(next.map((i) => [i.id, i]));
@@ -163,8 +176,9 @@ export function diffItems<T extends { id: string }>(
     if (fields.length) out.push({ id, kind: "changed", at, revision, fields });
   }
   if (meta.complete) {
-    for (const id of before.keys()) {
-      if (!after.has(id)) out.push({ id, kind: "removed", at, revision });
+    for (const [id, item] of before) {
+      if (after.has(id)) continue;
+      out.push({ id, kind: "removed", at, revision, ...(meta.record_removed ? { item } : {}) });
     }
   }
   return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -273,6 +287,7 @@ async function buildSnapshot<T extends { id: string }>(
         revision,
         complete: !read.partial,
         ...(opts.volatile ? { volatile: opts.volatile } : {}),
+        ...(opts.record_removed ? { record_removed: true } : {}),
       })
     : [];
   return {
@@ -287,6 +302,7 @@ async function buildSnapshot<T extends { id: string }>(
     ...(Object.keys(unconfirmed).length ? { unconfirmed } : {}),
     ...(unresolved.length ? { unresolved } : {}),
     ...(read.excluded ? { excluded: read.excluded } : {}),
+    ...(read.meta ? { meta: read.meta } : {}),
     requests: read.requests,
     duration_ms,
     changes: [...changes, ...(previous?.changes ?? [])].slice(0, MAX_CHANGES),

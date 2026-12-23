@@ -5,6 +5,8 @@
  */
 
 import { COST_POLICIES, type CostPolicy } from "../../../src/budget/command-cost.js";
+import { isFeedView } from "../../../src/catalog/feeds/price-feed-query.js";
+import type { PriceFeedDeps } from "../../../src/catalog/feeds/price-feed.js";
 import type { Limits } from "../config.js";
 import { json } from "../http-responses.js";
 import { MODEL_ID_RE, catalogPayload } from "../jobs/catalog-view.js";
@@ -73,6 +75,7 @@ export async function getModelCatalog(
   keys: ProviderKeys,
   url: URL,
   reviews?: ReviewsContext,
+  feed?: PriceFeedDeps,
 ): Promise<Response> {
   const p = url.searchParams;
   const text = (name: string, max: number) => {
@@ -103,11 +106,19 @@ export async function getModelCatalog(
     mine: boolParam(url, "mine"),
     limit: numberParam(url, "limit", MAX_PAGE, true),
     offset: wholeParam(url, "offset"),
+    kind: text("kind", 20),
+    feed_model: text("feed_model", 120),
+    mode: text("mode", 40),
+    quality: text("quality", 40),
+    since: text("since", 40),
   };
+  if (isFeedView(query.view) && !feed) {
+    throw new ApiError(503, "unavailable", "Third-party price quotes are off on this server");
+  }
   const defined = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined));
   return json(
     200,
-    await modelCatalogPayloadAsync(keys, defined as typeof query, undefined, reviews),
+    await modelCatalogPayloadAsync(keys, defined as typeof query, undefined, reviews, feed),
   );
 }
 

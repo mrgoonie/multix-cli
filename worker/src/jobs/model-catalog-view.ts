@@ -4,7 +4,11 @@
  * per configuration with source and check date, and configuration-aware
  * comparisons come from the same runtime-neutral code the CLI runs
  * (src/catalog). The models and show views add OpenRouter's price where an
- * offering's own price is unknown (`openrouter_fallback`, display only). Readiness reflects the caller's saved keys, never values.
+ * offering's own price is unknown (`openrouter_fallback`, display only).
+ * Readiness reflects the caller's saved keys, never values.
+ *
+ * The quotes and quote_changes views, and `external_quotes` in show, are
+ * third-party prices (src/catalog/feeds): display only, with their credit.
  *
  * Server-only views (SERVER_VIEWS): `reviews` (team and public reviews and
  * notes of this server), `recommend` (the CLI's ranking with the shared
@@ -19,7 +23,16 @@ import {
   catalogQuery,
   catalogQueryWithFallback,
 } from "../../../src/catalog/catalog-query.js";
-import { ValidationError } from "../../../src/core/errors.js";
+import type { Offering } from "../../../src/catalog/catalog-types.js";
+import {
+  FEED_VIEWS,
+  type FeedQuery,
+  isFeedView,
+  offeringQuotes,
+  priceFeedQuery,
+} from "../../../src/catalog/feeds/price-feed-query.js";
+import type { PriceFeedDeps } from "../../../src/catalog/feeds/price-feed.js";
+import { ProviderError, ValidationError } from "../../../src/core/errors.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import {
   type RecommendQuery,
@@ -35,12 +48,13 @@ import { openRouterPrices } from "./openrouter-prices.js";
 import { liveReleaseLookup } from "./release-dates.js";
 
 export const SERVER_VIEWS = ["reviews", "recommend", "usage"] as const;
-export const MODEL_CATALOG_VIEWS = [...CATALOG_VIEWS, ...SERVER_VIEWS] as const;
+export const MODEL_CATALOG_VIEWS = [...CATALOG_VIEWS, ...FEED_VIEWS, ...SERVER_VIEWS] as const;
 export type ModelCatalogView = (typeof MODEL_CATALOG_VIEWS)[number];
 
 /** A model-catalog request: a shared catalogue query or one of the server views. */
 export type ModelCatalogQuery = Omit<CatalogQuery, "view"> &
   SharedViewQuery &
+  Omit<FeedQuery, "view"> &
   RecommendQuery & { view: ModelCatalogView; by?: string };
 
 export function modelCatalogPayload(
@@ -56,6 +70,7 @@ export async function modelCatalogPayloadAsync(
   query: ModelCatalogQuery,
   fetchFn?: typeof fetch,
   reviews?: ReviewsContext,
+  feed?: PriceFeedDeps,
 ): Promise<Record<string, unknown>> {
   const ready = (provider: string) => hasGroupKeys(provider, keys);
   switch (query.view) {
@@ -66,6 +81,11 @@ export async function modelCatalogPayloadAsync(
     case "usage":
       return usageView(query.by);
   }
+  if (isFeedView(query.view)) {
+    if (!feed)
+      throw new ProviderError("third-party price quotes are off on this server", "price feed");
+    return priceFeedQuery(query as FeedQuery, feed);
+  }
   if (!(CATALOG_VIEWS as readonly string[]).includes(query.view)) {
     throw new ValidationError(
       `Invalid view: ${query.view}. Valid: ${MODEL_CATALOG_VIEWS.join(", ")}`,
@@ -73,11 +93,16 @@ export async function modelCatalogPayloadAsync(
   }
   const releases = query.sort === "released" ? await liveReleaseLookup(fetchFn) : undefined;
   // models and show add OpenRouter's price where an offering's own price is unknown.
-  return catalogQueryWithFallback(
+  const payload = await catalogQueryWithFallback(
     query as CatalogQuery,
     ready,
     Object.keys(GROUP_KEYS),
     () => openRouterPrices(fetchFn),
     releases,
   );
+  if (query.view !== "show" || !feed) return payload;
+  return {
+    ...payload,
+    external_quotes: await offeringQuotes(payload.offering as Offering, feed),
+  };
 }

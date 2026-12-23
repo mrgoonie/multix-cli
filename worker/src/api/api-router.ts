@@ -70,6 +70,7 @@ import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
 import { serverDiscovery } from "../jobs/server-discovery.js";
+import { serverPriceFeed } from "../jobs/server-price-feed.js";
 import { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { type ReviewsContext, reviewsContextFor } from "../reviews/shared-review-service.js";
@@ -226,7 +227,12 @@ async function route(
 
   if (resource === "model-catalog" && !id) {
     if (method !== "GET") methodNotAllowed("GET");
-    return getModelCatalog(keys, url, reviewsFor(app, deps, caller, keys));
+    return getModelCatalog(
+      keys,
+      url,
+      reviewsFor(app, deps, caller, keys),
+      serverPriceFeed(app.env, app.fetch as typeof fetch),
+    );
   }
 
   if (resource === "model-discovery") {

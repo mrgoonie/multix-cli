@@ -20,6 +20,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { version } from "../../package.json";
 import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
+import type { PriceFeedDeps } from "../../src/catalog/feeds/price-feed.js";
 import { type Env, MAX_BODY_BYTES, csv } from "./config.js";
 import type { EventsContext } from "./events/events-methods.js";
 import { BodyTooLargeError, originAllowed, readBodyLimited } from "./http-guards.js";
@@ -46,6 +47,8 @@ export interface McpDeps {
   presets?: PresetStore;
   /** Provider discovery (absent = no multix_model_discovery tool). */
   discovery?: DiscoveryDeps;
+  /** Third-party price quotes (absent = turned off). */
+  priceFeed?: PriceFeedDeps;
 }
 
 /**
@@ -128,6 +131,7 @@ export async function handleMcpRequest(
     reviews: deps.reviews,
     presets: deps.presets,
     discovery: deps.discovery,
+    priceFeed: deps.priceFeed,
     era: "legacy",
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -177,6 +181,7 @@ async function handleModern(
         reviews: deps.reviews,
         presets: deps.presets,
         discovery: deps.discovery,
+        priceFeed: deps.priceFeed,
         era: "modern",
       }),
     { legacy: "reject", responseMode: "json", maxRequestBodySize: MAX_BODY_BYTES },

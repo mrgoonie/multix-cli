@@ -27,6 +27,7 @@ import {
   type Review,
   type ReviewScope,
 } from "../../catalog/catalog-types.js";
+import { offeringQuotes } from "../../catalog/feeds/price-feed-query.js";
 import {
   needsFallback,
   openRouterIndex,
@@ -55,6 +56,7 @@ import {
 import { ValidationError } from "../../core/errors.js";
 import { atlas3dCatalogCards } from "./atlas-3d-prices.js";
 import { registerDiscoveryCommands } from "./catalog-discovery-commands.js";
+import { localPriceFeed, printQuotes, registerQuoteCommands } from "./catalog-quotes-commands.js";
 import {
   addNote,
   locate,
@@ -297,7 +299,8 @@ function registerBrowse(catalog: Command): void {
       "--no-price-fallback",
       "Do not add OpenRouter's price when the offering's own price is unknown (no network read)",
     )
-    .action(async (ref: string, opts: { priceFallback?: boolean }) => {
+    .option("--no-quotes", "Do not add third-party price quotes (no network read)")
+    .action(async (ref: string, opts: { priceFallback?: boolean; quotes?: boolean }) => {
       const cards = /^atlas:|-to-3d$/i.test(ref)
         ? await liveCards({ task: /-to-3d$/i.test(ref) ? "3d" : undefined })
         : [];
@@ -313,9 +316,11 @@ function registerBrowse(catalog: Command): void {
       const reviews = store.reviews.filter((r) => r.offering === o.id);
       const notes = store.notes.filter((n) => n.offering === o.id);
       const ratings = summarizeReviews(reviews);
+      const quotes = opts.quotes === false ? undefined : await offeringQuotes(o, localPriceFeed());
       if (run.json) {
         return print({
           offering: { ...o, ready: groupReady(o.provider) },
+          ...(quotes ? { external_quotes: quotes } : {}),
           ...(openrouter ? { price_fallback: openrouter.source } : {}),
           provider: PROVIDER_INFO[o.provider] ?? null,
           usage,
@@ -326,6 +331,10 @@ function registerBrowse(catalog: Command): void {
         });
       }
       printOfferings([o]);
+      if (quotes?.quotes.length) {
+        console.log("  third-party quotes (not verified by multix, never used for budgets):");
+        printQuotes(quotes.quotes, quotes.feed, "    ");
+      }
       const info = PROVIDER_INFO[o.provider];
       if (info?.docs_url) console.log(`  docs: ${info.docs_url}`);
       console.log(
@@ -712,5 +721,6 @@ export function registerCatalogCommands(program: Command): void {
     );
   registerBrowse(catalog);
   registerDiscoveryCommands(catalog);
+  registerQuoteCommands(catalog);
   registerReviews(catalog);
 }
