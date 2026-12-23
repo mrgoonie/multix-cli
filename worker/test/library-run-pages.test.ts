@@ -273,4 +273,41 @@ describe("workflows", () => {
     expect([...specs.values()][0]?.argv).toContain("--prompt=blue 3");
     expect((await get(started.to)).html).toContain("gemini image-to-image");
   });
+
+  it("shows the price of a graph first, then each step of its run", async () => {
+    const registries = fakeRegistries();
+    const { a, add, get, post, call, specs, media } = await setup({ MULTIX_SKILLS: registries });
+    const steps = [
+      { ...manifest.steps[0], matrix: ["look"], options: { prompt: "{{matrix.look}}" } },
+      { ...manifest.steps[0], id: "copy", needs: ["blue"], options: { prompt: "again" } },
+    ];
+    const graph = { ...manifest, version: 2, matrix: { look: ["blue", "red"] }, steps };
+    await registries.getByName(a.userId).publish({
+      ownerId: a.userId,
+      visibility: "private",
+      files: skillFiles("studio", "Studio", { [WORKFLOW_FILE]: JSON.stringify(graph) }),
+    });
+    const key = await a.key(["workflows", "workflows:authorize"]);
+    const { revision, digest } = (await call(`/workflows?uri=${encodeURIComponent(URI)}`, {}, key))
+      .body;
+    const allow = { uri: URI, revision, digest };
+    const cheap = { ...allow, max_cost_usd: 0.01, cost_policy: "estimate" };
+    await call("/workflow-authorizations", send("POST", cheap), key);
+    const fields: [string, string][] = [
+      ["workflow", URI],
+      ["w.photo", media(add("hero.png"))],
+    ];
+    const over = text((await post([...fields, ["intent", "price"]])).html);
+    expect(over).toMatch(/notice warn[^>]*>[^<]*0\.01/);
+    await call("/workflow-authorizations", send("POST", allow), key);
+    const priced = (await post([...fields, ["intent", "price"]])).html;
+    expect(priced).toMatch(/Expected price: \$/);
+    expect(priced).not.toContain('name="max_cost_usd"');
+    expect(specs.size).toBe(0);
+
+    const started = await post([...fields, ["intent", "run"]]);
+    const { html } = await get(started.to);
+    expect(html).toContain("blue.1");
+    expect(html).toContain("gemini image-to-image, gemini, red");
+  });
 });

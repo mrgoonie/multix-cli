@@ -1,7 +1,7 @@
 ---
 name: multix
 description: AI multimodal CLI (multix) — generate and edit images, generate, edit and extend video, text-to-speech, speech-to-text, voice cloning, music and sound effects, multi-character dialogue audio, 3D models, media analysis and document-to-Markdown conversion, ffmpeg/ImageMagick media optimization, offline media QA receipts, and self-update. Use when the user wants to create, edit, or transform images/video/audio/3D/documents from a CLI or the multix remote MCP server, or mentions any of OpenAI, Codex image driver, Gemini, Nano Banana, Gemini Omni, Veo, Lyria, OpenRouter, MiniMax, Hailuo, Leonardo, BytePlus, Seedream, Seedance, Hyper3D, Kling, Flux, Cloudflare Workers AI, AI Gateway, fal.ai, Atlas Cloud, Replicate, Runway, Gen-4.5, HeyGen, avatar video, lipsync, dubbing, Sume, TopView, ToAPIs, WaveSpeedAI, IteraCompute, Meta, Muse, product marketing video, product avatar, product photos, ElevenLabs, Fish Audio, Drama 3, i2i, i2v, text-to-video, TTS, STT, transcription, updating multix, or batch media optimization.
-version: 1.37.0-beta.11 # x-release-please-version
+version: 1.37.0-beta.13 # x-release-please-version
 license: MIT
 metadata:
   tasks: any
@@ -364,8 +364,10 @@ container. `multix_skills` (search/get/read) serves the server's own skills
 A team skill reaches another account only after `grant` (owner) and
 `add_shared` (grantee). It never runs a skill. MCP requests are capped at
 64 KiB; upload larger files with REST `PUT /api/v1/skills/{skill}/draft`.
-`multix_workflow` runs a skill's `multix.workflow.json` (fixed CLI steps):
-`describe` (uri) → `run` (uri, inputs) → poll `status` (run_id) until
+`multix_workflow` runs a skill's `multix.workflow.json` (fixed CLI steps; CLI:
+`multix workflow describe|plan|run|status|record|cancel|list`): `describe` (uri) →
+`plan` (uri, inputs: every step and the whole price, starts nothing; show it to the
+user) → `run` (uri, inputs, an `idempotency_key`) → poll `status` (run_id) until
 `succeeded`, `failed` or `canceled` (a run advances only when read, and a
 running run not updated for 24 hours, i.e. not advanced to a new step or job,
 expires); `cancel`,
@@ -373,7 +375,20 @@ expires); `cancel`,
 digest, given only over REST (`POST /api/v1/workflow-authorizations`, with an
 API key that has the `workflows:authorize` scope); on
 `NOT_AUTHORIZED`, show the user the steps from `describe` and ask them to
-authorize. Never try to authorize it yourself.
+authorize. Never try to authorize it yourself, over MCP, REST or the CLI.
+For dependent paid steps write version 2, a graph whose independent steps run at the
+same time (guide: https://multix.zuey.me/guides/workflows/):
+`{"version": 2, "inputs": {"subject": {"type": "string", "required": true}},
+"matrix": {"ratio": ["16:9", "9:16"]}, "concurrency": 2, "steps": [
+{"id": "still", "command": "gemini generate", "matrix": ["ratio"], "options":
+{"prompt": "{{inputs.subject}}", "aspect-ratio": "{{matrix.ratio}}"}},
+{"id": "clip", "command": "openrouter image-to-video", "matrix": ["ratio"],
+"options": {"model": "meta/muse-video-2", "prompt": "waves"},
+"inputs": {"ref-image": "{{steps.still.image[0]}}"}}]}`. `on_failure: "continue"`
+lets steps that do not need a failed one go on. A step in `unresolved_steps` may
+have cost money: tell the user and check its job; never run it again unasked. Set
+`reuse: true` only when the user is fine with an equal earlier result. `record`
+returns what a run did.
 1. `multix_catalog` lists groups and whether the user saved keys
    (`has_keys`); `multix_catalog {"group": "gemini"}` shows each command's
    options and which ones take files.

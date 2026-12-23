@@ -171,8 +171,9 @@ outcome is unknown.
   only when the key also has the `usage` scope.
 - Fallback happens only while the call waits (`wait_seconds`). If the job is
   still running when the call returns, nothing starts another attempt later.
-- Skill workflows do not use routing: a step always runs the command you
-  authorized.
+- A step of a [version 2 workflow](/guides/workflows/#let-a-step-choose-a-provider)
+  may name a route. It picks only among the providers in the workflow you
+  authorized, within its cost cap. Every other step runs exactly its command.
 
 ### Enable fallback on a server
 

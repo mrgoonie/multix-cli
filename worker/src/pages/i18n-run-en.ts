@@ -77,6 +77,10 @@ export const RUN_EN = {
   resultsHelp: "New files also appear in your library.",
   steps: "Steps",
   stepPending: "Not started",
+  stepSkipped: "Left out, because an earlier step did not finish",
+  stepUnclear: "It is not clear yet whether this step cost money. Check it before you run it again",
+  stepReused: "Earlier result used, at no new cost",
+  partial: "Some steps finished. Their files are kept.",
   /** Texts of the page's script. */
   script: {
     loadFailed: "Could not load your files. Try again",

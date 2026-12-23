@@ -37,7 +37,7 @@ does not change how `multix` behaves on your machine.
 | `multix_rerun` | [Make a library file again](/guides/media-library/#make-a-file-again) as a new version, with your changes. `preview: true` returns the request, its price and what is missing, and starts nothing. Listed when the server has both jobs and a library. |
 | `multix_skills` | Read-only access to the [skills catalogue](#skills): `search` for a skill, `get` its entry, `read` one of its text files. |
 | `multix_skills_manage` | [Author your own skills](#author-your-own-skills): drafts, publishing, revisions, settings and team sharing. It never runs a skill. |
-| `multix_workflow` | [Skill workflows](#skill-workflows): `describe`, `run`, `status`, `cancel` and `list` runs of a skill's `multix.workflow.json`. It cannot authorize a workflow. |
+| `multix_workflow` | [Skill workflows](#skill-workflows): `describe`, `plan`, `run`, `status`, `record`, `cancel` and `list` runs of a skill's `multix.workflow.json`. It cannot authorize a workflow. |
 
 `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_route`, `multix_skills` and `multix_presets` are always listed. `multix_run`,
 `multix_route_run`, `multix_job_status` and `multix_job_cancel` appear only when the Worker has its job bindings
@@ -831,6 +831,11 @@ fixed list of multix CLI steps with typed inputs. `multix_workflow` and the
 REST routes under [`/api/v1/workflow-*`](/guides/rest-api/#workflows) run it
 for your account. Built-in skills have no workflow.
 
+Below is version 1, a list whose steps run one after the other. Version 2 is a
+graph whose independent steps run at the same time; the
+[Workflows guide](/guides/workflows/) explains it. Authorizations and the tool are
+the same for both.
+
 ```json
 {
   "version": 1,
@@ -844,7 +849,8 @@ for your account. Built-in skills have no workflow.
 }
 ```
 
-- `version` is `1`; `description` is optional.
+- `version` is `1` (or `2` for a [graph](/guides/workflows/)); `description` is
+  optional.
 - `inputs` (at most 20) have a `type` (`string`, `integer`, `number`,
   `boolean` or `url`) and optional `description`, `required`, `default`,
   `enum` (string, integer and number), `min` and `max` (integer and number),
@@ -879,11 +885,21 @@ authorization is your own, not the owner's.
 
 - `describe` (`uri`): the steps, inputs, revision and digest, and whether you
   authorized them; when you have not, the REST request that would.
-- `run` (`uri`, `inputs`): start a run and its first step.
+- `plan` (`uri`, `inputs`, `max_cost_usd`, `cost_policy`): a dry run that starts
+  and records nothing: every step with its command, provider, model, settings and
+  price (proven, estimated or unknown), the total, and whether it would start.
+- `run` (`uri`, `inputs`, `idempotency_key`, `reuse`): start a run and the steps
+  that wait for nothing. Repeating a call with the same key and inputs returns the
+  first run (`replayed: true`). `reuse` (version 2) uses equal earlier results
+  instead of paying again.
 - `status` (`run_id`): a run advances when it is read: the reader collects the
-  finished step's outputs and starts the next step. Poll until `succeeded`,
-  `failed` or `canceled`. A step waiting for a free job slot stays `pending`.
-- `cancel` (`run_id`): stop the run and its current job.
+  finished step's outputs and starts the steps that waited for them. Poll until
+  `succeeded`, `failed` or `canceled`. A step waiting for a free job slot stays
+  `pending`. `unresolved_steps` (version 2) names steps that may have cost money
+  [without a clear answer](/guides/workflows/#unclear-charges).
+- `record` (`run_id`): what was run, for keeping: digest, models, hashes, receipts,
+  costs and which step read what. No keys and no signed links.
+- `cancel` (`run_id`): stop the run and its jobs.
 - `list`: your runs and authorizations.
 
 Each step is a normal `multix_run` job with your saved keys and the same
@@ -894,9 +910,8 @@ at most 5 active runs (`busy` otherwise) and 50 stored runs; the oldest
 finished ones are dropped first. A running run that has not been updated for
 24 hours expires (a run is updated when it advances, that is when a read
 collects a finished step or starts the next job; a read that only finds the
-current job still running does not count): when your runs are listed or a new
-run starts,
-it fails with an `expired: …` error, its current job is canceled and its active
+current job still running does not count): when it is read, your runs are listed
+or a new run starts, it fails with an `expired: …` error, its current job is canceled and its active
 slot is free again. An expired run is not resumed; start it again. Tool errors start with `INVALID_INPUT`,
 `NOT_FOUND`, `NOT_AUTHORIZED`, `CONFLICT`, `busy` or `UNAVAILABLE`.
 

@@ -41,6 +41,7 @@ import { registerMediaCommands } from "./media/index.js";
 import { registerSceneCommands } from "./scene/index.js";
 import { registerSpeechCommands } from "./speech/index.js";
 import { registerUpdateCommand } from "./update.js";
+import { registerWorkflowCommands } from "./workflow/index.js";
 
 export function registerCommands(program: Command): void {
   // First: the agent runtime's pre-action (cost pre-flight, history) must see the preset's model.
@@ -79,6 +80,7 @@ export function registerCommands(program: Command): void {
   registerGuideCommand(program);
   registerSkillsCommand(program);
   registerLibraryCommands(program);
+  registerWorkflowCommands(program);
   registerHistoryCommands(program);
   registerCatalogCommands(program);
 }

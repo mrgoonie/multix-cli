@@ -45,10 +45,10 @@ export interface HistoryEntry {
   /** The one scene a `scene render` run worked on; absent when it covered several. */
   scene?: string;
   provider_ids?: string[];
-  /** Set on the runs of `multix generate --route`: runs of one request share the id. */
-  routed?: { id: string; attempt: number };
   /** Library files the run read, with the version each reference named. */
   media_inputs?: RunMediaInput[];
+  /** Set on the runs of `multix generate --route`: runs of one request share the id. */
+  routed?: { id: string; attempt: number };
   /** Reconciled cost receipt (multix.cost/v1); absent on entries before it existed. */
   cost?: CostReceipt;
 }

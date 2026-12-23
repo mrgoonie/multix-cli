@@ -11,6 +11,7 @@ import { catalogPayload } from "../jobs/catalog-view.js";
 import { CLI_CATALOG, normaliseCommand } from "../jobs/cli-catalog.js";
 import { mediaInputsOf } from "../library/media-actions.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
+import { ROUTE_STEP } from "../skills/workflow-graph.js";
 import type { WorkflowInput, WorkflowStep } from "../skills/workflow-manifest.js";
 
 export interface RunField {
@@ -173,6 +174,12 @@ export function commandBody(
 /** What a `url` input takes: what every command it is handed to takes. */
 function kindsOfInput(name: string, steps: readonly WorkflowStep[]): MediaKind[] | undefined {
   const uses = new RegExp(`\\{\\{\\s*inputs\\.${name}\\s*\\}\\}`);
+  // A route takes addresses only, so an input it reads takes no library file.
+  const routed = steps.some(
+    ({ command, inputs }) =>
+      command === ROUTE_STEP && Object.values(inputs ?? {}).some((v) => uses.test(String(v))),
+  );
+  if (routed) return undefined;
   const found = steps.flatMap(({ command, options, inputs }) =>
     Object.entries({ ...options, ...inputs })
       .filter(([, value]) => [value].flat().some((v) => typeof v === "string" && uses.test(v)))

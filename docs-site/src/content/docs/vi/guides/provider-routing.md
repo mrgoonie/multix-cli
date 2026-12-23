@@ -173,8 +173,9 @@ gửi lại một request chưa rõ kết quả.
   có scope `usage`.
 - Fallback chỉ diễn ra trong lúc lệnh gọi đang chờ (`wait_seconds`). Nếu job vẫn
   chạy khi lệnh gọi trả về, không có gì tự khởi chạy lần thử khác sau đó.
-- Workflow của skill không dùng định tuyến: mỗi bước luôn chạy đúng lệnh bạn đã
-  cấp quyền.
+- Một bước của [workflow phiên bản 2](/vi/guides/workflows/#để-một-bước-tự-chọn-provider)
+  có thể nêu một route. Nó chỉ chọn trong số provider có trong workflow bạn đã cấp
+  quyền, trong giới hạn chi phí của workflow. Các bước khác luôn chạy đúng lệnh.
 
 ### Bật fallback trên server
 

@@ -112,7 +112,7 @@ async function formFor(r: RunPage, { target, values, maxCost, reuse }: Given) {
       title: flow.skill,
       description: flow.description ?? "",
       fields: workflowFields(flow.inputs, flow.steps),
-      priced: false,
+      priced: true,
       hasKeys: true,
       available: jobsOf(r) !== undefined,
     };
@@ -193,6 +193,7 @@ async function workflowState(r: RunPage, runId: string): Promise<StateView> {
     stdout: "",
     ...(run.error ? { error: run.error } : {}),
     steps: run.steps,
+    ...("result" in run ? { partial: run.result?.partial } : {}),
   };
 }
 
@@ -282,7 +283,14 @@ export async function handleRunPost(
     if (!found) throw new LibraryError("bad_request", "There is no such command on this server");
     if (found.flow) {
       const { uri, inputs } = found.flow;
-      const run = await workflowsOf(r).start(uri, workflowInputs(inputs, given.values));
+      const values = workflowInputs(inputs, given.values);
+      if (intent === "price") {
+        const { cost, refused } = await workflowsOf(r).plan(uri, values);
+        const price = { low: cost.expected_usd, high: cost.high_usd };
+        const page = refused ? { ...r.page, notice: { warning: refused.message } } : r.page;
+        return show({ ...r, page }, runFormPage(page, { ...found.view, price }));
+      }
+      const run = await workflowsOf(r).start(uri, values);
       await logRun(r, "library.workflow_started", run.run_id);
       return redirect(`${WORKFLOW_RUN_PATH}/${run.run_id}`);
     }
