@@ -26,6 +26,14 @@ const run = (
   opts: Pick<Options, "cwd" | "env" | "extendEnv" | "input" | "timeout"> = {},
 ) => execa("node", [CLI, ...args], { reject: false, timeout: SPAWN_TIMEOUT - 1_000, ...opts });
 
+/** A fake key and no network: the request itself fails, after the input was read. */
+const offlineEnv = (tmp: string): NodeJS.ProcessEnv => ({
+  ...isolatedEnv(tmp),
+  GEMINI_API_KEY: "test-key-not-real",
+  NODE_OPTIONS: `--import=${pathToFileURL(path.resolve(__dirname, "fixtures/no-network.mjs")).href}`,
+  NET_LOG: path.join(tmp, "net.log"),
+});
+
 /** stdin temp dirs the CLI left (or is holding) inside `dir`. */
 const stdinDirs = (dir: string) => fs.readdirSync(dir).filter((d) => d.startsWith("multix-stdin-"));
 
@@ -393,13 +401,11 @@ describe("gemini --files - (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
         input: "piped notes for analysis",
         cwd: tmp,
         extendEnv: false,
-        env: isolatedEnv(tmp),
+        env: offlineEnv(tmp),
       });
       const out = result.stdout + result.stderr;
-      // No key is configured, so the request fails after stdin was materialized.
       expect(result.exitCode).toBe(1);
       expect(out).toContain("Failed: <stdin>");
-      expect(out).toContain("GEMINI_API_KEY is not set");
       expect(out).not.toContain("piped notes");
       expect(stdinDirs(tmp)).toEqual([]);
     } finally {
@@ -443,13 +449,11 @@ describe("doc convert --input - (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
         input: "piped notes for conversion",
         cwd: tmp,
         extendEnv: false,
-        env: isolatedEnv(tmp),
+        env: offlineEnv(tmp),
       });
       const out = result.stdout + result.stderr;
-      // No key is configured: the run fails on the first attempt, with no retry backoff.
       expect(result.exitCode).toBe(1);
       expect(out).toContain("Failed: <stdin>");
-      expect(out).toContain("GEMINI_API_KEY is not set");
       expect(out).not.toContain("piped notes");
       expect(stdinDirs(tmp)).toEqual([]);
       // MULTIX_OUTPUT_DIR is pinned to the test dir, never the user's own.

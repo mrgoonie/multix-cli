@@ -5,9 +5,9 @@
 
 import { escapeHtml } from "../http-responses.js";
 import type {
+  BalanceView,
   BudgetStatus,
   IngestionStatus,
-  ProviderBalance,
   UsageSummary,
 } from "../usage/usage-types.js";
 import type { UsageMessages } from "./i18n-usage-en.js";
@@ -20,7 +20,7 @@ import { type UsagePageContext, dataTable, hidden, usageShell } from "./usage-sh
 export interface OverviewView {
   summary: UsageSummary;
   budgets: BudgetStatus[];
-  balances: ProviderBalance[];
+  balances: BalanceView[];
   ingestion: IngestionStatus;
 }
 
@@ -53,11 +53,26 @@ function balancesCard(view: OverviewView, csrf: string, t: UsageMessages): strin
   const rows = view.balances
     .map((b) => {
       const unit = b.unit ?? (b.kind === "cash" ? "USD" : "");
-      const amount = (n: number | null) =>
-        `<td class="num">${escapeHtml(
-          n === null ? "–" : unit === "USD" ? money(n) : `${count(n)}${unit ? ` ${unit}` : ""}`,
-        )}</td>`;
-      return `<tr><td>${escapeHtml(b.provider)}</td><td><span class="badge${b.status === "ok" ? " ok" : ""}">${escapeHtml(m.balanceStatus[b.status])}</span></td>${amount(b.remaining)}${amount(b.used)}${amount(b.limit)}<td>${escapeHtml(timeText(b.checkedAt))}</td><td class="wrap" lang="en"><small class="muted">${escapeHtml(b.detail ?? "")}</small></td></tr>`;
+      const text = (n: number | null) =>
+        n === null ? "–" : unit === "USD" ? money(n) : `${count(n)}${unit ? ` ${unit}` : ""}`;
+      const amount = (n: number | null) => `<td class="num">${escapeHtml(text(n))}</td>`;
+      const r = b.reconciliation;
+      const compared = r
+        ? [
+            r.recorded === null
+              ? m.balanceSpentOnly(text(r.spent))
+              : m.balanceCompared(text(r.spent), text(r.recorded)),
+            ...(r.unknownRuns > 0 ? [t.budgets.unknownRuns(count(r.unknownRuns))] : []),
+          ].join(" · ")
+        : "";
+      const unattributed = `<td class="num">${escapeHtml(text(r?.unattributed ?? null))}${
+        compared ? `<br><small class="muted">${escapeHtml(compared)}</small>` : ""
+      }</td>`;
+      const failedAt =
+        b.observedAt !== null && b.observedAt !== b.checkedAt
+          ? ` ${escapeHtml(m.balanceCheckedAt(timeText(b.checkedAt)))}`
+          : "";
+      return `<tr><td>${escapeHtml(b.provider)}</td><td><span class="badge${b.status === "ok" ? " ok" : ""}">${escapeHtml(m.balanceStatus[b.status])}</span></td>${amount(b.remaining)}${amount(b.used)}${amount(b.limit)}<td>${escapeHtml(b.observedAt === null ? "–" : timeText(b.observedAt))}</td>${unattributed}<td class="wrap"><small class="muted"><span lang="en">${escapeHtml(b.detail ?? "")}</span>${failedAt}</small></td></tr>`;
     })
     .join("");
   const table = rows
@@ -69,7 +84,8 @@ function balancesCard(view: OverviewView, csrf: string, t: UsageMessages): strin
           { num: c.remaining },
           { num: c.used },
           { num: c.limit },
-          c.checked,
+          c.asOf,
+          { num: c.unattributed },
           c.detail,
         ],
         rows,

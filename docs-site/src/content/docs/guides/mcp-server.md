@@ -67,7 +67,8 @@ JSON:
 - `wait_seconds`: how long the call waits for the job, counted from the
   call, so starting the container is included (0–40, default 25).
 - `estimate`: `true` prices the run like the CLI's `--estimate` and returns
-  `{ estimate_only, command, estimate, budget? }` without starting a job.
+  `{ estimate_only, command, estimate, budget? }` without starting a job. A
+  duration, length or resolution the server fills in is part of the price.
 - `max_cost_usd`: a number ≥ 0. The job does not start unless the cost fits,
   under the same rules as the CLI's `--max-cost`; a refusal comes back as a
   tool error. A run the caps cannot bound needs it when the server runs such
