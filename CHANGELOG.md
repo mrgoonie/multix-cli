@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.13](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.12...v1.37.0-beta.13) (2026-12-23)
+
+
+### Added
+
+* **worker:** run skill workflows as a graph of steps ([1f30e22](https://github.com/mrgoonie/multix-cli/commit/1f30e227afc1c220666e832285cd193abe3175c0))
+
+
+### Fixed
+
+* **worker:** keep the favicon out of the pages that take their colours from the tokens ([dabbe99](https://github.com/mrgoonie/multix-cli/commit/dabbe99dee0e22cb3cb64fb3b25b11a935e678b6))
+* **worker:** refuse a workflow key whose run is gone, start nothing after a stop, and store graphs without copies ([abf5d9f](https://github.com/mrgoonie/multix-cli/commit/abf5d9f8aebb7eec29d1a6f330e6ac49990c44a2))
+
+## [1.37.0-beta.12](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.11...v1.37.0-beta.12) (2026-12-23)
+
+
+### Added
+
+* **library:** show how files were made, make them again and reuse results ([bfc4ae2](https://github.com/mrgoonie/multix-cli/commit/bfc4ae22d2a24d76047ffc3e8afca7ce720c89cd))
+
+
+### Fixed
+
+* **catalog:** keep a server job's cost when this machine read a lower one ([b28691f](https://github.com/mrgoonie/multix-cli/commit/b28691f4b07385ac23fc766b8c735f8f39293428))
+* **library:** ask for the model when a rerun would run another one than the server picked before ([d5983d1](https://github.com/mrgoonie/multix-cli/commit/d5983d1269aa252b6ec89412157c26382c131d2d))
+* **usage:** bound imported costs and keep job costs in the usage view ([6bc3ef3](https://github.com/mrgoonie/multix-cli/commit/6bc3ef3189890f697aeb44a2d82dd2d91b0c1bc0))
+
 ## [1.37.0-beta.11](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.10...v1.37.0-beta.11) (2026-12-23)
 
 

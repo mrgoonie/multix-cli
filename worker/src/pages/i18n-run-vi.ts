@@ -77,6 +77,10 @@ export const RUN_VI: RunMessages = {
   resultsHelp: "File mới cũng xuất hiện trong thư viện của bạn.",
   steps: "Các bước",
   stepPending: "Chưa bắt đầu",
+  stepSkipped: "Bỏ qua vì một bước trước đó chưa hoàn tất",
+  stepUnclear: "Chưa rõ bước này có tốn tiền hay không. Hãy kiểm tra trước khi chạy lại",
+  stepReused: "Dùng lại kết quả cũ, không tốn thêm chi phí",
+  partial: "Một số bước đã xong. File của các bước đó vẫn được giữ.",
   script: {
     loadFailed: "Không tải được file của bạn. Hãy thử lại",
     uploading: "Đang thêm file\u2026",

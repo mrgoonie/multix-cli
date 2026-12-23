@@ -392,6 +392,14 @@ Chỉ làm khi người dùng yêu cầu chia sẻ file đó: nói rõ ai xem đ
 rằng file vốn đã công khai ở địa chỉ của bucket, nên thu hồi liên kết không lấy lại
 được. Không bao giờ đặt mật khẩu vào đối số: dùng `--password-file`.
 
+Khi nhiều bước trả phí phụ thuộc nhau, hãy dùng
+[workflow](/vi/guides/workflows/) trên server thay vì một chuỗi lệnh:
+`multix workflow plan <skill> --input name=value` cho xem từng bước và giá của cả
+lần chạy mà không khởi động gì. Hãy đưa kế hoạch cho người dùng và để họ cấp quyền
+cho đúng revision và digest; đừng cấp quyền thay họ. Sau `multix workflow run`, bước
+nằm trong `unresolved_steps` có thể đã tốn tiền: báo cho người dùng và kiểm tra job
+của nó trước khi chạy lại bất cứ thứ gì.
+
 `multix catalog usage` nhóm cùng ledger này theo offering, provider, model, task
 hoặc lệnh, còn `multix catalog compare` báo giá đúng một request trên nhiều
 offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).

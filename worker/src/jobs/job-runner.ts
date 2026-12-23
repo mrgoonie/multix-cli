@@ -17,7 +17,7 @@ import type { ProviderKeys } from "../provider-secret-names.js";
 import { NON_SECRET_NAMES } from "../provider-secret-names.js";
 import { logEvent } from "../redaction.js";
 import type { AccountUsageStub } from "../usage/account-usage.js";
-import type { UsageSource } from "../usage/usage-types.js";
+import type { BeginInput, UsageSource } from "../usage/usage-types.js";
 import {
   type AcquireResult,
   type JobCaps,
@@ -82,7 +82,15 @@ export interface JobToolsContext {
 }
 
 /** Thrown when the account or the server already runs as many jobs as allowed. */
-export class JobCapacityError extends ValidationError {}
+export class JobCapacityError extends ValidationError {
+  constructor(
+    message: string,
+    /** The job id stands for a job that was refused, so another try needs another id. */
+    readonly idUsed = false,
+  ) {
+    super(message);
+  }
+}
 
 /** Thrown when a blocking budget refuses the job; nothing was started. */
 export class BudgetBlockedError extends ValidationError {}
@@ -103,7 +111,27 @@ export interface RunMeta {
   rerun?: RunRegistration["rerun"];
   /** Why a run that could have used an earlier result does not. */
   reuse?: ReuseMiss;
+  /**
+   * The price of the job was held before (`plan`). When it finds no free slot,
+   * the hold waits for its next try, under this id if the server used up the first.
+   */
+  planned?: { retryId: string };
+  /** Outputs of other runs the job reads where the library cannot see them, such as in a JSON body. */
+  madeFrom?: { input: string; runId: string; name: string }[];
 }
+
+/** A job a workflow run will start later, as budgets need it. */
+export interface PlannedJob {
+  jobId: string;
+  prepared: PreparedRun;
+}
+
+/** What the budgets of the account say about a list of planned jobs. */
+export type PlanAnswer =
+  | { state: "held"; reservedUsd: number | null }
+  | { state: "refused"; message: string }
+  /** No ledger, or it did not answer and no budget of the account can block. */
+  | { state: "unchecked" };
 
 /** The `--model` value of a prepared argv, if any. */
 export function requestedModel(argv: readonly string[]): string | undefined {
@@ -238,7 +266,8 @@ export class JobRunner {
     }
     if (acquired !== "ok") {
       const message = quotaError(acquired, this.ctx.caps);
-      await this.releaseUsage(jobId, "NO_CAPACITY", message);
+      if (meta.planned) await this.postponeUsage(jobId, jobId, "NO_CAPACITY", message);
+      else await this.releaseUsage(jobId, "NO_CAPACITY", message);
       throw new JobCapacityError(message);
     }
     try {
@@ -273,8 +302,11 @@ export class JobRunner {
       throw error;
     }
     if (view.status === "failed" && view.error === SERVER_AT_CAPACITY_ERROR) {
-      await this.releaseUsage(jobId, "SERVER_BUSY", SERVER_AT_CAPACITY_ERROR);
-      throw new JobCapacityError(SERVER_AT_CAPACITY_ERROR);
+      const { planned } = meta;
+      if (planned) {
+        await this.postponeUsage(jobId, planned.retryId, "SERVER_BUSY", SERVER_AT_CAPACITY_ERROR);
+      } else await this.releaseUsage(jobId, "SERVER_BUSY", SERVER_AT_CAPACITY_ERROR);
+      throw new JobCapacityError(SERVER_AT_CAPACITY_ERROR, true);
     }
     while (!isTerminal(view.status) && this.now() < deadline) {
       await this.sleep(Math.min(POLL_INTERVAL_MS, deadline - this.now()));
@@ -287,10 +319,43 @@ export class JobRunner {
   }
 
   async status(jobId: string): Promise<Record<string, unknown>> {
+    return (await this.inspect(jobId)).payload;
+  }
+
+  /** The state of a job, as callers see it and as the job reported it. */
+  async inspect(jobId: string): Promise<{ payload: Record<string, unknown>; view: JobView }> {
     await this.assertOwned(jobId);
     const view = await this.ctx.backend.status(jobId);
     if (!view) throw new JobNotFoundError();
-    return jobPayload(jobId, view, scrubList(this.ctx.keys, await this.ctx.r2Settings()));
+    const secrets = scrubList(this.ctx.keys, await this.ctx.r2Settings());
+    return { payload: jobPayload(jobId, view, secrets), view };
+  }
+
+  /**
+   * Hold the price of every job of a workflow run, or of none of them, before
+   * the first one starts; `preview` only asks. When the ledger cannot answer
+   * and a budget of the account blocks, nothing may start.
+   */
+  async plan(traceId: string, jobs: readonly PlannedJob[], preview = false): Promise<PlanAnswer> {
+    const { usage } = this.ctx;
+    if (!usage) return { state: "unchecked" };
+    try {
+      const result = await usage.holdPlan(
+        jobs.map(({ jobId, prepared }) => this.beginInput(jobId, prepared, { traceId })),
+        preview,
+      );
+      return result.ok
+        ? { state: "held", reservedUsd: result.reservedUsd }
+        : { state: "refused", message: result.message };
+    } catch (error) {
+      await this.assertUnblocked(traceId, error);
+      return { state: "unchecked" };
+    }
+  }
+
+  /** Give back what is still held for jobs of a workflow run; all of them by default. */
+  async unplan(traceId: string, jobIds?: string[]): Promise<void> {
+    await this.ctx.usage?.dropPlan(traceId, jobIds);
   }
 
   /**
@@ -324,31 +389,47 @@ export class JobRunner {
     if (!usage) return;
     let result: Awaited<ReturnType<AccountUsageStub["begin"]>>;
     try {
-      result = await usage.begin({
-        jobId,
-        source: this.ctx.source ?? "unknown",
-        clientId: this.ctx.clientId,
-        project: meta.project,
-        command: prepared.command,
-        provider: prepared.target?.provider ?? prepared.group,
-        modelRequested: prepared.target?.model ?? requestedModel(prepared.argv),
-        traceId: meta.traceId,
-        price: prepared.price,
-        startedAt: this.now(),
-      });
+      result = await usage.begin(this.beginInput(jobId, prepared, meta));
     } catch (error) {
-      logEvent("warn", "usage_begin_failed", {
-        job: jobId,
-        error: error instanceof Error ? error.name : "unknown",
-      });
-      if (!(await this.ctx.quota.blockingBudget(this.ctx.userId).catch(() => true))) return;
-      // The ledger may have recorded the job before its answer was lost.
-      await this.releaseUsage(jobId, "NOT_STARTED", "Budgets could not be checked");
-      throw new LedgerUnavailableError(
-        "The usage ledger is unavailable, so budgets cannot be checked; retry shortly",
-      );
+      try {
+        await this.assertUnblocked(jobId, error);
+      } catch (unavailable) {
+        // The ledger may have recorded the job before its answer was lost.
+        const reason = "Budgets could not be checked";
+        if (meta.planned) await this.postponeUsage(jobId, jobId, "NOT_STARTED", reason);
+        else await this.releaseUsage(jobId, "NOT_STARTED", reason);
+        throw unavailable;
+      }
+      return;
     }
     if (!result.ok) throw new BudgetBlockedError(result.message);
+  }
+
+  private beginInput(jobId: string, prepared: PreparedRun, meta: RunMeta): BeginInput {
+    return {
+      jobId,
+      source: this.ctx.source ?? "unknown",
+      clientId: this.ctx.clientId,
+      project: meta.project,
+      command: prepared.command,
+      provider: prepared.target?.provider ?? prepared.group,
+      modelRequested: prepared.target?.model ?? requestedModel(prepared.argv),
+      traceId: meta.traceId,
+      price: prepared.price,
+      startedAt: this.now(),
+    };
+  }
+
+  /** The ledger did not answer: go on only when no budget of the account can block a run. */
+  private async assertUnblocked(jobId: string, error: unknown): Promise<void> {
+    logEvent("warn", "usage_begin_failed", {
+      job: jobId,
+      error: error instanceof Error ? error.name : "unknown",
+    });
+    if (!(await this.ctx.quota.blockingBudget(this.ctx.userId).catch(() => true))) return;
+    throw new LedgerUnavailableError(
+      "The usage ledger is unavailable, so budgets cannot be checked; retry shortly",
+    );
   }
 
   /**
@@ -375,6 +456,13 @@ export class JobRunner {
         lineageInputs(prepared.request, upload.r2, userId),
         runFingerprint(userId, prepared),
       ]);
+      for (const { input, runId, name } of meta.madeFrom ?? []) {
+        const known = inputs.some(
+          (i) =>
+            (i.input === input && i.file) || (i.output?.runId === runId && i.output.name === name),
+        );
+        if (!known) inputs.push({ input, output: { runId, name } });
+      }
       const registered = library.registerJob({
         jobId,
         binding: await storageBindingOf(upload.r2),
@@ -419,6 +507,10 @@ export class JobRunner {
 
   private async releaseUsage(jobId: string, code: string, reason: string): Promise<void> {
     await this.ctx.usage?.release(jobId, code, reason).catch(() => undefined);
+  }
+
+  private async postponeUsage(jobId: string, next: string, code: string, reason: string) {
+    await this.ctx.usage?.postpone(jobId, next, code, reason).catch(() => undefined);
   }
 
   private async assertOwned(jobId: string): Promise<void> {

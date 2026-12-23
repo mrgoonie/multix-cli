@@ -50,6 +50,7 @@ const REFUSED: Outcome = {
 };
 
 const freeQuota: JobQuota = {
+  ...memoryClaims(),
   acquire: async () => "ok",
   release: async () => undefined,
   blockingBudget: async () => false,

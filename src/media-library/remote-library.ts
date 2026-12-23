@@ -11,6 +11,7 @@ import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 import { parseMediaReference } from "./media-reference.js";
 import { RemoteLineage } from "./remote-lineage.js";
 import { RemoteSharing } from "./remote-sharing.js";
+import { RemoteWorkflows } from "./remote-workflows.js";
 
 export interface LibraryAsset {
   id: string;
@@ -201,6 +202,8 @@ export class RemoteLibrary {
     (path, options) => this.call(path, options),
     (id, version) => this.filePath(id, version),
   );
+  /** Workflows of the account's skills, on the same server. */
+  readonly workflows = new RemoteWorkflows((path, options) => this.call(path, options));
 
   /** Public links. */
   readonly sharing = new RemoteSharing((path, options) => this.call(path, options));

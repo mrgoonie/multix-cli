@@ -426,11 +426,11 @@ export const VI: Messages = {
       `Tài khoản GitHub ${login} không có trong danh sách truy cập của server này.`,
   },
   usage: USAGE_VI,
-  routes: ROUTES_VI,
   library: LIBRARY_VI,
   run: RUN_VI,
   history: HISTORY_VI,
   share: SHARE_VI,
+  routes: ROUTES_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
