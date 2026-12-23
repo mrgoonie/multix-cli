@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.3](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.2...v1.37.0-beta.3) (2026-12-23)
+
+
+### Fixed
+
+* **byteplus:** match the ModelArk request shape for Seedance roles and structured settings ([c08ce97](https://github.com/mrgoonie/multix-cli/commit/c08ce970cafb0c2b2146fdeaf5fd541f6971d17c))
+
 ## [1.37.0-beta.2](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.1...v1.37.0-beta.2) (2026-12-23)
 
 
