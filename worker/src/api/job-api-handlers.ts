@@ -5,6 +5,7 @@
  */
 
 import { COST_POLICIES, type CostPolicy } from "../../../src/budget/command-cost.js";
+import { isFeedView } from "../../../src/catalog/feeds/price-feed-query.js";
 import type { Limits } from "../config.js";
 import { json } from "../http-responses.js";
 import { MODEL_ID_RE, catalogPayload } from "../jobs/catalog-view.js";
@@ -17,14 +18,13 @@ import {
 } from "../jobs/job-runner.js";
 import type { JobToolsContext } from "../jobs/job-runner.js";
 import { costPreflight } from "../jobs/job-tools.js";
-import { modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
+import { type CatalogSources, modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
 import { type RunRequest, prepareRun } from "../jobs/run-argv-builder.js";
 import { withPinnedMedia } from "../jobs/run-media.js";
 import { assertSpendGuard } from "../jobs/run-option-caps.js";
 import { type PresetStore, presetSummary, withPresetModel } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
-import { MAX_PAGE, type ReviewsContext } from "../reviews/shared-review-service.js";
-import type { AccountUsageStub } from "../usage/account-usage.js";
+import { MAX_PAGE } from "../reviews/shared-review-service.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 
 const GROUP_RE = /^[a-z0-9-]{1,40}$/;
@@ -79,8 +79,7 @@ function wholeParam(url: URL, name: string): number | undefined {
 export async function getModelCatalog(
   keys: ProviderKeys,
   url: URL,
-  reviews?: ReviewsContext,
-  usage?: AccountUsageStub,
+  sources: Omit<CatalogSources, "fetchFn"> = {},
 ): Promise<Response> {
   const p = url.searchParams;
   const text = (name: string, max: number) => {
@@ -108,19 +107,23 @@ export async function getModelCatalog(
     use_case: text("use_case", 120),
     scope: text("scope", 20),
     by: text("by", 20),
-    since: text("since", 40),
     mine: boolParam(url, "mine"),
     limit: numberParam(url, "limit", MAX_PAGE, true),
     offset: wholeParam(url, "offset"),
+    kind: text("kind", 20),
+    feed_model: text("feed_model", 120),
+    mode: text("mode", 40),
+    quality: text("quality", 40),
+    since: text("since", 40),
   };
+  if (isFeedView(query.view) && !sources.feed) {
+    throw new ApiError(503, "unavailable", "Third-party price quotes are off on this server");
+  }
   const defined = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined));
-  return json(
-    200,
-    await modelCatalogPayloadAsync(keys, defined as typeof query, undefined, reviews, usage),
-  );
+  return json(200, await modelCatalogPayloadAsync(keys, defined as typeof query, sources));
 }
 
-function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {
+export function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {
   if (!jobs) throw new ApiError(503, "unavailable", "Jobs are not available on this server");
   return jobs;
 }
@@ -210,7 +213,7 @@ function runRequest(body: Record<string, unknown>): {
 }
 
 /** 202 while the job runs, 200 once it reached a final state. */
-function jobResponse(payload: Record<string, unknown>): Response {
+export function jobResponse(payload: Record<string, unknown>): Response {
   const done = isTerminal(payload.status as JobStatus);
   const body = { ...payload };
   // The MCP payload points to the next tool; the REST client polls the job URL instead.

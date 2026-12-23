@@ -500,7 +500,7 @@ export async function recommendView(
   const offerings = buildOfferings().filter(
     (o) => (!q.provider || o.provider === q.provider) && (!q.family || o.family === q.family),
   );
-  const shared = context ? ratingsOf(await book(() => context.book.reviews())) : undefined;
+  const shared = await sharedRatings(context);
   const result = recommend({
     offerings,
     request,
@@ -522,4 +522,11 @@ export async function recommendView(
       rating: "not on the server: your private and project reviews stay on your machine",
     },
   });
+}
+
+/** Every team and public rating on this server; undefined without a review store. */
+export async function sharedRatings(
+  context: ReviewsContext | undefined,
+): Promise<ReturnType<typeof ratingsOf> | undefined> {
+  return context ? ratingsOf(await book(() => context.book.reviews())) : undefined;
 }

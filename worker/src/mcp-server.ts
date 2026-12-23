@@ -16,12 +16,15 @@
  * model (presets/). multix_library and multix_library_manage read and add to
  * the caller's media library (library/), where this server has one.
  * multix_model_discovery reads what providers list now
- * (jobs/server-discovery.ts).
+ * (jobs/server-discovery.ts). multix_route compares the providers that can
+ * serve one exact request and multix_route_run uses one the caller approved
+ * (jobs/route-tools.ts).
  */
 
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/validators/cf-worker";
 import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
+import type { PriceFeedDeps } from "../../src/catalog/feeds/price-feed.js";
 import { type ErrorInfo, classifyMessage } from "../../src/core/error-classify.js";
 import { BudgetError, MultixError } from "../../src/core/errors.js";
 import { type Env, limitsFrom, secretValues } from "./config.js";
@@ -29,6 +32,7 @@ import { type EventsContext, registerEventMethods } from "./events/events-method
 import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
+import { registerRouteTools } from "./jobs/route-tools.js";
 import { LibraryError, type LibraryErrorCode } from "./library/library-errors.js";
 import { type LibraryToolsContext, registerLibraryTools } from "./library/library-tools.js";
 import type { PresetStore } from "./presets/preset-store.js";
@@ -72,6 +76,8 @@ export interface ServerDeps {
   library?: LibraryToolsContext;
   /** Provider discovery; multix_model_discovery only when present. */
   discovery?: DiscoveryDeps;
+  /** Third-party price quotes of multix_model_catalog; absent = turned off. */
+  priceFeed?: PriceFeedDeps;
 }
 
 function ok(payload: Record<string, unknown>): CallToolResult {
@@ -198,6 +204,13 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
     deps.reviews,
     (tool, fields, body) => runTool(env, tool, fields, body),
     deps.presets,
+    deps.priceFeed,
+  );
+  registerRouteTools(
+    server,
+    { keys: env, limits, usage: deps.jobs?.usage, reviews: deps.reviews, now: deps.jobs?.now },
+    deps.jobs,
+    (tool, fields, body) => runTool(env, tool, fields, body),
   );
   if (deps.discovery) {
     registerDiscoveryTool(server, deps.discovery, (tool, fields, body) =>
