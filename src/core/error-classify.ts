@@ -268,6 +268,36 @@ export function classifyMessage(message: string): ErrorInfo {
   return build(codeFromText(message) ?? "UNKNOWN", message);
 }
 
+const SERVER_REFUSED = "The multix server refused the request: read the message";
+
+/** Hints for a refusal by a multix server, where no provider was involved. */
+const SERVER_HINTS: Partial<Record<ErrorCode, string>> = {
+  INVALID_KEY:
+    "The multix server did not accept its API key: check the saved key, or create a new one in its Dashboard.",
+  CONFIG_ERROR: `${SERVER_REFUSED} for the permission it needs, such as an API key scope or a workflow authorization. Only the account's owner can give it.`,
+  INVALID_INPUT: `${SERVER_REFUSED} and error.remote_code, then change the request; the same one is refused again.`,
+  BUDGET_EXCEEDED:
+    "Nothing was sent: a budget or cost cap on the multix server stops this run. Only the account's owner should raise it.",
+  BUDGET_UNPROVEN:
+    "Nothing was sent: the multix server cannot bound the cost of this run, so it does not fit a cost limit. Tell the account's owner before running it without one.",
+  BUDGET_REQUIRED:
+    "Nothing was sent: the multix server needs a cost limit for this run; agree on one with the account's owner.",
+  PROVIDER_UNAVAILABLE: "The multix server could not answer: retry later.",
+};
+
+/** Classify the refusal of a multix server: its status is not a provider's verdict. */
+function codeFromServer(status: number, body: string): ErrorCode {
+  if (status === 401) return "INVALID_KEY";
+  if (status === 402) return "BUDGET_EXCEEDED";
+  if (status === 403) return "CONFIG_ERROR";
+  if (status === 404) return "NOT_FOUND";
+  if (status === 408 || status === 504) return "TIMEOUT";
+  if (status === 429) return "RATE_LIMITED";
+  if (status >= 500) return "PROVIDER_UNAVAILABLE";
+  const reason = body.match(/"reason"\s*:\s*"(BUDGET_(?:EXCEEDED|UNPROVEN|REQUIRED))"/)?.[1];
+  return (reason as ErrorCode | undefined) ?? "INVALID_INPUT";
+}
+
 /** A failure already classified elsewhere (the attempt of a routed run), kept as it was. */
 export class ClassifiedError extends MultixError {
   constructor(public readonly info: ErrorInfo) {
@@ -280,12 +310,17 @@ export class ClassifiedError extends MultixError {
 export function classifyError(error: unknown): ErrorInfo {
   if (error instanceof ClassifiedError) return error.info;
   if (error instanceof HttpError) {
-    const code = codeFromHttp(error.status, error.snippet);
+    const { remoteCode } = error as { remoteCode?: unknown };
+    const fromServer = typeof remoteCode === "string";
+    const code = (fromServer ? codeFromServer : codeFromHttp)(error.status, error.snippet);
     const extra: Partial<ErrorInfo> = { http_status: error.status || undefined };
     if (error.retryAfterMs !== undefined)
       extra.retry_after_s = Math.ceil(error.retryAfterMs / 1000);
-    const { remoteCode } = error as { remoteCode?: unknown };
-    if (typeof remoteCode === "string") extra.remote_code = remoteCode;
+    if (fromServer) {
+      extra.remote_code = remoteCode;
+      const hint = SERVER_HINTS[code];
+      if (hint) extra.hint = hint;
+    }
     return build(code, error.message, extra);
   }
   if (error instanceof ResponseTooLargeError) return build("RESPONSE_TOO_LARGE", error.message);

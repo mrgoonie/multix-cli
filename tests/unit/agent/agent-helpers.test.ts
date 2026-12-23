@@ -44,6 +44,11 @@ describe("result envelope helpers", () => {
       "multix check",
       "multix models --task image --ready",
     ]);
+    // The account was refused by a multix server: no other model or provider helps.
+    const refused = { ...classifyMessage("FAL_KEY is not set"), remote_code: "forbidden" };
+    expect(nextForError({ ...refused, code: "CONFIG_ERROR" }, "library edit", "", "h_1")).toEqual(
+      [],
+    );
     expect(nextForError(classifyMessage("HTTP 503 down"), "fal image", "fal", "h_1")).toEqual([
       "multix rerun h_1",
     ]);

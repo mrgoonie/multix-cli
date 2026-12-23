@@ -384,7 +384,10 @@ them,
 `multix library upload <files...>` adds files, and
 `multix library sync on` sends the files of later runs there. Use either only when
 the user asks. When the server refuses a request, `error.remote_code` holds its own
-code, such as `storage_not_configured`.
+code, such as `storage_not_configured`. `error.code` then says what kind of refusal
+it was: `INVALID_KEY` (the server's API key), `CONFIG_ERROR` (a missing scope or
+workflow authorization), `BUDGET_EXCEEDED` (a budget or cost cap on the server) or
+`INVALID_INPUT`. Do not get around a missing permission or a budget: tell the user.
 
 `multix library shares create <file>` makes a public link that anyone can open. Do it
 only when the user asks to share that file: say who can see it and until when, and

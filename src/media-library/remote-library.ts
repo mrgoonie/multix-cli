@@ -5,8 +5,8 @@
  * MCP callers see.
  */
 
-import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
-import { type FetchLike, fetchJson } from "../core/fetch-json.js";
+import { HttpError, ProviderError } from "../core/errors.js";
+import { type FetchLike, SNIPPET_MAX, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
 import { RemoteAi, type SimilarFiles } from "./remote-ai.js";
@@ -201,7 +201,12 @@ function toLibraryError(error: unknown): unknown {
   } catch {
     // Not an answer of the library (a proxy page, a cut-off body).
   }
-  return error;
+  return new HttpError(
+    error.status,
+    error.snippet.slice(0, SNIPPET_MAX),
+    error.rawUrl,
+    error.retryAfterMs,
+  );
 }
 
 export class RemoteLibrary {
@@ -252,12 +257,16 @@ export class RemoteLibrary {
         body: options.body,
         timeoutMs: options.timeoutMs ?? 60_000,
         maxBytes: 16 * 1024 * 1024,
+        // Enough to parse any refusal, such as one that names every file it is about.
+        errorBodyMax: 64 * 1024,
         fetch: this.fetch,
       });
     } catch (error) {
       if (error instanceof HttpError && error.status === 401) {
-        throw new ConfigError(
+        throw new RemoteLibraryError(
+          "unauthorized",
           `${this.url} rejected MULTIX_API_KEY (invalid API key). Check it in the API keys card at ${this.url}/dashboard.`,
+          error,
         );
       }
       throw toLibraryError(error);

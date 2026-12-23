@@ -431,7 +431,9 @@ export function finalizeRun(input: FinalizeInput): number {
     ...suggestedCommands([...run.stdout, ...run.stderr], run.command, knownGroups),
     ...(rest && !info?.retryable ? [rest] : []),
   ].filter((cmd) => !(inFlight || run.delegated) || !cmd.startsWith("multix rerun "));
-  if (info?.code === "BUDGET_EXCEEDED" || info?.code === "BUDGET_UNPROVEN") {
+  const overLimit = info?.code === "BUDGET_EXCEEDED" || info?.code === "BUDGET_UNPROVEN";
+  // A budget on a multix server is not this command's --max-cost, so --estimate cannot help.
+  if (overLimit && !info?.remote_code) {
     next.unshift(
       `multix ${redactArgv(withoutCostLimit(run.argv)).map(shellQuote).join(" ")} --estimate`,
     );
