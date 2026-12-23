@@ -2,7 +2,8 @@
  * MCP tools of the media library, over the same service as /api/v1/library:
  * `multix_library` reads, `multix_library_manage` adds files and
  * `multix_library_organize` sorts and labels them (jobs/rerun-tool.ts makes
- * one again); share-tool.ts has `multix_library_share`. Failures carry
+ * one again); share-tool.ts has `multix_library_share` and trash-tool.ts
+ * `multix_library_trash`. Failures carry
  * the service's own error code (mcp-server.ts).
  */
 
@@ -25,6 +26,7 @@ import {
 import { MAX_LINEAGE_DEPTH } from "./lineage-reader.js";
 import { FILTER_FIELDS, NONE } from "./organise-input.js";
 import { registerShareTool } from "./share-tool.js";
+import { registerTrashTool } from "./trash-tool.js";
 
 export interface LibraryToolsContext {
   library: LibraryService;
@@ -75,6 +77,7 @@ export function registerLibraryTools(
 ): void {
   const { library, record } = context;
   registerShareTool(server, context, runTool);
+  registerTrashTool(server, context, runTool);
   const fileId = z.string().max(128).optional();
   const tagsField = z.array(z.string().max(60)).max(30).optional();
   server.registerTool(

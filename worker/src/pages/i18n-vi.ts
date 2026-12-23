@@ -183,6 +183,8 @@ export const VI: Messages = {
       "library:write": "thêm, gắn nhãn và sắp xếp tệp trong thư viện media",
       "library:share":
         "tạo và tắt liên kết công khai, cho phép bất kỳ ai mở tệp trong thư viện media của bạn",
+      "library:purge":
+        "xóa hẳn tệp trong thùng rác của thư viện khỏi bucket; đừng cấp cho khóa của agent",
     },
   },
   clients: {

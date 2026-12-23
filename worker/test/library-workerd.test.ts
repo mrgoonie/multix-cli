@@ -194,4 +194,34 @@ describe("media library on workerd", () => {
       backfill: { scanned: 3, added: 1, existing: 2, conflicts: 0 },
     });
   }, 60_000);
+
+  it("moves files to the trash, restores and deletes them with the same queries", async () => {
+    const library = (method: string, ...args: unknown[]) =>
+      call("library", "gh-1", method, ...args);
+    const { assets } = await library("list");
+    const ids = assets.map(({ id }: { id: string }) => id);
+    const active = { assetIds: [], traceIds: [] };
+    expect((await library("trashAssets", ids.slice(0, 1), false))[0]).toMatchObject({
+      problem: null,
+      references: { shares: [], running: false, versions: 1 },
+    });
+    expect((await library("trash", null, 10)).files).toHaveLength(1);
+    expect((await library("restoreAssets", ids.slice(0, 1)))[0].asset.id).toBe(ids[0]);
+    await library("setPolicy", "default", { draftDays: 1 });
+    expect(await library("policies")).toMatchObject([{ scope: "default", draftDays: 1 }]);
+    const bindingId = (await call("binding")).id;
+    const preview = await library("cleanup", { scope: null, bindingId, active, plan: null });
+    expect(preview).toMatchObject({ plan: null, files: [] });
+    expect(await library("duplicates", 1)).toMatchObject({ groups: [], more: false });
+    await library("startCheck", await call("binding"));
+    await until(async () => (await library("check")).run.state === "done", "the check");
+    expect(await library("check")).toMatchObject({ run: { existing: 3, missing: 0 }, total: 0 });
+
+    await library("trashAssets", ids.slice(0, 1), false);
+    const request = { ids: ids.slice(0, 1), skipWait: true, active };
+    const { plan } = await library("purge", { ...request, plan: null });
+    const done = await library("purge", { ...request, plan });
+    expect(done.files).toMatchObject([{ id: ids[0], state: "purged" }]);
+    expect((await library("stats")).assets).toBe(2);
+  }, 60_000);
 });

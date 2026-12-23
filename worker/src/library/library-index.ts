@@ -87,7 +87,8 @@ function searchText(
   return searchable(words.filter((w) => w !== null && w !== undefined).join(" "));
 }
 
-const CURSOR_RE = /^(\d{1,15})\.(med_[0-9a-f]{32})$/;
+/** `<time>.<id>`: the last file of a page. */
+export const CURSOR_RE = /^(\d{1,15})\.(med_[0-9a-f]{32})$/;
 
 /** True for a cursor this index can continue from. */
 export const isAssetCursor = (cursor: string): boolean => CURSOR_RE.test(cursor);
@@ -123,6 +124,12 @@ export class LibraryIndex {
       bindingId,
       key,
     )[0];
+  }
+
+  /** Whether the object at this place was deleted for good: a scan never adds it again. */
+  isPurged(bindingId: string, key: string): boolean {
+    const query = "SELECT 1 FROM purged_objects WHERE binding_id = ? AND object_key = ?";
+    return !this.versionOf(bindingId, key) && this.sql.exec(query, bindingId, key).length > 0;
   }
 
   /** What `record` would do, without writing (a dry run). */
@@ -364,6 +371,44 @@ export class LibraryIndex {
       version ?? null,
       id,
     );
+  }
+
+  /** Files that should be in a folder of a bucket, with keys after `after` up to `until` (null: all of them). */
+  filesBetween(bindingId: string, prefix: string, after: string | null, until: string | null) {
+    return this.sql
+      .exec<{
+        id: string;
+        version: number;
+        key: string;
+        bytes: number;
+        missing: number;
+        touched: number;
+      }>(
+        `SELECT v.asset_id AS id, v.version, v.object_key AS key, v.bytes,
+           v.missing_at IS NOT NULL AS missing, a.updated_at AS touched
+         FROM asset_versions v JOIN assets a ON a.id = v.asset_id
+         WHERE v.binding_id = ? AND v.object_key > ? AND v.object_key < ?
+           AND v.object_key <= ifnull(?, v.object_key)`,
+        bindingId,
+        after ?? prefix,
+        `${prefix}\u{10ffff}`,
+        until,
+      )
+      .map((row) => ({ ...row, missing: row.missing === 1 }));
+  }
+
+  /** The account's own folders of a bucket that hold files, by the name of the account's folder. */
+  foldersOf(bindingId: string, account: string): string[] {
+    return this.sql
+      .exec<{ folder: string }>(
+        `SELECT DISTINCT substr(object_key, 1, instr(object_key, ?) + ?) AS folder
+         FROM asset_versions WHERE binding_id = ? AND instr(object_key, ?) > 0 ORDER BY folder`,
+        `/${account}/`,
+        account.length,
+        bindingId,
+        `/${account}/`,
+      )
+      .map((row) => row.folder);
   }
 
   /** Somebody asked for the file: a use that is known from now on. */

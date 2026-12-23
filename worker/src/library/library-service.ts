@@ -12,6 +12,7 @@ import type { AppContext, AppDeps } from "../app-context.js";
 import { libraryIndexFor } from "../app-context.js";
 import { outputLinkMaxSecondsFrom } from "../config.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
+import { activeWorkflows } from "../skills/active-workflows.js";
 import { R2Client, R2RequestError } from "../storage/r2-client.js";
 import type { AccountLibraryStub } from "./account-library.js";
 import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
@@ -21,6 +22,7 @@ import { LibraryLineage } from "./library-lineage.js";
 import { LibraryOrganiser } from "./library-organiser.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
 import { LibrarySharing, type ShareLinks } from "./library-sharing.js";
+import { LibraryTrash } from "./library-trash.js";
 import {
   type Asset,
   type Backfill,
@@ -34,6 +36,7 @@ import { type FilterInput, parseFilter } from "./organise-input.js";
 import type { ByteRange } from "./preview-types.js";
 import { SHARE_PATH, newShareToken } from "./share-link.js";
 import { accountFolder, outputDirectories, storageBindingOf } from "./storage-binding.js";
+import type { ActiveWork } from "./trash-types.js";
 import {
   MAX_DIRECT_UPLOAD_BYTES,
   MAX_UPLOAD_BYTES,
@@ -63,6 +66,8 @@ export interface LibraryServiceDeps {
   keys?: ProviderKeys;
   /** Makes the public links of this account. */
   shareLinks: ShareLinks;
+  /** Library files that workflows of this account still use; throws when that cannot be told. */
+  activeWork(): Promise<ActiveWork>;
   now?: () => number;
 }
 
@@ -100,6 +105,8 @@ export class LibraryService {
   readonly lineage: LibraryLineage;
   /** Public links. */
   readonly sharing: LibrarySharing;
+  /** Trash, rules, cleanups, duplicates, missing files and deleting for good. */
+  readonly trash: LibraryTrash;
 
   constructor(private readonly deps: LibraryServiceDeps) {
     this.now = deps.now ?? Date.now;
@@ -109,9 +116,11 @@ export class LibraryService {
       () => this.storage(),
       (id, version) => this.find(id, version),
     );
+    const access = { connected: () => this.storage(), required: () => this.requireStorage() };
+    this.trash = new LibraryTrash(deps.index, access, deps.activeWork);
     this.sharing = new LibrarySharing(
       deps.index,
-      { connected: () => this.storage(), required: () => this.requireStorage() },
+      access,
       (id, version) => this.find(id, version),
       deps.shareLinks,
     );
@@ -158,6 +167,7 @@ export class LibraryService {
         /** Requests that were not sent to a provider because of it. */
         avoided_submits: stats.reuse.hits,
       },
+      trash: stats.trash,
       backfill: stats.backfill ? backfillView(stats.backfill) : null,
       limits: {
         max_upload_bytes: MAX_UPLOAD_BYTES,
@@ -298,7 +308,7 @@ export class LibraryService {
     return {
       id: upload?.id ?? null,
       /** `pending`: send the file and finish it; `done`: it is in the library; `failed`: start again. */
-      state: asset ? "done" : failed ? "failed" : "pending",
+      state: asset || upload?.state === "done" ? "done" : failed ? "failed" : "pending",
       error: failed ? upload.error : null,
       asset: asset ? assetView(asset, storage) : null,
       /** Where to send the file, with exactly these headers. Null unless a link was asked for. */
@@ -510,6 +520,8 @@ export function libraryServiceFor(
     linkMaxSeconds: outputLinkMaxSecondsFrom(app.env),
     folder: (directory) => accountFolder(userId, directory),
     storage: () => accountStorage(app, userId),
+    activeWork: () =>
+      activeWorkflows((deps.skills ?? app.env.MULTIX_SKILLS)?.getByName(userId), userId),
     shareLinks: {
       newToken: () => newShareToken(app.encryptionKey, userId),
       urlOf: (token) => `${app.origin}${SHARE_PATH}/${token}`,

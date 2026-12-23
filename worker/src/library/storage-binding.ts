@@ -21,9 +21,14 @@ export async function storageBindingOf(settings: R2Settings): Promise<StorageBin
   return { id: `sb_${id.slice(0, 32)}`, endpoint: origin, region, addressing, bucket };
 }
 
+/** What the folders of an account are called, in every directory of a bucket. */
+export async function accountName(userId: string): Promise<string> {
+  return (await sha256Hex(userId)).slice(0, 16);
+}
+
 /** `<directory>/<account hash>`: the only folder of a bucket the library reads for an account. */
 export async function accountFolder(userId: string, directory: string): Promise<string> {
-  return `${directory}/${(await sha256Hex(userId)).slice(0, 16)}`;
+  return `${directory}/${await accountName(userId)}`;
 }
 
 /** The directories job outputs of these settings may be in: the chosen one, then the default. */

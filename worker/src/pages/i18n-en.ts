@@ -191,6 +191,8 @@ export const EN = {
       "library:write": "add, label and sort files in your media library",
       "library:share":
         "make and turn off public links, which let anyone open files of your media library",
+      "library:purge":
+        "delete files of your library's trash from the bucket for good; not for an agent's key",
     },
   },
   clients: {

@@ -6,7 +6,7 @@
  *
  * An asset is the thing people name and organise; each of its versions is one
  * immutable stored object. Later features add to these tables by asset id:
- * `trashed_at` is reserved for the trash, new versions are rows of
+ * `trashed_at` puts one in the trash, new versions are rows of
  * `asset_versions`, and tags and lineage edges have their own tables keyed by
  * asset id (and version). None of them moves an object.
  */
@@ -324,6 +324,35 @@ const MIGRATIONS: readonly Step[][] = [
     )`,
     "CREATE UNIQUE INDEX share_items_asset ON share_items (share_id, asset_id)",
     "CREATE INDEX share_items_of_asset ON share_items (asset_id)",
+  ],
+  [
+    // `user` or `cleanup`. A file in the trash keeps its id, its rows and its stored object.
+    "ALTER TABLE assets ADD COLUMN trash_reason TEXT",
+    "CREATE INDEX assets_trashed ON assets (trashed_at, id) WHERE trashed_at IS NOT NULL",
+    // How long files stay in the trash and which ones a cleanup suggests. `scope` is a project
+    // id, or `default` for files whose project has no row here. Null: the built-in value.
+    `CREATE TABLE library_policies (
+      scope TEXT PRIMARY KEY,
+      trash_days INTEGER,
+      draft_days INTEGER,
+      updated_at INTEGER NOT NULL
+    )`,
+    // Written before an object is deleted and kept afterwards, so that no scan adds it again.
+    `CREATE TABLE purged_objects (
+      binding_id TEXT NOT NULL,
+      object_key TEXT NOT NULL,
+      asset_id TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      state TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      finished_at INTEGER,
+      PRIMARY KEY (binding_id, object_key)
+    )`,
+    "CREATE INDEX purged_objects_asset ON purged_objects (asset_id)",
+    "CREATE INDEX asset_versions_key ON asset_versions (object_key)",
+    // `backfill` adds files that are in the bucket; `check` looks for files that are not any more.
+    "ALTER TABLE backfills ADD COLUMN kind TEXT NOT NULL DEFAULT 'backfill'",
+    "ALTER TABLE backfills ADD COLUMN missing INTEGER NOT NULL DEFAULT 0",
   ],
 ];
 

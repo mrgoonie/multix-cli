@@ -32,6 +32,7 @@ import {
 } from "./openapi-library-parts.js";
 import { REFERENCE_PATHS, REFERENCE_SCHEMAS } from "./openapi-library-references.js";
 import { SHARING_PATHS, SHARING_SCHEMAS } from "./openapi-library-sharing.js";
+import { TRASH_PATHS, TRASH_SCHEMAS } from "./openapi-library-trash.js";
 
 const UPLOAD_ID: Json = {
   name: "id",
@@ -63,6 +64,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
   ...REFERENCE_PATHS,
   ...LINEAGE_PATHS,
   ...SHARING_PATHS,
+  ...TRASH_PATHS,
   "/library": {
     get: {
       summary: "Library status",
@@ -305,6 +307,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...REFERENCE_SCHEMAS,
   ...LINEAGE_SCHEMAS,
   ...SHARING_SCHEMAS,
+  ...TRASH_SCHEMAS,
   LibraryAsset: {
     type: "object",
     required: ["id", "ref", "name", "kind", "source", "bytes", "version", "created_at", "status"],
@@ -491,6 +494,11 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
           total: { type: "integer" },
           by_source: { type: "object", additionalProperties: { type: "integer" } },
         },
+      },
+      trash: {
+        type: "object",
+        description: "Files in the trash, which `assets` does not count",
+        properties: { files: { type: "integer" }, bytes: { type: "integer" } },
       },
       indexing: {
         type: "object",
