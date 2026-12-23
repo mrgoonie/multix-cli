@@ -67,11 +67,12 @@ async function getJson(fetchFn: FetchFn, url: string) {
 }
 
 /** Non-empty catalog text with control characters removed (it reaches terminals). */
-const str = (v: unknown) => {
+export const catalogText = (v: unknown): string | undefined => {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
   const s = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f]/g, "") : "";
   return s || undefined;
 };
+const str = catalogText;
 
 interface FalPage {
   models?: Array<{

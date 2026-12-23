@@ -15,6 +15,7 @@ To configure multix, set at least one provider API key:
     fal.ai             : https://fal.ai/dashboard/keys
     WaveSpeedAI        : https://wavespeed.ai/accesskey
     Fish Audio         : https://fish.audio/app/api-keys/
+    VieNeu Cloud       : https://docs.vieneu.io/docs/cloud-api/quickstart/
     Atlas Cloud        : https://www.atlascloud.ai/console/api-keys
     Replicate          : https://replicate.com/account/api-tokens
     Runway             : https://dev.runwayml.com/

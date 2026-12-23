@@ -167,7 +167,18 @@ export function buildCostReceipt(input: ReceiptInput): CostReceipt {
   const role: CostRole = billable.length > 0 ? "charge" : sent.length > 0 ? "observation" : "none";
   const reportedUsd = input.usage?.cost_usd;
   const reportedCredits = input.usage?.credits;
-  const measured = measuredUnits(input.usage, input.model);
+  let measured = measuredUnits(input.usage, input.model);
+  // Generic token counts are read as text-in / audio-out tokens, which only fits
+  // models whose rate prices those meters. Without such a rate (Meta Muse Image
+  // reports image tokens) drop them, so image tokens are not labelled as audio.
+  if (measured.input_text_tokens !== undefined || measured.output_audio_tokens !== undefined) {
+    const lookup = input.model ? resolveRate(input.provider, input.model, at) : undefined;
+    const meters = lookup?.ok ? new Set(lookup.rate.components.map((c) => c.meter)) : new Set();
+    if (!meters.has("input_text_tokens") && !meters.has("output_audio_tokens")) {
+      const { input_text_tokens: _in, output_audio_tokens: _out, ...rest } = measured;
+      measured = rest;
+    }
+  }
 
   let status: CostStatus;
   let reason: string | undefined;

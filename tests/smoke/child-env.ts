@@ -4,7 +4,7 @@
  */
 
 /** Gemini/Google credentials and the output-dir override inherited from the parent shell. */
-const STRIPPED = /^(GEMINI_API_KEY(_\w+)?|GOOGLE_\w+|MULTIX_OUTPUT_DIR)$/i;
+const STRIPPED = /^(GEMINI_API_KEY(_\w+)?|GOOGLE_\w+|MULTIX_OUTPUT_DIR|MULTIX_PRESETS?(_FILE)?)$/i;
 
 /**
  * Copy the parent env without Gemini/Google keys, then pin temp and output
@@ -17,6 +17,8 @@ export function isolatedEnv(tmp: string): NodeJS.ProcessEnv {
   return {
     ...env,
     MULTIX_DISABLE_HOME_ENV: "1",
+    // `catalog models|show` would read OpenRouter's public listings for its price fallback.
+    MULTIX_OPENROUTER_FALLBACK: "off",
     MULTIX_OUTPUT_DIR: tmp,
     TMP: tmp,
     TEMP: tmp,

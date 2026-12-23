@@ -16252,6 +16252,377 @@
       ]
     },
     {
+      "group": "vieneu",
+      "description": "VieNeu Cloud API v4: Vietnamese text-to-speech (sync, pcm/ulaw streaming, async jobs) and voices",
+      "commands": [
+        {
+          "command": "vieneu tts",
+          "description": "Vietnamese text-to-speech on the VieNeu Cloud API v4: one file, a pcm/ulaw stream, or an async job for long text",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "Only cloud (hosted VieNeu Cloud API v4); never falls back",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "cloud"
+            },
+            {
+              "long": "--text",
+              "flags": "--text <str>",
+              "description": "Text to speak (v4 cue tags such as [cười] are sent as written)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--prompt",
+              "flags": "--prompt <str>",
+              "description": "Alias for --text",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--text-file",
+              "flags": "--text-file <path>",
+              "description": "Read the text to speak from a UTF-8 file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--voice",
+              "flags": "--voice <id>",
+              "description": "v4 voice id or display name (multix vieneu voices list), or your clone_… voice",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--format",
+              "flags": "--format <fmt>",
+              "description": "Output mp3|wav|opus|pcm|ulaw (default mp3; pcm with --stream; not with --async)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--sample-rate",
+              "flags": "--sample-rate <hz>",
+              "description": "8000|16000|22050|24000|44100|48000 (opus is always 48000, ulaw 8000, pcm defaults to 24000)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--speed",
+              "flags": "--speed <n>",
+              "description": "Speaking rate, 0.5 to 3",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--engine",
+              "flags": "--engine <engine>",
+              "description": "Engine; only v4 (v3 was retired on 2026-09-24)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--ai-refine",
+              "flags": "--ai-refine",
+              "description": "VieNeu's AI text pass (formulas, acronyms, English); billed extra",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-pronunciation",
+              "flags": "--no-pronunciation",
+              "description": "Read the text as sent, without your saved pronunciation rules",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--stream",
+              "flags": "--stream [mode]",
+              "description": "Stream pcm/ulaw while it is generated: sse (default; proves the audio is whole) or audio",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": true,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--async",
+              "flags": "--async",
+              "description": "Long text: submit a job (POST /v1/tts) instead of waiting on one response",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait",
+              "flags": "--wait",
+              "description": "With --async: poll until the job finishes and download the audio",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Polling timeout in milliseconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "1800000"
+            },
+            {
+              "long": "--idempotency-key",
+              "flags": "--idempotency-key <key>",
+              "description": "With --async: resubmit an earlier request (same text and options) without paying twice",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Copy the generated audio to this path",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "vieneu job status",
+          "description": "Status of async TTS jobs; downloads the audio of completed ones (--wait polls until done)",
+          "positionals": [
+            {
+              "name": "jobIds",
+              "description": "Job ids from vieneu tts --async (1 to 50)",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "Only cloud (hosted VieNeu Cloud API v4)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "cloud"
+            },
+            {
+              "long": "--wait",
+              "flags": "--wait",
+              "description": "Poll until every job completes or fails",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <ms>",
+              "description": "Polling timeout in milliseconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "1800000"
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Copy the audio to this path (one job id only)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "vieneu voices list",
+          "description": "List v4 voices with region, gender, kind and engine (your clones too when VIENEU_API_KEY is set)",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "Only cloud (hosted VieNeu Cloud API v4)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "cloud"
+            },
+            {
+              "long": "--engine",
+              "flags": "--engine <engine>",
+              "description": "Engine; only v4",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "catalog or cloned",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--gender",
+              "flags": "--gender <gender>",
+              "description": "Filter by gender as VieNeu labels it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--region",
+              "flags": "--region <region>",
+              "description": "Filter by region as VieNeu labels it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--search",
+              "flags": "--search <text>",
+              "description": "Match id, name or description (accents ignored)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "vieneu status",
+          "description": "VieNeu Cloud engines and features, and the key's token balance when VIENEU_API_KEY is set (not billed)",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "Only cloud (hosted VieNeu Cloud API v4)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "cloud"
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "group": "speech",
       "description": "Text-to-speech across providers with one request shape and explicit routing",
       "commands": [
@@ -17848,6 +18219,172 @@
       ]
     },
     {
+      "group": "presets",
+      "description": "Model presets: per task, the model a command uses when you give no --model (one preset is the default)",
+      "commands": [
+        {
+          "command": "presets list",
+          "description": "Saved presets, the default marked",
+          "positionals": [],
+          "options": []
+        },
+        {
+          "command": "presets show",
+          "description": "One preset's models per task",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": []
+        },
+        {
+          "command": "presets set",
+          "description": "Create a preset or change one: --model replaces that task's models, other tasks stay",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "-m, --model <task=provider:model>",
+              "description": "Model for a task, e.g. image=fal:fal-ai/flux/dev (repeat a task for fallbacks of other providers)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-m",
+              "default": []
+            },
+            {
+              "long": "--clear",
+              "flags": "--clear <task>",
+              "description": "Remove a task's models (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--description",
+              "flags": "-d, --description <text>",
+              "description": "Short description",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-d"
+            },
+            {
+              "long": "--default",
+              "flags": "--default",
+              "description": "Make it the default preset",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "presets delete",
+          "description": "Delete a preset (if it was the default, no preset is the default)",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": []
+        },
+        {
+          "command": "presets default",
+          "description": "Show the default preset, set it, or clear it with --none",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--none",
+              "flags": "--none",
+              "description": "No default preset: commands use their own defaults",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "presets resolve",
+          "description": "Which model a command would get from the active preset, e.g. `multix presets resolve gemini generate`",
+          "positionals": [
+            {
+              "name": "command",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--task",
+              "flags": "-t, --task <task>",
+              "description": "Task of `generate` (image, video, ...)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-t"
+            },
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <name>",
+              "description": "--provider of `generate` or `speech generate`",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--preset",
+              "flags": "--preset <name>",
+              "description": "Preset to use instead of the default (or none)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "group": "guide",
       "description": "Agent protocol in one screen: discover, dry-run, --json envelope, errors, history",
       "commands": [
@@ -18184,6 +18721,16 @@
               "variadic": false,
               "negatable": false,
               "default": "id"
+            },
+            {
+              "long": "--no-price-fallback",
+              "flags": "--no-price-fallback",
+              "description": "Do not add OpenRouter's price where an offering's own price is unknown (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
             }
           ]
         },
@@ -18198,7 +18745,18 @@
               "variadic": false
             }
           ],
-          "options": []
+          "options": [
+            {
+              "long": "--no-price-fallback",
+              "flags": "--no-price-fallback",
+              "description": "Do not add OpenRouter's price when the offering's own price is unknown (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            }
+          ]
         },
         {
           "command": "catalog compare",

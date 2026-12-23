@@ -16,6 +16,7 @@ description: Choose a source-backed command reference for any multix AI provider
 | Cloudflare | [Commands](/commands/cloudflare/) | Workers AI image/speech and AI Gateway video | Video needs an AI Gateway ID and Replicate token. |
 | ElevenLabs | [Commands](/commands/elevenlabs/) | Voice, speech, audio, and dubbing | Dubbing has a job/status workflow. |
 | Fish Audio | [Commands](/commands/fish/) | Native TTS (Drama 3 by default), multi-speaker turns, pronunciation dictionaries, voice models | The model is the exact `model` header; separate from OpenRouter's `fish-audio/*` models and their prices. |
+| VieNeu | [Commands](/commands/vieneu/) | Vietnamese TTS on the hosted Cloud API v4: sync, pcm/ulaw streaming, async jobs, v4 voices | Hosted v4 only; voice ids are per engine. Async submits reuse one `Idempotency-Key`, so a retry is never charged twice. Billed in plan tokens, not priced in USD. |
 | fal.ai | [Commands](/commands/fal/) | Any queue model, plus image/video convenience commands | Status/result use the model's app id (first two path segments), not the full model id. |
 | WaveSpeedAI | [Commands](/commands/wavespeed/) | Seed3D 2.0, Tripo H3.1, Hunyuan3D Rapid, Meshy and generic jobs | Do not retry an ambiguous paid submit; resume via status. |
 | Atlas Cloud | [Commands](/commands/atlascloud/) | Any model: image, image edit, video, audio, and 3D | Inputs are validated against each model's schema; `--async` plus `status --wait --download` resumes a job. |

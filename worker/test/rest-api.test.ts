@@ -683,8 +683,10 @@ describe("REST API documentation", () => {
           body: ["put", "patch", "post"].includes(method) ? "{}" : undefined,
         });
         expect(response.status, `${method} ${path}`).not.toBe(405);
-        // Only an unknown job, API key id or skill may be "not found"; the route itself must exist.
-        if (response.status === 404) expect(path, `${method} ${path}`).toMatch(/\{id\}|\{skill\}/);
+        // Only an unknown job, API key id, skill or preset may be "not found"; the route itself must exist.
+        if (response.status === 404) {
+          expect(path, `${method} ${path}`).toMatch(/\{id\}|\{skill\}|^\/model-presets\/\{name\}$/);
+        }
       }
     }
   });
@@ -744,8 +746,13 @@ describe("REST API model catalogue", () => {
     );
     expect(seedance?.total_usd).toBeCloseTo(4.6224, 4);
 
+    // Every row is priced, so the OpenRouter fallback is not needed and not read.
     const models = await body(await api(browser, key, "/model-catalog?task=video&priced=true"));
     expect(models.offerings.length).toBeGreaterThan(0);
+    expect(models.price_fallback).toBeUndefined();
+    // Rows without a price ask OpenRouter (offline in tests) and say it was unavailable.
+    const meta = await body(await api(browser, key, "/model-catalog?provider=meta"));
+    expect(meta.price_fallback).toMatchObject({ provider: "openrouter", state: "unavailable" });
     expect((await api(browser, key, "/model-catalog?duration_s=abc&view=compare")).status).toBe(
       400,
     );
@@ -980,5 +987,125 @@ describe("REST API skills", () => {
     const { browser } = await signedInBrowser();
     const key = await createApiKey(browser);
     expect((await api(browser, key, "/skills")).status).toBe(503);
+  });
+});
+
+describe("REST API model presets", () => {
+  it("creates, lists, sets the default and deletes presets, validating input", async () => {
+    const { browser } = await signedInBrowser();
+    const key = await createApiKey(browser);
+    expect(await body(await api(browser, key, "/model-presets"))).toMatchObject({
+      schema: "multix.model-presets/v1",
+      presets: [],
+    });
+    const created = await api(browser, key, "/model-presets/fast", {
+      method: "PUT",
+      body: JSON.stringify({
+        models: { image: "gemini:gemini-2.5-flash-image" },
+        description: "cheap",
+        default: true,
+      }),
+    });
+    expect(created.status).toBe(201);
+    const again = await api(browser, key, "/model-presets/fast", {
+      method: "PUT",
+      body: JSON.stringify({ models: { image: ["gemini:gemini-3-pro-image-preview"] } }),
+    });
+    expect(again.status).toBe(200);
+    expect(await body(again)).toMatchObject({ created: false, default: "fast" });
+    const replaced = await body(await api(browser, key, "/model-presets/fast"));
+    // PUT replaces: the description it left out is gone, the default status stays.
+    expect(replaced.preset.description).toBeUndefined();
+    expect(replaced).toMatchObject({
+      default: true,
+      preset: { models: { image: ["gemini:gemini-3-pro-image-preview"] } },
+    });
+
+    for (const bad of [
+      { models: { telepathy: "fal:x" } },
+      { models: { image: "no-provider" } },
+      { description: "no models" },
+    ]) {
+      const r = await api(browser, key, "/model-presets/bad", {
+        method: "PUT",
+        body: JSON.stringify(bad),
+      });
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await api(browser, key, "/model-presets/missing")).status).toBe(404);
+    expect(
+      (
+        await api(browser, key, "/model-presets", {
+          method: "PATCH",
+          body: JSON.stringify({ default: "missing" }),
+        })
+      ).status,
+    ).toBe(404);
+    const cleared = await api(browser, key, "/model-presets", {
+      method: "PATCH",
+      body: JSON.stringify({ default: null }),
+    });
+    expect(await body(cleared)).toMatchObject({ default: null });
+    expect((await api(browser, key, "/model-presets/fast", { method: "DELETE" })).status).toBe(200);
+    expect((await api(browser, key, "/model-presets/fast", { method: "DELETE" })).status).toBe(404);
+  });
+
+  it("runs a job with the default preset's model unless the run names one", async () => {
+    const { namespace, specs } = fakeNamespace();
+    const { browser } = await signedInBrowser({
+      MULTIX_JOBS: namespace,
+      MULTIX_JOB_QUOTA: fakeQuotaNamespace(),
+      // The fake jobs never release their quota slot; five runs follow.
+      MULTIX_MAX_JOBS_PER_ACCOUNT: "5",
+    });
+    const key = await createApiKey(browser);
+    await api(browser, key, "/provider-keys", {
+      method: "PATCH",
+      body: JSON.stringify({ keys: { GEMINI_API_KEY: GEMINI_KEY } }),
+    });
+    for (const [name, model, isDefault] of [
+      ["fast", "gemini:gemini-2.5-flash-image", true],
+      ["quality", "gemini:gemini-3-pro-image-preview", false],
+    ] as const) {
+      await api(browser, key, `/model-presets/${name}`, {
+        method: "PUT",
+        body: JSON.stringify({ models: { image: model }, default: isDefault }),
+      });
+    }
+    const run = async (extra: Record<string, unknown>) => {
+      const response = await api(browser, key, "/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          command: "gemini generate",
+          options: { prompt: "a cat" },
+          ...extra,
+        }),
+      });
+      const job = await body(response);
+      return { status: response.status, job, argv: specs.get(job.job_id)?.argv ?? [] };
+    };
+
+    const byDefault = await run({});
+    expect(byDefault.job.preset).toEqual({
+      name: "fast",
+      task: "image",
+      model: "gemini:gemini-2.5-flash-image",
+    });
+    expect(byDefault.argv).toContain("--model=gemini-2.5-flash-image");
+
+    const named = await run({ preset: "quality" });
+    expect(named.argv).toContain("--model=gemini-3-pro-image-preview");
+
+    const none = await run({ preset: "none" });
+    expect(none.job.preset).toBeUndefined();
+    expect(none.argv.some((a: string) => a.startsWith("--model="))).toBe(false);
+
+    const explicit = await run({
+      options: { prompt: "a cat", model: "gemini-3.1-flash-image" },
+    });
+    expect(explicit.job.preset).toBeUndefined();
+    expect(explicit.argv).toContain("--model=gemini-3.1-flash-image");
+
+    expect((await run({ preset: "typo" })).status).toBe(400);
   });
 });

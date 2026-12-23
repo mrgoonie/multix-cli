@@ -27,7 +27,9 @@ chỉ được đặt những biến mà chính `multix` đọc:
   `MULTIX_MAX_DOWNLOAD_MB`, `MULTIX_UPLOAD_MIN_KBPS`, `MULTIX_OUTPUT` (`json`
   cho envelope dành cho agent), `MULTIX_HISTORY` (`0` tắt ledger lịch sử chạy),
   `MULTIX_MODELS_TTL` (số giây cache catalog của `multix models --live` còn
-  mới; mặc định `86400`, tối đa `604800`), `MULTIX_WAIT_TIMEOUT` (giá trị
+  mới; mặc định `86400`, tối đa `604800`), `MULTIX_OPENROUTER_FALLBACK`
+  (`off` bỏ qua [giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)
+  của `multix catalog models` và `show`), `MULTIX_WAIT_TIMEOUT` (giá trị
   mặc định của `multix generate --wait-timeout`, tính bằng mili giây) và `MULTIX_DISABLE_HOME_ENV` (không
   có tác dụng ở đó), cùng `NO_COLOR`.
 
@@ -82,6 +84,7 @@ Windows, việc kiểm tra không phân biệt hoa thường, giống hệ đi�
 | `CLOUDFLARE_AI_GATEWAY_ID` và `REPLICATE_API_TOKEN` | Cloudflare AI Gateway video |
 | `ELEVENLABS_API_KEY` | ElevenLabs |
 | `FISH_API_KEY` | Fish Audio (API gốc) |
+| `VIENEU_API_KEY` | VieNeu Cloud API v4 (`VIENEU_CLOUD_BASE_URL` ghi đè API root) |
 | `FAL_KEY` | fal.ai |
 | `ATLASCLOUD_API_KEY` | Atlas Cloud |
 | `REPLICATE_API_TOKEN` hoặc `REPLICATE_API_KEY` | Replicate (API trực tiếp) |
@@ -243,6 +246,16 @@ IteraCompute nhận `ITERACOMPUTE_BASE_URL` (mặc định
 Meta nhận `META_BASE_URL` (mặc định `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (mặc định `muse-image-2.0`) và `META_VIDEO_MODEL` (mặc định
 `muse-video-2.0`); xem [Meta](/vi/commands/meta/).
+
+### Preset model
+
+Khi chạy lệnh không có `--model`, [preset model](/vi/guides/model-presets/)
+được ưu tiên hơn các biến model này; `--model` truyền rõ ràng được ưu tiên hơn
+cả hai. `MULTIX_PRESET` chỉ định preset dùng cho một lệnh thay cho preset mặc
+định (`none` để không dùng preset). `MULTIX_PRESETS_FILE` đặt file preset (mặc
+định `~/.multix/presets.json`). `.env` của project được đặt `MULTIX_PRESET`
+(nó chỉ chọn một trong các preset của chính bạn), nhưng không được đặt
+`MULTIX_PRESETS_FILE`: hãy đặt biến này trong shell hoặc `~/.multix/.env`.
 
 ### Ghi đè base URL và độ tin cậy
 

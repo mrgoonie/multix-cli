@@ -5,12 +5,82 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.36.0](https://github.com/mrgoonie/multix-cli/compare/v1.35.1...v1.36.0) (2026-12-17)
+
+
+### Added
+
+* **models:** fall back to OpenRouter prices where a model's own price is unknown ([e24373d](https://github.com/mrgoonie/multix-cli/commit/e24373d018ef47283f2facd6d467fb8df7f6fbcc))
+* **models:** fall back to OpenRouter prices where a model's own price is unknown ([#699](https://github.com/mrgoonie/multix-cli/issues/699)) ([0e9308d](https://github.com/mrgoonie/multix-cli/commit/0e9308de7b6f67ae3298172656a694bfdeb82882))
+* **presets:** per-user model presets per task type ([4b6dadf](https://github.com/mrgoonie/multix-cli/commit/4b6dadf7630a3bca0454190a8ae0e96a3f4d3c0c))
+* **presets:** per-user model presets per task type ([#703](https://github.com/mrgoonie/multix-cli/issues/703)) ([0e9308d](https://github.com/mrgoonie/multix-cli/commit/0e9308de7b6f67ae3298172656a694bfdeb82882))
+* **vieneu:** add VieNeu Cloud API v4 text-to-speech to the CLI and MCP ([d47dd27](https://github.com/mrgoonie/multix-cli/commit/d47dd2701368d15e4caa8ac8e4d40428e797a416))
+* **vieneu:** add VieNeu Cloud API v4 text-to-speech to the CLI and MCP ([2f348ab](https://github.com/mrgoonie/multix-cli/commit/2f348aba087f2cdd5c5a27105b7c69214f6d44ce))
+* **vieneu:** add VieNeu Cloud API v4 text-to-speech to the CLI and MCP ([#706](https://github.com/mrgoonie/multix-cli/issues/706)) ([0e9308d](https://github.com/mrgoonie/multix-cli/commit/0e9308de7b6f67ae3298172656a694bfdeb82882))
+
+
+### Fixed
+
+* **docs-site:** credit author as [@zueydotme](https://github.com/zueydotme) on X ([#704](https://github.com/mrgoonie/multix-cli/issues/704)) ([b7d8d55](https://github.com/mrgoonie/multix-cli/commit/b7d8d55280d0d8f4f479daf4bfdaa6abc6b43cbf)), closes [#700](https://github.com/mrgoonie/multix-cli/issues/700)
+* **meta:** honour --output image extension and stop labelling image tokens as audio ([#690](https://github.com/mrgoonie/multix-cli/issues/690)) ([0e9308d](https://github.com/mrgoonie/multix-cli/commit/0e9308de7b6f67ae3298172656a694bfdeb82882))
+* **models:** age out each OpenRouter listing on its own read time ([07fa8ed](https://github.com/mrgoonie/multix-cli/commit/07fa8edafbf0067dec1aa25282fe3be8ccc23a62))
+* **models:** back off after OpenRouter fails and harden the price cache ([61bd099](https://github.com/mrgoonie/multix-cli/commit/61bd0990ec0e674fdc24c5dedd8380fc2c50a59b))
+* **presets:** image lip-sync, toapis reference images, presets off skips the file ([0271b21](https://github.com/mrgoonie/multix-cli/commit/0271b212b2a83df40a7871b379fff969a00b36a0))
+* **presets:** pick the preset model for the task the run performs ([d406cd9](https://github.com/mrgoonie/multix-cli/commit/d406cd98fdead33df1ed3b75c4dd7ece575ebe0c))
+* **vieneu:** keep one dot when the async output path ends with a dot ([b07eee6](https://github.com/mrgoonie/multix-cli/commit/b07eee62574a9e026820968b0b36764f4a644d7a))
+* **vieneu:** keep the idempotency key on every unclear async outcome ([f0c0d76](https://github.com/mrgoonie/multix-cli/commit/f0c0d76118716c47f63868b27dd522a6aad52a29))
+
+## [1.36.0-beta.3](https://github.com/mrgoonie/multix-cli/compare/v1.36.0-beta.2...v1.36.0-beta.3) (2026-12-17)
+
+
+### Added
+
+* **vieneu:** add VieNeu Cloud API v4 text-to-speech to the CLI and MCP ([d47dd27](https://github.com/mrgoonie/multix-cli/commit/d47dd2701368d15e4caa8ac8e4d40428e797a416))
+
+
+### Fixed
+
+* **vieneu:** keep one dot when the async output path ends with a dot ([b07eee6](https://github.com/mrgoonie/multix-cli/commit/b07eee62574a9e026820968b0b36764f4a644d7a))
+
+## [1.36.0-beta.2](https://github.com/mrgoonie/multix-cli/compare/v1.36.0-beta.1...v1.36.0-beta.2) (2026-12-17)
+
+
+### Added
+
+* **models:** fall back to OpenRouter prices where a model's own price is unknown ([e24373d](https://github.com/mrgoonie/multix-cli/commit/e24373d018ef47283f2facd6d467fb8df7f6fbcc))
+
+## [1.36.0-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.35.1-beta.1...v1.36.0-beta.1) (2026-12-17)
+
+
+### Added
+
+* **presets:** per-user model presets per task type ([4b6dadf](https://github.com/mrgoonie/multix-cli/commit/4b6dadf7630a3bca0454190a8ae0e96a3f4d3c0c))
+
+
+### Fixed
+
+* **presets:** image lip-sync, toapis reference images, presets off skips the file ([0271b21](https://github.com/mrgoonie/multix-cli/commit/0271b212b2a83df40a7871b379fff969a00b36a0))
+
 ## [1.35.1](https://github.com/mrgoonie/multix-cli/compare/v1.35.0...v1.35.1) (2026-12-17)
 
 
 ### Fixed
 
 * **docs-site:** credit author as [@zueydotme](https://github.com/zueydotme) on X ([#701](https://github.com/mrgoonie/multix-cli/issues/701)) ([b894c53](https://github.com/mrgoonie/multix-cli/commit/b894c530e91baea00c2e7328dec0fd5a66e02d64)), closes [#700](https://github.com/mrgoonie/multix-cli/issues/700)
+
+## [1.35.1-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.35.1-beta...v1.35.1-beta.1) (2026-12-17)
+
+
+### Fixed
+
+* **docs-site:** credit author as [@zueydotme](https://github.com/zueydotme) on X ([#704](https://github.com/mrgoonie/multix-cli/issues/704)) ([b7d8d55](https://github.com/mrgoonie/multix-cli/commit/b7d8d55280d0d8f4f479daf4bfdaa6abc6b43cbf)), closes [#700](https://github.com/mrgoonie/multix-cli/issues/700)
+
+## [1.35.1-beta](https://github.com/mrgoonie/multix-cli/compare/v1.35.0...v1.35.1-beta) (2026-12-17)
+
+
+### Fixed
+
+* **meta:** honour --output image extension and stop labelling image tokens as audio ([#690](https://github.com/mrgoonie/multix-cli/issues/690)) ([b79139e](https://github.com/mrgoonie/multix-cli/commit/b79139e1bd98f00b95f842de1715d14608cf4af3)), closes [#689](https://github.com/mrgoonie/multix-cli/issues/689)
 
 ## [1.35.0](https://github.com/mrgoonie/multix-cli/compare/v1.35.0-beta...v1.35.0) (2026-12-17)
 
