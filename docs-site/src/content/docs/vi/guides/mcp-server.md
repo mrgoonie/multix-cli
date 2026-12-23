@@ -151,8 +151,9 @@ Server tự chọn thư mục đầu ra, `--output`
 phải là tên file thuần, option mà CLI ghép vào tên file (như
 `elevenlabs voices design --output-prefix` hoặc mã ngôn ngữ khi lồng tiếng) chỉ
 nhận chữ cái, chữ số, `_` và `-`, các lệnh ảnh OpenAI luôn dùng API driver,
-các lệnh video Gemini luôn dùng Gemini Omni Flash (khi người gọi bỏ trống độ
-phân giải, server gửi một giá trị được phép, ưu tiên 720p), và giá trị `@file`
+các lệnh video Gemini luôn dùng Gemini Omni Flash, các lệnh video Gemini và
+BytePlus nhận một độ phân giải được phép (ưu tiên 720p) khi người gọi bỏ trống,
+và giá trị `@file`
 bị từ chối. Lệnh thay đổi chính tài khoản provider của bạn (ví
 dụ xóa một giọng ElevenLabs) chạy như mọi lệnh khác, bằng key của bạn.
 

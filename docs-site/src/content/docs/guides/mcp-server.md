@@ -154,8 +154,8 @@ The server chooses the output directory,
 file name (such as `elevenlabs voices design --output-prefix` or a dub
 language) accept only letters, digits, `_` and `-`, the OpenAI image commands
 always use the API driver, the Gemini video commands always use Gemini Omni
-Flash (an allowed resolution, 720p when permitted, is sent when the caller
-omits it), and `@file` values are rejected. Commands that
+Flash, the Gemini and BytePlus video commands get an allowed resolution (720p
+when permitted) when the caller omits it, and `@file` values are rejected. Commands that
 change your own provider account (for example deleting an ElevenLabs voice)
 run like any other, with your key.
 

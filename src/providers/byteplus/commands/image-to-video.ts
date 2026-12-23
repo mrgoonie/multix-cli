@@ -1,5 +1,5 @@
 /**
- * multix byteplus image-to-video <image> — Seedance 2.0 i2v (alias: i2v).
+ * multix byteplus image-to-video <image> — Seedance i2v (alias: i2v).
  */
 
 import path from "node:path";
@@ -18,19 +18,29 @@ import {
   toTaskWaitError,
   waitForVideoTask,
 } from "../generators/video.js";
-import { BYTEPLUS_DEFAULTS, resolveBytePlusVideoModel } from "../models.js";
+import { BYTEPLUS_DEFAULTS, bytePlusVideoSettings, resolveBytePlusVideoModel } from "../models.js";
 import type { ResolvedRef } from "../types.js";
 
 export function registerBytePlusImageToVideoCommand(parent: Command): void {
   parent
     .command("image-to-video <image>")
     .alias("i2v")
-    .description("Generate a video from an image (URL or local) via BytePlus Seedance 2.0")
+    .description("Generate a video from an image (URL or local) via BytePlus Seedance")
     .requiredOption("--prompt <text>", "Motion prompt")
     .option("-m, --model <id>", "Model id", BYTEPLUS_DEFAULTS.videoModel)
-    .option("--resolution <r>", "480p|720p|1080p|2k", BYTEPLUS_DEFAULTS.videoResolution)
-    .option("--duration <n>", "Duration seconds", String(BYTEPLUS_DEFAULTS.videoDuration))
-    .option("--aspect-ratio <r>", "Aspect ratio", BYTEPLUS_DEFAULTS.videoAspectRatio)
+    .option(
+      "--resolution <r>",
+      "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
+    )
+    .option(
+      "--duration <n>",
+      "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
+      String(BYTEPLUS_DEFAULTS.videoDuration),
+    )
+    .option(
+      "--aspect-ratio <r>",
+      "Aspect ratio (default 16:9; Seedance 2.5 and 2.6 always keep the first frame's ratio)",
+    )
     .option("--audio", "Generate an audio track (model default when omitted)")
     .option("--no-audio", "Generate no audio track")
     .option("--seed <n>", "Fixed seed")
@@ -48,9 +58,9 @@ export function registerBytePlusImageToVideoCommand(parent: Command): void {
         opts: {
           prompt: string;
           model: string;
-          resolution: string;
+          resolution?: string;
           duration: string;
-          aspectRatio: string;
+          aspectRatio?: string;
           audio?: boolean;
           seed?: string;
           negative?: string;
@@ -66,6 +76,7 @@ export function registerBytePlusImageToVideoCommand(parent: Command): void {
         const logger = createLogger({ verbose: opts.verbose ?? false });
         const { model, deprecation } = resolveBytePlusVideoModel(opts.model);
         if (deprecation) logger.warn(deprecation);
+        const settings = bytePlusVideoSettings(model, opts, true);
         const client = createBytePlusClient();
 
         const first = await resolveImageInput(image, logger);
@@ -83,9 +94,7 @@ export function registerBytePlusImageToVideoCommand(parent: Command): void {
         const body = buildVideoTaskBody({
           model,
           prompt: opts.prompt,
-          resolution: opts.resolution,
-          duration: Number.parseInt(opts.duration, 10),
-          aspectRatio: opts.aspectRatio,
+          ...settings,
           audio: opts.audio,
           seed: opts.seed ? Number.parseInt(opts.seed, 10) : undefined,
           negativePrompt: opts.negative,
