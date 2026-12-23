@@ -137,7 +137,7 @@ const STYLES = `
 .backups .budget p,.backups .budget ul{margin:var(--mx-space-2) 0 0}
 .backups .copy-wrap{margin-bottom:var(--mx-space-4)}
 .backups details{margin:var(--mx-space-3) 0}
-.backups details form{margin-top:var(--mx-space-3)}
+.backups details form,.backups form+.muted{margin-top:var(--mx-space-3)}
 .backups td small{white-space:nowrap}
 `;
 
