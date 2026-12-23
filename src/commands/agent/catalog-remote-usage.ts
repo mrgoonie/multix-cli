@@ -4,6 +4,7 @@
  * MULTIX_API_KEY only and needs the `usage` scope.
  */
 
+import { untrackedFetch } from "../../agent/fetch-telemetry.js";
 import { type UsageRun, parseUsageRun } from "../../catalog/usage-run.js";
 import { ConfigError, HttpError, ProviderError } from "../../core/errors.js";
 import { fetchJson } from "../../core/fetch-json.js";
@@ -55,6 +56,8 @@ async function readPage(
     body = await fetchJson<typeof body>({
       url: endpoint,
       headers: { authorization: `Bearer ${key}` },
+      // The listed runs carry credits and costs; they are not this command's usage.
+      fetch: untrackedFetch(),
     });
   } catch (err) {
     if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {

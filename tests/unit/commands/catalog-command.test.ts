@@ -374,7 +374,18 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
         res.end(
           JSON.stringify(
             second
-              ? { runs: [remoteRun("job-2"), { id: "broken" }], next: null }
+              ? {
+                  runs: [
+                    remoteRun("job-2", { credits: 3 }),
+                    { id: "broken" },
+                    // Ends after the last date there is.
+                    remoteRun("job-3", {
+                      duration_ms: 1e20,
+                      cost: { operation_id: "op-3", role: "charge", status: "settled" },
+                    }),
+                  ],
+                  next: null,
+                }
               : { runs: [remoteRun("h_seed1"), remoteRun("job-1")], next: "p2" },
           ),
         );
@@ -410,6 +421,8 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
         remote: { url: origin, runs: 3, added: 2, duplicates: 1, truncated: false },
         usage: [{ key: SEEDANCE, requests: 3, operations: 3, cost: { known_usd: 0.75 } }],
       });
+      // Reading what other runs cost is not usage of this command.
+      expect(body.usage).toBeUndefined();
       expect(result.stdout + result.stderr).not.toContain(KEY);
       expect(requests[0]).toEqual({
         url: "/api/v1/usage/runs?since=2026-10-01T00%3A00%3A00.000Z",
