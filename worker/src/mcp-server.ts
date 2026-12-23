@@ -22,7 +22,7 @@ import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/valida
 import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
 import type { PriceFeedDeps } from "../../src/catalog/feeds/price-feed.js";
 import { type ErrorInfo, classifyMessage } from "../../src/core/error-classify.js";
-import { MultixError } from "../../src/core/errors.js";
+import { BudgetError, MultixError } from "../../src/core/errors.js";
 import { type Env, limitsFrom, secretValues } from "./config.js";
 import { type EventsContext, registerEventMethods } from "./events/events-methods.js";
 import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
@@ -86,22 +86,33 @@ function classifyToolError(message: string): ErrorInfo {
   return classifyMessage(message);
 }
 
+/** The CLI's budget hints name CLI flags; a tool caller sets multix_run's own fields. */
+const BUDGET_HINTS: Partial<Record<string, string>> = {
+  BUDGET_REQUIRED:
+    "Nothing was started. Call multix_run again with max_cost_usd, a number of USD next to command (not in options); estimate: true shows the price first.",
+  BUDGET_UNPROVEN:
+    'Nothing was started, and a higher max_cost_usd does not help: the price is unknown or is not a proven ceiling. The message says why; change the option it names, or for a run the caps bound pass cost_policy "estimate".',
+  BUDGET_EXCEEDED:
+    "Nothing was started: the price is over max_cost_usd. Raise it to the amount in the message, or pick cheaper options (estimate: true shows the price).",
+};
+
 /**
  * Tool error: the message stays the text content; structuredContent adds the
  * same classification the CLI's --json envelope uses (code, retryable, hint),
  * so agents branch on a code instead of parsing prose.
  */
-function toolError(message: string): CallToolResult {
+function toolError(message: string, budgetCode?: string): CallToolResult {
   const info = classifyToolError(message);
+  const code = budgetCode ?? info.code;
   return {
     isError: true,
     content: [{ type: "text", text: message }],
     structuredContent: {
       error: {
-        code: info.code,
+        code,
         message,
         retryable: info.retryable,
-        hint: info.hint,
+        hint: BUDGET_HINTS[code] ?? info.hint,
         ...(info.retry_after_s !== undefined ? { retry_after_s: info.retry_after_s } : {}),
       },
     },
@@ -138,7 +149,10 @@ async function runTool(
       error: error instanceof Error ? error.name : "unknown",
       detail: message,
     });
-    return toolError(expected ? message : "Internal error while running the tool");
+    return toolError(
+      expected ? message : "Internal error while running the tool",
+      error instanceof BudgetError ? error.code : undefined,
+    );
   }
 }
 

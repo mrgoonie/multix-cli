@@ -122,6 +122,14 @@ nếu job bị mất. Khi server đã chạy đủ `MULTIX_MAX_JOBS_TOTAL` job (
 trên mọi tài khoản, lệnh gọi báo lỗi `server at capacity`; hãy thử lại sau vài
 phút.
 
+**Lỗi ngân sách.** Đặt `max_cost_usd` cạnh `command`, không đặt trong `options`.
+Không job nào được khởi động khi lệnh gọi lỗi với một trong các mã sau:
+
+- `BUDGET_REQUIRED`: lần chạy cần `max_cost_usd` nhưng lệnh gọi không có.
+- `BUDGET_UNPROVEN`: không rõ giá, hoặc giá chưa phải mức trần đã chứng minh.
+  Thông báo nêu lý do và tên tùy chọn chưa có giá. Tăng ngân sách không giúp được.
+- `BUDGET_EXCEEDED`: giá trong thông báo vượt `max_cost_usd`.
+
 **Mã lỗi.** Lệnh gọi tool lỗi giữ thông báo dạng text và thêm
 `structuredContent.error` gồm `code`, `retryable` và `hint`, cùng bộ mã với
 envelope `--json` của CLI (xem [Dành cho AI agent](/vi/reference/for-ai-agents/#exit-code-và-mã-lỗi)).
@@ -151,8 +159,9 @@ Server tự chọn thư mục đầu ra, `--output`
 phải là tên file thuần, option mà CLI ghép vào tên file (như
 `elevenlabs voices design --output-prefix` hoặc mã ngôn ngữ khi lồng tiếng) chỉ
 nhận chữ cái, chữ số, `_` và `-`, các lệnh ảnh OpenAI luôn dùng API driver,
-các lệnh video Gemini luôn dùng Gemini Omni Flash (khi người gọi bỏ trống độ
-phân giải, server gửi một giá trị được phép, ưu tiên 720p), và giá trị `@file`
+các lệnh video Gemini luôn dùng Gemini Omni Flash, các lệnh video Gemini và
+BytePlus nhận một độ phân giải được phép (ưu tiên 720p) khi người gọi bỏ trống,
+và giá trị `@file`
 bị từ chối. Lệnh thay đổi chính tài khoản provider của bạn (ví
 dụ xóa một giọng ElevenLabs) chạy như mọi lệnh khác, bằng key của bạn.
 
@@ -206,10 +215,12 @@ Operator quyết định điều kiện cho các lần chạy này bằng
 `MULTIX_MCP_UNCAPPED_SPEND`. Ở chế độ `budget` (mặc định), lệnh gọi phải có
 `max_cost_usd` và job chỉ khởi động khi ước tính giá chứng minh lần chạy nằm
 trong mức đó (`cost_policy` được coi là `strict` với các lần chạy này, vì ước
-tính không nhìn thấy phần không bị giới hạn). Trong số này chỉ
-`openrouter tts` (với model đã biết giá) và `gemini generate-music` (giá cố
-định mỗi bài cho từng model) có ước tính giá, nên trên thực tế `budget` từ chối
-các lệnh còn lại (đóng thay vì mở). `deny` luôn từ chối;
+tính không nhìn thấy phần không bị giới hạn). Trong số này,
+`openrouter tts` (với model đã biết giá), `gemini generate-music` (giá cố
+định mỗi bài cho từng model), và `fal run` hoặc `fal 3d` với
+[model có giá](/vi/reference/for-ai-agents/) (Meshy 7.5; Kling 4.5 Preview qua
+`fal run`) có giá đã chứng minh; `budget` từ chối lần chạy không có giá (đóng
+thay vì mở). `deny` luôn từ chối;
 `allow` chạy như trước, bằng key của chính người gọi. Lệnh gọi `estimate: true` luôn được trả
 lời ở mọi chế độ vì nó không khởi động gì. REST API (`POST /api/v1/jobs`) nhận
 cùng các trường `max_cost_usd` và `cost_policy` và áp dụng cùng quy tắc.

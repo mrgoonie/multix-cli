@@ -8,6 +8,7 @@
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
+  API_BUDGET_FIELDS,
   COST_POLICIES,
   checkBudget,
   estimateCommand,
@@ -91,7 +92,7 @@ export function costPreflight(
   if (args.max_cost_usd !== undefined) {
     const policy = parseCostPolicy(args.cost_policy);
     try {
-      checkBudget(estimate, args.max_cost_usd, policy);
+      checkBudget(estimate, args.max_cost_usd, policy, API_BUDGET_FIELDS);
       budget = { ok: true, max_cost_usd: args.max_cost_usd, policy };
     } catch (error) {
       if (!args.estimate || !(error instanceof BudgetError)) throw error;
@@ -286,7 +287,9 @@ export function registerJobTools(
           .number()
           .min(0)
           .optional()
-          .describe("Refuse to start unless the cost is at most this many USD"),
+          .describe(
+            "Refuse to start unless the cost is at most this many USD. Top-level field, not an entry of options; required for a run the caps cannot bound (error BUDGET_REQUIRED)",
+          ),
         cost_policy: z
           .enum(COST_POLICIES as [string, ...string[]])
           .optional()
