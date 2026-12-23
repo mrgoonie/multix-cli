@@ -4,7 +4,7 @@
  *   GET  /dashboard/library                files, folders and, with ?file=, one file's details
  *   GET  /dashboard/library?part=…         `items` or `file` alone as JSON, for the page's script
  *   GET  /dashboard/library/{id}/open      redirect to a fresh link of one file
- *   GET  /dashboard/library/{id}/preview   the picture itself, for this page to show
+ *   GET  /dashboard/library/{id}/preview   the file itself or a part of it, for this page to show
  *
  * Same service and error codes as /api/v1/library; the page says what a code
  * means in the visitor's language. Changes are in library-dashboard-posts.ts.
@@ -14,15 +14,11 @@ import type { AppContext, AppDeps, SignedIn } from "../app-context.js";
 import { html, json, redirect } from "../http-responses.js";
 import { LibraryError, type LibraryErrorCode } from "../library/library-errors.js";
 import { type LibraryService, libraryServiceFor } from "../library/library-service.js";
+import { CLIENT_ASSET_PATH, VIEWER_FRAME_PATH } from "../pages/client-assets.js";
 import { messagesFor } from "../pages/i18n.js";
 import { detailHtml } from "../pages/library-detail.js";
 import type { LibraryPlaces } from "../pages/library-groups.js";
-import {
-  CLIENT_ASSET_PATH,
-  type LibraryPageView,
-  itemsPart,
-  libraryPage,
-} from "../pages/library-page.js";
+import { type LibraryPageView, itemsPart, libraryPage } from "../pages/library-page.js";
 import { LIBRARY_PATH, type LibraryQuery, readQuery } from "../pages/library-query.js";
 import { withPreferenceCookies } from "../pages/preferences.js";
 import { type UsageNotice, usageShell } from "../pages/usage-shell.js";
@@ -112,6 +108,8 @@ export async function libraryResponse(
     return html(status, libraryPage({ ...page, notice }, view), headers, {
       "script-src": `${ctx.origin}${CLIENT_ASSET_PATH}`,
       "img-src": "'self'",
+      "media-src": "'self'",
+      "frame-src": `${ctx.origin}${VIEWER_FRAME_PATH}`,
       "connect-src": "'self'",
     });
   } catch (error) {
@@ -176,7 +174,7 @@ export async function handleLibraryGet(
   }
   try {
     const library = libraryServiceFor(ctx, deps, signedIn.account.id);
-    if (action === "preview") return await previewResponse(library, id);
+    if (action === "preview") return await previewResponse(library, id, request);
     const { url: link } = await library.download(id);
     return redirect(link, { "referrer-policy": "no-referrer" });
   } catch (error) {

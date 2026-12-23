@@ -6,23 +6,51 @@
 
 import { escapeHtml } from "../http-responses.js";
 import type { AssetView } from "../library/library-views.js";
+import { MAX_THUMBNAIL_BYTES, previewOf } from "../library/preview-types.js";
 import type { LibraryMessages } from "./i18n-library-en.js";
 import type { Lang } from "./i18n.js";
-import { type LibraryQuery, libraryHref, previewPath, previewType } from "./library-query.js";
-import { bytesText, timeText } from "./usage-format.js";
+import { LIBRARY_PATH, type LibraryQuery, libraryHref, previewPath } from "./library-query.js";
+import { bytesText, durationText, timeText } from "./usage-format.js";
 
 export const BULK_FORM_ID = "lib-edit";
 
 const extension = (name: string): string => /\.([A-Za-z0-9]{1,5})$/.exec(name)?.[1] ?? "";
 
-/** The picture itself, or its type when there is none to show. */
+/** What the page's script needs to show the file full screen (client/shared/types.ts). */
+export const fileData = (asset: AssetView, m: LibraryMessages): string =>
+  escapeHtml(
+    JSON.stringify({
+      name: asset.name,
+      problem:
+        asset.status === "ready"
+          ? null
+          : m.problems[asset.status === "missing" ? "file_missing" : "storage_disconnected"],
+      family: previewOf(asset)?.family ?? null,
+      src: previewPath(asset),
+      bytes: asset.bytes,
+      info: `${m.kindOne[asset.kind]} · ${bytesText(asset.bytes)}`,
+      open: asset.status === "ready" ? `${LIBRARY_PATH}/${asset.id}/open` : null,
+    }),
+  );
+
+const typeLabel = (asset: AssetView, m: LibraryMessages): string =>
+  `<span class="lib-type">${escapeHtml((extension(asset.name) || m.kinds[asset.kind]).toUpperCase())}</span>`;
+
+/**
+ * The picture itself, or the type of the file when there is none to show. The
+ * script adds the first frame of videos once they are on the screen.
+ */
 export function thumbnail(asset: AssetView, m: LibraryMessages): string {
-  const label = extension(asset.name) || m.kinds[asset.kind];
-  const type = `<span class="lib-type">${escapeHtml(label.toUpperCase())}</span>`;
-  const image = previewType(asset)
-    ? `<img src="${escapeHtml(previewPath(asset))}" alt="" loading="lazy" decoding="async">`
-    : "";
-  return `<span class="lib-thumb k-${asset.kind}">${type}${image}</span>`;
+  const family = previewOf(asset)?.family;
+  const source = escapeHtml(previewPath(asset));
+  const image =
+    family === "image" && asset.bytes <= MAX_THUMBNAIL_BYTES
+      ? `<img src="${source}" alt="" loading="lazy" decoding="async">`
+      : "";
+  const video = family === "video" ? ` data-video="${source}"` : "";
+  const length = asset.duration_s === null ? "" : ` ${durationText(asset.duration_s * 1000)}`;
+  const badge = video ? `<span class="lib-length">\u25b6${escapeHtml(length)}</span>` : "";
+  return `<span class="lib-thumb k-${asset.kind}"${video}>${typeLabel(asset, m)}${image}${badge}</span>`;
 }
 
 function marks(asset: AssetView, m: LibraryMessages): string {
@@ -67,7 +95,7 @@ export function itemHtml(
   const made = asset.origin.model ?? asset.origin.command;
   const meta = [m.kindOne[asset.kind], bytesText(asset.bytes), made].filter(Boolean).join(" · ");
   const open = query.file === id;
-  return `<li class="lib-item" data-id="${id}"><div class="lib-card">
+  return `<li class="lib-item" data-id="${id}" data-file="${fileData(asset, m)}"><div class="lib-card">
 <label class="lib-pick"><input type="checkbox" name="id" value="${id}" form="${BULK_FORM_ID}"${problem ? " checked" : ""}><span class="sr-only">${escapeHtml(m.select(asset.name))}</span></label>
 <a class="lib-open" href="${escapeHtml(libraryHref(query, { file: id }))}"${open ? ' aria-current="true"' : ""}>${thumbnail(asset, m)}<span class="lib-name" title="${name}">${name}</span><span class="lib-meta">${escapeHtml(meta)}</span></a>
 <time class="lib-time" datetime="${asset.created_at}">${timeText(Date.parse(asset.created_at))}</time>${marks(asset, m)}<span class="lib-error" role="alert">${escapeHtml(problem ?? "")}</span></div></li>`;

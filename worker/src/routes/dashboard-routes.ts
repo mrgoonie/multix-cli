@@ -288,7 +288,7 @@ export async function handleDashboard(
     if (pathname === SET_PASSWORD_PATH && ctx.localAuth) {
       return showSetPassword(ctx, request, url.searchParams.get("token") ?? "");
     }
-    if (isClientAsset(pathname)) return clientAssetResponse(url);
+    if (isClientAsset(pathname)) return clientAssetResponse(url, ctx.origin);
     if (isLibraryGet(pathname) || isUsageDashboardGet(pathname)) return showTab(ctx, deps, request);
     return text(404, "Not Found");
   }

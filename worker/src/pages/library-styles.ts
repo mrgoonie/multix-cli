@@ -2,7 +2,7 @@
 
 export const LIBRARY_STYLES = `
 .content:has(.lib){max-width:none}
-.js-only{display:none}.js .js-only{display:revert}.js .btn.js-only{display:inline-flex}
+.js-only{display:none}.js .js-only:not([hidden]){display:revert}.js .btn.js-only:not([hidden]){display:inline-flex}
 .lib{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--mx-space-5);align-items:start;margin-bottom:var(--mx-space-5)}
 .lib.has-detail{grid-template-columns:200px minmax(0,1fr) 340px}
 .lib-main{min-width:0}

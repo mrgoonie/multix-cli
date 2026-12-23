@@ -12,7 +12,9 @@ export const SECURITY_HEADERS: Record<string, string> = {
  * What a page may load beyond the defaults, per CSP directive. A page that
  * needs none of it (all but the media library) keeps the strict policy.
  */
-export type PageSources = Partial<Record<"script-src" | "img-src" | "connect-src", string>>;
+export type PageSources = Partial<
+  Record<"script-src" | "img-src" | "media-src" | "frame-src" | "connect-src", string>
+>;
 
 function pagePolicy(more: PageSources = {}): string {
   const base: [string, string][] = [
@@ -20,6 +22,8 @@ function pagePolicy(more: PageSources = {}): string {
     ["script-src", `'${COPY_SCRIPT_HASH}' '${MODELS_SCRIPT_HASH}'`],
     ["style-src", "'unsafe-inline'"],
     ["img-src", "https://avatars.githubusercontent.com"],
+    ["media-src", ""],
+    ["frame-src", ""],
     ["connect-src", ""],
     ["frame-ancestors", "'none'"],
     ["base-uri", "'none'"],

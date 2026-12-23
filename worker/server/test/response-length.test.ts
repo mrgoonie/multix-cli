@@ -108,7 +108,12 @@ describe("a body and its declared length", () => {
 });
 
 describe("a preview of an object that changed in the bucket", () => {
-  async function preview(stored: string, indexed: number, headers: Record<string, string> = {}) {
+  async function preview(
+    stored: string,
+    indexed: number,
+    headers: Record<string, string> = {},
+    range?: string,
+  ) {
     const w = await librarySetup();
     await w.a.connect(SETTINGS);
     const key = "multix/p/pic.png";
@@ -123,10 +128,13 @@ describe("a preview of an object that changed in the bucket", () => {
     }).assetId;
     w.s3.objects.set(`media/${key}`, { body: encode(stored), mime: "image/png", storedAt: 1 });
     w.s3.failWith((method) =>
-      method === "GET" ? new Response(encode(stored), { headers }) : undefined,
+      method === "GET"
+        ? new Response(encode(stored), { status: range ? 206 : 200, headers })
+        : undefined,
     );
     return exchange(
-      (request) => w.a.browser.request(new URL(request.url).pathname),
+      (request) =>
+        w.a.browser.request(new URL(request.url).pathname, { headers: range ? { range } : {} }),
       `/dashboard/library/${id}/preview`,
     );
   }
@@ -152,9 +160,26 @@ describe("a preview of an object that changed in the bucket", () => {
     expect(large).toContain("NEXT");
   });
 
+  it("holds for a part of a file too", async () => {
+    const part = "bytes=0-9";
+    // No length and more than the part: cut off, and the connection ends with it.
+    const longer = await preview(`0123456789${INJECTED}`, 100, {}, part);
+    expect(longer).not.toContain("ATTACKER");
+    expect(longer).not.toContain("NEXT");
+    const wrong = { "content-length": "10", "content-range": "bytes 0-9/100" };
+    expect(await preview(`0123456789${INJECTED}`, 100, wrong, part)).not.toContain("ATTACKER");
+    // The object got shorter: what is there is sent as what it is.
+    const less = { "content-length": "4", "content-range": "bytes 0-3/4" };
+    const shorter = await preview("0123", 100, less, part);
+    expect(shorter).toMatch(/content-range: bytes 0-3\/4/i);
+    expect(shorter).toMatch(/\r\n\r\n0123HTTP\/1\.1 200 OK[\s\S]*NEXT/);
+    const other = { "content-length": "500", "content-range": "bytes 0-499/500" };
+    expect(await preview("0123", 100, other, part)).toContain("HTTP/1.1 502");
+  });
+
   it("stops at the preview limit when the bucket gives no length", async () => {
-    const all = await preview("x".repeat(16 * 1024 * 1024), 10);
-    expect(all.length).toBeLessThan(16 * 1024 * 1024);
+    const all = await preview("x".repeat(61 * 1024 * 1024), 10);
+    expect(all.length).toBeLessThan(61 * 1024 * 1024);
     expect(all).not.toContain("NEXT");
   });
 });

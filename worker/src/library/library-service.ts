@@ -25,6 +25,7 @@ import {
 } from "./library-types.js";
 import { type AssetView, assetIdOf, assetView } from "./library-views.js";
 import { type FilterInput, parseFilter } from "./organise-input.js";
+import type { ByteRange } from "./preview-types.js";
 import { accountFolder, outputDirectories, storageBindingOf } from "./storage-binding.js";
 import {
   MAX_DIRECT_UPLOAD_BYTES,
@@ -185,11 +186,11 @@ export class LibraryService {
     return { asset, storage };
   }
 
-  /** The stored bytes, for a page of this server to show; whoever sends them on decides how. */
-  async read(id: unknown): Promise<{ asset: AssetView; body: Response }> {
+  /** The stored bytes, or a part of them, for a page of this server to show; whoever sends them on decides how. */
+  async read(id: unknown, range?: ByteRange): Promise<{ asset: AssetView; body: Response }> {
     const { asset, storage } = await this.stored(id);
     try {
-      const body = await storage.client.getObject(storage.binding.bucket, asset.key);
+      const body = await storage.client.getObject(storage.binding.bucket, asset.key, range);
       return { asset: assetView({ ...asset, missingAt: null }, storage), body };
     } catch (error) {
       if (!(error instanceof R2RequestError)) throw error;

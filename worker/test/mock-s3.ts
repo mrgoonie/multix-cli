@@ -154,6 +154,10 @@ export function mockS3(options: MockS3Options) {
     const end = range[2] ? Number(range[2]) + 1 : object.body.byteLength;
     const part = object.body.slice(Number(range[1]), end);
     answer.set("content-length", String(part.byteLength));
+    answer.set(
+      "content-range",
+      `bytes ${range[1]}-${Number(range[1]) + part.byteLength - 1}/${object.body.byteLength}`,
+    );
     return new Response(part as BodyInit, { status: 206, headers: answer });
   };
 

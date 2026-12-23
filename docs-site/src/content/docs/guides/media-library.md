@@ -103,12 +103,13 @@ this machine and to the account of the key in `MULTIX_API_KEY`.
 
 **In the Dashboard**, open **Media library**. Show your files as a grid, a list, a
 wall of pictures or by day, search and filter them, and select a file to see its
-details. You can also add a file of up to 15 MB there. Pictures (PNG, JPEG,
-WebP, GIF and AVIF up to 15 MB) show a preview; other files show their type.
+details. You can also add a file of up to 15 MB there.
+Pictures up to 15 MB and videos show a preview in the list; other files show
+their type. [View files full screen](#view-files-full-screen) covers the rest.
 
 With a keyboard: arrow keys move, Enter opens the details, Space selects, Shift
-with an arrow selects several, `F` marks a favorite, `0` to `5` rate, and Esc
-closes the details or clears the selection.
+with an arrow selects several, `V` views the file full screen, `F` marks a
+favorite, `0` to `5` rate, and Esc closes the details or clears the selection.
 
 **From your terminal**, with an API key in `MULTIX_API_KEY`:
 
@@ -184,6 +185,37 @@ Two facts can be unknown, and multix never guesses them:
 `public: true` means your bucket also has a public address
 (`public_base_url`). The library's own access check does not protect files that
 the bucket shows to everyone.
+
+## View files full screen
+
+In the Dashboard, open a file and choose **View full screen**, or press `V` on
+it. You do not have to download it first.
+
+| File | What you can do |
+|---|---|
+| Pictures: PNG, JPEG, WebP, GIF, AVIF up to 60 MB | Zoom and move. To compare two, select them and choose **Compare**: they zoom and move together. |
+| Video: MP4, WebM, MOV | Play, jump to any moment, go one frame at a time, loop. In the list, a video plays without sound while the pointer is on it. |
+| Audio: MP3, WAV, OGG, M4A, FLAC | Play, jump to any moment and loop, on a drawing of the sound. |
+| 3D: GLB and glTF up to 100 MB | Turn, zoom, play the animation. |
+| PDF up to 60 MB | Read, zoom, select text. |
+| Markdown, SRT, WebVTT, plain text, CSV, JSON | Read. Files over 1 MB show the first 1 MB. |
+
+Every viewer works with a mouse, by touch and with a keyboard; the screen lists
+its keys. If your system asks for less motion, videos do not play on their own.
+
+When a file cannot be shown, the viewer says why and offers the download:
+
+- **SVG, HTML and XML** can only be downloaded, because they can run code.
+- FBX, OBJ, USDZ, and glTF files with Draco or KTX2 compression have no viewer. A
+  glTF file that keeps its textures or geometry in separate files is shown
+  without those textures, or not at all when the geometry is missing.
+- A PDF that needs a password must be downloaded.
+- Whether a video or sound plays depends on the formats your browser knows.
+
+Files stay private: each part of a file is sent only after your sign-in is
+checked. PDF, 3D and text files open in an isolated part of the page that cannot
+read your account or contact other sites, so links and remote pictures in them do
+not load. Viewing does not change **Last opened**; downloading does.
 
 ## Sort your files
 

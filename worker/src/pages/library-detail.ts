@@ -3,13 +3,20 @@
 import { escapeHtml } from "../http-responses.js";
 import { COLORS, MAX_RATING, REVIEW_STATES } from "../library/library-types.js";
 import type { AssetView } from "../library/library-views.js";
+import { previewOf } from "../library/preview-types.js";
 import { copyField } from "./copy-button.js";
 import type { LibraryMessages } from "./i18n-library-en.js";
 import type { Lang } from "./i18n.js";
 import { folderOptions } from "./library-folders.js";
 import type { LibraryPlaces } from "./library-groups.js";
-import { thumbnail } from "./library-items.js";
-import { LIBRARY_PATH, type LibraryQuery, libraryHref, queryText } from "./library-query.js";
+import { fileData, thumbnail } from "./library-items.js";
+import {
+  LIBRARY_PATH,
+  type LibraryQuery,
+  libraryHref,
+  previewPath,
+  queryText,
+} from "./library-query.js";
 import { bytesText, durationText, money, timeText } from "./usage-format.js";
 import { hidden, selectOptions } from "./usage-shell.js";
 
@@ -71,6 +78,31 @@ function facts(asset: AssetView, m: LibraryMessages): string {
     .join("")}</dl>`;
 }
 
+/** The file in the pane: video and audio with the browser's own controls, which need no script. */
+function preview(asset: AssetView, m: LibraryMessages): string {
+  const family = previewOf(asset)?.family;
+  const source = escapeHtml(previewPath(asset));
+  const name = escapeHtml(asset.name);
+  const shown =
+    family === "video"
+      ? `<video controls playsinline preload="metadata" src="${source}#t=0.001" aria-label="${name}"></video>`
+      : family === "audio"
+        ? `<audio controls preload="metadata" src="${source}" aria-label="${name}"></audio>`
+        : thumbnail(asset, m);
+  const view = family
+    ? `<button type="button" class="btn small js-only" data-full>${escapeHtml(m.viewer.view)}</button>`
+    : "";
+  const none =
+    family || asset.status !== "ready"
+      ? ""
+      : `<p class="muted">${escapeHtml(m.viewer.unsupported)}</p>`;
+  const open =
+    asset.status === "ready"
+      ? `<a class="btn${family ? " secondary" : ""} small" href="${LIBRARY_PATH}/${asset.id}/open" target="_blank" rel="noopener">${escapeHtml(m.open)}</a>`
+      : "";
+  return `<div class="lib-large" data-file="${fileData(asset, m)}">${shown}</div>${none}<div class="row lib-actions">${view}${open}</div>`;
+}
+
 export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: string): string {
   const { query, places, m, csrf, lang } = ctx;
   const back = libraryHref(query, { file: undefined });
@@ -87,9 +119,8 @@ export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: strin
     )
     .join("");
   return `<div class="lib-detail-head"><h2 id="lib-detail-title" tabindex="-1">${escapeHtml(asset.name)}</h2><a class="btn secondary small" data-close href="${escapeHtml(back)}">${escapeHtml(m.close)}</a></div>
-<div class="lib-large">${thumbnail(asset, m)}</div>
+${preview(asset, m)}
 ${ready ? "" : `<p class="unknown">${escapeHtml(asset.status === "missing" ? m.missing : m.disconnected)}</p>`}
-${ready ? `<p><a class="btn small" href="${LIBRARY_PATH}/${asset.id}/open" target="_blank" rel="noopener">${escapeHtml(m.open)}</a></p>` : ""}
 <form method="post" action="${LIBRARY_PATH}/edit" class="lib-fields" data-edit>
 ${hidden("csrf", csrf)}${hidden("back", queryText(query))}${hidden("id", asset.id)}
 ${field(m.columns.name, `<input type="text" name="name" value="${escapeHtml(asset.name)}" maxlength="200" required>`)}

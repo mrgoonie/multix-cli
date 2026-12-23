@@ -36,7 +36,8 @@
       "worker/.wrangler/**",
       "worker/dist-server/**",
       "worker/src/skills/builtin-skills.json",
-      "worker/src/pages/client-assets.json"
+      "worker/src/pages/client-assets.json",
+      "worker/src/pages/client-viewers.json"
     ]
   }
 }

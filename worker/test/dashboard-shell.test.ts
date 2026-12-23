@@ -175,7 +175,8 @@ describe("app shell", () => {
     // Colour literals live only in the generated tokens.
     const dir = new URL("../src/pages/", import.meta.url);
     for (const file of readdirSync(dir)) {
-      if (file === "design-tokens.ts") continue;
+      // The bundled viewers contain the code of pdf.js and three.js.
+      if (file === "design-tokens.ts" || file === "client-viewers.json") continue;
       const source = readFileSync(new URL(file, dir), "utf8");
       expect(source, file).not.toMatch(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b(?![0-9a-z-])|rgba?\(/i);
     }
