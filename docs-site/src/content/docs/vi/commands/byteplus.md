@@ -30,9 +30,9 @@ multix byteplus video --prompt "Ocean waves" --resolution 1080p --duration 8 --a
 multix byteplus i2v ./photo.jpg --prompt "Camera pans left" --async
 
 multix byteplus r2v \
-  --prompt "A product reveal" \
-  --ref-image ./hero.jpg:subject \
-  --ref-video ./motion.mp4:reference --async
+  --prompt "Reveal the product in Image 1 with the camera move of Video 1" \
+  --ref-image ./hero.jpg \
+  --ref-video ./motion.mp4 --async
 
 multix byteplus status <taskId> --wait --download --output reveal.mp4
 ```
@@ -76,8 +76,17 @@ báo và gửi ID đã được tài liệu hoá thay thế (`-pro` thành `drea
 BytePlus không có Seedance 2.0 Pro).
 
 Số tham chiếu mà `reference-to-video` nhận tuỳ theo model (xem bảng; ID khác
-dùng giới hạn của Seedance 2.0). Dùng cú pháp `path:role`; escape dấu hai chấm literal
-bằng `\:`.
+dùng giới hạn của Seedance 2.0). Hãy nói trong prompt mỗi tham
+chiếu dùng để làm gì: BytePlus đánh số theo thứ tự truyền vào (`Image 1`,
+`Video 1`, `Audio 1`). multix gửi vai trò duy nhất mà BytePlus có cho từng loại
+(`reference_image`, `reference_video`, `reference_audio`); nhãn `path:role` khác
+bị bỏ kèm cảnh báo. Escape dấu hai chấm literal, như trong URL, bằng `\:`.
+
+Mặc định các thiết lập được nối vào prompt (`--rs 1080p --dur 8`), nơi BytePlus
+có thể bỏ qua giá trị nó không nhận. Với
+`BYTEPLUS_VIDEO_PARAMS_MODE=structured`, chúng được gửi thành field của request
+(`resolution`, `ratio`, `duration`, `seed`, `camera_fixed`) và BytePlus kiểm tra
+chặt. BytePlus chỉ ghi `camera_fixed` cho Seedance 1.0.
 
 ## 3D
 

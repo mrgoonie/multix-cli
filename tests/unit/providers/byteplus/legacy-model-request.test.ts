@@ -118,3 +118,55 @@ describe("byteplus Seedance settings on the request", () => {
     expect(posted).toHaveLength(0);
   });
 });
+
+describe("byteplus Seedance image and reference roles on the request", () => {
+  const media = () => (posted[0] as { content: unknown[] }).content.slice(1);
+  const url = (u: string) => ({ image_url: { url: u } });
+  const [a, b] = ["https://example.com/a.png", "https://example.com/b.png"];
+
+  it("marks the first and the last frame", async () => {
+    await run(["i2v", a, "--last-frame", b, "--prompt", "p", "--async"]);
+    expect(media()).toEqual([
+      { type: "image_url", ...url(a), role: "first_frame" },
+      { type: "image_url", ...url(b), role: "last_frame" },
+    ]);
+  });
+
+  it("marks a lone first frame", async () => {
+    await run(["i2v", a, "--prompt", "p", "--async"]);
+    expect(media()).toEqual([{ type: "image_url", ...url(a), role: "first_frame" }]);
+  });
+
+  it("gives each reference its kind's role and warns about any other label", async () => {
+    await run(
+      ["r2v", "--prompt", "p", "--async"]
+        .concat(["--ref-image", "https\\://example.com/a.png"])
+        .concat(["--ref-image", "https\\://example.com/b.png:subject"])
+        .concat(["--ref-video", "https\\://example.com/c.mp4:reference_video"])
+        .concat(["--ref-audio", "https\\://example.com/d.mp3"]),
+    );
+    expect(media()).toEqual([
+      { type: "image_url", ...url(a), role: "reference_image" },
+      { type: "image_url", ...url(b), role: "reference_image" },
+      {
+        type: "video_url",
+        video_url: { url: "https://example.com/c.mp4" },
+        role: "reference_video",
+      },
+      {
+        type: "audio_url",
+        audio_url: { url: "https://example.com/d.mp3" },
+        role: "reference_audio",
+      },
+    ]);
+    const warnings = warnSpy.mock.calls.map((call) => String(call[0]));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('no "subject" role; sending reference_image');
+  });
+
+  it("refuses a frame role on reference-to-video before anything is sent", async () => {
+    const args = ["r2v", "--prompt", "p", "--ref-image", "https\\://example.com/a.png:last_frame"];
+    await expect(run(args)).rejects.toThrow(/image-to-video <first> --last-frame/);
+    expect(posted).toHaveLength(0);
+  });
+});

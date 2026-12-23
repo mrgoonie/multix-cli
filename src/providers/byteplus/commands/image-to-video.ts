@@ -4,7 +4,7 @@
 
 import path from "node:path";
 import type { Command } from "commander";
-import { resolveImageInput } from "../../../core/image-input.js";
+import { refUrl, resolveImageInput } from "../../../core/image-input.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
@@ -79,16 +79,17 @@ export function registerBytePlusImageToVideoCommand(parent: Command): void {
         const settings = bytePlusVideoSettings(model, opts, true);
         const client = createBytePlusClient();
 
-        const first = await resolveImageInput(image, logger);
-        const refs: ResolvedRef[] = [];
+        // BytePlus requires both roles when a last frame is given.
+        const refs: ResolvedRef[] = [
+          {
+            kind: "image",
+            url: refUrl(await resolveImageInput(image, logger)),
+            role: "first_frame",
+          },
+        ];
         if (opts.lastFrame) {
           const last = await resolveImageInput(opts.lastFrame, logger);
-          refs.push({
-            kind: "image",
-            url: last.kind === "url" ? last.url : last.dataUrl,
-            mime: last.kind === "data" ? last.mime : undefined,
-            role: "last_frame",
-          });
+          refs.push({ kind: "image", url: refUrl(last), role: "last_frame" });
         }
 
         const body = buildVideoTaskBody({
@@ -99,7 +100,6 @@ export function registerBytePlusImageToVideoCommand(parent: Command): void {
           seed: opts.seed ? Number.parseInt(opts.seed, 10) : undefined,
           negativePrompt: opts.negative,
           cameraFixed: opts.cameraFixed,
-          imageInputs: [first],
           references: refs,
         });
 

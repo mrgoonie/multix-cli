@@ -241,7 +241,7 @@ export const BYTEPLUS_DEFAULTS = {
 /**
  * Video param encoding mode.
  *   "flags"      — append `--rs 1080p --dur 8 --rt 16:9 ...` inside content[0].text (default)
- *   "structured" — emit top-level `parameters` object
+ *   "structured" — send `resolution`, `ratio`, `duration`, ... as request fields
  * Override via env BYTEPLUS_VIDEO_PARAMS_MODE.
  */
 export type VideoParamsMode = "flags" | "structured";

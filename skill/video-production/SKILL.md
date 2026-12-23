@@ -58,7 +58,7 @@ multix leonardo i2v <imageId> --prompt "camera pans left" [--duration 6]
 # 2.5/2.6 i2v keeps the first frame's ratio (omit --aspect-ratio). --duration -1 lets the model pick.
 multix byteplus video --prompt "<text>" [--resolution 1080p] [--duration 8]
 multix byteplus i2v ./photo.jpg --prompt "<text>"
-multix byteplus reference-to-video --prompt "<text>" --ref-image ./hero.jpg:subject ...
+multix byteplus reference-to-video --prompt "<use Image 1 as ...>" --ref-image ./hero.jpg ...   # numbered in order
 
 # Text-to-video (default fal-ai/kling-video/v1.6/standard/text-to-video), or
 # image-to-video with --image-url (default switches to fal-ai/kling-video/v1.6/standard/image-to-video when -m is omitted)

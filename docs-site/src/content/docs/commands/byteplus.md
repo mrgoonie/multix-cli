@@ -30,9 +30,9 @@ multix byteplus video --prompt "Ocean waves" --resolution 1080p --duration 8 --a
 multix byteplus i2v ./photo.jpg --prompt "Camera pans left" --async
 
 multix byteplus r2v \
-  --prompt "A product reveal" \
-  --ref-image ./hero.jpg:subject \
-  --ref-video ./motion.mp4:reference --async
+  --prompt "Reveal the product in Image 1 with the camera move of Video 1" \
+  --ref-image ./hero.jpg \
+  --ref-video ./motion.mp4 --async
 
 multix byteplus status <taskId> --wait --download --output reveal.mp4
 ```
@@ -76,7 +76,18 @@ prints a warning and sends the documented ID instead (`-pro` becomes
 `dreamina-seedance-2-0-260128`, as BytePlus has no Seedance 2.0 Pro).
 
 How many references `reference-to-video` accepts depends on the model (see the
-table; other IDs get the Seedance 2.0 limits). Use `path:role` syntax and escape a literal colon as `\:`.
+table; other IDs get the Seedance 2.0 limits). Say in the
+prompt what each one is for: BytePlus numbers them in the order given
+(`Image 1`, `Video 1`, `Audio 1`). multix sends the one role BytePlus has for
+each kind (`reference_image`, `reference_video`, `reference_audio`); any other
+`path:role` label is dropped with a warning. Escape a literal colon, as in a
+URL, as `\:`.
+
+By default the settings are appended to the prompt text (`--rs 1080p --dur 8`),
+where BytePlus may ignore a value it does not accept. With
+`BYTEPLUS_VIDEO_PARAMS_MODE=structured` they are sent as request fields
+(`resolution`, `ratio`, `duration`, `seed`, `camera_fixed`), which BytePlus
+checks strictly. It documents `camera_fixed` for Seedance 1.0 only.
 
 ## 3D
 
