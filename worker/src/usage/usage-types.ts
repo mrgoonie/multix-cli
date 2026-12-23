@@ -12,8 +12,8 @@ import type { RunCost, RunPrice } from "./run-cost.js";
 export const USAGE_SCHEMA_VERSION = 1;
 
 /** Where a run came from: the MCP server, the REST API, a CLI history import. */
-export type UsageSource = "mcp" | "rest" | "cli" | "unknown";
-export const USAGE_SOURCES: readonly UsageSource[] = ["mcp", "rest", "cli", "unknown"];
+export type UsageSource = "mcp" | "rest" | "dashboard" | "cli" | "unknown";
+export const USAGE_SOURCES: readonly UsageSource[] = ["mcp", "rest", "dashboard", "cli", "unknown"];
 
 export type UsageStatus =
   | "submitted"

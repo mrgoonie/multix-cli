@@ -173,6 +173,10 @@ export const LIBRARY_EN = {
   close: "Close",
   save: "Save",
   ref: "Reference",
+  alias: "Alias",
+  aliasHelp:
+    "A short name for commands, unique in its project: @project/alias. Changing it changes the reference.",
+  aliasRef: "Reference by alias",
   refHelp: "Use this reference with AI tools and the multix command. It never expires.",
   details: "File details",
   facts: {

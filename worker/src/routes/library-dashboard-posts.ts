@@ -61,7 +61,7 @@ function logTo(ctx: AppContext, deps: AppDeps, id: string) {
     recordActivity(usageLedgerFor(ctx.env, deps, id), { actor: `dashboard:${id}`, kind, target });
 }
 
-const upload: Post = async (ctx, deps, _request, { account }, form) => {
+const upload: Post = async (ctx, deps, request, { account }, form) => {
   // Typed as text by the Workers types without the formdata_parser flag; a file field is a File.
   const file = form.get("file") as unknown;
   if (!(file instanceof File) || file.size === 0) throw new LibraryError("bad_request", "");
@@ -70,10 +70,13 @@ const upload: Post = async (ctx, deps, _request, { account }, form) => {
     new Uint8Array(await file.arrayBuffer()),
   );
   await logTo(ctx, deps, account.id)("library.uploaded", asset.id);
+  if (wantsJson(request)) {
+    return json(200, { ref: asset.ref, name: asset.name, kind: asset.kind });
+  }
   return redirect(`${LIBRARY_PATH}?notice=library-added`);
 };
 
-/** Fields a form may change. An empty one is left alone, but an empty list of tags clears them. */
+/** Fields a form may change. An empty one is left alone, except those emptying clears. */
 const EDIT_FIELDS = [
   "name",
   "favorite",
@@ -85,8 +88,10 @@ const EDIT_FIELDS = [
   "add_tags",
   "remove_tags",
   "project_id",
+  "alias",
   "add_to_collections",
 ];
+const CLEARED_WHEN_EMPTY = ["tags", "alias"];
 
 function changesOf(form: FormData): Record<string, string> {
   const quick = /^(favorite|review|rating|remove_from_collections):(\w+)$/.exec(
@@ -97,7 +102,8 @@ function changesOf(form: FormData): Record<string, string> {
   for (const name of EDIT_FIELDS) {
     // A checkbox follows a hidden field with its unchecked value: the last one counts.
     const value = form.getAll(name).at(-1);
-    if (typeof value === "string" && (value !== "" || name === "tags")) changes[name] = value;
+    if (typeof value === "string" && (value !== "" || CLEARED_WHEN_EMPTY.includes(name)))
+      changes[name] = value;
   }
   const leave = form.getAll("remove_from_collections").map(String);
   if (leave.length > 0) changes.remove_from_collections = leave.join(",");

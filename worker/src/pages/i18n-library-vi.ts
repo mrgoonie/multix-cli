@@ -156,6 +156,10 @@ export const LIBRARY_VI: LibraryMessages = {
   close: "Đóng",
   save: "Lưu",
   ref: "Mã tham chiếu",
+  alias: "Bí danh",
+  aliasHelp:
+    "Tên ngắn để dùng trong lệnh, không trùng trong cùng dự án: @project/alias. Đổi bí danh là đổi tham chiếu.",
+  aliasRef: "Tham chiếu theo bí danh",
   refHelp: "Dùng mã này với công cụ AI và lệnh multix. Mã không bao giờ hết hạn.",
   details: "Chi tiết file",
   facts: {

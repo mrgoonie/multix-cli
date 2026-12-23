@@ -324,7 +324,10 @@ async function route(
   }
 
   if (resource === "workflow-runs") {
-    const manager = workflowManager(app, deps, userId, keys, caller.scopes);
+    const manager = workflowManager(app, deps, userId, keys, {
+      source: "unknown",
+      scopes: caller.scopes,
+    });
     return routeWorkflowRuns(manager, request, parts.slice(1));
   }
 

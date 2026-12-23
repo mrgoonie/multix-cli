@@ -215,37 +215,49 @@ function jobResponse(payload: Record<string, unknown>): Response {
   return json(done ? 200 : 202, body);
 }
 
+/**
+ * Start the run a client asked for, or only price it. The dashboard uses it
+ * too, so the caps, guards and answers are the same there.
+ */
+export async function startRun(
+  jobs: JobToolsContext | undefined,
+  limits: Limits,
+  body: Record<string, unknown>,
+  presets?: PresetStore,
+  estimate = false,
+): Promise<Record<string, unknown>> {
+  const ctx = requireJobs(jobs);
+  const { request: given, wait, budget, preset, project } = runRequest(body);
+  // The preset's model goes through the same caps, guard and pre-flight as a given one.
+  const { request: chosen, preset: choice } = await withPresetModel(given, presets, preset);
+  const run = await withPinnedMedia(chosen, ctx.media);
+  const prepared = prepareRun(run, limits);
+  // An estimate starts nothing, so the guard does not apply to it.
+  if (!estimate) {
+    assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, budget.max_cost_usd);
+  }
+  // The estimate cannot see the uncapped part, so only a proven ceiling counts.
+  const preflight = costPreflight(prepared.command, {
+    options: prepared.costOptions ?? run.options,
+    ...(run.args ? { args: run.args } : {}),
+    inputs: run.inputs,
+    estimate,
+    ...budget,
+    ...(prepared.uncappedSpend ? { cost_policy: "strict" } : {}),
+  });
+  return {
+    ...(preflight ?? (await new JobRunner(ctx).run(prepared, wait, undefined, { project }))),
+    ...presetSummary(choice),
+  };
+}
+
 export async function postJob(
   jobs: JobToolsContext | undefined,
   limits: Limits,
   request: Request,
   presets?: PresetStore,
 ): Promise<Response> {
-  const ctx = requireJobs(jobs);
-  const {
-    request: given,
-    wait,
-    budget,
-    preset,
-    project,
-  } = runRequest(await readJsonObject(request));
-  // The preset's model goes through the same caps, guard and pre-flight as a given one.
-  const { request: chosen, preset: choice } = await withPresetModel(given, presets, preset);
-  const run = await withPinnedMedia(chosen, ctx.media);
-  const prepared = prepareRun(run, limits);
-  assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, budget.max_cost_usd);
-  // The estimate cannot see the uncapped part, so only a proven ceiling counts.
-  costPreflight(prepared.command, {
-    options: prepared.costOptions ?? run.options,
-    ...(run.args ? { args: run.args } : {}),
-    inputs: run.inputs,
-    ...budget,
-    ...(prepared.uncappedSpend ? { cost_policy: "strict" } : {}),
-  });
-  return jobResponse({
-    ...(await new JobRunner(ctx).run(prepared, wait, undefined, { project })),
-    ...presetSummary(choice),
-  });
+  return jobResponse(await startRun(jobs, limits, await readJsonObject(request), presets));
 }
 
 export async function getJob(jobs: JobToolsContext | undefined, jobId: string): Promise<Response> {
