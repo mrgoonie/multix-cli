@@ -108,6 +108,7 @@ function summarize(entry, clean) {
     return undefined;
   }
   const errorCode = isObject(entry.error) ? text(entry.error.code, clean, 64) : undefined;
+  const status = isObject(entry.error) ? entry.error.http_status : undefined;
   return compact({
     command,
     provider,
@@ -117,6 +118,7 @@ function summarize(entry, clean) {
     exitCode,
     durationMs: Math.round(duration),
     errorCode,
+    httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined,
     usage: usageOf(entry.usage, clean),
     http: httpOf(entry.http),
     scene: text(entry.scene, clean, 64),

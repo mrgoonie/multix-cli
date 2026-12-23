@@ -69,13 +69,15 @@ multix generate 3d --provider wavespeed --image front.png --image left.png --mod
 
 | Flag | Meaning |
 | --- | --- |
-| `--provider <id>` | Provider. Required unless `--model <provider>:<model>` names it. There is no automatic fallback. |
+| `--provider <id>` | Provider. Required unless `--model <provider>:<model>` names it. Nothing picks one for you unless you pass `--route`. |
 | `--model <id>` | Model id, or `<provider>:<model>`. Defaults to the provider command's default. |
 | `--image <path\|url>` | Input image, repeatable: image edit, first frame, lip-sync subject, upscale source, view of the object for 3D. |
 | `--end-image <path\|url>` | Last frame of an image-to-video run (needs `--image`). |
 | `--video`, `--audio` | Source video and audio track (lip-sync). |
 | `--aspect-ratio`, `--resolution`, `--duration`, `--num-images` | Mapped onto the provider's own flags and values. |
 | `--generate-audio` / `--no-generate-audio` | Soundtrack on video models that make one. |
+| `--route <policy>`, `--route-providers`, `--route-region` | Let `priority`, `price`, `latency` or `reliability` pick among the providers you approve, for a portable model; see [Provider routing](/guides/provider-routing/). |
+| `--route-fallback`, `--route-attempts <n>` | Try the next approved provider after a refusal that proves nothing was bought. Off unless `MULTIX_ROUTE_FALLBACK=true`; needs `--max-cost`. |
 | `--output <path>` | Save the result here (copied from the provider command's file when it has no `--output`). |
 | `--async` | Submit and return the job id and resume command instead of waiting. |
 | `--wait-timeout <ms>` | How long to wait. Default: `MULTIX_WAIT_TIMEOUT`, else the provider command's. |

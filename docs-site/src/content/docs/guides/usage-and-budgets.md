@@ -113,8 +113,8 @@ The command sends time, duration, command, provider, model, status, scene id,
 output sizes, provider job ids, usage and cost from the local
 [run ledger](/reference/for-ai-agents/). It does not send arguments, prompts,
 paths or error text. Each run is keyed by its history id, so you can repeat the
-command safely. A run that starts or ends more than an hour in the future is
-rejected. A synced run can raise the cost of a job this server ran, but never
+command safely. A run that starts or ends more than an hour in the future, or
+claims more than $10,000 or a billion credits, is rejected. A synced run can raise the cost of a job this server ran, but never
 lowers it or frees the amount a budget holds for it. For your own server, pass `--url <origin>` or set
 `MULTIX_REMOTE_URL`. Both variables are read from the shell or
 `~/.multix/.env`, never from a project `.env`.

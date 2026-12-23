@@ -9,6 +9,7 @@ import { BACKUPS_EN } from "./i18n-backups-en.js";
 import { COSTS_EN } from "./i18n-costs-en.js";
 import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
+import { ROUTES_EN } from "./i18n-routes.js";
 import { RUN_EN } from "./i18n-run-en.js";
 import { SHARE_EN } from "./i18n-share-en.js";
 import { TRASH_EN } from "./i18n-trash-en.js";
@@ -256,6 +257,13 @@ export const EN = {
       "Models read from the providers' own lists. Being listed does not verify a model: the tag on each row says whether multix can run it. When a read fails, the last good copy is shown for up to 7 days.",
     listCount: (n: number) => `${n} media models`,
     listPartial: "incomplete read",
+    quotesTitle: "Third-party prices",
+    quotesNote:
+      "Prices another project collected from the providers' pages. multix has not verified them and does not use them for estimates, budgets or receipts; open a row to see them.",
+    quotesCredit: "Prices by",
+    quotesRead: (at: string) => `read ${at}`,
+    quotesDated: (on: string) => `feed dated ${on}`,
+    quotesOld: "not updated for over a week",
     from: "from",
     to: "to",
     reset: "Clear filters",
@@ -335,6 +343,16 @@ export const EN = {
       fallbackDetail:
         "The provider's own price is unknown, so these are OpenRouter's figures for the same model, in OpenRouter's units. multix does not use them for budgets or receipts.",
       fallbackPage: "OpenRouter model page:",
+      quotesTag: "third-party prices",
+      quotesDetail: "Not verified by multix, never used for budgets or receipts. Credit:",
+      quotesUnits: { second_of_video: "second of video", image: "image" },
+      quotesConverted: "converted by the feed from: {text}",
+      quotesStarting: "starting price",
+      quotesNoUsd: "no USD price: {text}",
+      quotesAudio: { on: "audio on", off: "audio off", unknown: "audio not stated" },
+      quotesPromo: "promotion",
+      quotesConfirmed: "confirmed {on}",
+      quotesCard: "multix rate card for the same configuration: {usd}",
       listedDetail:
         "Figures from the provider's live model listing, in its own units. multix does not use them for budgets or receipts.",
       commandDetail: "multix runs this through",
@@ -422,6 +440,7 @@ export const EN = {
       `The GitHub account ${login} is not on this server's access list.`,
   },
   usage: USAGE_EN,
+  routes: ROUTES_EN,
   library: LIBRARY_EN,
   run: RUN_EN,
   history: HISTORY_EN,

@@ -15,3 +15,5 @@ SECRETS_ENCRYPTION_KEY=
 MULTIX_PRICING_FAL_KEY=
 # Optional: a WaveSpeedAI key used only to read its model list for model discovery (no generation).
 MULTIX_DISCOVERY_WAVESPEED_KEY=
+# Optional: "off" stops reading third-party price quotes from GitHub (default on, display only).
+MULTIX_PRICE_FEED=

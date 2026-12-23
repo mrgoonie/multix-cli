@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CompactReceipt } from "../../src/budget/cost-receipt.js";
 import { DEFAULT_API_KEY_SCOPES } from "../src/accounts/api-key-scopes.js";
 import type { CliImportEntry } from "../src/usage/usage-types.js";
 import { fakeNamespace, fakeQuotaNamespace } from "./fake-job-bindings.js";
@@ -161,6 +162,37 @@ describe("usage import", () => {
     }
     const outOfRange = await api(a.browser, a.key, "/usage/summary?from=99999999999999990");
     expect(outOfRange.status).toBe(400);
+  });
+
+  it("rejects a run whose cost or credits no single run can have", async () => {
+    const { a } = await setup();
+    const cost = (over: Partial<CompactReceipt>): CompactReceipt => ({
+      operation_id: "fal:big",
+      role: "charge",
+      status: "settled",
+      ...over,
+    });
+    const usd = [
+      entry({ usage: { cost_usd: 1e300 } }),
+      entry({ cost: cost({ actual_usd: 1e300 }) }),
+      entry({ cost: cost({ status: "unknown", estimate_usd: 10_001 }) }),
+    ];
+    const credits = [
+      entry({ usage: { credits: 1e300 } }),
+      entry({ cost: cost({ status: "unknown", credits: 1e300 }) }),
+    ];
+    const good = entry({ usage: { cost_usd: 10_000 } });
+    const response = await post(a.browser, a.key, "/usage/import", {
+      entries: [...usd, ...credits, good],
+    });
+    expect(await body(response)).toEqual({
+      accepted: 1,
+      duplicates: 0,
+      rejected: [
+        ...usd.map((e) => ({ id: e.id, reason: "cost too large" })),
+        ...credits.map((e) => ({ id: e.id, reason: "credits too large" })),
+      ],
+    });
   });
 
   it("takes a full sync batch above the default body limit and rejects malformed bodies", async () => {
