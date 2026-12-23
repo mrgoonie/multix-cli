@@ -123,6 +123,17 @@ describe("workflow graph runs", () => {
     expect(w.heldUsd()).toEqual({ planned: 0, running: 0 });
   });
 
+  it("says why a step failed when only the command did", async () => {
+    const w = graphSetup();
+    await w.ready(graph([local("a")]));
+    const run = (await w.manager().start(URI)) as View;
+    const stderr = `reading\nError: ${KEYS.FAL_KEY} is not a file\n  hint: check the path`;
+    w.backend.end(run.steps[0].job_id, { status: "failed", files: [], stderr });
+    const { steps } = (await w.manager().status(run.run_id)) as View;
+    expect(steps[0].error).toMatch(/is not a file$/);
+    expect(steps[0].error).not.toContain(KEYS.FAL_KEY);
+  });
+
   it("starts nothing more after a failure by default, and still collects what runs", async () => {
     const w = graphSetup();
     await w.ready();

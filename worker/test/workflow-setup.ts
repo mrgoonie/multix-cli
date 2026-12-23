@@ -84,6 +84,7 @@ type Ending = Partial<JobRunSummary> & {
   error?: string;
   /** Files it made; one of the command's kind by default. */
   files?: string[];
+  stderr?: string;
 };
 
 export class DrivenBackend implements JobBackend {
@@ -138,7 +139,7 @@ export class DrivenBackend implements JobBackend {
   /** The job has ended, and its report reaches the ledger. */
   end(jobId: string, ending: Ending = {}): void {
     const command = this.commands.get(jobId) as string;
-    const { status = "succeeded", error, files, ...run } = ending;
+    const { status = "succeeded", error, files, stderr = "", ...run } = ending;
     const names = files ?? [`out.${EXTENSIONS[command] ?? "mp4"}`];
     const free = command.startsWith("media ");
     const outputs = names.map((name) => ({
@@ -155,7 +156,7 @@ export class DrivenBackend implements JobBackend {
         status: status as "succeeded",
         exitCode: status === "succeeded" ? 0 : 1,
         stdout: "",
-        stderrTail: "",
+        stderrTail: stderr,
         outputs,
         files: names.map((name) => ({ name, bytes: 7, state: "stored", sha256: "e".repeat(64) })),
         run: {

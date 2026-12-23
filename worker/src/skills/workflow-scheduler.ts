@@ -189,7 +189,7 @@ export class GraphScheduler {
       error: undefined,
     });
     if (view.status !== "succeeded") {
-      step.error = this.safe((payload.error as string | undefined) ?? `the job ${view.status}`);
+      step.error = this.safe(jobError(payload) ?? `the job ${view.status}`);
     }
     const route = nodeOf(run, step.id).definition.route;
     if (!route || !step.jobId) return;
@@ -534,6 +534,15 @@ export class GraphScheduler {
       });
     }
   }
+}
+
+/** Why a job failed: the server's reason, or the line on which the command said so. */
+function jobError({ error, stderr_tail: tail }: Record<string, unknown>): string | undefined {
+  const line = String(tail ?? "")
+    .split("\n")
+    .filter((text) => text.startsWith("Error: "))
+    .at(-1);
+  return (error as string | undefined) ?? line?.slice("Error: ".length, 500);
 }
 
 export function find(run: WorkflowRun, id: string): StepState {
