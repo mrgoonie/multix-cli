@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta...v1.37.0-beta.1) (2026-12-23)
+
+
+### Fixed
+
+* **cli:** let --dry-run work without a provider key ([b754dc2](https://github.com/mrgoonie/multix-cli/commit/b754dc2210b1a422045436ddf8b9599b22abdb21))
+
 ## [1.37.0-beta](https://github.com/mrgoonie/multix-cli/compare/v1.36.1-beta...v1.37.0-beta) (2026-12-23)
 
 
