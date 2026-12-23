@@ -24,6 +24,7 @@ import { assertSpendGuard } from "../jobs/run-option-caps.js";
 import { type PresetStore, presetSummary, withPresetModel } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { MAX_PAGE, type ReviewsContext } from "../reviews/shared-review-service.js";
+import type { AccountUsageStub } from "../usage/account-usage.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 
 const GROUP_RE = /^[a-z0-9-]{1,40}$/;
@@ -79,6 +80,7 @@ export async function getModelCatalog(
   keys: ProviderKeys,
   url: URL,
   reviews?: ReviewsContext,
+  usage?: AccountUsageStub,
 ): Promise<Response> {
   const p = url.searchParams;
   const text = (name: string, max: number) => {
@@ -106,6 +108,7 @@ export async function getModelCatalog(
     use_case: text("use_case", 120),
     scope: text("scope", 20),
     by: text("by", 20),
+    since: text("since", 40),
     mine: boolParam(url, "mine"),
     limit: numberParam(url, "limit", MAX_PAGE, true),
     offset: wholeParam(url, "offset"),
@@ -113,7 +116,7 @@ export async function getModelCatalog(
   const defined = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined));
   return json(
     200,
-    await modelCatalogPayloadAsync(keys, defined as typeof query, undefined, reviews),
+    await modelCatalogPayloadAsync(keys, defined as typeof query, undefined, reviews, usage),
   );
 }
 

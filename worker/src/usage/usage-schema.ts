@@ -171,6 +171,11 @@ export const MIGRATIONS: readonly string[][] = [
       SELECT provider, kind, unit, remaining, used, limit_value, checked_at FROM balances
       WHERE status = 'ok' AND kind IS NOT NULL AND unit IS NOT NULL AND remaining IS NOT NULL`,
   ],
+  [
+    // The run as `multix catalog usage` counts it (src/catalog/usage-run.ts); null when
+    // nothing was sent or the run was recorded before this column existed.
+    "ALTER TABLE usage_events ADD COLUMN run_json TEXT",
+  ],
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -172,6 +172,8 @@ export interface SettleInput {
     command: string;
     provider: string;
     model?: string;
+    /** The model the provider reported running, null when none; absent from an older container. */
+    modelResolved?: string | null;
     ok: boolean;
     exitCode: number;
     durationMs: number;
@@ -180,6 +182,8 @@ export interface SettleInput {
     http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
     scene?: string;
     providerIds?: string[];
+    /** Provider job of the run and its sends. */
+    job?: { id: string; attempt: number };
     /** The CLI's cost receipt; absent from a container older than receipts. */
     cost?: RunCost;
     outputs?: Array<{
@@ -203,6 +207,8 @@ export interface CliImportEntry {
   command: string;
   provider: string;
   model?: string;
+  /** The model the provider reported running, null when none; absent from an older CLI. */
+  model_resolved?: string | null;
   ok: boolean;
   exit_code: number;
   error_code?: string;
@@ -217,6 +223,8 @@ export interface CliImportEntry {
   http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
   scene?: string;
   provider_ids?: string[];
+  /** Provider job of the run and its sends. */
+  job?: { id: string; attempt: number };
   cost?: RunCost;
 }
 

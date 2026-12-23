@@ -609,7 +609,7 @@ describe("usage ledger: schema and ingestion", () => {
     const { input } = begin(usage, clock.now());
     const again = new UsageService(sql, clock.now);
     expect(again.event(input.jobId)?.event.id).toBe(input.jobId);
-    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 2 }]);
+    expect(sql.exec("SELECT version FROM ledger_schema")).toEqual([{ version: 3 }]);
   });
 
   it("reports running, overdue and late jobs", () => {
