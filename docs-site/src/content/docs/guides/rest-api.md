@@ -53,9 +53,9 @@ scope under `security`.
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
-| `usage` | Reading `/usage`, `/budgets`, `/activities` and `/balances`, and exports. |
+| `usage` | Reading `/usage` (with provider balances), `/budgets` and `/activities`, and exports. |
 | `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
-| `usage:manage` | Every other change under `/usage`, `/budgets` and `/balances`: budgets, adjustments, balance refresh and deletion. |
+| `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
 | `library:read` | Reading `/library`: listing files, and links to open them. |
 | `library:write` | Changes under `/library`: uploading files and scanning for older ones. |
 
@@ -130,7 +130,7 @@ All paths are relative to `/api/v1`.
 | `GET` `POST` | `/budgets` | Budgets with their current spend and forecast; create one. |
 | `PATCH` `DELETE` | `/budgets/{id}` | Change or delete a budget. |
 | `GET` | `/activities`, `/activities/verify` | The account's activity log, and a check of its hash chain. |
-| `GET`, `POST` | `/balances`, `/balances/refresh` | Stored provider balances; read them again from the providers. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Last known provider balances with unit, time read and unattributed spend; read them again from the providers. See [Provider balances](/guides/usage-and-budgets/#provider-balances). |
 | `GET` | `/library` | [Media library](/guides/media-library/) status: file counts, jobs still being added, files that did not reach the bucket. |
 | `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. Filters: `q`, `kind`, `source`, `provider`, `project`, `job_id`, `limit`, `cursor`. |
 | `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600). |
