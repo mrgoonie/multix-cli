@@ -15,10 +15,12 @@ import {
   type AiJobReason,
   type AiJobState,
   type AiSettings,
+  type AiSettingsChange,
   type AiSkip,
   type AiStartRequest,
   type AiWork,
   DEFAULT_AI_SETTINGS,
+  changedSettings,
 } from "./ai-types.js";
 import { newId } from "./names.js";
 
@@ -75,10 +77,14 @@ export class AiStore {
     return { ...DEFAULT_AI_SETTINGS, ...(row ? (JSON.parse(row.value) as AiSettings) : {}) };
   }
 
-  /** Jobs that ask for more than is allowed now end here, before anything else of them is sent. */
-  saveSettings(settings: AiSettings): AiSettings {
-    const saved = { ...settings, updatedAt: this.now() };
-    this.sql.transaction(() => {
+  /**
+   * Change what is given and keep the rest, in one step, so that two changes at
+   * once cannot undo each other. Jobs that ask for more than is allowed now end
+   * here, before anything else of them is sent.
+   */
+  saveSettings(change: AiSettingsChange): AiSettings {
+    return this.sql.transaction(() => {
+      const saved = { ...changedSettings(this.settings(), change), updatedAt: this.now() };
       this.sql.exec(
         "INSERT OR REPLACE INTO library_meta (key, value) VALUES (?, ?)",
         SETTINGS_KEY,
@@ -88,8 +94,8 @@ export class AiStore {
         if (!saved.enabled) this.end(job.id, "canceled", "turned_off");
         else if (!allows(saved, job)) this.end(job.id, "canceled", "settings_changed");
       }
+      return saved;
     });
-    return saved;
   }
 
   private toJob(row: JobRow): AiJob {
@@ -216,6 +222,7 @@ export class AiStore {
         .exec<{ state: string }>(
           `SELECT i.state FROM ai_items i JOIN ai_jobs j ON j.id = i.job_id
            WHERE i.asset_id = ? AND j.work = ?
+             AND NOT (i.state = 'queued' AND j.state IN ('done', 'canceled'))
              AND (i.state IN ('queued', 'sending')
                OR (i.version = ? AND j.provider = ? AND j.model = ?))`,
           assetId,
@@ -264,9 +271,14 @@ export class AiStore {
     this.finishJob(id);
   }
 
-  /** Queue files again that failed or got no answer; the only way an uncertain one is sent twice. */
+  /**
+   * Queue files again that failed or got no answer, and those the owner
+   * canceled; the only way an uncertain one is sent twice.
+   */
   retry(id: string): number {
-    const again = "job_id = ? AND state IN ('failed', 'uncertain')";
+    const job = this.job(id);
+    const canceled = job?.state === "canceled" && job.reason === "you" ? ", 'canceled'" : "";
+    const again = `job_id = ? AND state IN ('failed', 'uncertain'${canceled})`;
     const n = this.sql.exec(`SELECT 1 FROM ai_items WHERE ${again}`, id).length;
     this.sql.exec(
       `UPDATE ai_items SET state = 'queued', error = NULL, attempts = 0, due_at = ? WHERE ${again}`,
@@ -330,6 +342,13 @@ export class AiStore {
       jobId,
       assetId,
     );
+  }
+
+  /** Wait for another try; a file whose job ended meanwhile ends with it. */
+  putBack(item: QueuedItem, more: { dueAt: number; tried?: boolean }): void {
+    const state = this.job(item.jobId)?.state;
+    if (state === "running" || state === "paused") this.setItem(item, "queued", more);
+    else this.setItem(item, "canceled");
   }
 
   /** The request `runId` is about to be paid for; written before the ledger hears of it. */

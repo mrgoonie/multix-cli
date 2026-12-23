@@ -520,12 +520,15 @@ that run at the same time share these limits.
   `enrichment` of the file, and in your [usage](/guides/usage-and-budgets/).
 - When a request got no answer, the provider may have charged for it. It keeps its
   reservation and is not sent again by itself; `retry` sends it again.
+- When an answer does not say how many tokens it used, the highest cost is recorded for it.
 
 ### Pause, cancel and take back
 
 `multix library ai pause|resume|cancel|retry <job>` control a job; files that are done keep
-their description. Turning the feature off, or allowing less than a job was started with,
-pauses that job. `multix library ai clear` removes everything models wrote.
+their description. `retry` sends the files that failed, got no answer or were left when you
+canceled the job. Turning the feature off, or allowing less than a job was started with,
+cancels that job for good: start a new one for the files that are left.
+`multix library ai clear` removes everything models wrote.
 
 ### Your text stays yours
 

@@ -126,8 +126,7 @@ export class LibraryAi {
   }
 
   async updateSettings(input: AiInput) {
-    const current = await this.deps.index.aiSettings();
-    return settingsView(await this.deps.index.saveAiSettings(parseAiSettings(input, current)));
+    return settingsView(await this.deps.index.saveAiSettings(parseAiSettings(input)));
   }
 
   /** A saved key that cannot be decrypted is as good as none. */

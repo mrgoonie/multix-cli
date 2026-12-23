@@ -20,6 +20,7 @@ import type {
   AiPlanRequest,
   AiProblem,
   AiSettings,
+  AiSettingsChange,
   AiStartRequest,
 } from "./ai-types.js";
 import { AssetEditor } from "./asset-editor.js";
@@ -247,7 +248,8 @@ export interface LibraryApi {
   startCheck(binding: StorageBinding): Promise<Backfill>;
   /** Optional help of an AI model; see AiQueue. */
   aiSettings(): AiSettings;
-  saveAiSettings(settings: AiSettings): AiSettings;
+  /** Changes what is given; the rest stays. */
+  saveAiSettings(change: AiSettingsChange): AiSettings;
   aiPlan(request: AiPlanRequest): AiPlan | null;
   startAi(request: AiStartRequest): AiJob | AiProblem | null;
   aiJobs(): AiJob[];
@@ -489,7 +491,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
       return checks.start(binding.id, folders, false);
     },
     aiSettings: () => ai.settings(),
-    saveAiSettings: (settings) => ai.saveSettings(settings),
+    saveAiSettings: (change) => ai.saveSettings(change),
     aiPlan: (request) => ai.plan(request),
     startAi: (request) => ai.start(request),
     aiJobs: () => ai.jobs(),

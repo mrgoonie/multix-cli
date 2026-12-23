@@ -518,11 +518,14 @@ chung những giới hạn này.
   trong [mức sử dụng](/vi/guides/usage-and-budgets/).
 - Khi yêu cầu không có phản hồi, nhà cung cấp có thể đã tính tiền. Số tiền giữ chỗ vẫn được
   giữ và yêu cầu không tự gửi lại; `retry` sẽ gửi lại.
+- Khi phản hồi không cho biết đã dùng bao nhiêu token, chi phí cao nhất được ghi nhận cho nó.
 
 ### Tạm dừng, hủy và gỡ bỏ
 
 `multix library ai pause|resume|cancel|retry <job>` điều khiển job; file đã xong vẫn giữ mô
-tả. Khi bạn tắt tính năng, hoặc cho phép ít hơn lúc bắt đầu job, job đó tạm dừng.
+tả. `retry` gửi lại các file bị lỗi, không có phản hồi hoặc còn lại khi bạn hủy job. Khi bạn tắt
+tính năng, hoặc cho phép ít hơn lúc bắt đầu job, job đó bị hủy hẳn: hãy bắt đầu job mới cho các
+file còn lại.
 `multix library ai clear` gỡ mọi thứ model đã viết.
 
 ### Nội dung của bạn vẫn là của bạn

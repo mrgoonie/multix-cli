@@ -21584,7 +21584,7 @@
         },
         {
           "command": "library ai retry",
-          "description": "Send files that failed or got no answer again; the latter may have been charged before",
+          "description": "Send files again that failed, got no answer (may have been charged before) or were canceled by you",
           "positionals": [
             {
               "name": "id",

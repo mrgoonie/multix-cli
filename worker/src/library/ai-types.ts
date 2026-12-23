@@ -77,6 +77,19 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   excludedProjects: [],
   updatedAt: null,
 };
+
+export type AiSettingsChange = Partial<Omit<AiSettings, "updatedAt">>;
+
+/** The settings after a change. Another provider brings its own model, unless one is given. */
+export function changedSettings(current: AiSettings, change: AiSettingsChange): AiSettings {
+  const { provider } = change;
+  const model =
+    provider && provider !== current.provider
+      ? AI_MODELS.find((m) => m.provider === provider)?.model
+      : undefined;
+  return { ...current, ...(model ? { model } : {}), ...change };
+}
+
 export const MAX_AI_BATCH = 500;
 export const MAX_AI_BUDGET_USD = 10_000;
 

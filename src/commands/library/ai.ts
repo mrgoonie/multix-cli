@@ -201,7 +201,8 @@ export function registerAiCommands(library: Command): void {
     pause: "Stop sending files; resume goes on",
     resume: "Go on with a paused job",
     cancel: "End a job; files that are done keep their description",
-    retry: "Send files that failed or got no answer again; the latter may have been charged before",
+    retry:
+      "Send files again that failed, got no answer (may have been charged before) or were canceled by you",
   } as const;
   for (const [action, description] of Object.entries(actions)) {
     ai.command(`${action} <id>`)

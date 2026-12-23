@@ -11,6 +11,7 @@ import type {
   AiPlanRequest,
   AiProblem,
   AiSettings,
+  AiSettingsChange,
   AiStartRequest,
 } from "./ai-types.js";
 
@@ -74,8 +75,8 @@ export class AiQueue {
     return this.store.settings();
   }
 
-  saveSettings(settings: AiSettings): AiSettings {
-    return this.store.saveSettings(settings);
+  saveSettings(change: AiSettingsChange): AiSettings {
+    return this.store.saveSettings(change);
   }
 
   jobs(): AiJob[] {

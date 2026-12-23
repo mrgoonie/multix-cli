@@ -92,7 +92,10 @@ export function runPrice({ price }: Pick<AiParcel, "price">): RunPrice | null {
   };
 }
 
-/** What the ledger is told about a request that left. */
+/**
+ * What the ledger is told about a request that left. An answer without token
+ * counts settles at the most it can have cost, so that no limit is passed.
+ */
 export function settlement<T>(
   run: { runId: string; command: string; provider: string; model: string; startedAt: number },
   outcome: AiOutcome<T> | null,
@@ -101,7 +104,8 @@ export function settlement<T>(
 ): SettleInput {
   const ok = outcome?.ok === true;
   const uncertain = !outcome || (!outcome.ok && outcome.why === "uncertain");
-  const usd = outcome?.ok ? outcome.costUsd : null;
+  const counted = outcome?.ok ? outcome.costUsd : null;
+  const usd = counted ?? price?.holdUsd ?? null;
   const cost: RunCost = {
     operation_id: run.runId,
     role: "charge",
@@ -111,7 +115,11 @@ export function settlement<T>(
         ? { status: "settled", actual_usd: 0, actual_source: "refused" }
         : usd === null
           ? { status: "unknown" }
-          : { status: "computed", actual_usd: usd, actual_source: "computed_from_usage" }),
+          : {
+              status: "computed",
+              actual_usd: usd,
+              actual_source: counted === null ? "highest_price" : "computed_from_usage",
+            }),
     ...(price?.rateId ? { rate_id: price.rateId, rate_source: price.rateSource } : {}),
     ...(price?.rateDate ? { rate_checked: price.rateDate } : {}),
   };
@@ -232,7 +240,7 @@ export class AiRunner {
   /** A problem that may pass: later again, and after some time the owner decides. */
   private later(item: QueuedItem, reason: AiJobReason, wait?: number): void {
     const { store, index } = this.deps;
-    store.setItem(item, "queued", {
+    store.putBack(item, {
       dueAt: index.now() + (wait ?? retryDelay(item.attempts)),
       tried: true,
     });
@@ -353,7 +361,7 @@ export class AiRunner {
       const wait = outcome.retryAfterMs && Math.min(outcome.retryAfterMs, HOUR);
       this.later(item, "rate_limited", wait);
     } else if (why === "key_refused") {
-      store.setItem(item, "queued", { dueAt: this.deps.index.now() });
+      store.putBack(item, { dueAt: this.deps.index.now() });
       this.pause(item, "key_refused", `The provider answered ${status}.`);
     } else if (why === "refused") {
       const error = `The provider refused the request (${status || "not sent"}).`;
