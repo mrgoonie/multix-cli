@@ -680,6 +680,7 @@ describe("REST API documentation", () => {
           .replace("{id}", "00000000-0000-4000-8000-000000000000")
           .replace("{skill}", "brand-voice")
           .replace("{revision}", "1")
+          .replace("{scope}", "default")
           .replace("{account}", "gh-2")
           .replace("{owner}", "gh-2");
         const response = await api(browser, key, concrete, {
@@ -696,13 +697,14 @@ describe("REST API documentation", () => {
   });
 
   it("documents the scope each operation needs, and the router enforces exactly it", async () => {
-    const { browser } = await signedInBrowser({ MULTIX_SKILLS: fakeRegistries() });
     const paths = openApiDocument(ORIGIN).paths as Record<string, Record<string, Json>>;
     expect(paths["/workflow-authorizations"]?.post?.security).toEqual([
       { apiKey: ["workflows:authorize"] },
     ]);
     expect(paths["/me"]?.get?.security).toEqual([{ apiKey: [] }]);
     for (const missing of API_KEY_SCOPES) {
+      // There are more scopes than keys an account can hold.
+      const { browser } = await signedInBrowser({ MULTIX_SKILLS: fakeRegistries() });
       const key = await createApiKey(
         browser,
         `without ${missing}`,
@@ -718,6 +720,7 @@ describe("REST API documentation", () => {
             .replace("{id}", "00000000-0000-4000-8000-000000000000")
             .replace("{skill}", "brand-voice")
             .replace("{revision}", "1")
+            .replace("{scope}", "default")
             .replace("{account}", "gh-2")
             .replace("{owner}", "gh-2");
           const response = await api(browser, key, concrete, {

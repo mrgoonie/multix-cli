@@ -238,6 +238,27 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
     expect(requests).toHaveLength(2);
   });
 
+  it("refuses an option without a value before anything is sent", async () => {
+    const refused = async (...args: string[]) => {
+      const { stdout } = await cli("library", ...args, "--json");
+      return JSON.parse(stdout).error.message;
+    };
+    expect(await refused("shares", "create", MEDIA, "--title", "")).toContain("--title is empty");
+    expect(await refused("list", "--url=")).toContain("--url is empty");
+    expect(await refused("get", "")).toContain("is empty");
+    expect(await refused("shares", "create", MEDIA, "--title", "--follow")).toContain(
+      "--title has no value: --follow comes right after it",
+    );
+    // A lost plan would turn the deletion into a new preview, or take the flag as the plan.
+    const purge = ["trash", "purge", MEDIA] as const;
+    expect(await refused(...purge, "--plan", "")).toContain("--plan is empty");
+    expect(await refused(...purge, "--plan", "--skip-wait")).toContain("--plan has no value");
+    expect(await refused("cleanup", "--project", "", "--plan", "p")).toContain(
+      "--project is empty",
+    );
+    expect(requests).toEqual([]);
+  });
+
   it("prefers a local file that is really there", async () => {
     fs.mkdirSync(path.join(tmp, "@assets"));
     fs.writeFileSync(path.join(tmp, "@assets/hero.png"), PIXEL);

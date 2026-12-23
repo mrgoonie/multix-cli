@@ -5,6 +5,57 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.9](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.8...v1.37.0-beta.9) (2026-12-23)
+
+
+### Added
+
+* **catalog:** count a multix server's runs in catalog usage and serve the same rows there ([d0f4b0b](https://github.com/mrgoonie/multix-cli/commit/d0f4b0be4587efc073d7c98e55c1653134f0dc81))
+* **library:** browse the media library from the dashboard, MCP and the CLI ([7720cf5](https://github.com/mrgoonie/multix-cli/commit/7720cf504d3c39301b86156c8102252dfc7e09a5))
+* **library:** browse, label and sort files in the media library ([34fc1e5](https://github.com/mrgoonie/multix-cli/commit/34fc1e50fcbbdc5d12a3e3fc0aed64581733da17))
+* **library:** index the files of every job in a per-account media library ([554dc67](https://github.com/mrgoonie/multix-cli/commit/554dc679c7a4e69d96f5a2832169f7d60d5a1371))
+* **library:** move folders and sort files into projects, collections and saved filters ([6044e5b](https://github.com/mrgoonie/multix-cli/commit/6044e5ba9bd52cda7ff3a679e82cdbc7db4d13fc))
+* **library:** preview pictures, video, audio, 3D, PDF and text in the dashboard ([6d983fb](https://github.com/mrgoonie/multix-cli/commit/6d983fb311151977d33f20b6ee49e4a7fc2d8d7a))
+* **library:** upload files and sync CLI outputs to the media library ([34f4fc3](https://github.com/mrgoonie/multix-cli/commit/34f4fc34d8681aa89d53647102f78578293cec63))
+* **library:** use library files as inputs of commands by reference or alias ([63a8bf9](https://github.com/mrgoonie/multix-cli/commit/63a8bf91df6b140cfa40e7886269ecb0e4ad1935))
+* **vieneu:** support a self-hosted VieNeu-TTS v3 Turbo server with --mode local ([651d92b](https://github.com/mrgoonie/multix-cli/commit/651d92b3bbb11bb05b5bccdf35d9a720fc9efc75))
+
+
+### Fixed
+
+* **vieneu:** accept raw audio that starts like text and leave no partial stream file ([48f7c8e](https://github.com/mrgoonie/multix-cli/commit/48f7c8ea5d813621e8a59e8ecbc25e473987a08b))
+* **vieneu:** share the WAV header helper instead of importing the OpenRouter provider ([22c9aca](https://github.com/mrgoonie/multix-cli/commit/22c9aca67242f1413ed4051ef9b1365a02cf525b))
+* **vieneu:** share the WAV header helper instead of importing the OpenRouter provider ([180139c](https://github.com/mrgoonie/multix-cli/commit/180139c6ea0363402dfb7a0f3fce9bfcdab575cc))
+
+## [1.37.0-beta.8](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.7...v1.37.0-beta.8) (2026-12-23)
+
+
+### Added
+
+* **worker:** keep a history of provider balances and compare it with recorded spend ([868f397](https://github.com/mrgoonie/multix-cli/commit/868f397d976855a0ab7a7c527e12a8776a11f11a))
+
+## [1.37.0-beta.7](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.6...v1.37.0-beta.7) (2026-12-23)
+
+
+### Added
+
+* **worker:** add a usage ledger with budgets, traces and activities ([4d4df08](https://github.com/mrgoonie/multix-cli/commit/4d4df083d3a46374940f0b5096e5eab2d4365af7))
+
+## [1.37.0-beta.6](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.5...v1.37.0-beta.6) (2026-12-23)
+
+
+### Fixed
+
+* stop earlier on a missing key and read reference URLs and fal's live list correctly ([3e7967e](https://github.com/mrgoonie/multix-cli/commit/3e7967e7b5e62db91117dbb0ba3385950d5c5d7b))
+
+## [1.37.0-beta.5](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.4...v1.37.0-beta.5) (2026-12-23)
+
+
+### Fixed
+
+* **worker:** price hosted runs on the options the server fills in ([613ec9e](https://github.com/mrgoonie/multix-cli/commit/613ec9e0de475c21d1b2e69d42c06f34cb579ceb))
+* **worker:** price hosted runs on the options the server fills in ([67573a1](https://github.com/mrgoonie/multix-cli/commit/67573a16d01f0723192c4a3532f2b31003b3d5da))
+
 ## [1.37.0-beta.4](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.3...v1.37.0-beta.4) (2026-12-23)
 
 

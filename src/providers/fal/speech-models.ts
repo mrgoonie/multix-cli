@@ -159,7 +159,7 @@ export interface FalCatalogModel {
 export const FAL_CATALOG_URL = "https://api.fal.ai/v1/models";
 
 /**
- * fal's current text-to-speech endpoints from its public model catalog (no key
+ * fal's active text-to-speech endpoints from its public model catalog (no key
  * is sent). Follows the cursor for at most `maxPages` pages.
  */
 export async function listFalSpeechCatalog(
@@ -175,6 +175,8 @@ export async function listFalSpeechCatalog(
   for (let page = 0; page < (opts.maxPages ?? 5); page++) {
     const url = new URL(opts.baseUrl ?? FAL_CATALOG_URL);
     url.searchParams.set("category", "text-to-speech");
+    // Without a status filter fal also returns models it has retired.
+    url.searchParams.set("status", "active");
     url.searchParams.set("limit", "100");
     if (cursor) url.searchParams.set("cursor", cursor);
     const res = await fetchFn(url.toString(), {
@@ -195,6 +197,7 @@ export async function listFalSpeechCatalog(
       const displayName = clean(meta.display_name);
       const category = clean(meta.category);
       const status = clean(meta.status);
+      if (status === "deprecated") continue;
       out.push({
         endpoint_id: id,
         ...(displayName ? { display_name: displayName } : {}),

@@ -71,7 +71,8 @@ còn các tool thư viện chỉ có khi server có thư viện media.
 - `wait_seconds`: thời gian lệnh gọi chờ job, tính từ lúc gọi nên đã gồm cả
   thời gian khởi động container (0–40, mặc định 25).
 - `estimate`: `true` ước tính chi phí như `--estimate` của CLI và trả về
-  `{ estimate_only, command, estimate, budget? }` mà không khởi động job.
+  `{ estimate_only, command, estimate, budget? }` mà không khởi động job. Giá
+  tính cả thời lượng, độ dài hoặc độ phân giải do server tự điền.
 - `max_cost_usd`: số ≥ 0. Job không khởi động trừ khi chi phí nằm trong giới
   hạn, theo cùng quy tắc với `--max-cost` của CLI; khi bị từ chối, lệnh gọi trả
   về lỗi của tool. Lần chạy mà giới hạn không chặn được cần trường này khi

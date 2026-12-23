@@ -20,18 +20,32 @@ import {
   isVieneuPauseTag,
 } from "../models.js";
 
-/**
- * Only the hosted cloud API exists here. Any other mode is refused rather than
- * routed elsewhere: `--mode cloud` must never fall back to a self-hosted server.
- */
 export function parseVieneuMode(value: string | undefined): VieneuMode {
   const mode = (value ?? "cloud").trim().toLowerCase();
   if (!(VIENEU_MODES as readonly string[]).includes(mode)) {
     throw new ValidationError(
-      `--mode must be cloud (the hosted VieNeu Cloud API v4); self-hosted VieNeu-TTS is not supported yet, got "${value}"`,
+      `--mode must be cloud (the hosted VieNeu Cloud API v4) or local (your own VieNeu-TTS v3 Turbo server), got "${value}"`,
     );
   }
   return mode as VieneuMode;
+}
+
+/** For a command only the hosted API has. */
+export function requireCloudMode(value: string | undefined, what: string): void {
+  if (parseVieneuMode(value) !== "cloud") {
+    throw new ValidationError(`${what} only exist on the hosted API: use --mode cloud`);
+  }
+}
+
+/** Refuse options that belong to the other backend, instead of dropping them silently. */
+export function refuseOptions(
+  given: Readonly<Record<string, boolean>>,
+  mode: VieneuMode,
+  why = "",
+): void {
+  const flags = Object.keys(given).filter((flag) => given[flag]);
+  if (flags.length === 0) return;
+  throw new ValidationError(`${flags.join(", ")} cannot be used with --mode ${mode}${why}`);
 }
 
 export function parseVieneuEngine(value: string | undefined): "v4" {
@@ -119,3 +133,12 @@ export function unsupportedCueTags(text: string): string[] {
   }
   return [...found];
 }
+
+/** Lower case without Vietnamese accents, for matching names. */
+export const foldText = (s: string | null | undefined) =>
+  (s ?? "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase();

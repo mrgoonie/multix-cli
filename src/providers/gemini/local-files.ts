@@ -9,14 +9,33 @@ import path from "node:path";
 import { resolveKey } from "../../core/env-loader.js";
 import { ConfigError } from "../../core/errors.js";
 import type { Logger } from "../../core/logger.js";
+import { resolveFileInputs } from "../../core/stdin-file.js";
 import {
   type ContentPart,
   DEFAULT_MIN_UPLOAD_BYTES_PER_SEC,
   type FileRef,
   uploadFile,
 } from "./client.js";
-import { withGeminiKey } from "./key-pool.js";
+import { requireGeminiKeys, withGeminiKey } from "./key-pool.js";
 import { getMimeType } from "./task-resolver.js";
+
+/**
+ * resolveFileInputs, then the key check. These commands record each file's
+ * error in their output, so a missing key has to stop the run before the first
+ * file, or it would overwrite the output with error text.
+ */
+export async function resolveGeminiInputs(
+  ...args: Parameters<typeof resolveFileInputs>
+): ReturnType<typeof resolveFileInputs> {
+  const resolved = await resolveFileInputs(...args);
+  try {
+    requireGeminiKeys();
+  } catch (error) {
+    resolved.cleanup();
+    throw error;
+  }
+  return resolved;
+}
 
 /** Files above this size go through the Files API instead of an inline part. */
 export const INLINE_MAX_BYTES = 20 * 1024 * 1024;
