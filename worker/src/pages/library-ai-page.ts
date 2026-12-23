@@ -76,13 +76,14 @@ ${check("semantic_search", "true", s.allow, settings.semantic_search)}<p class="
 <label>${e(s.model)}<select name="embedding_model" aria-describedby="search-model-help">${selectOptions(
     status.search.models.map(({ model }) => [model, model] as const),
     settings.embedding_model,
-  )}</select><small id="search-model-help" class="muted">${e(s.modelHelp)}</small></label>
+  )}</select></label>
 <label>${e(t.language)}<select name="language">${selectOptions(
     AI_LANGUAGES.map((lang) => [lang, t.languages[lang]] as const),
     settings.language,
   )}</select></label>
 <label>${e(t.budget)}<input type="text" inputmode="decimal" name="monthly_budget_usd" value="${settings.monthly_budget_usd}" required></label>
 <label>${e(t.batch)}<input type="number" name="batch_size" min="1" max="500" value="${settings.batch_size}" required></label></div>
+<p class="muted small" id="search-model-help">${e(s.model)}: ${e(s.modelHelp)}</p>
 ${excluded.length ? `<fieldset><legend>${e(t.excluded)}</legend>${excluded.join("")}</fieldset>` : ""}
 <button class="btn small">${e(t.save)}</button></form><p class="muted">${e(spent)}</p></section>`;
 }
@@ -91,7 +92,7 @@ function chooseCard(view: AiPageView, csrf: string, t: AiMessages, lang: Lang): 
   const { file, choice, projects, status } = view;
   const { library, search: s } = messagesFor(lang);
   const { kinds } = library;
-  const work = `<div class="form-grid"><label>${e(s.what)}<select name="work">${selectOptions(
+  const work = `<div class="form-grid ai-work"><label>${e(s.what)}<select name="work">${selectOptions(
     AI_WORKS.map((name) => [name, s.works[name]] as const),
     choice.work,
   )}</select></label></div>`;
@@ -162,6 +163,7 @@ const STYLES = `
 .ai .budget p,.ai .budget ul,.ai .notice p,.ai .notice ul,.ai .notice form,.ai .notice details{margin:var(--mx-space-2) 0 0}
 .ai form+.muted,.ai .budget form{margin-top:var(--mx-space-3)}
 .ai .notice{margin:var(--mx-space-4) 0 0}
+.ai .ai-work{grid-template-columns:minmax(0,360px)}
 .ai-sample{white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--mx-space-2) 0 0;max-height:320px;overflow:auto}
 `;
 

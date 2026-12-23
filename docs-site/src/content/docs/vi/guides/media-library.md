@@ -536,6 +536,72 @@ tả. Khi bạn tắt tính năng, hoặc cho phép ít hơn lúc bắt đầu j
 Trợ lý AI có thể xem trước và bắt đầu job bằng `multix_library_ai`, nhưng không bật được tính
 năng hay nâng giới hạn.
 
+## Tìm theo ý nghĩa
+
+Ô tìm của danh sách file tìm theo **từ**: mọi từ bạn gõ phải có trong những gì đã biết về
+file. Đây là mặc định, miễn phí, và không có gì rời khỏi máy chủ của bạn.
+
+Tìm theo ý nghĩa tìm file theo nội dung, bằng ngôn ngữ nào cũng được: "a calm evening by the
+sea" tìm ra bức ảnh bạn gắn thẻ `hoàng hôn, biển`. Tính năng này **tắt** cho tới khi bạn bật, và cần bật cả mô
+tả bằng AI vì dùng chung cài đặt: nội dung được gửi, dự án được giữ lại, số file mỗi job và
+ngân sách tháng.
+
+**Trong Dashboard**, mở **Thư viện → Mô tả bằng AI** và chọn **Cho phép tìm theo ý nghĩa**.
+Sau đó chọn **Chuẩn bị để tìm theo ý nghĩa**, xem trước rồi bắt đầu. Xong thì dùng **Thư viện
+→ Tìm theo ý nghĩa**. Bằng CLI:
+
+```bash
+multix library ai settings --on --semantic-search on
+multix library ai preview --work embed                 # miễn phí, không gửi gì
+multix library ai start --work embed --max-usd 0.01
+multix library search "buổi chiều yên bình bên bờ biển" --kind image
+```
+
+### Gửi gì và giữ gì
+
+- Để chuẩn bị một file, các thông tin của file và, nếu bạn cho phép, prompt được gửi tới nhà
+  cung cấp dưới dạng chữ, kèm mô tả và mọi thẻ. Bức ảnh không bao giờ được gửi cho việc này.
+  File có mô tả dễ tìm nhất, nên hãy mô tả trước.
+- Khi tìm, nội dung bạn gõ được gửi tới nhà cung cấp. Tìm lại đúng câu đó thì miễn phí và
+  không gửi gì.
+- Câu trả lời là các dãy số, lưu ngay trong thư viện của tài khoản bạn trên máy chủ, kèm tên
+  model đã tạo ra chúng. Không dịch vụ nào khác nhận được, không tài khoản nào khác tìm được
+  trong đó, và số của các model khác nhau không bao giờ được so với nhau.
+- Khi bạn đổi tên, thẻ hoặc mô tả của file, job mới sẽ chuẩn bị lại file đó. Đổi model tìm
+  kiếm thì mọi dãy số bị xóa và phải chuẩn bị lại file.
+- Tắt tìm theo ý nghĩa, chạy `multix library ai clear`, chuyển file vào dự án được giữ lại (ở lần tìm kế tiếp) hay
+  xóa hẳn file đều xóa các dãy số. File trong thùng rác không được tìm ra. Bản sao lưu không
+  chứa các dãy số.
+
+### Kết quả trả về
+
+File có đủ các từ bạn gõ đứng trước, sau đó là file gần nghĩa nhất. Danh sách luôn có một kết
+quả tốt nhất, kể cả khi không file nào phù hợp, nên hãy kiểm tra trước khi dùng. `score` chỉ để
+xếp thứ tự trong một câu trả lời; đó không phải phần trăm và không so được giữa các lần tìm.
+
+Khi không tìm theo ý nghĩa được, bạn nhận kết quả tìm theo từ kèm lý do: đang tắt, chưa có file
+nào được chuẩn bị, chưa có key, không vừa ngân sách, không biết giá của model, hoặc nhà cung cấp
+không trả lời. Mỗi lần tìm so sánh nhiều nhất 5.000 file mới nhất đã chuẩn bị và khớp bộ lọc;
+`not_compared` đếm phần còn lại.
+
+### Tốn bao nhiêu
+
+Chuẩn bị file và tìm kiếm dùng chung giới hạn với mô tả, và xuất hiện trong
+[mức sử dụng](/vi/guides/usage-and-budgets/) là `library-ai embed` và `library-ai search`. Trong
+một lần thử với nội dung ngắn, chuẩn bị 113 file tốn 0,0006 USD và 60 lần tìm tốn 0,0001 USD với
+`gemini-embedding-2` (đo tháng 12 năm 2026). Bản xem trước cho biết mức cao nhất với file của
+bạn.
+
+### File tương tự
+
+**File tương tự** trên trang của file, `multix library similar <id>`, hoặc
+`GET /api/v1/library/assets/{id}/similar` so sánh các file đã được chuẩn bị. Việc này miễn phí
+và không gửi gì. Câu trả lời có hai danh sách không bao giờ trộn lẫn:
+
+- `copies` có nội dung giống hệt nhau, theo checksum. Điều này là chắc chắn.
+- `similar` là phỏng đoán từ những gì đã biết về file. Đừng bao giờ xóa file chỉ vì nó nằm
+  trong danh sách này.
+
 ## File của bạn tốn bao nhiêu
 
 Mở **Thư viện → Chi phí** trong Dashboard, hoặc hỏi từ terminal, qua REST hay MCP. Số
@@ -796,7 +862,8 @@ nhãn, sắp xếp file, dùng thùng rác, bắt đầu quét hoặc tạo và 
 [bản sao lưu](/vi/guides/library-backups/), `library:share` để tạo
 [liên kết công khai](#chia-sẻ-file-bằng-liên-kết-công-khai), `library:purge` để
 [xóa hẳn file](#xóa-hẳn-file), và `library:ai` để
-[để AI mô tả file](#để-ai-mô-tả-file) (thêm `usage:manage` để đổi những gì được gửi và
+[để AI mô tả file](#để-ai-mô-tả-file) hoặc
+[tìm theo ý nghĩa](#tìm-theo-ý-nghĩa) (thêm `usage:manage` để đổi những gì được gửi và
 được chi). Dùng file của thư viện trong một lượt chạy cần
 `jobs` và `library:read`. Tạo lại một file cần `library:read`, `library:write` và `jobs`.
 Báo cáo chi phí và tình trạng cảnh báo cần `library:read` và `usage`. Các scope này

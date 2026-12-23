@@ -45,7 +45,7 @@ lệnh này từ cron hoặc CI, với API key có `library:write`. Xóa bản c
 | File với id, tên, mọi phiên bản, mã kiểm tra và nơi lưu | **Chính các file media** |
 | Thư mục, dự án, bộ sưu tập, tag, alias, điểm và kết quả duyệt | Provider key, thông tin đăng nhập bucket, API key và phiên đăng nhập |
 | File được tạo thế nào: prompt, cài đặt, input và chi phí của các lần chạy | [Liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai) và mật khẩu của chúng |
-| Thùng rác, quy tắc dọn dẹp, cảnh báo chi phí và giá lưu trữ | Job và lượt tải lên đang chạy, cài đặt và job của [mô tả bằng AI](/vi/guides/media-library/#để-ai-mô-tả-file) (tắt sau khi khôi phục trên server khác), lịch sử sử dụng, ngân sách, hoạt động và skill |
+| Thùng rác, quy tắc dọn dẹp, cảnh báo chi phí và giá lưu trữ | Job và lượt tải lên đang chạy, cài đặt và job của [mô tả bằng AI](/vi/guides/media-library/#để-ai-mô-tả-file) và phần đã chuẩn bị để [tìm theo ý nghĩa](/vi/guides/media-library/#tìm-theo-ý-nghĩa) (tắt sau khi khôi phục trên server khác), lịch sử sử dụng, ngân sách, hoạt động và skill |
 
 Bản sao lưu của một dự án gồm các file của dự án cùng thư mục, bộ sưu tập, lần chạy và quy
 tắc của chúng. [Bộ sưu tập thông minh](/vi/guides/media-library/#bộ-sưu-tập) chỉ có trong

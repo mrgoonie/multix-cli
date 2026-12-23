@@ -55,7 +55,7 @@ export const SEARCH_EN = {
   allowHelp:
     "Sends the details you allow as text, never the picture, when you prepare files, and what you type when you search. Turning it off deletes what was prepared.",
   model: "Model for search",
-  modelHelp: "With another model, files have to be prepared again.",
+  modelHelp: "with another one, files have to be prepared again.",
   what: "What to do",
   works: { describe: "Write descriptions and tags", embed: "Prepare for search by meaning" },
 };

@@ -538,6 +538,72 @@ pauses that job. `multix library ai clear` removes everything models wrote.
 An AI assistant can preview and start jobs with `multix_library_ai`, but cannot turn the
 feature on or raise a limit.
 
+## Search by meaning
+
+The search of the file list finds **words**: every word you type has to be in what is known
+about a file. That is the default, it is free, and nothing leaves your server.
+
+Search by meaning finds files by what they are about, in any language: "a calm evening by
+the sea" finds a photo you tagged `hoàng hôn, biển`. It is **off** until you turn it on, and it needs AI
+descriptions to be allowed as well, because it shares their settings: what may be sent, the
+projects that are kept out, the batch size and the monthly budget.
+
+**In the Dashboard**, open **Library → AI descriptions** and tick **Allow search by
+meaning**. Then choose **Prepare for search by meaning**, look at the preview and start.
+After that, use **Library → Search by meaning**. From the CLI:
+
+```bash
+multix library ai settings --on --semantic-search on
+multix library ai preview --work embed                 # free, sends nothing
+multix library ai start --work embed --max-usd 0.01
+multix library search "a calm evening by the sea" --kind image
+```
+
+### What is sent and kept
+
+- To prepare a file, its details and, when you allow it, its prompt go to the provider as
+  text, with its description and all its tags. The picture is never sent for this. Files
+  with a description are found best, so describe them first.
+- To search, what you type goes to the provider. The same search again is free and sends
+  nothing.
+- The answers are lists of numbers, kept in your account's own library on the server, next to
+  the name of the model that made them. No other service gets them, no other account can
+  search them, and numbers of different models are never compared.
+- After you change the name, tags or description of a file, a new job prepares it again.
+  Another model for search deletes all numbers, so files have to be prepared again.
+- Turning search by meaning off, `multix library ai clear`, moving a file to a project that is
+  kept out (at the next search) and deleting a file for good all delete the numbers. Files in the trash are not
+  found. Backups leave the numbers out.
+
+### What it answers
+
+Files with every word of your search come first, then the closest in meaning. The list always
+has a best match, even when no file fits, so check a file before you use it. `score` puts the
+files of one answer in order; it is not a percentage and says nothing across searches.
+
+When a search by meaning is not possible, you get the search by words and the reason: it is
+off, no file is prepared, there is no key, the search does not fit in a budget, the price of the
+model is not known, or the provider did not answer. At most the newest 5,000 prepared files that
+match the filters are compared; `not_compared` counts the rest.
+
+### What it costs
+
+Preparing and searching use the same limits as descriptions, and appear in your
+[usage](/guides/usage-and-budgets/) as `library-ai embed` and `library-ai search`. In a test with
+short texts, preparing 113 files cost $0.0006 and 60 searches $0.0001 with
+`gemini-embedding-2` (measured in December 2026). The preview shows the most your files can
+cost.
+
+### Similar files
+
+**Similar files** on the page of a file, `multix library similar <id>`, or
+`GET /api/v1/library/assets/{id}/similar` compares files that are prepared already. It is free
+and sends nothing. The answer has two lists that are never mixed:
+
+- `copies` have the very same content, by checksum. This is certain.
+- `similar` is a guess from what is known about the files. Never delete a file only because
+  it is in this list.
+
 ## What your files cost
 
 Open **Library → Costs** in the Dashboard, or ask from a terminal, over REST or MCP.
@@ -794,7 +860,8 @@ label and sort files, use the trash, start a scan, or make and restore
 [backups](/guides/library-backups/), `library:share` to make
 [public links](#share-files-with-a-public-link), `library:purge` to
 [delete files for good](#delete-files-for-good), and `library:ai` to
-[let AI describe files](#let-ai-describe-your-files) (with `usage:manage` to change what
+[let AI describe files](#let-ai-describe-your-files) or
+[search by meaning](#search-by-meaning) (with `usage:manage` to change what
 it may send and spend). Using library files in a run needs `jobs`
 and `library:read`; making a file again also needs `library:write`. The cost
 report and the state of the alerts need `library:read` and `usage`. None is ticked

@@ -39,7 +39,7 @@ const STYLES = `${LIBRARY_STYLES}
 .found>li{display:flex;gap:var(--mx-space-3);align-items:center;margin:0;min-width:0}
 .found .lib-thumb{flex:none;width:52px}.found .lib-type{font-size:10px}
 .found>li>div{min-width:0;flex:1 1 0}.found p{margin:0;overflow-wrap:anywhere}
-.find-form{display:grid;gap:var(--mx-space-3);justify-items:start}.find-form>label,.find-form>.form-grid{width:100%;margin:0}
+.find-form{display:grid;gap:var(--mx-space-3);justify-items:start}.find-form>.form-grid{width:100%;margin:0}.form-grid.wide{grid-template-columns:minmax(0,1fr)}
 .find-form .btn{min-height:40px}.find p{margin:var(--mx-space-2) 0 0}
 `;
 
@@ -92,7 +92,7 @@ export function searchPage(ctx: UsagePageContext, view: SearchPageView | null): 
     t.title,
     t.lede,
     `<section class="card"><form method="post" action="${SEARCH_PATH}#results" class="find-form" role="search">${hidden("csrf", ctx.csrf)}
-<label>${e(t.query)}<input type="search" name="q" value="${e(choice.q ?? "")}" maxlength="${MAX_SEARCH_CHARS}" placeholder="${e(t.example)}" required></label>
+<div class="form-grid wide"><label>${e(t.query)}<input type="text" name="q" enterkeyhint="search" value="${e(choice.q ?? "")}" maxlength="${MAX_SEARCH_CHARS}" placeholder="${e(t.example)}" required></label></div>
 <div class="form-grid"><label>${e(ai.kind)}<select name="kind">${selectOptions([["", ai.anyKind], ...MEDIA_KINDS.map((kind) => [kind, library.kinds[kind]] as const)], choice.kind)}</select></label>
 <label>${e(ai.project)}<select name="project">${selectOptions([["", ai.anyProject], ...projects.map(({ id, name }) => [id, name] as const)], choice.project)}</select></label></div>
 <button class="btn">${e(t.go)}</button></form>${state}</section>

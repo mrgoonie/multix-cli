@@ -50,7 +50,7 @@ export const SEARCH_VI: SearchMessages = {
   allowHelp:
     "Gửi các thông tin bạn cho phép dưới dạng chữ, không bao giờ gửi ảnh, khi bạn chuẩn bị file, và gửi nội dung bạn gõ khi tìm. Tắt đi thì phần đã chuẩn bị bị xóa.",
   model: "Model để tìm kiếm",
-  modelHelp: "Đổi model thì phải chuẩn bị lại file.",
+  modelHelp: "khi đổi, phải chuẩn bị lại file.",
   what: "Việc cần làm",
   works: { describe: "Viết mô tả và thẻ", embed: "Chuẩn bị để tìm theo ý nghĩa" },
 };
