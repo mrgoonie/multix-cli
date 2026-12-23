@@ -5,10 +5,13 @@
  * has no job Durable Object bindings (then only the catalog is offered).
  */
 
+import type { ApiKeyScope } from "../accounts/api-key-scopes.js";
 import { linkExpirySeconds } from "../accounts/r2-settings.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { libraryIndexFor, usageLedgerFor } from "../app-context.js";
 import { type WorkerEnv, jobCapsFrom, outputLinkMaxSecondsFrom } from "../config.js";
+import { accountStorage } from "../library/library-service.js";
+import { MediaResolver } from "../library/media-resolver.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { MAX_PRESIGN_SECONDS } from "../storage/r2-client.js";
 import type { UsageSource } from "../usage/usage-types.js";
@@ -21,6 +24,8 @@ export interface JobCaller {
   source: UsageSource;
   /** `mcp:<OAuth client id>` or `api_key:<key id>`. */
   clientId?: string;
+  /** What the API key may do; undefined for callers that are not limited by scopes. */
+  scopes?: readonly ApiKeyScope[];
 }
 
 export function jobsContextFor(
@@ -34,6 +39,7 @@ export function jobsContextFor(
   // The CLI runner needs both Durable Objects: the per-job container and the job slots.
   if (!env.MULTIX_JOBS || !env.MULTIX_JOB_QUOTA) return undefined;
   const caps = jobCapsFrom(env);
+  const library = libraryIndexFor(env, deps, userId);
   return {
     userId,
     keys,
@@ -50,7 +56,12 @@ export function jobsContextFor(
       return seconds < MAX_PRESIGN_SECONDS ? { ...rest, linkExpirySeconds: seconds } : rest;
     },
     usage: usageLedgerFor(env, deps, userId),
-    library: libraryIndexFor(env, deps, userId),
+    library,
+    media: new MediaResolver({
+      index: library,
+      storage: () => accountStorage(app, userId),
+      mayRead: caller?.scopes?.includes("library:read") ?? true,
+    }),
     source: caller?.source,
     clientId: caller?.clientId,
   };

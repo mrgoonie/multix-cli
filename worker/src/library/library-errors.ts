@@ -7,6 +7,8 @@
 
 export const LIBRARY_ERRORS = {
   bad_request: 400,
+  /** The API key may not read the library. */
+  insufficient_scope: 403,
   not_found: 404,
   folder_not_found: 404,
   project_not_found: 404,
@@ -15,6 +17,16 @@ export const LIBRARY_ERRORS = {
   folder_cycle: 409,
   /** Files are not put into a smart collection by hand, and only a smart one has a filter. */
   wrong_collection_kind: 409,
+  /** `@project/alias` could be more than one file, because two projects are written alike. */
+  ambiguous_reference: 409,
+  /** Another file of the project has this alias. */
+  alias_taken: 409,
+  /** An alias names a file inside a project, and this file is in none. */
+  alias_needs_project: 409,
+  /** The input of the command does not take this kind of file. */
+  incompatible_media: 422,
+  /** The file is larger than a job can take as an input. */
+  input_too_large: 413,
   /** This name is already used in the same place. */
   name_taken: 409,
   /** The account has as many folders, projects or collections as it can have. */

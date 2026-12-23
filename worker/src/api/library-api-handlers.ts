@@ -7,6 +7,8 @@
  *   GET  /library/assets                list and search, newest first
  *   GET  /library/assets/{id}           one file
  *   GET  /library/assets/{id}/download  a fresh link to it
+ *   GET  /library/assets/{id}/actions   commands that take it as an input
+ *   GET  /library/resolve?ref=          the file a reference names now, and a reference to that version
  *   PATCH /library/assets/{id}          change its name, tags, rating, folder, …
  *   POST /library/assets/edit           the same change to several files
  *   GET  /library/tags                  tags in use
@@ -137,7 +139,7 @@ export async function routeLibrary(
     }
     if (!action) {
       allow(request, "GET", "PATCH");
-      if (request.method === "GET") return json(200, await library.get(id));
+      if (request.method === "GET") return json(200, await library.get(id, query(url)));
       const asset = await library.organise.edit(id, await readJsonObject(request));
       await logActivity(caller, "library.edited", asset.id);
       return json(200, asset);
@@ -146,6 +148,14 @@ export async function routeLibrary(
       allow(request, "GET");
       return json(200, await library.download(id, query(url)));
     }
+    if (action === "actions") {
+      allow(request, "GET");
+      return json(200, await library.actions(id, query(url)));
+    }
+  }
+  if (collection === "resolve" && !id) {
+    allow(request, "GET");
+    return json(200, await library.resolve(query(url)));
   }
   if (collection === "tags" && !id) {
     allow(request, "GET");

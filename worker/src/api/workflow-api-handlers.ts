@@ -6,6 +6,7 @@
  */
 
 import { toolEnvFor } from "../accounts/account-store.js";
+import type { ApiKeyScope } from "../accounts/api-key-scopes.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { limitsFrom, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
@@ -31,6 +32,7 @@ export function workflowManager(
   deps: AppDeps,
   userId: string,
   keys: ProviderKeys,
+  scopes?: readonly ApiKeyScope[],
 ): WorkflowManager {
   const registries = deps.skills ?? app.env.MULTIX_SKILLS;
   if (!registries)
@@ -38,7 +40,7 @@ export function workflowManager(
   return new WorkflowManager({
     userId,
     registries,
-    jobs: jobsContextFor(app.env, app, userId, keys, deps),
+    jobs: jobsContextFor(app.env, app, userId, keys, deps, scopes && { source: "unknown", scopes }),
     limits: limitsFrom(toolEnvFor(serverSettings(app.env), keys)),
   });
 }

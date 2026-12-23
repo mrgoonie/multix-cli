@@ -113,7 +113,7 @@ async function handleAuthenticatedMcp(
   const reviews = reviewsContextFor(env, account, jobs, deps.reviews);
   const presets = new PresetStore(env.ACCOUNTS_KV, account.id);
   const library = libraryIndexFor(env, deps, account.id) && {
-    library: libraryServiceFor(app, deps, account.id),
+    library: libraryServiceFor(app, deps, account.id, keys),
     record: (kind: string, target: string) =>
       recordActivity(usageLedgerFor(env, deps, account.id), {
         actor: `mcp:${auth.clientId}`,

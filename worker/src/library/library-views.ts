@@ -1,5 +1,10 @@
 /** The shape every client sees of a file, and the ids it is named by. */
 
+import {
+  type MediaReference,
+  aliasReference,
+  parseMediaReference,
+} from "../../../src/media-library/media-reference.js";
 import { LibraryError } from "./library-errors.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
 import { ASSET_ID_RE, type Asset, MEDIA_REF_PREFIX } from "./library-types.js";
@@ -37,9 +42,13 @@ export function assetView(asset: Asset, storage: ConnectedStorage | null) {
     project_id: asset.projectId,
     /** The project it is in now; `origin.project` is the label it came with. */
     project: asset.projectName,
+    /** Its name in `alias_ref`, which commands take in place of `ref`. Renaming it or the project changes both. */
+    alias: asset.alias,
+    alias_ref:
+      asset.alias && asset.projectName ? aliasReference(asset.projectName, asset.alias) : null,
     /** Collections it was put in; smart collections are not listed. */
     collection_ids: asset.collectionIds,
-    /** Last opened or downloaded through multix. null: no use is known, which does not mean unused. */
+    /** Last opened, downloaded or read by a run through multix. null: no use is known, which does not mean unused. */
     last_used_at: asset.lastUsedAt === null ? null : iso(asset.lastUsedAt),
     origin: {
       job_id: asset.jobId,
@@ -56,11 +65,17 @@ export function assetView(asset: Asset, storage: ConnectedStorage | null) {
 
 export type AssetView = ReturnType<typeof assetView>;
 
+/** What an id or any reference names; null for anything else. */
+export function parseAssetRef(value: unknown): MediaReference | null {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (ASSET_ID_RE.test(raw)) return { type: "asset", id: raw, version: null };
+  return parseMediaReference(raw);
+}
+
 /** Asset id from an id or a `multix://media/<id>` reference; null for anything else. */
 export function parseAssetId(value: unknown): string | null {
-  const raw = typeof value === "string" ? value.trim() : "";
-  const id = raw.startsWith(MEDIA_REF_PREFIX) ? raw.slice(MEDIA_REF_PREFIX.length) : raw;
-  return ASSET_ID_RE.test(id) ? id : null;
+  const reference = parseAssetRef(value);
+  return reference?.type === "asset" ? reference.id : null;
 }
 
 export function assetIdOf(value: unknown): string {

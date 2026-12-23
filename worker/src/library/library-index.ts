@@ -8,6 +8,7 @@
  * that was unknown before. Known values are never overwritten.
  */
 
+import { type MediaReference, handleOf } from "../../../src/media-library/media-reference.js";
 import { type SqlPort, type SqlRow, type SqlValue, v } from "../usage/sql-port.js";
 import { assetConditions } from "./asset-filter.js";
 import { migrateLibrary } from "./library-schema.js";
@@ -19,8 +20,10 @@ import type {
   Color,
   MediaKind,
   ObjectRecord,
+  ReferenceMatch,
   ReviewState,
   StorageBinding,
+  UseKind,
 } from "./library-types.js";
 import { kindOf, searchable } from "./media-kind.js";
 import { ProjectStore } from "./project-store.js";
@@ -70,6 +73,7 @@ interface AssetRow extends VersionRow {
   folder_id: string | null;
   project_id: string | null;
   project_name: string | null;
+  alias: string | null;
   collections_json: string;
   last_used_at: number | null;
   tags_json: string;
@@ -77,13 +81,13 @@ interface AssetRow extends VersionRow {
 
 const FROM_ASSETS =
   "FROM assets a JOIN asset_versions v ON v.asset_id = a.id AND v.version = a.current_version";
-const SELECT_ASSET = `SELECT a.id, a.name, a.kind, a.source, a.created_at, a.indexed_at,
-    a.original_name, a.favorite, a.rating, a.color, a.review, a.folder_id, a.project_id,
+const ASSET_COLUMNS = `a.id, a.name, a.kind, a.source, a.created_at, a.indexed_at,
+    a.original_name, a.favorite, a.rating, a.color, a.review, a.folder_id, a.project_id, a.alias,
     (SELECT p.name FROM projects p WHERE p.id = a.project_id) AS project_name,
     (SELECT json_group_array(c.collection_id) FROM collection_assets c WHERE c.asset_id = a.id) AS collections_json,
     (SELECT max(u.used_at) FROM asset_uses u WHERE u.asset_id = a.id) AS last_used_at,
-    (SELECT json_group_array(t.tag) FROM asset_tags t WHERE t.asset_id = a.id) AS tags_json, v.*
-  ${FROM_ASSETS}`;
+    (SELECT json_group_array(t.tag) FROM asset_tags t WHERE t.asset_id = a.id) AS tags_json, v.*`;
+const SELECT_ASSET = `SELECT ${ASSET_COLUMNS} ${FROM_ASSETS}`;
 
 function toAsset(row: AssetRow): Asset {
   return {
@@ -98,6 +102,7 @@ function toAsset(row: AssetRow): Asset {
     folderId: row.folder_id,
     projectId: row.project_id,
     projectName: row.project_name,
+    alias: row.alias,
     collectionIds: (JSON.parse(row.collections_json) as string[]).sort(),
     lastUsedAt: row.last_used_at,
     kind: row.kind as MediaKind,
@@ -318,6 +323,48 @@ export class LibraryIndex {
     return row ? toAsset(row) : null;
   }
 
+  /** The file as this version of it was stored; what people say about it is always current. */
+  getVersion(id: string, version: number): Asset | null {
+    const row = this.sql.exec<AssetRow>(
+      `SELECT ${ASSET_COLUMNS} FROM assets a JOIN asset_versions v ON v.asset_id = a.id
+       WHERE a.id = ? AND v.version = ? AND a.trashed_at IS NULL`,
+      id,
+      version,
+    )[0];
+    return row ? toAsset(row) : null;
+  }
+
+  /** The file with this alias in this project. */
+  aliased(projectId: string, alias: string): string | null {
+    const row = this.sql.exec<{ id: string }>(
+      "SELECT id FROM assets WHERE project_id = ? AND alias = ? AND trashed_at IS NULL",
+      projectId,
+      alias,
+    )[0];
+    return row?.id ?? null;
+  }
+
+  /** What each reference names. A project handle that two projects share names neither. */
+  resolve(references: MediaReference[]): ReferenceMatch[] {
+    const projects = references.some((r) => r.type === "alias") ? this.projects.list() : [];
+    return references.map((reference): ReferenceMatch => {
+      let id: string | null;
+      if (reference.type === "asset") {
+        id = reference.id;
+      } else {
+        const wanted = handleOf(reference.project);
+        const named = projects.filter(
+          (p) => p.id === reference.project || (wanted !== "" && handleOf(p.name) === wanted),
+        );
+        if (named.length > 1) return { problem: "ambiguous_reference" };
+        id = named[0] ? this.aliased(named[0].id, reference.alias) : null;
+      }
+      const { version } = reference;
+      const asset = id && (version === null ? this.get(id) : this.getVersion(id, version));
+      return asset ? { asset } : { problem: "not_found" };
+    });
+  }
+
   /** The file added under this name and with this content that is already stored in this bucket, if any. */
   findSame(bindingId: string, name: string, bytes: number, sha256: string): string | null {
     const row = this.sql.exec<{ id: string }>(
@@ -332,23 +379,26 @@ export class LibraryIndex {
     return row?.id ?? null;
   }
 
-  /** Note that the current object of an asset was found (or found gone). */
-  markMissing(id: string, missing: boolean): void {
+  /** Note that an object of an asset (the current one unless `version` says) was found or found gone. */
+  markMissing(id: string, missing: boolean, version?: number): void {
     this.sql.exec(
       `UPDATE asset_versions SET missing_at = ?
-       WHERE asset_id = ? AND version = (SELECT current_version FROM assets WHERE id = ?)
+       WHERE asset_id = ?
+         AND version = ifnull(?, (SELECT current_version FROM assets WHERE id = ?))
          AND missing_at IS ${missing ? "NULL" : "NOT NULL"}`,
       missing ? this.now() : null,
       id,
+      version ?? null,
       id,
     );
   }
 
   /** Somebody asked for the file: a use that is known from now on. */
-  markUsed(id: string): void {
+  markUsed(id: string, kind: UseKind = "opened"): void {
     this.sql.exec(
-      `INSERT INTO asset_uses (asset_id, kind, used_at) SELECT id, 'opened', ? FROM assets WHERE id = ?
+      `INSERT INTO asset_uses (asset_id, kind, used_at) SELECT id, ?, ? FROM assets WHERE id = ?
        ON CONFLICT (asset_id, kind) DO UPDATE SET used_at = excluded.used_at`,
+      kind,
       this.now(),
       id,
     );

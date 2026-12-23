@@ -124,6 +124,9 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async get(...a: Parameters<LibraryCore["api"]["get"]>) {
     return this.library().api.get(...a);
   }
+  async resolve(...a: Parameters<LibraryCore["api"]["resolve"]>) {
+    return this.library().api.resolve(...a);
+  }
   async markMissing(...a: Parameters<LibraryCore["api"]["markMissing"]>) {
     return this.library().api.markMissing(...a);
   }

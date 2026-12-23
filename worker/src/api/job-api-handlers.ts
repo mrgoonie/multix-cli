@@ -19,6 +19,7 @@ import type { JobToolsContext } from "../jobs/job-runner.js";
 import { costPreflight } from "../jobs/job-tools.js";
 import { modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
 import { type RunRequest, prepareRun } from "../jobs/run-argv-builder.js";
+import { withPinnedMedia } from "../jobs/run-media.js";
 import { assertSpendGuard } from "../jobs/run-option-caps.js";
 import { type PresetStore, presetSummary, withPresetModel } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
@@ -229,7 +230,8 @@ export async function postJob(
     project,
   } = runRequest(await readJsonObject(request));
   // The preset's model goes through the same caps, guard and pre-flight as a given one.
-  const { request: run, preset: choice } = await withPresetModel(given, presets, preset);
+  const { request: chosen, preset: choice } = await withPresetModel(given, presets, preset);
+  const run = await withPinnedMedia(chosen, ctx.media);
   const prepared = prepareRun(run, limits);
   assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, budget.max_cost_usd);
   // The estimate cannot see the uncapped part, so only a proven ceiling counts.

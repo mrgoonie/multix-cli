@@ -36,6 +36,13 @@ export const param = (name: string, schema: Json, description: string): Json => 
 });
 export const filterText = { type: "string", maxLength: 128 };
 
+/** Which version of a file to read. */
+export const VERSION: Json = param(
+  "version",
+  { type: "integer", minimum: 1 },
+  "A version of the file; the current one when left out",
+);
+
 export const pathId = (prefix: string): Json => ({
   name: "id",
   in: "path",

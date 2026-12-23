@@ -24,6 +24,7 @@ import {
 } from "./cli-command-policy.js";
 import type { JobInputFile } from "./job-protocol.js";
 import { type FileTarget, resolveInputs } from "./run-input-files.js";
+import type { RunMedia } from "./run-media.js";
 import {
   type OptionValues,
   applyCaps,
@@ -40,6 +41,8 @@ export interface RunRequest {
   args?: string[];
   options?: Record<string, RunOptionValue>;
   inputs?: Record<string, string | string[]>;
+  /** Library files among the inputs, set by withPinnedMedia; never taken from a caller. */
+  media?: RunMedia[];
 }
 
 export interface PreparedRun {
@@ -49,7 +52,11 @@ export interface PreparedRun {
   /** Provider groups whose keys the job receives. */
   keyGroups: string[];
   argv: string[];
+  /** The `url` of a library file is its pinned reference until withSignedMedia replaces it. */
   inputs: JobInputFile[];
+  media?: RunMedia[];
+  /** Arguments that end in a pinned reference, for a provider to fetch. */
+  mediaArgs?: { index: number; pinned: string }[];
   /** Effective billing options after server defaults, without file paths, URLs or prompts. */
   costOptions?: Record<string, RunOptionValue>;
   /** Why the operator caps cannot bound this run (see assertSpendGuard); undefined when they do. */
@@ -163,7 +170,8 @@ export function prepareRun(
     const positional = command.positionals.find((p) => p.name === name);
     if (positional) targets.set(name, { kind: "file", multiple: positional.variadic });
   }
-  const resolved = resolveInputs(request.inputs, targets);
+  const pinned = new Map((request.media ?? []).map((m) => [m.pinned, m.name]));
+  const resolved = resolveInputs(request.inputs, targets, pinned);
 
   const values: OptionValues = new Map();
   const unsupported = new Set([...GLOBALLY_UNSUPPORTED_OPTIONS, ...(policy.unsupported ?? [])]);
@@ -212,7 +220,7 @@ export function prepareRun(
     }
     if (urlOptions.has(name) && value !== true) {
       value.forEach((v, i) => {
-        value[i] = assertPublicHttpsUrl(v, `--${name}`);
+        if (!pinned.has(v)) value[i] = assertPublicHttpsUrl(v, `--${name}`);
       });
     }
     if (name === OUTPUT_FILE_OPTION && value !== true) {
@@ -265,9 +273,16 @@ export function prepareRun(
     assetRefs,
   });
   const argv = [...path.split(" ")];
+  const mediaArgs: { index: number; pinned: string }[] = [];
   for (const [name, value] of values) {
     if (value === true) argv.push(`--${name}`);
-    else for (const v of value) argv.push(`--${name}=${v}`);
+    else {
+      for (const v of value) {
+        if (urlOptions.has(name) && pinned.has(v))
+          mediaArgs.push({ index: argv.length, pinned: v });
+        argv.push(`--${name}=${v}`);
+      }
+    }
   }
   if (positionals.length > 0) argv.push("--", ...positionals);
   const uncappedSpend = uncappedReason(policy, options, values, limits);
@@ -279,6 +294,8 @@ export function prepareRun(
     argv,
     inputs: resolved.files,
     price: runPrice({ ...request, command: path, keyGroups, uncappedSpend }),
+    ...(request.media?.length ? { media: request.media } : {}),
+    ...(mediaArgs.length > 0 ? { mediaArgs } : {}),
     ...(costOptions ? { costOptions } : {}),
     ...(uncappedSpend ? { uncappedSpend } : {}),
     ...(target ? { target } : {}),

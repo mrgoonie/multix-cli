@@ -88,6 +88,8 @@ export interface WorkflowRun {
   costPolicy: CostPolicy;
   manifest: WorkflowManifest;
   inputs: Record<string, InputValue>;
+  /** Library files the run reads: the reference given, and the version it named when the run started. */
+  media?: Record<string, string>;
   status: RunStatus;
   /** Index of the step that runs next or now. */
   step: number;

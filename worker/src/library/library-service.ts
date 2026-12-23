@@ -6,10 +6,12 @@
  * It is built for one authenticated account; no method takes an account id.
  */
 
+import { pinnedReference } from "../../../src/media-library/media-reference.js";
 import { linkExpirySeconds, normaliseR2Prefix, r2Prefix } from "../accounts/r2-settings.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { libraryIndexFor } from "../app-context.js";
 import { outputLinkMaxSecondsFrom } from "../config.js";
+import type { ProviderKeys } from "../provider-secret-names.js";
 import { R2Client, R2RequestError } from "../storage/r2-client.js";
 import type { AccountLibraryStub } from "./account-library.js";
 import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
@@ -23,7 +25,9 @@ import {
   LIBRARY_SNAPSHOT_FORMAT,
   type Upload,
 } from "./library-types.js";
-import { type AssetView, assetIdOf, assetView } from "./library-views.js";
+import { type AssetView, assetView, parseAssetRef } from "./library-views.js";
+import { mediaActions } from "./media-actions.js";
+import { REFERENCE_FORMS, referenceError } from "./media-resolver.js";
 import { type FilterInput, parseFilter } from "./organise-input.js";
 import type { ByteRange } from "./preview-types.js";
 import { accountFolder, outputDirectories, storageBindingOf } from "./storage-binding.js";
@@ -52,6 +56,8 @@ export interface LibraryServiceDeps {
   folder(directory: string): Promise<string>;
   /** Longest link lifetime this server allows. */
   linkMaxSeconds: number;
+  /** The caller's saved provider keys, to tell which commands can run now. */
+  keys?: ProviderKeys;
   now?: () => number;
 }
 
@@ -155,15 +161,37 @@ export class LibraryService {
     };
   }
 
-  private async find(id: unknown): Promise<Asset> {
-    const asset = await this.deps.index.get(assetIdOf(id));
-    if (!asset) throw new LibraryError("not_found", "File not found");
-    return asset;
+  /** The file an id or a reference names, in the version it or `version` names. */
+  private async find(id: unknown, version?: unknown): Promise<Asset> {
+    const reference = parseAssetRef(id);
+    if (!reference) throw new LibraryError("not_found", "File not found");
+    if (!isEmpty(version)) reference.version = wholeNumber(version, "version", 1, 1_000_000_000);
+    const [found] = await this.deps.index.resolve([reference]);
+    if (found && "asset" in found) return found.asset;
+    throw referenceError(found?.problem ?? "not_found");
   }
 
-  async get(id: unknown): Promise<AssetView> {
-    const [asset, storage] = await Promise.all([this.find(id), this.storage()]);
+  async get(id: unknown, input: { version?: unknown } = {}): Promise<AssetView> {
+    const [asset, storage] = await Promise.all([this.find(id, input.version), this.storage()]);
     return assetView(asset, storage);
+  }
+
+  /**
+   * What a reference names now. `pinned_ref` keeps naming this very version
+   * when the alias, the project or the file's current version change later.
+   */
+  async resolve(input: { ref?: unknown }) {
+    const { ref } = input;
+    if (typeof ref !== "string" || !parseAssetRef(ref)) bad(REFERENCE_FORMS);
+    const asset = await this.get(ref);
+    return { ref, pinned_ref: pinnedReference(asset.id, asset.version), asset };
+  }
+
+  /** Commands that take this file as an input. */
+  async actions(id: unknown, input: { task?: unknown } = {}) {
+    const asset = await this.get(id);
+    const actions = mediaActions(asset.kind, this.deps.keys ?? {}, text(input.task, "task", 40));
+    return { ref: asset.ref, alias_ref: asset.alias_ref, kind: asset.kind, actions };
   }
 
   private linkSeconds(storage: ConnectedStorage | null, wanted: number): number {
@@ -174,8 +202,11 @@ export class LibraryService {
   }
 
   /** The file and its bucket, if that bucket is the one connected now. */
-  private async stored(id: unknown): Promise<{ asset: Asset; storage: ConnectedStorage }> {
-    const asset = await this.find(id);
+  private async stored(
+    id: unknown,
+    version?: unknown,
+  ): Promise<{ asset: Asset; storage: ConnectedStorage }> {
+    const asset = await this.find(id, version);
     const storage = await this.requireStorage();
     if (storage.binding.id !== asset.bindingId) {
       throw new LibraryError(
@@ -187,29 +218,35 @@ export class LibraryService {
   }
 
   /** The stored bytes, or a part of them, for a page of this server to show; whoever sends them on decides how. */
-  async read(id: unknown, range?: ByteRange): Promise<{ asset: AssetView; body: Response }> {
-    const { asset, storage } = await this.stored(id);
+  async read(
+    id: unknown,
+    range?: ByteRange,
+    version?: unknown,
+  ): Promise<{ asset: AssetView; body: Response }> {
+    const { asset, storage } = await this.stored(id, version);
     try {
       const body = await storage.client.getObject(storage.binding.bucket, asset.key, range);
       return { asset: assetView({ ...asset, missingAt: null }, storage), body };
     } catch (error) {
       if (!(error instanceof R2RequestError)) throw error;
       if (error.status !== 404) throw new LibraryError("storage_error", error.message);
-      if (asset.missingAt === null) await this.deps.index.markMissing(asset.id, true);
+      if (asset.missingAt === null) {
+        await this.deps.index.markMissing(asset.id, true, asset.version);
+      }
       throw fileMissing();
     }
   }
 
   /** A fresh link to the file. The link is a bearer credential: never log or store it. */
-  async download(id: unknown, input: { expires_seconds?: unknown } = {}) {
+  async download(id: unknown, input: { expires_seconds?: unknown; version?: unknown } = {}) {
     const wanted = isEmpty(input.expires_seconds)
       ? DOWNLOAD_LINK_SECONDS
       : wholeNumber(input.expires_seconds, "expires_seconds", MIN_LINK_SECONDS, 604_800);
-    const { asset, storage } = await this.stored(id);
+    const { asset, storage } = await this.stored(id, input.version);
     const { bucket } = storage.binding;
     const head = await storageCall(() => storage.client.headObject(bucket, asset.key));
     if ((head === null) !== (asset.missingAt !== null)) {
-      await this.deps.index.markMissing(asset.id, head === null);
+      await this.deps.index.markMissing(asset.id, head === null, asset.version);
     }
     if (head === null) throw fileMissing();
     await this.deps.index.markUsed(asset.id);
@@ -412,24 +449,36 @@ async function storageCall<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The storage the account has configured now; null without any. */
+export async function accountStorage(
+  app: AppContext,
+  userId: string,
+): Promise<ConnectedStorage | null> {
+  const settings = await app.accounts.r2Settings(userId);
+  if (!settings) return null;
+  return {
+    settings,
+    binding: await storageBindingOf(settings),
+    client: new R2Client({ ...settings, fetch: app.fetch, timeoutMs: STORAGE_TIMEOUT_MS }),
+  };
+}
+
 /** The library of an authenticated account; throws `unavailable` when this server has none. */
-export function libraryServiceFor(app: AppContext, deps: AppDeps, userId: string): LibraryService {
+export function libraryServiceFor(
+  app: AppContext,
+  deps: AppDeps,
+  userId: string,
+  keys?: ProviderKeys,
+): LibraryService {
   const index = libraryIndexFor(app.env, deps, userId);
   if (!index) {
     throw new LibraryError("unavailable", "The media library is not available on this server");
   }
   return new LibraryService({
     index,
+    keys,
     linkMaxSeconds: outputLinkMaxSecondsFrom(app.env),
     folder: (directory) => accountFolder(userId, directory),
-    storage: async () => {
-      const settings = await app.accounts.r2Settings(userId);
-      if (!settings) return null;
-      return {
-        settings,
-        binding: await storageBindingOf(settings),
-        client: new R2Client({ ...settings, fetch: app.fetch, timeoutMs: STORAGE_TIMEOUT_MS }),
-      };
-    },
+    storage: () => accountStorage(app, userId),
   });
 }
