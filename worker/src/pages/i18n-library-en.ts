@@ -260,6 +260,7 @@ export const LIBRARY_EN = {
     share_too_large:
       "This collection has too many files for a fixed link. Let the link show files you add later instead.",
     not_in_trash: "This file is not in the trash.",
+    ai_search_off: "Search by meaning is off. Turn it on under AI descriptions first.",
     ai_off:
       "AI descriptions are off, or your settings no longer allow what this job was started with. Nothing was sent.",
     ai_key_missing: "Save a key of this AI provider under Provider keys first. Nothing was sent.",

@@ -18,6 +18,8 @@ import { FILTER_FIELDS, type FilterInput, parseFilter, parseProjectId } from "./
 
 export const AI_SETTING_FIELDS = [
   "enabled",
+  "semantic_search",
+  "embedding_model",
   "provider",
   "model",
   "content",
@@ -75,11 +77,18 @@ export function parseAiSettings(input: AiInput, current: AiSettings): AiSettings
   }
   const next = { ...current };
   if (input.enabled !== undefined) next.enabled = flag(input.enabled, "enabled");
+  if (input.semantic_search !== undefined) {
+    next.semanticSearch = flag(input.semantic_search, "semantic_search");
+  }
+  const embedders = AI_MODELS.filter((m) => m.work === "embed").map((m) => m.model);
+  next.embeddingModel =
+    oneOf(input.embedding_model, "embedding_model", embedders) ?? next.embeddingModel;
   const names = Object.keys(AI_PROVIDERS) as AiProvider[];
   const provider = oneOf(input.provider, "provider", names);
   if (provider && provider !== current.provider) {
     next.provider = provider;
-    next.model = AI_MODELS.find((m) => m.provider === provider)?.model as string;
+    next.model = AI_MODELS.find((m) => m.work === "describe" && m.provider === provider)
+      ?.model as string;
   }
   if (!isEmpty(input.model)) {
     const { model } = input;

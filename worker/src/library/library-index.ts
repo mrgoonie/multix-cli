@@ -428,7 +428,14 @@ export class LibraryIndex {
   }
 
   count(filter: AssetFilter): number {
-    const { where, params } = assetConditions(filter);
+    return this.countAll([filter]);
+  }
+
+  /** How many files match every one of `filters`. */
+  countAll(filters: AssetFilter[]): number {
+    const conditions = filters.map(assetConditions);
+    const where = conditions.flatMap((c) => c.where);
+    const params = conditions.flatMap((c) => c.params);
     const row = this.sql.exec<{ n: number }>(
       `SELECT count(*) AS n ${FROM_ASSETS} WHERE ${where.join(" AND ")}`,
       ...params,

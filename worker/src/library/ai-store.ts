@@ -5,7 +5,7 @@
  */
 
 import type { SqlPort, SqlRow } from "../usage/sql-port.js";
-import type { SettleInput } from "../usage/usage-types.js";
+import { AiCharges } from "./ai-charges.js";
 import {
   AI_ITEM_STATES,
   type AiItem,
@@ -19,13 +19,13 @@ import {
   type AiStartRequest,
   type AiWork,
   DEFAULT_AI_SETTINGS,
+  settingsFor,
 } from "./ai-types.js";
 import { newId } from "./names.js";
 
 const SETTINGS_KEY = "ai_settings";
 const MAX_JOBS_LISTED = 20;
 const MAX_ITEMS_LISTED = 100;
-const MINUTE = 60_000;
 
 interface JobRow extends SqlRow {
   id: string;
@@ -51,21 +51,16 @@ export interface QueuedItem {
   attempts: number;
 }
 
-export interface Charge {
-  runId: string;
-  jobId: string;
-  assetId: string;
-  /** `reserving`: the ledger was asked; `sent`: the request left; `settling`: the ledger has to hear how it went. */
-  state: "reserving" | "sent" | "settling" | "settled";
-  settle: SettleInput | null;
-  createdAt: number;
-}
-
 export class AiStore {
+  /** Requests that are, or may be, paid for. */
+  readonly charges: AiCharges;
+
   constructor(
     readonly sql: SqlPort,
     private readonly now: () => number,
-  ) {}
+  ) {
+    this.charges = new AiCharges(sql, now);
+  }
 
   settings(): AiSettings {
     const row = this.sql.exec<{ value: string }>(
@@ -211,24 +206,20 @@ export class AiStore {
     version: number,
     model: Pick<AiSettings, "provider" | "model">,
   ): Extract<AiSkip, "done" | "queued" | "uncertain"> | null {
-    const states = new Set(
-      this.sql
-        .exec<{ state: string }>(
-          `SELECT i.state FROM ai_items i JOIN ai_jobs j ON j.id = i.job_id
-           WHERE i.asset_id = ? AND j.work = ?
-             AND (i.state IN ('queued', 'sending')
-               OR (i.version = ? AND j.provider = ? AND j.model = ?))`,
-          assetId,
-          work,
-          version,
-          model.provider,
-          model.model,
-        )
-        .map(({ state }) => state),
-    );
-    if (states.has("queued") || states.has("sending")) return "queued";
-    if (states.has("done")) return "done";
-    return states.has("uncertain") ? "uncertain" : null;
+    const known = this.sql.exec<{ state: AiItemState }>(
+      `SELECT i.state FROM ai_items i JOIN ai_jobs j ON j.id = i.job_id
+       WHERE i.asset_id = ? AND j.work = ?
+         AND (i.state IN ('queued', 'sending')
+           OR (i.state IN ('done', 'uncertain') AND i.version = ? AND j.provider = ? AND j.model = ?))
+       ORDER BY i.state IN ('queued', 'sending') DESC, j.created_at DESC, j.rowid DESC LIMIT 1`,
+      assetId,
+      work,
+      version,
+      model.provider,
+      model.model,
+    )[0]?.state;
+    if (known === "queued" || known === "sending") return "queued";
+    return known === "done" || known === "uncertain" ? known : null;
   }
 
   setJob(id: string, state: AiJobState, reason: AiJobReason | null, detail: string | null = null) {
@@ -332,99 +323,29 @@ export class AiStore {
     );
   }
 
-  /** The request `runId` is about to be paid for; written before the ledger hears of it. */
-  openCharge(runId: string, item: QueuedItem, work: AiWork): void {
-    this.sql.exec(
-      `INSERT INTO ai_charges (run_id, job_id, asset_id, version, work, state, created_at, due_at)
-       VALUES (?, ?, ?, ?, ?, 'reserving', ?, ?)`,
-      runId,
-      item.jobId,
-      item.assetId,
-      item.version,
-      work,
-      this.now(),
-      this.now(),
-    );
-  }
-
-  /** Nothing was sent for it. */
-  dropCharge(runId: string): void {
-    this.sql.exec("DELETE FROM ai_charges WHERE run_id = ?", runId);
-  }
-
-  setCharge(runId: string, state: Charge["state"], settle: SettleInput | null = null): void {
-    this.sql.exec(
-      "UPDATE ai_charges SET state = ?, settle_json = ?, due_at = ? WHERE run_id = ?",
-      state,
-      settle && JSON.stringify(settle),
-      state === "settled" ? null : this.now(),
-      runId,
-    );
-  }
-
-  /** The ledger could not be reached: tell it later. */
-  delayCharge(runId: string): void {
-    this.sql.exec("UPDATE ai_charges SET due_at = ? WHERE run_id = ?", this.now() + MINUTE, runId);
-  }
-
-  /** Requests the ledger still has to hear about, or that nobody finished. */
-  openCharges(): Charge[] {
-    interface Row extends SqlRow {
-      run_id: string;
-      job_id: string;
-      asset_id: string;
-      state: string;
-      settle_json: string | null;
-      created_at: number;
-    }
-    return this.sql
-      .exec<Row>(
-        "SELECT * FROM ai_charges WHERE state != 'settled' AND due_at <= ? ORDER BY created_at LIMIT 100",
-        this.now(),
-      )
-      .map((row) => ({
-        runId: row.run_id,
-        jobId: row.job_id,
-        assetId: row.asset_id,
-        state: row.state as Charge["state"],
-        settle: row.settle_json === null ? null : (JSON.parse(row.settle_json) as SettleInput),
-        createdAt: row.created_at,
-      }));
-  }
-
-  nextDue(inFlight: ReadonlySet<string>): number | null {
+  nextDue(): number | null {
     const queued = this.sql.exec<{ at: number | null }>(
       `SELECT min(i.due_at) AS at FROM ai_items i JOIN ai_jobs j ON j.id = i.job_id
        WHERE j.state = 'running' AND i.state = 'queued'`,
     )[0]?.at;
-    const open = this.sql
-      .exec<{ run_id: string; due_at: number }>(
-        "SELECT run_id, due_at FROM ai_charges WHERE state != 'settled'",
-      )
-      .filter((row) => !inFlight.has(row.run_id))
-      .map((row) => row.due_at);
-    const times = [queued, ...open].filter((t): t is number => typeof t === "number");
+    const times = [queued, this.charges.nextDue()].filter(
+      (t): t is number => typeof t === "number",
+    );
     return times.length > 0 ? Math.min(...times) : null;
-  }
-
-  /** Requests made for a file, whatever became of them; for its cost. */
-  runsOf(assetId: string, version: number | null): string[] {
-    return this.sql
-      .exec<{ run_id: string }>(
-        "SELECT run_id FROM ai_charges WHERE asset_id = ? AND version = ifnull(?, version) ORDER BY created_at",
-        assetId,
-        version,
-      )
-      .map((row) => row.run_id);
   }
 }
 
 /** Whether a job sends only what is allowed, to the model that is chosen. */
-export const allows = (
+export function allows(
   settings: AiSettings,
-  job: Pick<AiJob, "provider" | "model" | "content">,
-): boolean =>
-  settings.enabled &&
-  settings.provider === job.provider &&
-  settings.model === job.model &&
-  job.content.every((kind) => settings.content.includes(kind));
+  job: Pick<AiJob, "work" | "provider" | "model" | "content">,
+): boolean {
+  const { provider, model } = settingsFor(settings, job.work);
+  return (
+    settings.enabled &&
+    (job.work !== "embed" || settings.semanticSearch) &&
+    provider === job.provider &&
+    model === job.model &&
+    job.content.every((kind) => settings.content.includes(kind))
+  );
+}

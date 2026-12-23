@@ -21,6 +21,8 @@ import {
   type AiProblem,
   type AiSettings,
   type AiStartRequest,
+  type AiWork,
+  settingsFor,
 } from "./ai-types.js";
 import { LibraryError, type LibraryErrorCode } from "./library-errors.js";
 import { MEDIA_REF_PREFIX } from "./library-types.js";
@@ -31,6 +33,10 @@ const micro = (usd: number): number => Math.round(usd * 1e6) / 1e6;
 
 const PROBLEMS: Record<AiProblem["problem"], [LibraryErrorCode, string]> = {
   ai_off: ["ai_off", "AI descriptions are turned off, so nothing is sent"],
+  ai_search_off: [
+    "ai_search_off",
+    "Search by meaning is turned off, so no file is prepared for it",
+  ],
   ai_not_allowed: [
     "ai_off",
     "The settings do not allow what this job was started with: start a new one",
@@ -61,6 +67,7 @@ export interface AiDeps {
 /** Why a job cannot be started now. */
 export const AI_BLOCKERS = [
   "off",
+  "search_off",
   "no_ledger",
   "no_key",
   "nothing_to_do",
@@ -72,6 +79,8 @@ export type AiBlocker = (typeof AI_BLOCKERS)[number];
 function settingsView(settings: AiSettings) {
   return {
     enabled: settings.enabled,
+    semantic_search: settings.semanticSearch,
+    embedding_model: settings.embeddingModel,
     provider: settings.provider,
     model: settings.model,
     content: settings.content,
@@ -110,17 +119,34 @@ export class LibraryAi {
   /** What is allowed, what it cost this month, and the models to choose from. */
   async status() {
     const settings = await this.deps.index.aiSettings();
-    const [month, hasKey, jobs] = await Promise.all([
+    const search = settingsFor(settings, "embed");
+    const [month, hasKey, hasSearchKey, jobs, coverage] = await Promise.all([
       this.month(settings),
       this.hasKey(settings),
+      this.hasKey(search),
       this.deps.index.aiJobs(),
+      this.deps.index.aiCoverage(),
     ]);
+    const modelsFor = (work: AiWork) => AI_MODELS.filter((model) => model.work === work);
     return {
       settings: settingsView(settings),
       sends_to: AI_PROVIDERS[settings.provider].host,
       key_saved: hasKey,
       month,
-      models: AI_MODELS.map(({ provider, model, image }) => ({ provider, model, image })),
+      models: modelsFor("describe").map(({ provider, model, image }) => ({
+        provider,
+        model,
+        image,
+      })),
+      /** Search by meaning: where searches go, and how many files it can find. */
+      search: {
+        enabled: settings.enabled && settings.semanticSearch,
+        sends_to: AI_PROVIDERS[search.provider].host,
+        key_saved: hasSearchKey,
+        prepared: coverage.prepared,
+        files: coverage.files,
+        models: modelsFor("embed").map(({ provider, model }) => ({ provider, model })),
+      },
       jobs: jobs.map(jobView),
     };
   }
@@ -155,12 +181,14 @@ export class LibraryAi {
   }
 
   private async blockers(
+    work: AiWork,
     settings: AiSettings,
     plan: AiPlan,
     remaining: number | null,
   ): Promise<AiBlocker[]> {
     const found: [AiBlocker, boolean][] = [
       ["off", !settings.enabled],
+      ["search_off", settings.enabled && work === "embed" && !settings.semanticSearch],
       ["no_ledger", !this.deps.ledger],
       ["no_key", !(await this.hasKey(settings))],
       ["nothing_to_do", plan.files === 0],
@@ -176,9 +204,9 @@ export class LibraryAi {
   /** What a job would send and cost. Nothing is sent, and nothing is queued. */
   async preview(input: AiInput = {}) {
     const request = parseAiPlan(input);
-    const settings = await this.deps.index.aiSettings();
+    const settings = settingsFor(await this.deps.index.aiSettings(), request.work);
     const [plan, month] = await Promise.all([this.plan(request), this.month(settings)]);
-    const blocked = await this.blockers(settings, plan, month.remaining_usd);
+    const blocked = await this.blockers(request.work, settings, plan, month.remaining_usd);
     const { sample } = plan;
     return {
       work: request.work,
@@ -220,13 +248,16 @@ export class LibraryAi {
     const { max_usd, ...what } = input;
     const request = parseAiPlan(what);
     const maxUsd = parseMaxUsd(max_usd);
-    const settings = await this.deps.index.aiSettings();
+    const settings = settingsFor(await this.deps.index.aiSettings(), request.work);
     if (!settings.enabled) throw problemOf({ problem: "ai_off" });
+    if (request.work === "embed" && !settings.semanticSearch) {
+      throw problemOf({ problem: "ai_search_off" });
+    }
     if (!this.deps.ledger) {
       throw new LibraryError("unavailable", "This server keeps no usage records, so no budget");
     }
     const [plan, month] = await Promise.all([this.plan(request), this.month(settings)]);
-    const blocked = await this.blockers(settings, plan, month.remaining_usd);
+    const blocked = await this.blockers(request.work, settings, plan, month.remaining_usd);
     if (blocked.includes("no_key")) {
       const { key } = AI_PROVIDERS[settings.provider];
       throw new LibraryError("ai_key_missing", `Save ${key} in /dashboard first`);
@@ -253,7 +284,7 @@ export class LibraryAi {
     return detailsView(job);
   }
 
-  /** Take back every description and tag that models wrote. */
+  /** Take back every description and tag that models wrote, and what a search by meaning uses. */
   async clear() {
     return { files: await this.deps.index.clearAi() };
   }

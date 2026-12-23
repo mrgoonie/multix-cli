@@ -7,8 +7,16 @@
 import { type TokenUnits, tokenCost } from "../../../src/budget/text-model-prices.js";
 import { HttpError, MultixError, ResponseTooLargeError } from "../../../src/core/errors.js";
 import type { FetchLike } from "../../../src/core/fetch-json.js";
-import { extractText, generateContent } from "../../../src/providers/gemini/client.js";
-import { createJsonResponse, responseText } from "../../../src/providers/openai/text-client.js";
+import {
+  embedContent,
+  extractText,
+  generateContent,
+} from "../../../src/providers/gemini/client.js";
+import {
+  createEmbedding,
+  createJsonResponse,
+  responseText,
+} from "../../../src/providers/openai/text-client.js";
 import { ANSWER_SCHEMA, MAX_OUTPUT_TOKENS } from "./ai-request.js";
 import type { AiProvider } from "./ai-types.js";
 
@@ -149,6 +157,43 @@ export function askToDescribe(call: AiCall): Promise<AiOutcome<string>> {
       value: extractText(answer),
       usage: { input: answer.usageMetadata?.promptTokenCount, output: units?.output_text_tokens },
       costUsd: costOf(units),
+    };
+  });
+}
+
+export interface EmbedCall extends Omit<AiCall, "image"> {
+  dimensions: number;
+  timeoutMs?: number;
+}
+
+/** Ask for the numbers of a text. An answer in another form was charged, but is of no use. */
+export function askToEmbed(call: EmbedCall): Promise<AiOutcome<number[]>> {
+  const { provider, model, text, dimensions, apiKey } = call;
+  const options = {
+    apiKey,
+    fetch: call.fetch,
+    timeoutMs: call.timeoutMs ?? TIMEOUT_MS,
+    maxBytes: MAX_ANSWER_BYTES,
+  };
+  const at = new Date();
+  return outcomeOf(async () => {
+    let values: number[] | undefined;
+    let input: number | undefined;
+    if (provider === "openai") {
+      const answer = await createEmbedding({ model, text, dimensions }, options);
+      values = answer.data?.[0]?.embedding;
+      input = answer.usage?.prompt_tokens;
+    } else {
+      const answer = await embedContent({ model, parts: [{ text }], dimensions }, options);
+      values = answer.embedding?.values;
+      input = answer.usageMetadata?.promptTokenCount;
+    }
+    const usable = values?.length === dimensions && values.every(Number.isFinite);
+    return {
+      value: usable ? (values as number[]) : [],
+      usage: { input },
+      costUsd:
+        input === undefined ? null : tokenCost(provider, model, { input_text_tokens: input }, at),
     };
   });
 }

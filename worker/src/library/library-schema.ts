@@ -478,6 +478,25 @@ const MIGRATIONS: readonly Step[][] = [
     "CREATE INDEX ai_charges_asset ON ai_charges (asset_id, version)",
     "CREATE INDEX ai_charges_open ON ai_charges (due_at) WHERE state != 'settled'",
   ],
+  [
+    // What a search by meaning compares; see embedding-store.ts.
+    `CREATE TABLE asset_embeddings (
+      asset_id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL,
+      identity TEXT NOT NULL,
+      text_mark TEXT NOT NULL,
+      vector TEXT NOT NULL,
+      run_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE search_embeddings (
+      mark TEXT PRIMARY KEY,
+      identity TEXT NOT NULL,
+      vector TEXT NOT NULL,
+      used_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX search_embeddings_used ON search_embeddings (used_at)",
+  ],
 ];
 
 /** One project for each label files carry already. */

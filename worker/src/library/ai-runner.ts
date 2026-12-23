@@ -16,8 +16,9 @@ import { R2RequestError } from "../storage/r2-client.js";
 import type { AccountUsageStub } from "../usage/account-usage.js";
 import type { RunCost, RunPrice } from "../usage/run-cost.js";
 import type { SettleInput, SpendLimit } from "../usage/usage-types.js";
+import { A_SEARCH } from "./ai-charges.js";
 import type { AiParcel, AiPlanner } from "./ai-planner.js";
-import { type AiOutcome, askToDescribe } from "./ai-provider.js";
+import { type AiOutcome, askToDescribe, askToEmbed } from "./ai-provider.js";
 import { MAX_IMAGE_BYTES, readAnswer } from "./ai-request.js";
 import type { AiResults } from "./ai-results.js";
 import { type AiStore, type QueuedItem, allows } from "./ai-store.js";
@@ -27,8 +28,11 @@ import {
   type AiJobReason,
   type AiSettings,
   LIBRARY_AI_COMMANDS,
+  LIBRARY_SEARCH_COMMAND,
 } from "./ai-types.js";
 import { retryDelay } from "./capture-queue.js";
+import type { EmbeddingStore } from "./embedding-store.js";
+import { dimensionsOf, identityOf, packVector } from "./embedding.js";
 import type { LibraryIndex } from "./library-index.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
 
@@ -57,6 +61,7 @@ export interface AiRunnerDeps {
   store: AiStore;
   planner: AiPlanner;
   results: AiResults;
+  embeddings: EmbeddingStore;
   host: AiHost;
   storage(): Promise<ConnectedStorage | null>;
 }
@@ -69,7 +74,10 @@ const monthStart = (at: number): number => {
 export const monthlyLimit = (settings: AiSettings, at: number): SpendLimit => ({
   name: "monthly AI budget of the library",
   limitUsd: settings.monthlyBudgetUsd,
-  covers: { commands: Object.values(LIBRARY_AI_COMMANDS), from: monthStart(at) },
+  covers: {
+    commands: [...Object.values(LIBRARY_AI_COMMANDS), LIBRARY_SEARCH_COMMAND],
+    from: monthStart(at),
+  },
 });
 
 const jobLimit = (job: AiJob): SpendLimit => ({
@@ -149,13 +157,10 @@ function base64(bytes: Uint8Array): string {
 }
 
 export class AiRunner {
-  /** Requests under way in this process; any other open one was cut off. */
-  private readonly inFlight = new Set<string>();
-
   constructor(private readonly deps: AiRunnerDeps) {}
 
   nextDue(): number | null {
-    return this.deps.store.nextDue(this.inFlight);
+    return this.deps.store.nextDue();
   }
 
   async run(): Promise<void> {
@@ -183,18 +188,19 @@ export class AiRunner {
   /** Tell the ledger how requests went, and close the ones that were cut off. */
   private async closeCharges(): Promise<void> {
     const { store, host } = this.deps;
-    for (const charge of store.openCharges()) {
-      if (this.inFlight.has(charge.runId)) continue;
+    for (const charge of store.charges.unsettled()) {
+      if (this.deps.store.charges.inFlight.has(charge.runId)) continue;
       const { runId } = charge;
       const ledger = host.ledger();
       try {
         if (!ledger) throw new Error("no ledger");
         if (charge.state === "reserving") {
           await ledger.release(runId, "NOT_SENT", "The request was not sent.");
-          store.dropCharge(runId);
+          store.charges.drop(runId);
           continue;
         }
-        if (charge.state === "sent") {
+        // A search wrote down beforehand how it ends when nobody hears of it.
+        if (charge.state === "sent" && !charge.settle) {
           const job = store.job(charge.jobId);
           if (!job) continue;
           const run = {
@@ -206,7 +212,7 @@ export class AiRunner {
           };
           const settle = settlement(run, null, this.deps.index.now());
           store.sql.transaction(() => {
-            store.setCharge(runId, "settling", settle);
+            store.charges.set(runId, "settling", settle);
             if (store.itemState(job.id, charge.assetId) === "sending") {
               store.setItem(charge, "uncertain", { error: NO_ANSWER });
             }
@@ -215,9 +221,11 @@ export class AiRunner {
           charge.settle = settle;
         }
         if (charge.settle) await ledger.settle(charge.settle);
-        store.setCharge(runId, "settled", charge.settle);
+        // A search has no file whose cost it is part of.
+        if (charge.jobId === A_SEARCH.jobId) store.charges.drop(runId);
+        else store.charges.set(runId, "settled", charge.settle);
       } catch {
-        store.delayCharge(runId);
+        store.charges.delay(runId);
       }
     }
   }
@@ -264,7 +272,7 @@ export class AiRunner {
       return store.setItem(item, "skipped", { error: "changed" });
     }
     const allowed = { ...job, excludedProjects: settings.excludedProjects };
-    const parcel = planner.parcel(asset, allowed, new Date(index.now()));
+    const parcel = planner.parcel(job.work, asset, allowed, new Date(index.now()));
     if (typeof parcel === "string") return store.setItem(item, "skipped", { error: parcel });
     const price = runPrice(parcel);
     if (!price) {
@@ -279,7 +287,7 @@ export class AiRunner {
     if (parcel.image && !image) return store.setItem(item, "skipped", { error: "not_readable" });
 
     const runId = `ai-${crypto.randomUUID()}`;
-    this.inFlight.add(runId);
+    this.deps.store.charges.inFlight.add(runId);
     try {
       const run = {
         runId,
@@ -288,7 +296,7 @@ export class AiRunner {
         model: job.model,
         startedAt: index.now(),
       };
-      store.openCharge(runId, item, job.work);
+      store.charges.open(runId, item, job.work);
       const held = await ledger.begin({
         jobId: runId,
         source: job.source,
@@ -302,7 +310,7 @@ export class AiRunner {
         limits: [monthlyLimit(settings, run.startedAt), jobLimit(job)],
       });
       if (!held.ok) {
-        store.dropCharge(runId);
+        store.charges.drop(runId);
         const reason = held.reason === "unknown_price" ? "unknown_price" : "budget";
         return this.pause(item, reason, held.message);
       }
@@ -312,42 +320,67 @@ export class AiRunner {
         const still = current?.state === "running" && allows(store.settings(), current);
         if (!still || store.itemState(job.id, item.assetId) !== "queued") return false;
         store.setItem(item, "sending", { runId });
-        store.setCharge(runId, "sent");
+        store.charges.set(runId, "sent");
         return true;
       });
       if (!leaves) return;
-      const outcome = await askToDescribe({
-        provider: job.provider,
-        model: job.model,
-        text: parcel.text,
-        image,
-        apiKey: access.key,
-        fetch: host.fetch,
-      });
-      const settle = settlement(run, outcome, index.now(), price);
-      store.sql.transaction(() => {
-        store.setCharge(runId, "settling", settle);
-        this.note(item, job, runId, outcome);
-      });
+      const { provider, model } = job;
+      const call = { provider, model, text: parcel.text, apiKey: access.key, fetch: host.fetch };
+      const done = (outcome: AiOutcome<unknown>, keep: () => boolean) => {
+        const settle = settlement(run, outcome, index.now(), price);
+        store.sql.transaction(() => {
+          store.charges.set(runId, "settling", settle);
+          if (!outcome.ok) this.noteProblem(item, outcome);
+          else if (keep()) store.setItem(item, "done");
+          else store.setItem(item, "failed", { error: BAD_ANSWER });
+        });
+      };
+      if (job.work === "embed") {
+        const dimensions = dimensionsOf(provider, model) as number;
+        const outcome = await askToEmbed({ ...call, dimensions });
+        done(
+          outcome,
+          () => outcome.ok && this.keepVector(item, job, runId, parcel.text, outcome.value),
+        );
+      } else {
+        const outcome = await askToDescribe({ ...call, image });
+        done(outcome, () => outcome.ok && this.keepAnswer(item, job, runId, outcome.value));
+      }
     } finally {
-      this.inFlight.delete(runId);
+      this.deps.store.charges.inFlight.delete(runId);
     }
   }
 
-  /** Keep an answer, or what became of the file without one. */
-  private note(item: QueuedItem, job: AiJob, runId: string, outcome: AiOutcome<string>): void {
-    const { store, results } = this.deps;
-    if (outcome.ok) {
-      const answer = readAnswer(outcome.value);
-      if (answer) {
-        const { provider, model } = job;
-        results.save(item.assetId, answer, { provider, model, version: item.version, runId });
-        store.setItem(item, "done");
-      } else {
-        store.setItem(item, "failed", { error: BAD_ANSWER });
-      }
-      return;
+  /** False when the model did not answer in the expected form. */
+  private keepAnswer(item: QueuedItem, job: AiJob, runId: string, text: string): boolean {
+    const answer = readAnswer(text);
+    if (!answer) return false;
+    const { provider, model } = job;
+    const by = { provider, model, version: item.version, runId };
+    this.deps.results.save(item.assetId, answer, by);
+    return true;
+  }
+
+  private keepVector(
+    item: QueuedItem,
+    job: AiJob,
+    runId: string,
+    text: string,
+    values: number[],
+  ): boolean {
+    if (!values.some(Boolean)) return false;
+    const { store, embeddings } = this.deps;
+    // The owner may have turned it off or changed the model while the answer was on its way.
+    if (allows(store.settings(), job)) {
+      const identity = identityOf(job.provider, job.model);
+      embeddings.save(item, { identity, text, vector: packVector(values), runId });
     }
+    return true;
+  }
+
+  /** What becomes of a file whose request was not carried out. */
+  private noteProblem(item: QueuedItem, outcome: Extract<AiOutcome<unknown>, { ok: false }>): void {
+    const { store } = this.deps;
     const { why, status } = outcome;
     if (why === "rate_limited") {
       const wait = outcome.retryAfterMs && Math.min(outcome.retryAfterMs, HOUR);

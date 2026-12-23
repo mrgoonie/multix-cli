@@ -10,14 +10,18 @@ import type { AssetFilter, MediaKind } from "./library-types.js";
 
 export const AI_JOB_ID_RE = /^ai_[0-9a-f]{32}$/;
 
-/** What a job does with files. */
-export const AI_WORKS = ["describe"] as const;
+/**
+ * What a job does with files. `describe`: a description and tags; `embed`: the
+ * numbers a search by meaning compares (embedding.ts).
+ */
+export const AI_WORKS = ["describe", "embed"] as const;
 export type AiWork = (typeof AI_WORKS)[number];
 
 /**
  * What may leave the account. `details`: name, type, length, project and the
- * owner's tags; `prompt`: the prompt the file was made with; `image`: the
- * picture itself, for image files.
+ * owner's tags, and for `embed` also the description and all tags; `prompt`:
+ * the prompt the file was made with; `image`: the picture itself, for image
+ * files, only to describe them.
  */
 export const AI_CONTENT = ["details", "prompt", "image"] as const;
 export type AiContent = (typeof AI_CONTENT)[number];
@@ -37,6 +41,8 @@ export interface AiModel {
   work: AiWork;
   /** Pictures can be sent, because the most tokens one can cost is published. */
   image: boolean;
+  /** For `embed`: how many numbers describe a file. */
+  dimensions?: number;
 }
 
 /** Models whose price is known (src/budget/text-model-prices.ts); the first of a kind is the default. */
@@ -47,11 +53,36 @@ export const AI_MODELS: readonly AiModel[] = [
   { provider: "gemini", model: "gemini-3.8-flash", work: "describe", image: true },
   // OpenAI does not publish how many tokens a picture is for this model.
   { provider: "openai", model: "gpt-6-luna", work: "describe", image: false },
+  {
+    provider: "gemini",
+    model: "gemini-embedding-2",
+    work: "embed",
+    image: false,
+    dimensions: 768,
+  },
+  {
+    provider: "openai",
+    model: "text-embedding-3-small",
+    work: "embed",
+    image: false,
+    dimensions: 768,
+  },
+  {
+    provider: "openai",
+    model: "text-embedding-3-large",
+    work: "embed",
+    image: false,
+    dimensions: 768,
+  },
 ];
 
 /** What the owner allows. */
 export interface AiSettings {
   enabled: boolean;
+  /** Search by meaning is allowed as well: files for it, and the text of each such search. */
+  semanticSearch: boolean;
+  /** One of the models for `embed`; `provider` and `model` are for `describe`. */
+  embeddingModel: string;
   provider: AiProvider;
   model: string;
   content: AiContent[];
@@ -68,6 +99,8 @@ export interface AiSettings {
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   enabled: false,
+  semanticSearch: false,
+  embeddingModel: "gemini-embedding-2",
   provider: "gemini",
   model: "gemini-3.5-flash-lite",
   content: ["details"],
@@ -77,6 +110,14 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   excludedProjects: [],
   updatedAt: null,
 };
+
+/** The model that does this work under these settings, as `provider` and `model`. */
+export function settingsFor(settings: AiSettings, work: AiWork): AiSettings {
+  if (work === "describe") return settings;
+  const chosen = AI_MODELS.find((m) => m.work === work && m.model === settings.embeddingModel);
+  return { ...settings, provider: chosen?.provider ?? "gemini", model: settings.embeddingModel };
+}
+
 export const MAX_AI_BATCH = 500;
 export const MAX_AI_BUDGET_USD = 10_000;
 
@@ -206,7 +247,15 @@ export type AiAction = (typeof AI_ACTIONS)[number];
 
 /** Why a job could not be started or changed. */
 export type AiProblem =
-  | { problem: "ai_off" | "nothing_to_do" | "job_not_found" | "job_finished" | "ai_not_allowed" }
+  | {
+      problem:
+        | "ai_off"
+        | "ai_search_off"
+        | "nothing_to_do"
+        | "job_not_found"
+        | "job_finished"
+        | "ai_not_allowed";
+    }
   | { problem: "price_unknown" | "over_limit"; detail: string };
 
 /** Who wrote the description a file has. */
@@ -223,4 +272,7 @@ export interface Description {
 
 export const LIBRARY_AI_COMMANDS: Record<AiWork, string> = {
   describe: "library-ai describe",
+  embed: "library-ai embed",
 };
+/** The ledger's name for turning the text of a search into numbers. */
+export const LIBRARY_SEARCH_COMMAND = "library-ai search";

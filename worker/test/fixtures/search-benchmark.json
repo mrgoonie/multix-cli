@@ -1,0 +1,1129 @@
+{
+  "files": [
+    {
+      "key": "fox",
+      "name": "IMG_0412.png",
+      "kind": "image",
+      "tags": ["fox", "winter"],
+      "description": "A red fox stands in deep snow at the edge of a pine forest."
+    },
+    {
+      "key": "cat-window",
+      "name": "meo-cua-so.jpg",
+      "kind": "image",
+      "tags": ["mèo"],
+      "description": "Một con mèo mướp nằm ngủ trên bệ cửa sổ, nắng chiếu vào lưng."
+    },
+    {
+      "key": "dog-beach",
+      "name": "beach_run_03.jpg",
+      "kind": "image",
+      "tags": ["dog"],
+      "description": "A golden retriever runs along the shoreline chasing a ball."
+    },
+    {
+      "key": "puppy",
+      "name": "cun-con.png",
+      "kind": "image",
+      "tags": ["chó"],
+      "description": "Chú cún con màu trắng ngồi trong giỏ mây."
+    },
+    {
+      "key": "eagle",
+      "name": "wildlife-07.jpg",
+      "kind": "image",
+      "tags": ["bird"],
+      "description": "An eagle spreads its wings above a mountain lake."
+    },
+    {
+      "key": "koi",
+      "name": "ho-ca.jpg",
+      "kind": "image",
+      "tags": ["cá koi"],
+      "description": "Đàn cá koi đỏ trắng bơi trong hồ nước trong vắt."
+    },
+    {
+      "key": "horse",
+      "name": "DSC_9921.jpg",
+      "kind": "image",
+      "tags": ["horse"],
+      "description": "Two horses graze in a green meadow at sunrise."
+    },
+    {
+      "key": "pho",
+      "name": "menu-01.jpg",
+      "kind": "image",
+      "tags": ["phở", "món ăn"],
+      "description": "Tô phở bò bốc khói với rau thơm và lát chanh."
+    },
+    {
+      "key": "banhmi",
+      "name": "banh-mi-poster.png",
+      "kind": "image",
+      "tags": ["bánh mì"],
+      "description": "Áp phích quảng cáo bánh mì thịt nguội giòn rụm."
+    },
+    {
+      "key": "coffee-ad",
+      "name": "coffee_hero_v2.png",
+      "kind": "image",
+      "tags": ["coffee", "ad"],
+      "description": "Hero banner of iced coffee with condensed milk on a wooden table."
+    },
+    {
+      "key": "cake",
+      "name": "order-778.jpg",
+      "kind": "image",
+      "tags": ["cake", "birthday"],
+      "description": "A three-layer chocolate cake with candles for a birthday party."
+    },
+    {
+      "key": "smoothie",
+      "name": "sinh-to.jpg",
+      "kind": "image",
+      "tags": ["đồ uống"],
+      "description": "Ly sinh tố xoài đặt cạnh trái cây nhiệt đới."
+    },
+    {
+      "key": "sushi",
+      "name": "plate_final.png",
+      "kind": "image",
+      "tags": ["japanese food"],
+      "description": "A platter of salmon and tuna sushi on a black slate."
+    },
+    {
+      "key": "salad",
+      "name": "healthy.png",
+      "kind": "image",
+      "tags": ["vegetables"],
+      "description": "Bowl of fresh green salad with avocado and tomatoes."
+    },
+    {
+      "key": "hanoi-street",
+      "name": "hn_oldquarter.jpg",
+      "kind": "image",
+      "tags": ["Hà Nội"],
+      "description": "Phố cổ Hà Nội buổi sáng, xe máy và gánh hàng rong."
+    },
+    {
+      "key": "halong",
+      "name": "trip-2025-04.jpg",
+      "kind": "image",
+      "tags": ["Hạ Long"],
+      "description": "Thuyền du lịch giữa những núi đá vôi trên vịnh."
+    },
+    {
+      "key": "desert",
+      "name": "render_11.png",
+      "kind": "image",
+      "tags": ["desert"],
+      "description": "Sand dunes under a starry night sky with a lone tent."
+    },
+    {
+      "key": "city-night",
+      "name": "skyline.png",
+      "kind": "image",
+      "tags": ["city", "night"],
+      "description": "Downtown skyscrapers glowing after dark, seen from the river."
+    },
+    {
+      "key": "rice",
+      "name": "ruong-bac-thang.jpg",
+      "kind": "image",
+      "tags": ["Sapa"],
+      "description": "Ruộng bậc thang vàng óng vào mùa lúa chín."
+    },
+    {
+      "key": "snow-cabin",
+      "name": "cabin.png",
+      "kind": "image",
+      "tags": ["winter"],
+      "description": "A wooden cabin with a smoking chimney surrounded by snow."
+    },
+    {
+      "key": "beach-sunset",
+      "name": "sunset-2.jpg",
+      "kind": "image",
+      "tags": ["sea"],
+      "description": "Orange sunset over a calm tropical beach with palm trees."
+    },
+    {
+      "key": "temple",
+      "name": "chua.jpg",
+      "kind": "image",
+      "tags": ["chùa"],
+      "description": "Ngôi chùa cổ mái cong giữa rừng cây xanh."
+    },
+    {
+      "key": "logo-blue",
+      "name": "logo_v3_final_FINAL.svg",
+      "kind": "image",
+      "tags": ["logo"],
+      "description": "Minimal blue hexagon logo for a software company."
+    },
+    {
+      "key": "logo-leaf",
+      "name": "brandmark-b.png",
+      "kind": "image",
+      "tags": ["logo", "xanh lá"],
+      "description": "Logo hình chiếc lá cho cửa hàng thực phẩm hữu cơ."
+    },
+    {
+      "key": "card",
+      "name": "namecard-front.png",
+      "kind": "image",
+      "tags": ["business card"],
+      "description": "Front of a business card with a gold foil name on navy paper."
+    },
+    {
+      "key": "banner-tet",
+      "name": "tet-sale.png",
+      "kind": "image",
+      "tags": ["Tết", "khuyến mãi"],
+      "description": "Banner giảm giá 50% dịp Tết với hoa mai và lì xì đỏ."
+    },
+    {
+      "key": "banner-bf",
+      "name": "bf-1200x628.png",
+      "kind": "image",
+      "tags": ["sale"],
+      "description": "Black Friday banner with bold yellow discount text."
+    },
+    {
+      "key": "invite",
+      "name": "thiep-cuoi.png",
+      "kind": "image",
+      "tags": ["đám cưới"],
+      "description": "Thiệp mời đám cưới hoa hồng pastel, chữ viết tay."
+    },
+    {
+      "key": "chart",
+      "name": "q3-slide.png",
+      "kind": "image",
+      "tags": ["report"],
+      "description": "Bar chart comparing quarterly revenue by region."
+    },
+    {
+      "key": "team",
+      "name": "about-us.jpg",
+      "kind": "image",
+      "tags": ["office"],
+      "description": "Five colleagues laughing around a meeting table in a bright office."
+    },
+    {
+      "key": "packaging",
+      "name": "box-mock.png",
+      "kind": "image",
+      "tags": ["mockup", "tea"],
+      "description": "Mockup of a green tea box with bamboo pattern."
+    },
+    {
+      "key": "app-screens",
+      "name": "ui-dark.png",
+      "kind": "image",
+      "tags": ["ui", "mobile"],
+      "description": "Three phone screens of a banking app in dark mode."
+    },
+    {
+      "key": "tshirt",
+      "name": "ao-thun-mau.png",
+      "kind": "image",
+      "tags": ["áo thun"],
+      "description": "Mẫu áo thun trắng in hình rồng trước ngực."
+    },
+    {
+      "key": "shoe",
+      "name": "product-55.png",
+      "kind": "image",
+      "tags": ["product"],
+      "description": "Studio shot of a white running shoe floating over a pink background."
+    },
+    {
+      "key": "perfume",
+      "name": "sp-nuoc-hoa.png",
+      "kind": "image",
+      "tags": ["sản phẩm"],
+      "description": "Chai nước hoa thủy tinh trên nền lụa màu kem."
+    },
+    {
+      "key": "baby",
+      "name": "family-3.jpg",
+      "kind": "image",
+      "tags": ["family"],
+      "description": "A newborn sleeping on a knitted blanket."
+    },
+    {
+      "key": "grandma",
+      "name": "ba-ngoai.jpg",
+      "kind": "image",
+      "tags": ["gia đình"],
+      "description": "Bà cụ mỉm cười gói bánh chưng bên bếp lửa."
+    },
+    {
+      "key": "doctor",
+      "name": "stock-med.jpg",
+      "kind": "image",
+      "tags": ["medical"],
+      "description": "A doctor listens to a child's heartbeat with a stethoscope."
+    },
+    {
+      "key": "farmer",
+      "name": "nong-dan.jpg",
+      "kind": "image",
+      "tags": ["nông nghiệp"],
+      "description": "Người nông dân đội nón lá cấy lúa dưới ruộng."
+    },
+    {
+      "key": "astronaut",
+      "name": "concept_a.png",
+      "kind": "image",
+      "tags": ["space"],
+      "description": "An astronaut floats above Earth holding a balloon."
+    },
+    {
+      "key": "runner",
+      "name": "marathon.jpg",
+      "kind": "image",
+      "tags": ["sport"],
+      "description": "Exhausted runner crosses the finish line with raised arms."
+    },
+    {
+      "key": "football",
+      "name": "bong-da.jpg",
+      "kind": "image",
+      "tags": ["bóng đá"],
+      "description": "Các cầu thủ nhỏ tuổi tranh bóng trên sân cỏ."
+    },
+    {
+      "key": "dragon",
+      "name": "dragon_concept.png",
+      "kind": "image",
+      "tags": ["fantasy"],
+      "description": "A dragon breathes fire over a medieval castle."
+    },
+    {
+      "key": "robot",
+      "name": "rb-02.png",
+      "kind": "image",
+      "tags": ["robot"],
+      "description": "A friendly robot waters flowers in a greenhouse."
+    },
+    {
+      "key": "watercolor",
+      "name": "tranh-hoa-sen.png",
+      "kind": "image",
+      "tags": ["tranh"],
+      "description": "Tranh màu nước hoa sen hồng trong đầm."
+    },
+    {
+      "key": "abstract",
+      "name": "bg-7.png",
+      "kind": "image",
+      "tags": ["background"],
+      "description": "Abstract purple and blue gradient waves."
+    },
+    {
+      "key": "comic",
+      "name": "truyen-tranh-01.png",
+      "kind": "image",
+      "tags": ["truyện tranh"],
+      "description": "Trang truyện tranh về cậu bé siêu anh hùng bay qua thành phố."
+    },
+    {
+      "key": "cyber",
+      "name": "neon.png",
+      "kind": "image",
+      "tags": ["cyberpunk"],
+      "description": "Rainy neon alley with holographic signs and a hooded figure."
+    },
+    {
+      "key": "icons",
+      "name": "icon-set.png",
+      "kind": "image",
+      "tags": ["icons"],
+      "description": "Set of twenty flat weather icons: sun, clouds, rain and lightning."
+    },
+    {
+      "key": "clip-drone",
+      "name": "DJI_0033.mp4",
+      "kind": "video",
+      "tags": ["drone"],
+      "description": "Aerial flight along a winding coastal road at dawn."
+    },
+    {
+      "key": "clip-cook",
+      "name": "nau-an.mp4",
+      "kind": "video",
+      "tags": ["nấu ăn"],
+      "description": "Video hướng dẫn nấu canh chua cá lóc từng bước."
+    },
+    {
+      "key": "clip-demo",
+      "name": "demo_final.mp4",
+      "kind": "video",
+      "tags": ["product demo"],
+      "description": "Screen recording that walks through signing up and paying."
+    },
+    {
+      "key": "clip-dance",
+      "name": "tiktok-12.mp4",
+      "kind": "video",
+      "tags": ["dance"],
+      "description": "Teenagers perform a hip hop routine in a parking lot."
+    },
+    {
+      "key": "clip-rain",
+      "name": "mua.mp4",
+      "kind": "video",
+      "tags": ["mưa"],
+      "description": "Mưa rơi trên mái tôn, quay chậm."
+    },
+    {
+      "key": "music-lofi",
+      "name": "track_09.mp3",
+      "kind": "audio",
+      "tags": ["lofi"],
+      "description": "Slow mellow beat with vinyl crackle for studying."
+    },
+    {
+      "key": "music-epic",
+      "name": "trailer-cue.wav",
+      "kind": "audio",
+      "tags": ["orchestra"],
+      "description": "Dramatic orchestral build-up with drums and brass."
+    },
+    {
+      "key": "voice-vi",
+      "name": "doc-truyen.mp3",
+      "kind": "audio",
+      "tags": ["giọng đọc"],
+      "description": "Giọng nữ miền Bắc đọc truyện cổ tích cho bé."
+    },
+    {
+      "key": "voice-en",
+      "name": "vo_take4.wav",
+      "kind": "audio",
+      "tags": ["voice over"],
+      "description": "Male narrator explains how to assemble a chair."
+    },
+    {
+      "key": "sfx-door",
+      "name": "sfx_18.wav",
+      "kind": "audio",
+      "tags": ["sfx"],
+      "description": "Old wooden door creaks open slowly."
+    },
+    {
+      "key": "podcast",
+      "name": "ep12.mp3",
+      "kind": "audio",
+      "tags": ["podcast"],
+      "description": "Hai người trò chuyện về khởi nghiệp và gọi vốn."
+    },
+    {
+      "key": "p-whale",
+      "name": "out_88.png",
+      "kind": "image",
+      "tags": [],
+      "description": "",
+      "prompt": "a giant whale swimming through clouds, dreamy illustration"
+    },
+    {
+      "key": "p-tiger",
+      "name": "gen_1201.png",
+      "kind": "image",
+      "tags": [],
+      "description": "",
+      "prompt": "con hổ mặc áo dài ngồi uống trà, phong cách tranh Đông Hồ"
+    },
+    {
+      "key": "p-treehouse",
+      "name": "gen_1202.png",
+      "kind": "image",
+      "tags": [],
+      "description": "",
+      "prompt": "cozy treehouse with string lights at dusk"
+    },
+    {
+      "key": "x-trash-fox",
+      "name": "fox_old.png",
+      "kind": "image",
+      "tags": ["fox", "winter"],
+      "description": "A red fox walks through snow in a forest.",
+      "state": "trashed"
+    },
+    {
+      "key": "x-trash-pho",
+      "name": "pho-cu.jpg",
+      "kind": "image",
+      "tags": ["phở"],
+      "description": "Tô phở bò nóng với rau thơm.",
+      "state": "trashed"
+    },
+    {
+      "key": "x-trash-logo",
+      "name": "logo_v1.svg",
+      "kind": "image",
+      "tags": ["logo"],
+      "description": "Blue hexagon logo for a software company, first draft.",
+      "state": "trashed"
+    },
+    {
+      "key": "x-excluded-cake",
+      "name": "client-cake.jpg",
+      "kind": "image",
+      "tags": ["cake", "birthday"],
+      "description": "Chocolate birthday cake with candles, client work.",
+      "state": "excluded"
+    },
+    {
+      "key": "x-excluded-wedding",
+      "name": "khach-thiep.png",
+      "kind": "image",
+      "tags": ["đám cưới"],
+      "description": "Thiệp mời đám cưới của khách hàng.",
+      "state": "excluded"
+    },
+    {
+      "key": "x-other-fox",
+      "name": "my-fox.png",
+      "kind": "image",
+      "tags": ["fox"],
+      "description": "A fox in the snow, owned by somebody else.",
+      "state": "other"
+    },
+    {
+      "key": "x-other-robot",
+      "name": "r.png",
+      "kind": "image",
+      "tags": ["robot"],
+      "description": "A robot gardener watering plants.",
+      "state": "other"
+    },
+    {
+      "key": "x-other-voice",
+      "name": "v.mp3",
+      "kind": "audio",
+      "tags": ["giọng đọc"],
+      "description": "Giọng nữ đọc truyện cổ tích.",
+      "state": "other"
+    },
+    {
+      "key": "wolf",
+      "name": "IMG_0413.png",
+      "kind": "image",
+      "tags": ["wolf"],
+      "description": "A grey wolf walks across a dry summer steppe."
+    },
+    {
+      "key": "fox-cartoon",
+      "name": "mascot-fox.svg",
+      "kind": "image",
+      "tags": ["fox", "mascot"],
+      "description": "Cartoon fox mascot waving, flat orange shapes."
+    },
+    {
+      "key": "snowman",
+      "name": "IMG_0414.png",
+      "kind": "image",
+      "tags": ["winter"],
+      "description": "Children build a snowman in the garden."
+    },
+    {
+      "key": "cat-play",
+      "name": "meo-choi.jpg",
+      "kind": "image",
+      "tags": ["mèo"],
+      "description": "Mèo con đang đuổi theo cuộn len."
+    },
+    {
+      "key": "dog-sleep",
+      "name": "cho-ngu.jpg",
+      "kind": "image",
+      "tags": ["chó"],
+      "description": "Chú chó già ngủ say trên ghế sô pha."
+    },
+    {
+      "key": "bun-cha",
+      "name": "menu-02.jpg",
+      "kind": "image",
+      "tags": ["bún chả", "món ăn"],
+      "description": "Bún chả Hà Nội với thịt nướng và nước chấm."
+    },
+    {
+      "key": "fried-rice",
+      "name": "menu-03.jpg",
+      "kind": "image",
+      "tags": ["món ăn"],
+      "description": "Đĩa cơm chiên hải sản."
+    },
+    {
+      "key": "cupcake",
+      "name": "order-779.jpg",
+      "kind": "image",
+      "tags": ["cupcake"],
+      "description": "Six vanilla cupcakes with pink frosting in a box."
+    },
+    {
+      "key": "bread",
+      "name": "order-780.jpg",
+      "kind": "image",
+      "tags": ["bakery"],
+      "description": "Loaves of sourdough bread cooling on a rack."
+    },
+    {
+      "key": "hot-tea",
+      "name": "tra-nong.jpg",
+      "kind": "image",
+      "tags": ["đồ uống"],
+      "description": "Ấm trà nóng và hai chén sứ trên khay gỗ."
+    },
+    {
+      "key": "latte",
+      "name": "coffee-02.png",
+      "kind": "image",
+      "tags": ["coffee"],
+      "description": "Hot latte with a heart drawn in the foam."
+    },
+    {
+      "key": "city-day",
+      "name": "skyline-day.png",
+      "kind": "image",
+      "tags": ["city"],
+      "description": "Office towers under a clear blue sky at noon."
+    },
+    {
+      "key": "harbor",
+      "name": "harbour.jpg",
+      "kind": "image",
+      "tags": ["sea"],
+      "description": "Fishing boats tied up in a foggy harbour."
+    },
+    {
+      "key": "sunrise-hill",
+      "name": "sunrise.jpg",
+      "kind": "image",
+      "tags": ["mountain"],
+      "description": "Sunrise over a misty mountain valley."
+    },
+    {
+      "key": "church",
+      "name": "nha-tho.jpg",
+      "kind": "image",
+      "tags": ["nhà thờ"],
+      "description": "Nhà thờ Đức Bà với hai tháp chuông."
+    },
+    {
+      "key": "banner-summer",
+      "name": "he-sale.png",
+      "kind": "image",
+      "tags": ["khuyến mãi", "mùa hè"],
+      "description": "Banner khuyến mãi mùa hè với phao bơi và dưa hấu."
+    },
+    {
+      "key": "banner-xmas",
+      "name": "noel.png",
+      "kind": "image",
+      "tags": ["Giáng sinh"],
+      "description": "Banner Giáng sinh với ông già Noel và hộp quà."
+    },
+    {
+      "key": "invite-party",
+      "name": "birthday-invite.png",
+      "kind": "image",
+      "tags": ["invitation"],
+      "description": "Invitation card for a children's birthday with balloons."
+    },
+    {
+      "key": "invite-conf",
+      "name": "conf-invite.png",
+      "kind": "image",
+      "tags": ["invitation"],
+      "description": "Invitation to a technology conference, blue and white."
+    },
+    {
+      "key": "pie",
+      "name": "q3-slide-2.png",
+      "kind": "image",
+      "tags": ["report"],
+      "description": "Pie chart of customer age groups."
+    },
+    {
+      "key": "table",
+      "name": "q3-slide-3.png",
+      "kind": "image",
+      "tags": ["report"],
+      "description": "Table listing employees and their start dates."
+    },
+    {
+      "key": "handshake",
+      "name": "deal.jpg",
+      "kind": "image",
+      "tags": ["office"],
+      "description": "Two business people shake hands in a lobby."
+    },
+    {
+      "key": "sandals",
+      "name": "product-56.png",
+      "kind": "image",
+      "tags": ["product"],
+      "description": "Leather sandals on a white background."
+    },
+    {
+      "key": "handbag",
+      "name": "product-57.png",
+      "kind": "image",
+      "tags": ["product"],
+      "description": "Red leather handbag on a pink background."
+    },
+    {
+      "key": "shampoo",
+      "name": "sp-dau-goi.png",
+      "kind": "image",
+      "tags": ["sản phẩm"],
+      "description": "Chai dầu gội thảo dược trên nền xanh."
+    },
+    {
+      "key": "nurse",
+      "name": "stock-med-2.jpg",
+      "kind": "image",
+      "tags": ["medical"],
+      "description": "A nurse arranges medicine bottles on a shelf."
+    },
+    {
+      "key": "dentist",
+      "name": "stock-med-3.jpg",
+      "kind": "image",
+      "tags": ["medical"],
+      "description": "Close-up of dental tools on a tray."
+    },
+    {
+      "key": "cyclist",
+      "name": "tour.jpg",
+      "kind": "image",
+      "tags": ["sport"],
+      "description": "Cyclists climb a steep mountain road."
+    },
+    {
+      "key": "tennis",
+      "name": "tennis.jpg",
+      "kind": "image",
+      "tags": ["sport"],
+      "description": "A tennis player serves on a clay court."
+    },
+    {
+      "key": "swim",
+      "name": "boi-loi.jpg",
+      "kind": "image",
+      "tags": ["bơi lội"],
+      "description": "Các vận động viên người lớn bơi trong bể thi đấu."
+    },
+    {
+      "key": "knight",
+      "name": "knight_concept.png",
+      "kind": "image",
+      "tags": ["fantasy"],
+      "description": "A knight in silver armour holds a broken sword."
+    },
+    {
+      "key": "castle",
+      "name": "castle_ruin.png",
+      "kind": "image",
+      "tags": ["castle"],
+      "description": "Empty ruins of a stone castle on a green hill."
+    },
+    {
+      "key": "rocket",
+      "name": "concept_b.png",
+      "kind": "image",
+      "tags": ["space"],
+      "description": "A rocket lifts off from a launch pad at night."
+    },
+    {
+      "key": "moon",
+      "name": "concept_c.png",
+      "kind": "image",
+      "tags": ["space"],
+      "description": "Craters on the surface of the moon."
+    },
+    {
+      "key": "robot-arm",
+      "name": "rb-03.png",
+      "kind": "image",
+      "tags": ["robot"],
+      "description": "Industrial robot arms weld a car body."
+    },
+    {
+      "key": "rose",
+      "name": "tranh-hoa-hong.png",
+      "kind": "image",
+      "tags": ["tranh"],
+      "description": "Tranh sơn dầu bình hoa hồng đỏ."
+    },
+    {
+      "key": "icons-food",
+      "name": "icon-food.png",
+      "kind": "image",
+      "tags": ["icons"],
+      "description": "Set of flat food icons: pizza, apple and bread."
+    },
+    {
+      "key": "clip-wash",
+      "name": "rua-xe.mp4",
+      "kind": "video",
+      "tags": ["rửa xe"],
+      "description": "Quay cảnh rửa xe máy bằng vòi nước."
+    },
+    {
+      "key": "clip-storm",
+      "name": "storm.mp4",
+      "kind": "video",
+      "tags": ["storm"],
+      "description": "Lightning flashes over a dark city during a storm."
+    },
+    {
+      "key": "clip-setup",
+      "name": "setup_office.mp4",
+      "kind": "video",
+      "tags": ["timelapse"],
+      "description": "Timelapse of workers furnishing an empty office."
+    },
+    {
+      "key": "music-rock",
+      "name": "track_10.mp3",
+      "kind": "audio",
+      "tags": ["rock"],
+      "description": "Loud electric guitar riff with fast drums."
+    },
+    {
+      "key": "music-piano",
+      "name": "track_11.mp3",
+      "kind": "audio",
+      "tags": ["piano"],
+      "description": "Soft solo piano melody, slightly sad."
+    },
+    {
+      "key": "voice-news",
+      "name": "ban-tin.mp3",
+      "kind": "audio",
+      "tags": ["giọng đọc"],
+      "description": "Giọng nam đọc bản tin thời sự buổi tối."
+    },
+    {
+      "key": "sfx-bell",
+      "name": "sfx_19.wav",
+      "kind": "audio",
+      "tags": ["sfx"],
+      "description": "Cheerful doorbell chime."
+    },
+    {
+      "key": "podcast-food",
+      "name": "ep13.mp3",
+      "kind": "audio",
+      "tags": ["podcast", "ẩm thực"],
+      "description": "Hai người trò chuyện về các quán ăn vỉa hè."
+    }
+  ],
+  "queries": [
+    {
+      "q": "fox",
+      "type": "keyword",
+      "relevant": ["fox", "fox-cartoon"]
+    },
+    {
+      "q": "logo",
+      "type": "keyword",
+      "relevant": ["logo-blue", "logo-leaf"]
+    },
+    {
+      "q": "bánh mì",
+      "type": "keyword",
+      "relevant": ["banhmi"]
+    },
+    {
+      "q": "Tết",
+      "type": "keyword",
+      "relevant": ["banner-tet"]
+    },
+    {
+      "q": "black friday",
+      "type": "keyword",
+      "relevant": ["banner-bf"]
+    },
+    {
+      "q": "cá koi",
+      "type": "keyword",
+      "relevant": ["koi"]
+    },
+    {
+      "q": "sushi",
+      "type": "keyword",
+      "relevant": ["sushi"]
+    },
+    {
+      "q": "podcast",
+      "type": "keyword",
+      "relevant": ["podcast", "podcast-food"]
+    },
+    {
+      "q": "animal in cold weather",
+      "type": "paraphrase",
+      "relevant": ["fox"]
+    },
+    {
+      "q": "dessert with candles",
+      "type": "paraphrase",
+      "relevant": ["cake"]
+    },
+    {
+      "q": "background music to concentrate",
+      "type": "paraphrase",
+      "relevant": ["music-lofi"]
+    },
+    {
+      "q": "office teamwork photo",
+      "type": "paraphrase",
+      "relevant": ["team"]
+    },
+    {
+      "q": "sneaker product photo",
+      "type": "paraphrase",
+      "relevant": ["shoe"]
+    },
+    {
+      "q": "financial graph for a presentation",
+      "type": "paraphrase",
+      "relevant": ["chart"]
+    },
+    {
+      "q": "spooky sound effect",
+      "type": "paraphrase",
+      "relevant": ["sfx-door"]
+    },
+    {
+      "q": "someone winning a race",
+      "type": "paraphrase",
+      "relevant": ["runner"]
+    },
+    {
+      "q": "futuristic city street at night",
+      "type": "paraphrase",
+      "relevant": ["cyber", "city-night"]
+    },
+    {
+      "q": "fairy tale castle with a monster",
+      "type": "paraphrase",
+      "relevant": ["dragon"]
+    },
+    {
+      "q": "tutorial on how to use the app",
+      "type": "paraphrase",
+      "relevant": ["clip-demo"]
+    },
+    {
+      "q": "sea creature flying in the sky",
+      "type": "paraphrase",
+      "relevant": ["p-whale"]
+    },
+    {
+      "q": "món nước truyền thống Việt Nam",
+      "type": "paraphrase",
+      "relevant": ["pho", "clip-cook"]
+    },
+    {
+      "q": "thú cưng đang ngủ",
+      "type": "paraphrase",
+      "relevant": ["cat-window", "dog-sleep"]
+    },
+    {
+      "q": "cảnh đồng quê mùa thu hoạch",
+      "type": "paraphrase",
+      "relevant": ["rice", "farmer"]
+    },
+    {
+      "q": "quảng cáo giảm giá đầu năm",
+      "type": "paraphrase",
+      "relevant": ["banner-tet"]
+    },
+    {
+      "q": "trẻ em chơi thể thao",
+      "type": "paraphrase",
+      "relevant": ["football"]
+    },
+    {
+      "q": "đồ uống trái cây mát lạnh",
+      "type": "paraphrase",
+      "relevant": ["smoothie"]
+    },
+    {
+      "q": "kể chuyện cho trẻ trước khi ngủ",
+      "type": "paraphrase",
+      "relevant": ["voice-vi"]
+    },
+    {
+      "q": "nơi thờ Phật",
+      "type": "paraphrase",
+      "relevant": ["temple"]
+    },
+    {
+      "q": "cáo đỏ trong tuyết",
+      "type": "cross",
+      "relevant": ["fox"]
+    },
+    {
+      "q": "bánh sinh nhật",
+      "type": "cross",
+      "relevant": ["cake"]
+    },
+    {
+      "q": "biểu tượng thời tiết",
+      "type": "cross",
+      "relevant": ["icons"]
+    },
+    {
+      "q": "bác sĩ khám bệnh",
+      "type": "cross",
+      "relevant": ["doctor"]
+    },
+    {
+      "q": "hoàng hôn trên biển",
+      "type": "cross",
+      "relevant": ["beach-sunset"]
+    },
+    {
+      "q": "phi hành gia",
+      "type": "cross",
+      "relevant": ["astronaut"]
+    },
+    {
+      "q": "nhạc giao hưởng kịch tính",
+      "type": "cross",
+      "relevant": ["music-epic"]
+    },
+    {
+      "q": "danh thiếp",
+      "type": "cross",
+      "relevant": ["card"]
+    },
+    {
+      "q": "wedding invitation",
+      "type": "cross",
+      "relevant": ["invite"]
+    },
+    {
+      "q": "beef noodle soup",
+      "type": "cross",
+      "relevant": ["pho"]
+    },
+    {
+      "q": "lotus painting",
+      "type": "cross",
+      "relevant": ["watercolor"]
+    },
+    {
+      "q": "rain falling on a roof",
+      "type": "cross",
+      "relevant": ["clip-rain"]
+    },
+    {
+      "q": "old woman cooking",
+      "type": "cross",
+      "relevant": ["grandma"]
+    },
+    {
+      "q": "perfume bottle",
+      "type": "cross",
+      "relevant": ["perfume"]
+    },
+    {
+      "q": "tiger drinking tea",
+      "type": "cross",
+      "relevant": ["p-tiger"]
+    },
+    {
+      "q": "startup fundraising conversation",
+      "type": "cross",
+      "relevant": ["podcast"]
+    },
+    {
+      "q": "IMG_0412",
+      "type": "keyword",
+      "relevant": ["fox"]
+    },
+    {
+      "q": "track_09",
+      "type": "keyword",
+      "relevant": ["music-lofi"]
+    },
+    {
+      "q": "order-779",
+      "type": "keyword",
+      "relevant": ["cupcake"]
+    },
+    {
+      "q": "concept_b",
+      "type": "keyword",
+      "relevant": ["rocket"]
+    },
+    {
+      "q": "sfx_19",
+      "type": "keyword",
+      "relevant": ["sfx-bell"]
+    },
+    {
+      "q": "ep12",
+      "type": "keyword",
+      "relevant": ["podcast"]
+    },
+    {
+      "q": "DJI_0033",
+      "type": "keyword",
+      "relevant": ["clip-drone"]
+    },
+    {
+      "q": "menu-02",
+      "type": "keyword",
+      "relevant": ["bun-cha"]
+    },
+    {
+      "q": "hai người nói chuyện về món ăn đường phố",
+      "type": "paraphrase",
+      "relevant": ["podcast-food"]
+    },
+    {
+      "q": "calm instrumental piece",
+      "type": "paraphrase",
+      "relevant": ["music-piano", "music-lofi"]
+    },
+    {
+      "q": "pet asleep indoors",
+      "type": "cross",
+      "relevant": ["cat-window", "dog-sleep"]
+    },
+    {
+      "q": "sea at the end of the day",
+      "type": "paraphrase",
+      "relevant": ["beach-sunset"]
+    },
+    {
+      "q": "religious building",
+      "type": "cross",
+      "relevant": ["temple", "church"]
+    },
+    {
+      "q": "ảnh sản phẩm túi xách",
+      "type": "cross",
+      "relevant": ["handbag"]
+    },
+    {
+      "q": "mặt trăng",
+      "type": "cross",
+      "relevant": ["moon"]
+    },
+    {
+      "q": "winter holiday sale",
+      "type": "cross",
+      "relevant": ["banner-xmas", "banner-tet", "banner-bf"]
+    }
+  ]
+}

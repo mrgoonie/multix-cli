@@ -37,6 +37,7 @@ const PER_FILE = [
   "asset_tags",
   "asset_descriptions",
   "ai_tags",
+  "asset_embeddings",
   "asset_uses",
   "collection_assets",
 ];

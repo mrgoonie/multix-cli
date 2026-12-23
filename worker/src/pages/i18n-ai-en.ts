@@ -28,6 +28,7 @@ const skipped: Record<AiSkip, (n: string) => string> = {
 };
 const blocked: Record<AiBlocker, string> = {
   off: "AI descriptions are off. Turn them on above first.",
+  search_off: "Search by meaning is off. Turn it on above first.",
   no_ledger: "This server keeps no usage records, so it cannot keep a budget.",
   no_key: "There is no saved key for this provider. Add one under Provider keys.",
   nothing_to_do: "There is no file to send.",

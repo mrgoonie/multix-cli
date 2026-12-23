@@ -27,6 +27,8 @@ export const NOT_IN_BACKUPS: Record<string, string> = {
   ai_jobs: "requests to an AI model that this server was asked for; a restore never starts one",
   ai_items: "requests to an AI model",
   ai_charges: "requests to an AI model, whose costs are in this account's ledger",
+  asset_embeddings: "made from the files by an AI model, which can make them again",
+  search_embeddings: "searches of this server",
 };
 
 interface SnapshotTable {

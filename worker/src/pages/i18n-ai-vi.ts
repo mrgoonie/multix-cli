@@ -62,6 +62,7 @@ export const AI_VI: AiMessages = {
   },
   blocked: {
     off: "Mô tả bằng AI đang tắt. Hãy bật ở phần trên trước.",
+    search_off: "Tìm theo ý nghĩa đang tắt. Hãy bật ở trên trước.",
     no_ledger: "Máy chủ này không ghi lại mức sử dụng nên không giữ được ngân sách.",
     no_key: "Chưa lưu khóa của nhà cung cấp này. Hãy thêm ở phần Khóa nhà cung cấp.",
     nothing_to_do: "Không có file nào để gửi.",
