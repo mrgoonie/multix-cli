@@ -150,6 +150,27 @@ describe("listing", () => {
     expect(http.calls.filter((u) => u.includes("endpoint_id="))).toHaveLength(10);
     expect(payload.models.some((m: DiscoveredView) => m.listed === null)).toBe(true);
   });
+
+  it("reads a model publicly when a keyed read leaves out its metadata", async () => {
+    deps = { ...deps, adapters: [falAdapter({ apiKey: "fal-test-key" })] };
+    data.falHidden.push(falModel("acme/unlisted", "text-to-image"));
+    data.falDocs["acme/unlisted"] = falDocument("acme/original-name");
+    http.intercept = (url) => {
+      const keyed = http.headers.at(-1)?.authorization !== undefined;
+      if (!keyed || url.searchParams.get("endpoint_id") !== "acme/unlisted") return undefined;
+      return new Response(
+        JSON.stringify({
+          models: [{ endpoint_id: "acme/unlisted", openapi: data.falDocs["acme/unlisted"] }],
+        }),
+      );
+    };
+    // The document names the model's original path; fal's own URL for the id settles it.
+    const { model } = await ask({ view: "schema", model: "fal:acme/unlisted" });
+    expect(model).toMatchObject({
+      category: "text-to-image",
+      run: { state: "runnable", runner: "fal run" },
+    });
+  });
 });
 
 describe("rate limits and failures", () => {

@@ -11,7 +11,12 @@ import { catalogText, releaseDate } from "../../../capabilities/model-discovery.
 import { HttpError } from "../../../core/errors.js";
 import { fetchJson } from "../../../core/fetch-json.js";
 import { categoryCapability, excludedCategory, safeModelId } from "../categories.js";
-import type { DiscoveryAdapter, ListedModel, SchemaRead } from "../discovery-types.js";
+import type {
+  AdapterContext,
+  DiscoveryAdapter,
+  ListedModel,
+  SchemaRead,
+} from "../discovery-types.js";
 import {
   type Json,
   at,
@@ -82,6 +87,23 @@ export function falAdapter(opts: { apiKey?: string } = {}): DiscoveryAdapter {
   const headers: Record<string, string> = opts.apiKey
     ? { authorization: `Key ${opts.apiKey}` }
     : {};
+  const readModel = async (url: string, model: string, ctx: AdapterContext): Promise<unknown> => {
+    const read = async (withHeaders: Record<string, string>) => {
+      const body = await fetchJson<Json>({
+        url,
+        headers: withHeaders,
+        fetch: ctx.fetch,
+        timeoutMs: TIMEOUT_MS,
+        maxBytes: MAX_BYTES,
+      }).catch(noneIfMissing);
+      return Array.isArray(body?.models)
+        ? body.models.find((m) => at(m, "endpoint_id") === model)
+        : undefined;
+    };
+    const entry = await read(headers);
+    // For a model missing from the list, a keyed read can leave out the metadata a public one has.
+    return entry && opts.apiKey && !isObject(at(entry, "metadata")) ? read({}) : entry;
+  };
   return {
     provider: "fal",
     list_url: LIST_URL,
@@ -151,32 +173,15 @@ export function falAdapter(opts: { apiKey?: string } = {}): DiscoveryAdapter {
     },
 
     async lookup(model, ctx) {
-      const body = await fetchJson<Json>({
-        url: `${LIST_URL}?endpoint_id=${encodeURIComponent(model)}`,
-        headers,
-        fetch: ctx.fetch,
-        timeoutMs: TIMEOUT_MS,
-        maxBytes: 1024 * 1024,
-      }).catch(noneIfMissing);
-      const entry = Array.isArray(body?.models)
-        ? body.models.find((m) => at(m, "endpoint_id") === model)
-        : undefined;
+      const url = `${LIST_URL}?endpoint_id=${encodeURIComponent(model)}`;
+      const entry = await readModel(url, model, ctx);
       const listed = isObject(entry) ? listedModel(entry, ctx.now()) : undefined;
       return listed && !outOfScope(entry, listed) ? listed : null;
     },
 
     async schema(model, ctx): Promise<SchemaRead> {
       const source_url = schemaUrl(model.model);
-      const body = await fetchJson<Json>({
-        url: source_url,
-        headers,
-        fetch: ctx.fetch,
-        timeoutMs: TIMEOUT_MS,
-        maxBytes: MAX_BYTES,
-      }).catch(noneIfMissing);
-      const entry = Array.isArray(body?.models)
-        ? body.models.find((m) => at(m, "endpoint_id") === model.model)
-        : undefined;
+      const entry = await readModel(source_url, model.model, ctx);
       const doc = at(entry, "openapi");
       // Some ids are aliases whose document names the original path. The listed id is still
       // the one to call ("Stable identifier used to call the model"), if fal's own URL agrees.
