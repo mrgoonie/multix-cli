@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.6](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.5...v1.37.0-beta.6) (2026-12-23)
+
+
+### Fixed
+
+* stop earlier on a missing key and read reference URLs and fal's live list correctly ([3e7967e](https://github.com/mrgoonie/multix-cli/commit/3e7967e7b5e62db91117dbb0ba3385950d5c5d7b))
+
 ## [1.37.0-beta.5](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.4...v1.37.0-beta.5) (2026-12-23)
 
 
