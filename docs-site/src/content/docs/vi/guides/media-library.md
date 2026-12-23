@@ -122,6 +122,9 @@ multix library download med_…            # lưu file về đây
 multix library download med_… --link     # hoặc in một liên kết để chia sẻ
 ```
 
+Option thiếu giá trị sẽ bị từ chối trước khi gửi bất cứ điều gì, chẳng hạn khi biến
+shell trong `--title "$TITLE"` hay `--url $SERVER` bị rỗng.
+
 **Từ trợ lý AI** đã kết nối với [MCP server](/vi/guides/mcp-server/), chỉ cần
 hỏi, ví dụ "tìm logo tôi tạo tuần trước". Trợ lý dùng tool `multix_library`, và
 `multix_library_manage` để thêm file khi bạn yêu cầu.

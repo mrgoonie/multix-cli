@@ -122,6 +122,9 @@ multix library download med_…            # save the file here
 multix library download med_… --link     # or print a link to share
 ```
 
+An option without a value is refused before anything is sent, for example when a
+shell variable in `--title "$TITLE"` or `--url $SERVER` is empty.
+
 **From an AI assistant** connected to the
 [MCP server](/guides/mcp-server/), just ask, for example "find the logo I made
 last week". It uses the `multix_library` tool, and `multix_library_manage` to add
