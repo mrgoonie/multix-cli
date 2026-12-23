@@ -2,15 +2,18 @@
  * Durable Object holding one account's usage ledger in its own SQLite
  * database (`MULTIX_USAGE.getByName(userId)`), so no query can read another
  * account's usage (ADR 001). The logic lives in UsageService; this class
- * forwards RPC calls to it and runs the alarm: housekeeping, and the provider
- * balances, hourly while the account has runs and daily otherwise.
+ * forwards RPC calls to it and runs the alarm: housekeeping, the provider
+ * balances and the cost alerts of the media library, hourly while the account has runs and daily otherwise.
  */
 
 import { DurableObject } from "cloudflare:workers";
 import { accountAllowed } from "../accounts/allowlist.js";
 import { resolveAppContext } from "../app-context.js";
-import type { WorkerEnv } from "../config.js";
+import { type WorkerEnv, libraryEnabled } from "../config.js";
 import type { JobQuotaNamespace } from "../jobs/account-job-quota.js";
+import { connectedStorage } from "../library/account-library.js";
+import { CostReader } from "../library/cost-reader.js";
+import { LibraryCostWatch } from "../library/cost-watch.js";
 import { logEvent } from "../redaction.js";
 import { readAccountBalances } from "./balance-refresh.js";
 import { durableSqlPort } from "./sql-port.js";
@@ -76,6 +79,38 @@ export class AccountUsage extends DurableObject<AccountUsageEnv> implements Acco
   }
 
   /**
+   * Compare the limits set for the media library with its costs and space.
+   * This object is the ledger, so it reads its receipts directly.
+   */
+  private async checkCostAlerts(): Promise<void> {
+    const account = this.ctx.id.name ?? this.service.balanceBook.account();
+    const env = this.env as WorkerEnv;
+    const index = account && libraryEnabled(env) && env.MULTIX_LIBRARY?.getByName(account);
+    if (!index) return;
+    try {
+      const watch = new LibraryCostWatch(
+        index,
+        new CostReader(index, this),
+        () => connectedStorage(env, account),
+        Date.now,
+      );
+      for (const { id, metric, threshold, value } of await watch.checkAlerts()) {
+        this.service.recordActivity({
+          actor: "system",
+          kind: "library.cost_alert",
+          target: id,
+          meta: { metric, threshold, value },
+        });
+      }
+    } catch (error) {
+      logEvent("warn", "cost_alerts_failed", {
+        user: account,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+    }
+  }
+
+  /**
    * Tell the account's job slots whether a budget may refuse jobs, so a job
    * runner that cannot reach this ledger knows if it must refuse
    * (AccountJobQuota.blockingBudget).
@@ -121,6 +156,7 @@ export class AccountUsage extends DurableObject<AccountUsageEnv> implements Acco
   override async alarm(): Promise<void> {
     this.service.prune();
     await this.refreshBalances();
+    await this.checkCostAlerts();
     const now = Date.now();
     this.alarmAt = now + (this.service.queries.activeSince(now - DAY) ? HOUR : DAY);
     await this.ctx.storage.setAlarm(this.alarmAt);
@@ -192,6 +228,15 @@ export class AccountUsage extends DurableObject<AccountUsageEnv> implements Acco
   }
   async catalogUsage(...a: Parameters<Rpc["catalogUsage"]>) {
     return this.service.catalogUsage(...a);
+  }
+  async costReceipts(...a: Parameters<Rpc["costReceipts"]>) {
+    return this.service.costReceipts(...a);
+  }
+  async costReceiptsOf(...a: Parameters<Rpc["costReceiptsOf"]>) {
+    return this.service.costReceiptsOf(...a);
+  }
+  async costCoverage(...a: Parameters<Rpc["costCoverage"]>) {
+    return this.service.costCoverage(...a);
   }
   async balances() {
     return this.service.balances();

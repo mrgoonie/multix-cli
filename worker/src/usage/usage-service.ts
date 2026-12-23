@@ -11,6 +11,7 @@ import type { UsageGroup } from "../../../src/catalog/catalog-types.js";
 import type { ActivityQuery } from "./activity-log.js";
 import { BalanceBook } from "./balance-book.js";
 import { BudgetError, parseBudgetInput } from "./budget-engine.js";
+import { CostReceipts, type LedgerCoverage, type ReceiptPage } from "./cost-receipts.js";
 import type { SqlPort } from "./sql-port.js";
 import type { Adjustment } from "./usage-adjustments.js";
 import { UsageLedger } from "./usage-ledger.js";
@@ -81,12 +82,14 @@ export class UsageService {
   readonly queries: UsageQueries;
   readonly balanceBook: BalanceBook;
   private readonly runs: UsageRuns;
+  private readonly receipts: CostReceipts;
 
   constructor(sql: SqlPort, now: () => number = Date.now) {
     this.ledger = new UsageLedger(sql, now);
     this.queries = new UsageQueries(sql);
     this.balanceBook = new BalanceBook(sql, now);
     this.runs = new UsageRuns(sql);
+    this.receipts = new CostReceipts(sql);
   }
 
   begin(input: BeginInput): BeginResult {
@@ -235,6 +238,19 @@ export class UsageService {
   /** The rows of the catalogue's usage view. */
   catalogUsage(by: UsageGroup, filter: RunFilter) {
     return this.runs.aggregate(by, filter);
+  }
+
+  /** Receipts of a period for the media library's cost report (cost-receipts.ts). */
+  costReceipts(from: number, to: number, cursor: string | null): ReceiptPage {
+    return this.receipts.page(from, to, cursor);
+  }
+
+  costReceiptsOf(runIds: string[]): ReceiptPage {
+    return this.receipts.ofRuns(runIds);
+  }
+
+  costCoverage(runIds: string[]): LedgerCoverage {
+    return this.receipts.coverage(runIds);
   }
 
   balances(): BalanceView[] {

@@ -9,11 +9,15 @@
 import { pinnedReference } from "../../../src/media-library/media-reference.js";
 import { linkExpirySeconds, normaliseR2Prefix, r2Prefix } from "../accounts/r2-settings.js";
 import type { AppContext, AppDeps } from "../app-context.js";
-import { libraryIndexFor } from "../app-context.js";
+import { libraryIndexFor, usageLedgerFor } from "../app-context.js";
 import { outputLinkMaxSecondsFrom } from "../config.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { R2Client, R2RequestError } from "../storage/r2-client.js";
+import type { SettledUsage } from "../usage/cost-source.js";
 import type { AccountLibraryStub } from "./account-library.js";
+import { CostReader } from "./cost-reader.js";
+import { LibraryCosts } from "./cost-report.js";
+import { LibraryCostWatch } from "./cost-watch.js";
 import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
 import { LibraryError, lineageError } from "./library-errors.js";
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE, isAssetCursor } from "./library-index.js";
@@ -51,6 +55,8 @@ const STORAGE_TIMEOUT_MS = 30_000;
 
 export interface LibraryServiceDeps {
   index: AccountLibraryStub;
+  /** The account's ledger, where costs come from; undefined on a server without one. */
+  usage?: SettledUsage;
   /** The account's storage as configured now; null without any. */
   storage(): Promise<ConnectedStorage | null>;
   /** The account's own folder under a directory of the bucket. */
@@ -94,6 +100,10 @@ export class LibraryService {
   readonly organise: LibraryOrganiser;
   /** Versions, origins and uses. */
   readonly lineage: LibraryLineage;
+  /** What files cost, from the ledger's receipts. */
+  readonly costs: LibraryCosts;
+  /** Unused files, limits and storage prices. */
+  readonly watch: LibraryCostWatch;
 
   constructor(private readonly deps: LibraryServiceDeps) {
     this.now = deps.now ?? Date.now;
@@ -103,6 +113,14 @@ export class LibraryService {
       () => this.storage(),
       (id, version) => this.find(id, version),
     );
+    const reader = new CostReader(deps.index, deps.usage);
+    this.costs = new LibraryCosts(
+      deps.index,
+      reader,
+      (id, version) => this.find(id, version),
+      this.now,
+    );
+    this.watch = new LibraryCostWatch(deps.index, reader, () => this.storage(), this.now);
   }
 
   /** Read the settings once per request. */
@@ -494,6 +512,7 @@ export function libraryServiceFor(
   }
   return new LibraryService({
     index,
+    usage: usageLedgerFor(app.env, deps, userId),
     keys,
     linkMaxSeconds: outputLinkMaxSecondsFrom(app.env),
     folder: (directory) => accountFolder(userId, directory),

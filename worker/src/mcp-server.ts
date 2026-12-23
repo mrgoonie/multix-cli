@@ -30,6 +30,7 @@ import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
 import { registerRerunTool } from "./jobs/rerun-tool.js";
+import { registerCostTool } from "./library/cost-tools.js";
 import { LibraryError, type LibraryErrorCode } from "./library/library-errors.js";
 import { type LibraryToolsContext, registerLibraryTools } from "./library/library-tools.js";
 import type { PresetStore } from "./presets/preset-store.js";
@@ -212,6 +213,9 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
   }
   if (deps.library) {
     registerLibraryTools(server, deps.library, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+    registerCostTool(server, deps.library.library, (tool, fields, body) =>
       runTool(env, tool, fields, body),
     );
     if (deps.jobs) {

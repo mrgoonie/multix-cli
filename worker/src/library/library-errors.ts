@@ -17,6 +17,7 @@ export const LIBRARY_ERRORS = {
   collection_not_found: 404,
   run_not_found: 404,
   version_not_found: 404,
+  alert_not_found: 404,
   /** The file would be made from itself, directly or through other runs. */
   lineage_cycle: 409,
   /** This run is recorded with other inputs. */

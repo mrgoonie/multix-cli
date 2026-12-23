@@ -11,6 +11,16 @@ import { AssetEditor } from "./asset-editor.js";
 import { BackfillStore } from "./backfill-store.js";
 import { CaptureQueue } from "./capture-queue.js";
 import { type CollectionResult, CollectionStore, savedFilter } from "./collection-store.js";
+import { CostStore } from "./cost-store.js";
+import type {
+  AlertProblem,
+  CostAlert,
+  CostFiles,
+  CostGroup,
+  StorageUse,
+  StoredRuns,
+  UnusedFiles,
+} from "./cost-types.js";
 import { type FolderResult, FolderStore } from "./folder-store.js";
 import { LibraryIndex } from "./library-index.js";
 import { type ConnectedStorage, LibraryReconciler } from "./library-reconciler.js";
@@ -112,6 +122,30 @@ export interface LibraryApi {
   recordRun(run: RunRegistration): LineageProblem | null;
   reusable(fingerprint: string, bindingId: string): ReuseMatch;
   recordReuse(run: RunRegistration, from: string): LineageProblem | null;
+  /** What the library adds to the ledger's receipts; see CostStore. */
+  costFiles(runIds: string[], labels: string[]): CostFiles;
+  costStoredRuns(from: number, to: number): StoredRuns;
+  costStorage(
+    group: CostGroup,
+    from: number,
+    to: number,
+    keys: string[],
+    projectId: string | null,
+  ): StorageUse;
+  costUnused(
+    days: number,
+    storage: { bindingId: string; public: boolean } | null,
+    options: { projectId: string | null; limit: number },
+  ): UnusedFiles;
+  saveStorageRate(binding: StorageBinding, usd: number | null): void;
+  costAlerts(): CostAlert[];
+  saveCostAlert(
+    id: string | null,
+    alert: Omit<CostAlert, "id" | "createdAt" | "crossedAt">,
+  ): CostAlert | { problem: AlertProblem };
+  removeCostAlert(id: string): boolean;
+  /** True when the limit was not known to be passed before. */
+  noteCostAlert(id: string, crossed: boolean): boolean;
   stats(): LibraryStats;
 }
 
@@ -150,6 +184,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   const captures = new CaptureQueue(sql, now);
   const backfills = new BackfillStore(sql, now);
   const lineage = new LineageStore(index);
+  const costs = new CostStore(sql, now);
   const uploads = new UploadStore(sql, now, index, lineage);
   const reconciler = new LibraryReconciler({
     userId,
@@ -236,6 +271,19 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     recordRun: (run) => lineage.record(run),
     reusable: (fingerprint, bindingId) => lineage.reusable(fingerprint, bindingId),
     recordReuse: (run, from) => lineage.recordReuse(run, from),
+    costFiles: (runIds, labels) => costs.files(runIds, labels),
+    costStoredRuns: (from, to) => costs.storedRuns(from, to),
+    costStorage: (group, from, to, keys, projectId) =>
+      costs.storage(group, from, to, keys, projectId),
+    costUnused: (days, storage, options) => costs.unused(days, storage, options),
+    saveStorageRate(binding, usd) {
+      index.saveBinding(binding);
+      costs.setStorageRate(binding.id, usd);
+    },
+    costAlerts: () => costs.alerts(),
+    saveCostAlert: (id, alert) => costs.saveAlert(id, alert),
+    removeCostAlert: (id) => costs.removeAlert(id),
+    noteCostAlert: (id, crossed) => costs.noteAlert(id, crossed),
     stats() {
       const bySource = index.countBySource();
       const pending = captures.pending();

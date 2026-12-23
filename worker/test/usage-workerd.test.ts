@@ -15,7 +15,14 @@ const src = (path: string) => fileURLToPath(new URL(`../src/${path}`, import.met
 
 const ENTRY = `
 import { DurableObject } from "cloudflare:workers";
-export { AccountUsage } from ${JSON.stringify(src("usage/account-usage.ts"))};
+import { AccountUsage as Ledger } from ${JSON.stringify(src("usage/account-usage.ts"))};
+export { AccountLibrary } from ${JSON.stringify(src("library/account-library.ts"))};
+export class AccountUsage extends Ledger {
+  // Clients cannot call alarm() by its name.
+  ring() {
+    return this.alarm();
+  }
+}
 export { AccountJobQuota } from ${JSON.stringify(src("jobs/account-job-quota.ts"))};
 export class Probe extends DurableObject {
   async run(query) {
@@ -88,6 +95,7 @@ beforeAll(async () => {
   const bindings = {
     MULTIX_USAGE: "AccountUsage",
     MULTIX_JOB_QUOTA: "AccountJobQuota",
+    MULTIX_LIBRARY: "AccountLibrary",
     PROBE: "Probe",
   };
   await writeFile(
@@ -207,5 +215,61 @@ describe("usage ledger on workerd", () => {
     await usage("gh-3", "deleteBudget", second.id, "t");
     expect(await guarded("gh-3")).toBe(false);
     expect(await guarded("gh-1")).toBe(true);
+  });
+
+  it("divides receipts between the files of the library and notes a passed limit once", async () => {
+    const library = (method: string, ...args: unknown[]) =>
+      rpc("MULTIX_LIBRARY", "gh-costs", method, ...args);
+    const now = Date.now();
+    await usage("gh-costs", "begin", begin("job-1"));
+    await usage("gh-costs", "settle", {
+      jobId: "job-1",
+      status: "succeeded",
+      createdAt: now,
+      finishedAt: now + 1000,
+      exitCode: 0,
+      outputs: [{ name: "a.png", bytes: 3, stored: true }],
+      run: {
+        command: "gemini image",
+        provider: "gemini",
+        ok: true,
+        exitCode: 0,
+        durationMs: 900,
+        usage: { cost_usd: 0.5 },
+      },
+    });
+    const page = await usage("gh-costs", "costReceipts", now - 60_000, now + 60_000, null);
+    expect(page).toMatchObject({ receipts: [{ id: "job-1", settledUsd: 0.5 }], next: null });
+    expect(await usage("gh-costs", "costReceiptsOf", ["job-1"])).toMatchObject({
+      receipts: [{ id: "job-1" }],
+    });
+    expect(await usage("gh-costs", "costCoverage", ["job-1", "job-2"])).toMatchObject({
+      missing: ["job-2"],
+    });
+    expect(await library("costFiles", ["job-1"], ["label"])).toEqual({ runs: [], labels: {} });
+    expect(await library("costStoredRuns", 0, now)).toMatchObject({ runs: [], withoutRun: 0 });
+    for (const by of ["asset", "project", "media_type", "provider", "model"]) {
+      expect(await library("costStorage", by, 0, now, ["x"], null)).toMatchObject({ rows: [] });
+    }
+    const options = { projectId: null, limit: 5 };
+    expect(await library("costUnused", 30, null, options)).toMatchObject({ files: [] });
+
+    const alert = (metric: string, threshold: number) =>
+      library("saveCostAlert", null, {
+        name: metric,
+        metric,
+        threshold,
+        projectId: null,
+        days: 30,
+      });
+    const { id } = await alert("spend_usd", 0.4);
+    await alert("unknown_runs", 1);
+    await usage("gh-costs", "ring");
+    await usage("gh-costs", "ring");
+    const { items } = await usage("gh-costs", "activities", { kind: "library.cost_alert" });
+    expect(items).toMatchObject([
+      { actor: "system", target: id, meta: { metric: "spend_usd", threshold: 0.4, value: 0.5 } },
+    ]);
+    expect((await library("costAlerts"))[0].crossedAt).toBeGreaterThan(0);
   });
 });

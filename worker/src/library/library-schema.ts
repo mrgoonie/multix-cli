@@ -293,6 +293,25 @@ const MIGRATIONS: readonly Step[][] = [
     // The run on somebody's machine that a synced file came from.
     "ALTER TABLE uploads ADD COLUMN run_id TEXT",
   ],
+  [
+    // Costs stay in the usage ledger. Here is only what people chose about them.
+    `CREATE TABLE storage_rates (
+      binding_id TEXT PRIMARY KEY,
+      usd_per_gb_month REAL NOT NULL,
+      set_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE cost_alerts (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      metric TEXT NOT NULL,
+      project_id TEXT,
+      days INTEGER NOT NULL,
+      threshold REAL NOT NULL,
+      created_at INTEGER NOT NULL,
+      crossed_at INTEGER
+    )`,
+    "CREATE INDEX asset_versions_stored ON asset_versions (stored_at)",
+  ],
 ];
 
 /** One project for each label files carry already. */
