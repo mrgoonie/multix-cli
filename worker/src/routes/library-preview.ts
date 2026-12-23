@@ -21,7 +21,9 @@ export async function previewResponse(
   id: string,
   request: Request,
 ): Promise<Response> {
-  const file = await library.get(id);
+  // An address without a version, as in an older page, means the current one.
+  const version = new URL(request.url).searchParams.get("v") ?? undefined;
+  const file = await library.get(id, { version });
   const preview = previewOf(file);
   if (!preview) throw new LibraryError("not_found", "There is no preview of this file");
   const headers = new Headers({
@@ -41,7 +43,7 @@ export async function previewResponse(
     headers.set("cache-control", "no-store");
     return new Response(null, { status: 416, headers });
   }
-  const { body } = await library.read(id, range);
+  const { body } = await library.read(id, range, file.version);
   // A bucket may ignore the range and send everything, which is a valid answer too.
   if (range === undefined || body.status !== 206) {
     const { stream, length } = await storedBody(body, MAX_PREVIEW_BYTES[preview.family]);

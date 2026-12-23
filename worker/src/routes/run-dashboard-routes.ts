@@ -5,6 +5,7 @@
  *   GET  /dashboard/library/run?use=<command>:<input>[&file=…]   the command's form
  *   GET  /dashboard/library/run?workflow=<uri>[&file=…]          the workflow's form
  *   GET  /dashboard/library/run?part=files          the account's files as JSON, for the form's script
+ *   GET  /dashboard/library/run?again=<id>@<version>   the form that made a file, filled in again
  *   GET  /dashboard/library/run/{job_id}            how a run is going
  *   GET  /dashboard/library/run/workflow/{run_id}   the same for a workflow
  *   POST /dashboard/library/run                     price, start or stop a run
@@ -16,24 +17,14 @@
  */
 
 import type { MediaKind } from "../../../src/media-library/media-input-kinds.js";
-import { toolEnvFor } from "../accounts/account-store.js";
-import { errorResponse } from "../api/api-http.js";
 import { startRun } from "../api/job-api-handlers.js";
-import { workflowManager } from "../api/workflow-api-handlers.js";
-import { type AppContext, type AppDeps, type SignedIn, usageLedgerFor } from "../app-context.js";
-import { limitsFrom, secretValues, serverSettings } from "../config.js";
-import { html, json, redirect } from "../http-responses.js";
-import { type JobCaller, jobsContextFor } from "../jobs/job-context.js";
-import type { JobOutput, JobStatus } from "../jobs/job-protocol.js";
+import type { AppContext, AppDeps, SignedIn } from "../app-context.js";
+import { json, redirect } from "../http-responses.js";
 import { JobRunner } from "../jobs/job-runner.js";
 import { LibraryError } from "../library/library-errors.js";
-import { libraryServiceFor } from "../library/library-service.js";
 import type { AssetView } from "../library/library-views.js";
-import { CLIENT_ASSET_PATH } from "../pages/client-assets.js";
 import { messagesFor } from "../pages/i18n.js";
-import { withPreferenceCookies } from "../pages/preferences.js";
 import {
-  type FieldValues,
   type RunField,
   commandBody,
   commandFields,
@@ -52,69 +43,29 @@ import {
   stateHtml,
   statePage,
 } from "../pages/run-pages.js";
-import { type UsagePageContext, usageShell } from "../pages/usage-shell.js";
 import { PresetStore } from "../presets/preset-store.js";
-import type { ProviderKeys } from "../provider-secret-names.js";
-import { recordActivity } from "../usage/record-activity.js";
-import { usagePageContext } from "./usage-dashboard-routes.js";
+import { againForm, postAgain } from "./rerun-dashboard.js";
+import {
+  type RunPage,
+  jobState,
+  jobsOf,
+  libraryOf,
+  limitsOf,
+  logRun,
+  namesOf,
+  openRunPage,
+  priceOf,
+  problemOf,
+  problemPage,
+  show,
+  startedResponse,
+  workflowsOf,
+} from "./run-page-context.js";
 
 export const isRunPath = (pathname: string): boolean =>
   pathname === RUN_PATH || pathname.startsWith(`${RUN_PATH}/`);
 
-const CALLER: JobCaller = { source: "dashboard", clientId: "dashboard" };
 const FILES_PER_PAGE = 24;
-
-interface RunPage {
-  ctx: AppContext;
-  deps: AppDeps;
-  request: Request;
-  userId: string;
-  keys: ProviderKeys;
-  page: UsagePageContext;
-  headers: Headers;
-}
-
-async function open(
-  ctx: AppContext,
-  deps: AppDeps,
-  request: Request,
-  signedIn: SignedIn,
-): Promise<RunPage> {
-  const { page, resolved } = await usagePageContext(ctx, request, signedIn);
-  const userId = signedIn.account.id;
-  return {
-    ctx,
-    deps,
-    request,
-    userId,
-    keys: await ctx.accounts.providerKeys(userId),
-    page,
-    headers: withPreferenceCookies(resolved),
-  };
-}
-
-const jobsOf = (r: RunPage) => jobsContextFor(r.ctx.env, r.ctx, r.userId, r.keys, r.deps, CALLER);
-const libraryOf = (r: RunPage) => libraryServiceFor(r.ctx, r.deps, r.userId, r.keys);
-const workflowsOf = (r: RunPage) => workflowManager(r.ctx, r.deps, r.userId, r.keys, CALLER);
-
-const show = (r: RunPage, body: string, status = 200) =>
-  html(status, body, r.headers, {
-    "script-src": `${r.ctx.origin}${CLIENT_ASSET_PATH}`,
-    "img-src": "'self'",
-    "media-src": "'self'",
-    "connect-src": "'self'",
-  });
-
-/** The status and safe message the API would answer with; library problems in the reader's language. */
-async function problemOf(r: RunPage, error: unknown): Promise<{ status: number; text: string }> {
-  const response = errorResponse(error, "dashboard_run", secretValues(r.keys));
-  if (error instanceof LibraryError && error.code !== "bad_request") {
-    const m = messagesFor(r.page.prefs.lang).library;
-    return { status: response.status, text: m.problems[error.code] };
-  }
-  const { error: found } = (await response.json()) as { error: { message: string } };
-  return { status: response.status, text: found.message };
-}
 
 // ---- What can be made with a file
 
@@ -147,10 +98,11 @@ interface Given {
   target: FormView["target"];
   values: Record<string, string>;
   maxCost: string;
+  reuse: boolean;
 }
 
 /** The form a target leads to; null when there is no such command or workflow. */
-async function formFor(r: RunPage, { target, values, maxCost }: Given) {
+async function formFor(r: RunPage, { target, values, maxCost, reuse }: Given) {
   const base = { target, values, maxCost, names: await namesOf(r, values) };
   if (target.workflow) {
     const flow = await workflowsOf(r).describe(target.workflow);
@@ -174,28 +126,11 @@ async function formFor(r: RunPage, { target, values, maxCost }: Given) {
     description: command.description,
     fields: command.fields,
     priced: true,
+    reuse,
     hasKeys: command.hasKeys,
     available: jobsOf(r) !== undefined,
   };
   return { view, command };
-}
-
-/** Names to show beside references; one that leads nowhere is left to the run to refuse. */
-async function namesOf(r: RunPage, values: FieldValues): Promise<Record<string, string>> {
-  const refs = Object.entries(values)
-    .filter(([key]) => /^[iow]\./.test(key))
-    .flatMap(([, value]) => value.split("\n").map((line) => line.trim()))
-    .filter((ref) => ref.startsWith("multix://media/") || /^@\S+\/\S+$/.test(ref));
-  const library = libraryOf(r);
-  const found = await Promise.all(
-    [...new Set(refs)].slice(0, 20).map((ref) =>
-      library.get(ref).then(
-        ({ name }): [string, string] => [ref, name],
-        () => null,
-      ),
-    ),
-  );
-  return Object.fromEntries(found.filter((entry) => entry !== null));
 }
 
 /** The place a file goes when a form is opened with one. */
@@ -212,7 +147,7 @@ async function form(r: RunPage, params: URLSearchParams): Promise<Response> {
   };
   const values: Record<string, string> = {};
   const asset = target.file ? await libraryOf(r).get(target.file) : null;
-  const found = await formFor(r, { target, values, maxCost: "" });
+  const found = await formFor(r, { target, values, maxCost: "", reuse: false });
   if (!found) throw new LibraryError("bad_request", "There is no such command on this server");
   const { view } = found;
   const place = asset && placeFor(view.fields, target.use?.split(":")[1], asset.kind);
@@ -242,19 +177,10 @@ async function filesResponse(r: RunPage, params: URLSearchParams): Promise<Respo
   }
 }
 
-// ---- How a run is going
+const wantsJson = (request: Request): boolean =>
+  request.headers.get("accept") === "application/json";
 
-const jobState = (payload: Record<string, unknown>): StateView => ({
-  id: String(payload.job_id),
-  status: payload.status as JobStatus,
-  outputs: payload.outputs as JobOutput[],
-  stdout: String(payload.stdout ?? ""),
-  ...(payload.error || payload.status === "failed"
-    ? // A command that ended by itself says why on its last lines.
-      { error: String(payload.error || payload.stderr_tail) }
-    : {}),
-  ...(payload.note ? { note: String(payload.note) } : {}),
-});
+// ---- How a run is going
 
 async function workflowState(r: RunPage, runId: string): Promise<StateView> {
   const run = await workflowsOf(r).status(runId);
@@ -282,9 +208,6 @@ async function state(r: RunPage, pathname: string): Promise<Response> {
   return show(r, statePage(r.page, view));
 }
 
-const wantsJson = (request: Request): boolean =>
-  request.headers.get("accept") === "application/json";
-
 export async function handleRunGet(
   ctx: AppContext,
   deps: AppDeps,
@@ -292,10 +215,11 @@ export async function handleRunGet(
   signedIn: SignedIn,
 ): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
-  const r = await open(ctx, deps, request, signedIn);
+  const r = await openRunPage(ctx, deps, request, signedIn);
   try {
     if (pathname !== RUN_PATH) return await state(r, pathname);
     if (searchParams.get("part") === "files") return await filesResponse(r, searchParams);
+    if (searchParams.get("again")) return await againForm(r, searchParams.get("again") as string);
     if (searchParams.get("use") || searchParams.get("workflow")) return await form(r, searchParams);
     return await chooser(r, searchParams.get("file") ?? "");
   } catch (error) {
@@ -303,12 +227,6 @@ export async function handleRunGet(
     if (wantsJson(request)) return json(status, { error: text });
     return show(r, problemPage(r, text), status);
   }
-}
-
-/** Only what went wrong; the navigation leads back. */
-function problemPage({ page }: RunPage, warning: string): string {
-  const { title } = messagesFor(page.prefs.lang).library;
-  return usageShell({ ...page, notice: { warning } }, "library", { title }, "");
 }
 
 // ---- Price, start and stop
@@ -320,9 +238,15 @@ function givenOf(form: FormData): Given {
   }
   const text = (name: string) => String(form.get(name) ?? "") || undefined;
   return {
-    target: { use: text("use"), workflow: text("workflow"), file: text("file") },
+    target: {
+      use: text("use"),
+      workflow: text("workflow"),
+      file: text("file"),
+      again: text("again"),
+    },
     values,
     maxCost: String(form.get("max_cost_usd") ?? "").trim(),
+    reuse: form.get("reuse") === "1",
   };
 }
 
@@ -333,13 +257,7 @@ export async function handleRunPost(
   signedIn: SignedIn,
   form: FormData,
 ): Promise<Response> {
-  const r = await open(ctx, deps, request, signedIn);
-  const log = (kind: string, target: string) =>
-    recordActivity(usageLedgerFor(ctx.env, deps, r.userId), {
-      actor: `dashboard:${r.userId}`,
-      kind,
-      target,
-    });
+  const r = await openRunPage(ctx, deps, request, signedIn);
   const intent = form.get("intent");
   const given = givenOf(form);
   let found: Awaited<ReturnType<typeof formFor>> = null;
@@ -356,33 +274,30 @@ export async function handleRunPost(
       await workflowsOf(r).cancel(id);
       return redirect(`${WORKFLOW_RUN_PATH}/${encodeURIComponent(id)}`);
     }
+    if (given.target.again)
+      return await postAgain(r, given.target.again, given, intent === "price");
     found = await formFor(r, given);
     if (!found) throw new LibraryError("bad_request", "There is no such command on this server");
     if (found.flow) {
       const { uri, inputs } = found.flow;
       const run = await workflowsOf(r).start(uri, workflowInputs(inputs, given.values));
-      await log("library.workflow_started", run.run_id);
+      await logRun(r, "library.workflow_started", run.run_id);
       return redirect(`${WORKFLOW_RUN_PATH}/${run.run_id}`);
     }
     const body = {
       ...commandBody(found.command, given.values),
       wait_seconds: 0,
+      reuse: given.reuse,
       // Text that is no number is refused by the same check as a client's.
       ...(given.maxCost ? { max_cost_usd: Number(given.maxCost) } : {}),
     };
     const price = intent === "price";
-    const limits = limitsFrom(toolEnvFor(serverSettings(ctx.env), r.keys));
     const presets = new PresetStore(ctx.env.ACCOUNTS_KV, r.userId);
-    const answer = await startRun(jobsOf(r), limits, body, presets, price);
+    const answer = await startRun(jobsOf(r), limitsOf(r), body, presets, price);
     if (price) {
-      const { low_usd: low, high_usd: high } = answer.estimate as {
-        low_usd: number | null;
-        high_usd: number | null;
-      };
-      return show(r, runFormPage(r.page, { ...found.view, price: { low, high } }));
+      return show(r, runFormPage(r.page, { ...found.view, price: priceOf(answer.estimate) }));
     }
-    await log("library.run_started", String(answer.job_id));
-    return redirect(`${RUN_PATH}/${String(answer.job_id)}`);
+    return await startedResponse(r, answer);
   } catch (error) {
     const { status, text } = await problemOf(r, error);
     const page = { ...r.page, notice: { warning: text } };

@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
 import { RUN_EN } from "./i18n-run-en.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
@@ -412,6 +413,7 @@ export const EN = {
   usage: USAGE_EN,
   library: LIBRARY_EN,
   run: RUN_EN,
+  history: HISTORY_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
     "balances-failed": "Balances could not be refreshed. Try again later.",

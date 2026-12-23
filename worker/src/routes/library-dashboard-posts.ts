@@ -4,6 +4,7 @@
  *
  *   POST /dashboard/library/upload    add a small file
  *   POST /dashboard/library/edit      change one or more files
+ *   POST /dashboard/library/version   make a version the current one
  *   POST /dashboard/library/folders   create, change or remove a folder
  *   POST /dashboard/library/projects  create, rename or remove a project
  *   POST /dashboard/library/collections  the same for a collection, and its filters
@@ -18,6 +19,7 @@ import { LibraryError } from "../library/library-errors.js";
 import { editTarget } from "../library/library-organiser.js";
 import { libraryServiceFor } from "../library/library-service.js";
 import { MAX_DIRECT_UPLOAD_BYTES } from "../library/upload-input.js";
+import { VERSION_PATH, historyHref } from "../pages/history-pages.js";
 import { messagesFor } from "../pages/i18n.js";
 import { itemHtml } from "../pages/library-items.js";
 import { LIBRARY_PATH, type LibraryQuery, libraryHref, readQuery } from "../pages/library-query.js";
@@ -139,6 +141,14 @@ const edit: Post = async (ctx, deps, request, signedIn, form) => {
   });
 };
 
+/** Make an earlier or later version of a file the current one. */
+const version: Post = async (ctx, deps, _request, { account }, form) => {
+  const { organise } = libraryServiceFor(ctx, deps, account.id);
+  const asset = await organise.edit(form.get("id"), { version: form.get("version") });
+  await logTo(ctx, deps, account.id)("library.edited", asset.id);
+  return redirect(`${historyHref(asset.id)}?notice=library-saved`);
+};
+
 const folders: Post = async (ctx, deps, _request, { account }, form) => {
   const { organise } = libraryServiceFor(ctx, deps, account.id);
   const log = logTo(ctx, deps, account.id);
@@ -243,6 +253,7 @@ const collections: Post = async (ctx, deps, _request, { account }, form) => {
 const POSTS: Record<string, Post> = {
   [LIBRARY_UPLOAD_PATH]: upload,
   [EDIT_PATH]: edit,
+  [VERSION_PATH]: version,
   [`${LIBRARY_PATH}/folders`]: folders,
   [`${LIBRARY_PATH}/projects`]: projects,
   [`${LIBRARY_PATH}/collections`]: collections,
