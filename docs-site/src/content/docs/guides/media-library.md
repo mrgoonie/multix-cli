@@ -122,6 +122,9 @@ multix library download med_…            # save the file here
 multix library download med_… --link     # or print a link to share
 ```
 
+An option without a value is refused before anything is sent, for example when a
+shell variable in `--title "$TITLE"` or `--url $SERVER` is empty.
+
 **From an AI assistant** connected to the
 [MCP server](/guides/mcp-server/), just ask, for example "find the logo I made
 last week". It uses the `multix_library` tool, and `multix_library_manage` to add
@@ -470,12 +473,67 @@ Results are never shared between accounts. To retry a request safely after a los
 connection, use an [idempotency key](/guides/rest-api/#run-a-job-and-poll-it) instead: it finds the job
 that request started, running or finished, and does not look at other runs.
 
+## Share files with a public link
+
+Your files are private. To show some of them to a person without an account, make a
+public link: whoever has it can see and download those files, and nothing else.
+
+**In the Dashboard**, open a file or a collection and choose **Share with a link**.
+Copy the link right away: it is shown once and only a hash of it is stored.
+**Public links** lists what you share and turns links off.
+
+```bash
+multix library shares create med_… --expires 7d
+multix library shares create --collection col_… --expires never --password-file ./password.txt
+multix library shares                      # what is shared; never the links themselves
+multix library shares revoke shr_…
+```
+
+`--password-file -` reads the password from standard input. In the terminal and the
+Dashboard a link ends after 7 days unless you choose otherwise. Over REST and MCP it
+has no end unless you send `expires_in_seconds` (60 seconds to 1 year).
+
+- **Visitors see** the files with their names, types, sizes and lengths, under the
+  title you gave. They never see prompts, settings, costs, tags, projects or ids, nor
+  any address of your bucket: the server checks the link and sends the file itself,
+  every time. Pictures, video and audio open on the page; other files are downloaded.
+- **A link shows what you shared**: that version of the file, or the files the
+  collection had. `--follow` makes it show later changes too: the file's current
+  version, or files you add to the collection afterwards. A smart collection then
+  shares new files by itself.
+- **A password** has 8 to 128 characters. After 10 wrong ones the link takes none for
+  15 minutes. A browser that got it right stays in for 12 hours.
+- **An expired or revoked link** stops at once, also for people who had it open, and
+  answers like one that never existed. Nothing of it stays in a cache. It cannot be
+  turned on again; make a new one. Removing a collection ends its links. Ended links
+  stay in the list for 30 days.
+
+What a link cannot do:
+
+- It cannot take back what somebody already downloaded.
+- If your bucket has a public address (`public_base_url`), whoever knows the address
+  of a file there opens it without the link, its password or its end date. multix
+  says so before you share and in the list (`originals_public: true`). Remove the
+  public address, or use a bucket without one, for files that must stay protected.
+- The link is the key: anyone it is forwarded to can use it. It is also in the
+  browser history and in the access logs of a proxy in front of a self-hosted server.
+- There are no accounts or roles for visitors, and a link cannot be changed. Revoke
+  it and make another.
+
+An account can have 500 working links, and a link that keeps the files of a
+collection can have 5,000. An API key needs the `library:share` scope to make or
+revoke links; `library:write` does not include it. An AI assistant uses
+`multix_library_share`, and only after you tick **Also let it make public links to my library files** when
+you connect it. For one connected before, disconnect it in the Dashboard and connect
+it again.
+
 ## Access
 
 An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
-and open files and `library:write` to upload,
-label and sort files or start a scan. Using library files in a run needs `jobs`
-and `library:read`. Making a file again needs all three. Neither is ticked by
+and open files, `library:write` to upload,
+label and sort files or start a scan, and `library:share` to make
+[public links](#share-files-with-a-public-link). Using library files in a run needs `jobs`
+and `library:read`. Making a file again needs all three. None is ticked by
 default, and keys created earlier do not have them: create a new key. Each
 account sees only its own files.
 

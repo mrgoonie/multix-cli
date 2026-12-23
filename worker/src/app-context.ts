@@ -70,6 +70,8 @@ export interface AppContext {
   /** Local username/password sign-in is enabled (MULTIX_LOCAL_AUTH=true). */
   localAuth: boolean;
   accounts: AccountStore;
+  /** SECRETS_ENCRYPTION_KEY; each use binds what it encrypts to its own purpose. */
+  encryptionKey: CryptoKey;
   fetch: FetchLike;
 }
 
@@ -121,6 +123,7 @@ export async function resolveAppContext(
     githubEnabled,
     localAuth,
     accounts: new AccountStore(env.ACCOUNTS_KV, encryptionKey),
+    encryptionKey: await encryptionKey,
     fetch: deps.fetch ?? ((input, init) => fetch(input, init)),
   };
 }

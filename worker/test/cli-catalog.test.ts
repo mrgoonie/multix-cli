@@ -52,6 +52,13 @@ describe("CLI catalog", () => {
     for (const path of EXCLUDED_COMMANDS) expect(index.find(path), path).toBeDefined();
   });
 
+  it("keeps every library command out of server jobs: they need an account key", () => {
+    const library = new CatalogIndex().catalog.groups.find((g) => g.group === "library");
+    const runnable = library?.commands.filter((c) => !EXCLUDED_COMMANDS.has(c.command));
+    expect(library?.commands.length).toBeGreaterThan(0);
+    expect(runnable?.map((c) => c.command)).toEqual([]);
+  });
+
   it("lists the offline `runway models` command with its --json flag", () => {
     const entry = new CatalogIndex().find("runway models");
     expect(entry?.group).toBe("runway");

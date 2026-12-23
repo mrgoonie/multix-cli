@@ -9,6 +9,7 @@ import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
 import { ROUTES_EN } from "./i18n-routes.js";
 import { RUN_EN } from "./i18n-run-en.js";
+import { SHARE_EN } from "./i18n-share-en.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
 
@@ -189,6 +190,8 @@ export const EN = {
         "change budgets, correct costs, refresh balances and delete usage records; not for an agent's key",
       "library:read": "list your media library and open its files",
       "library:write": "add, label and sort files in your media library",
+      "library:share":
+        "make and turn off public links, which let anyone open files of your media library",
     },
   },
   clients: {
@@ -207,6 +210,9 @@ export const EN = {
       "<strong>This sends access to an app on your computer.</strong> Continue only if you just started connecting from it.",
     costs:
       "It will be able to generate images and videos with the provider keys saved in your account, which may cost money at those providers.",
+    share: "Also let it make public links to my library files",
+    shareHelp:
+      "Anyone who has such a link can open the files. You can turn links off in the library.",
     scopes: "Scopes:",
     notYou: (login: string) =>
       `Signed in as <strong>${escapeHtml(login)}</strong>. Not you? <a href="/dashboard">Open the dashboard</a> and sign out first.`,
@@ -432,6 +438,7 @@ export const EN = {
   library: LIBRARY_EN,
   run: RUN_EN,
   history: HISTORY_EN,
+  share: SHARE_EN,
   routes: ROUTES_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
@@ -452,6 +459,7 @@ export const EN = {
     "project-deleted": "Project removed. Its files are still in your library.",
     "collection-saved": "Collection saved.",
     "collection-deleted": "Collection removed. Its files are still in your library.",
+    "share-revoked": "The link is turned off. It no longer opens anything.",
     "usage-deleted": "Usage records deleted.",
     "usage-not-confirmed": "Nothing was deleted: tick the confirmation first.",
     saved: "Key saved.",

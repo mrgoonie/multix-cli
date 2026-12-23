@@ -138,6 +138,46 @@ describe("media library on workerd", () => {
     expect(await call("library", "gh-2", "get", found.id)).toBeNull();
   });
 
+  it("keeps, opens and ends public links with the same queries", async () => {
+    const { assets } = await call("library", "gh-1", "list");
+    const col = (await call("library", "gh-1", "createCollection", "Set", null)).collection;
+    const changes = { addToCollections: [col.id] };
+    await call(
+      "library",
+      "gh-1",
+      "editAssets",
+      assets.map(({ id }: { id: string }) => id),
+      changes,
+    );
+    const make = (tokenHash: string, pinned: boolean) =>
+      call("library", "gh-1", "createShare", {
+        tokenHash,
+        target: { collectionId: col.id },
+        title: "Set",
+        pinned,
+        password: null,
+        lifetime: 60_000,
+      });
+    const { share } = await make("a".repeat(64), true);
+    expect(share).toMatchObject({ files: 2, state: "active" });
+    await make("b".repeat(64), false);
+    for (const hash of ["a".repeat(64), "b".repeat(64)]) {
+      const page = await call("library", "gh-1", "sharedPage", hash, null, 1);
+      expect(page).toMatchObject({ state: "open", more: false });
+      expect(page.files).toHaveLength(2);
+      const { item, asset } = page.files[1];
+      expect(await call("library", "gh-1", "sharedItem", hash, null, item)).toMatchObject({
+        file: { asset: { id: asset.id } },
+      });
+    }
+    await call("library", "gh-1", "revokeShare", share.id);
+    const revoked = await call("library", "gh-1", "sharedPage", "a".repeat(64), null, 1);
+    expect(revoked).toEqual({ state: "gone" });
+    await call("library", "gh-1", "removeCollection", col.id);
+    const ended = await call("library", "gh-1", "sharedPage", "b".repeat(64), null, 1);
+    expect(ended).toEqual({ state: "gone" });
+  });
+
   it("keeps its files after a restart, and a scan for older ones adds only those", async () => {
     await worker.stop();
     worker = await start();

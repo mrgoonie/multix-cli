@@ -122,6 +122,9 @@ multix library download med_…            # lưu file về đây
 multix library download med_… --link     # hoặc in một liên kết để chia sẻ
 ```
 
+Option thiếu giá trị sẽ bị từ chối trước khi gửi bất cứ điều gì, chẳng hạn khi biến
+shell trong `--title "$TITLE"` hay `--url $SERVER` bị rỗng.
+
 **Từ trợ lý AI** đã kết nối với [MCP server](/vi/guides/mcp-server/), chỉ cần
 hỏi, ví dụ "tìm logo tôi tạo tuần trước". Trợ lý dùng tool `multix_library`, và
 `multix_library_manage` để thêm file khi bạn yêu cầu.
@@ -469,11 +472,68 @@ toàn sau khi mất kết nối, hãy dùng [idempotency key](/vi/guides/rest-ap
 nó tìm job mà yêu cầu đó đã khởi chạy, đang chạy hay đã xong, và không xét các lần
 chạy khác.
 
+## Chia sẻ file bằng liên kết công khai
+
+File của bạn là riêng tư. Để cho người không có tài khoản xem một vài file, hãy tạo
+liên kết công khai: ai có liên kết đều xem và tải được những file đó, ngoài ra không
+thấy gì khác.
+
+**Trong Dashboard**, mở một file hoặc bộ sưu tập rồi chọn **Chia sẻ bằng liên kết**.
+Hãy sao chép liên kết ngay: nó chỉ hiện một lần và server chỉ lưu mã băm của nó.
+**Liên kết công khai** liệt kê những gì bạn đang chia sẻ và cho phép tắt liên kết.
+
+```bash
+multix library shares create med_… --expires 7d
+multix library shares create --collection col_… --expires never --password-file ./password.txt
+multix library shares                      # đang chia sẻ những gì; không bao giờ hiện liên kết
+multix library shares revoke shr_…
+```
+
+`--password-file -` đọc mật khẩu từ standard input. Trong terminal và Dashboard, liên
+kết hết hạn sau 7 ngày nếu bạn không chọn khác. Qua REST và MCP, liên kết không có
+hạn trừ khi bạn gửi `expires_in_seconds` (60 giây đến 1 năm).
+
+- **Người xem thấy** các file với tên, loại, dung lượng và độ dài, dưới tiêu đề bạn
+  đặt. Họ không bao giờ thấy prompt, thiết lập, chi phí, tag, dự án hay id, cũng như
+  bất kỳ địa chỉ nào của bucket: server kiểm tra liên kết và tự gửi file, lần nào cũng
+  vậy. Ảnh, video và âm thanh mở ngay trên trang; file khác được tải xuống.
+- **Liên kết hiển thị đúng những gì bạn đã chia sẻ**: phiên bản đó của file, hoặc các
+  file mà bộ sưu tập có lúc ấy. `--follow` làm nó hiển thị cả thay đổi về sau: phiên
+  bản hiện tại của file, hoặc file bạn thêm vào bộ sưu tập sau đó. Khi đó bộ sưu tập
+  thông minh sẽ tự chia sẻ file mới.
+- **Mật khẩu** có 8 đến 128 ký tự. Sau 10 lần nhập sai, liên kết không nhận mật khẩu
+  nào trong 15 phút. Trình duyệt đã nhập đúng được mở trong 12 giờ.
+- **Liên kết hết hạn hoặc bị thu hồi** ngừng hoạt động ngay, kể cả với người đang mở,
+  và trả lời như một liên kết chưa từng tồn tại. Không phần nào nằm lại trong cache.
+  Không thể bật lại; hãy tạo liên kết mới. Xóa một bộ sưu tập cũng kết thúc các liên
+  kết của nó. Liên kết đã kết thúc còn trong danh sách 30 ngày.
+
+Những điều liên kết không làm được:
+
+- Nó không lấy lại được những gì người khác đã tải về.
+- Nếu bucket của bạn có địa chỉ công khai (`public_base_url`), ai biết địa chỉ của một
+  file ở đó đều mở được mà không cần liên kết, mật khẩu hay ngày hết hạn. multix báo
+  điều này trước khi bạn chia sẻ và trong danh sách (`originals_public: true`). Với
+  file cần được bảo vệ, hãy bỏ địa chỉ công khai hoặc dùng bucket không có địa chỉ đó.
+- Liên kết chính là chìa khóa: ai được chuyển tiếp đều dùng được. Nó cũng nằm trong
+  lịch sử trình duyệt và access log của proxy đặt trước server tự host.
+- Người xem không có tài khoản hay vai trò, và không sửa được liên kết. Hãy thu hồi rồi
+  tạo liên kết khác.
+
+Một tài khoản có tối đa 500 liên kết đang hoạt động, và một liên kết giữ các file của
+bộ sưu tập có tối đa 5.000 file. API key cần scope `library:share` để tạo hoặc thu hồi
+liên kết; `library:write` không bao gồm quyền này. Trợ lý AI dùng
+`multix_library_share`, và chỉ sau khi bạn tick
+**Cho phép ứng dụng tạo cả liên kết công khai tới tệp trong thư viện của tôi**
+lúc kết nối. Với ứng dụng đã kết nối từ trước, hãy ngắt kết nối trong Dashboard rồi
+kết nối lại.
+
 ## Quyền truy cập
 
 API key cần [scope](/vi/guides/rest-api/#scope) `library:read` để liệt kê và mở
-file, và `library:write` để tải lên, gắn
-nhãn, sắp xếp file hoặc bắt đầu quét. Dùng file của thư viện trong một lượt chạy cần
+file, `library:write` để tải lên, gắn
+nhãn, sắp xếp file hoặc bắt đầu quét, và `library:share` để tạo
+[liên kết công khai](#chia-sẻ-file-bằng-liên-kết-công-khai). Dùng file của thư viện trong một lượt chạy cần
 `jobs` và `library:read`. Tạo lại một file cần cả ba. Các scope này không được tick sẵn, và key tạo
 trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ thấy file của mình.
 

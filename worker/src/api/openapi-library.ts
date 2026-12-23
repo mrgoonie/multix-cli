@@ -31,6 +31,7 @@ import {
   param,
 } from "./openapi-library-parts.js";
 import { REFERENCE_PATHS, REFERENCE_SCHEMAS } from "./openapi-library-references.js";
+import { SHARING_PATHS, SHARING_SCHEMAS } from "./openapi-library-sharing.js";
 
 const UPLOAD_ID: Json = {
   name: "id",
@@ -61,6 +62,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
   ...GROUP_PATHS,
   ...REFERENCE_PATHS,
   ...LINEAGE_PATHS,
+  ...SHARING_PATHS,
   "/library": {
     get: {
       summary: "Library status",
@@ -302,6 +304,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...GROUP_SCHEMAS,
   ...REFERENCE_SCHEMAS,
   ...LINEAGE_SCHEMAS,
+  ...SHARING_SCHEMAS,
   LibraryAsset: {
     type: "object",
     required: ["id", "ref", "name", "kind", "source", "bytes", "version", "created_at", "status"],

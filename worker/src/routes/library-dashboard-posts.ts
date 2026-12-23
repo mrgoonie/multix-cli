@@ -8,6 +8,7 @@
  *   POST /dashboard/library/folders   create, change or remove a folder
  *   POST /dashboard/library/projects  create, rename or remove a project
  *   POST /dashboard/library/collections  the same for a collection, and its filters
+ *   POST /dashboard/library/shares    make or revoke a public link
  *
  * A form gets a redirect, or the page with what went wrong. The page's script
  * asks for JSON and gets the changed files as markup.
@@ -23,10 +24,11 @@ import { VERSION_PATH, historyHref } from "../pages/history-pages.js";
 import { messagesFor } from "../pages/i18n.js";
 import { itemHtml } from "../pages/library-items.js";
 import { LIBRARY_PATH, type LibraryQuery, libraryHref, readQuery } from "../pages/library-query.js";
+import { SHARES_PATH } from "../pages/library-shares.js";
 import type { NoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences } from "../pages/preferences.js";
 import { recordActivity } from "../usage/record-activity.js";
-import { libraryResponse } from "./library-dashboard-routes.js";
+import { libraryResponse, sharesResponse } from "./library-dashboard-routes.js";
 
 export const LIBRARY_UPLOAD_PATH = `${LIBRARY_PATH}/upload`;
 const EDIT_PATH = `${LIBRARY_PATH}/edit`;
@@ -250,6 +252,35 @@ const collections: Post = async (ctx, deps, _request, { account }, form) => {
   }
 };
 
+const shares: Post = async (ctx, deps, request, signedIn, form) => {
+  const { sharing } = libraryServiceFor(ctx, deps, signedIn.account.id);
+  const log = logTo(ctx, deps, signedIn.account.id);
+  switch (form.get("intent")) {
+    case "create": {
+      const follow = form.get("follow") === "true";
+      const created = await sharing.create({
+        id: form.get("id"),
+        // The form has the version it showed; a link that follows the file has none.
+        version: follow ? undefined : form.get("version"),
+        collection_id: form.get("collection_id"),
+        title: form.get("title"),
+        pinned: !follow,
+        password: form.get("password"),
+        expires_in_seconds: form.get("expires_in_seconds"),
+      });
+      await log("library.shared", created.share.id);
+      return sharesResponse(ctx, deps, request, signedIn, { created, back: backOf(form) });
+    }
+    case "revoke": {
+      const share = await sharing.revoke(form.get("share_id"));
+      await log("library.unshared", share.id);
+      return redirect(`${SHARES_PATH}?notice=share-revoked`);
+    }
+    default:
+      throw new LibraryError("bad_request", "");
+  }
+};
+
 const POSTS: Record<string, Post> = {
   [LIBRARY_UPLOAD_PATH]: upload,
   [EDIT_PATH]: edit,
@@ -257,6 +288,7 @@ const POSTS: Record<string, Post> = {
   [`${LIBRARY_PATH}/folders`]: folders,
   [`${LIBRARY_PATH}/projects`]: projects,
   [`${LIBRARY_PATH}/collections`]: collections,
+  [SHARES_PATH]: shares,
 };
 
 const wantsJson = (request: Request): boolean =>

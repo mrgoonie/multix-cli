@@ -386,6 +386,12 @@ them,
 the user asks. When the server refuses a request, `error.remote_code` holds its own
 code, such as `storage_not_configured`.
 
+`multix library shares create <file>` makes a public link that anyone can open. Do it
+only when the user asks to share that file: say who can see it and until when, and
+give them `data.url`, which is shown once. When `originals_public` is true, tell
+them the file is already public at its bucket address, so revoking the link does not
+take it back. Never put a password in an argument: use `--password-file`.
+
 When several paid steps depend on each other, use a
 [workflow](/guides/workflows/) on the server instead of a chain of commands:
 `multix workflow plan <skill> --input name=value` shows every step and the whole

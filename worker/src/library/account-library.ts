@@ -202,6 +202,24 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async recordReuse(...a: Parameters<LibraryCore["api"]["recordReuse"]>) {
     return this.library().api.recordReuse(...a);
   }
+  async shares() {
+    return this.library().api.shares();
+  }
+  async createShare(...a: Parameters<LibraryCore["api"]["createShare"]>) {
+    return this.library().api.createShare(...a);
+  }
+  async revokeShare(...a: Parameters<LibraryCore["api"]["revokeShare"]>) {
+    return this.library().api.revokeShare(...a);
+  }
+  async sharedPage(...a: Parameters<LibraryCore["api"]["sharedPage"]>) {
+    return this.library().api.sharedPage(...a);
+  }
+  async sharedItem(...a: Parameters<LibraryCore["api"]["sharedItem"]>) {
+    return this.library().api.sharedItem(...a);
+  }
+  async unlockShare(...a: Parameters<LibraryCore["api"]["unlockShare"]>) {
+    return this.library().api.unlockShare(...a);
+  }
   async stats() {
     return this.library().api.stats();
   }

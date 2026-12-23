@@ -19,6 +19,7 @@ import {
   signedInAccount,
   usageLedgerFor,
 } from "../app-context.js";
+import { libraryEnabled } from "../config.js";
 import { html, redirect, text } from "../http-responses.js";
 import { consentPage } from "../pages/consent-page.js";
 import { messagesFor } from "../pages/i18n.js";
@@ -34,6 +35,8 @@ export const MCP_SCOPE = "mcp";
 /** What the MCP handler receives in ctx.props. */
 export interface GrantProps {
   userId: string;
+  /** The user allowed this client to make public links to library files. */
+  share?: true;
 }
 
 function authorizationFailure(error: unknown, request: Request): Response {
@@ -74,7 +77,11 @@ export async function handleAuthorize(
       const consent = await oauth.beginConsent(authRequest);
       return html(
         200,
-        consentPage(details, consent.handle, account, preferences.prefs, selfPath(request)),
+        consentPage(details, consent.handle, account, {
+          prefs: preferences.prefs,
+          here: selfPath(request),
+          library: libraryEnabled(ctx.env),
+        }),
         withPreferenceCookies(preferences, consent.headers),
       );
     }
@@ -93,7 +100,10 @@ export async function handleAuthorize(
         return new Response(null, { status: 302, headers: denied.headers });
       }
       const approved = await oauth.approveConsent(request, handle);
-      const props: GrantProps = { userId: account.id };
+      const props: GrantProps = {
+        userId: account.id,
+        ...(form.get("share") === "true" ? { share: true } : {}),
+      };
       const { redirectTo } = await oauth.completeAuthorization({
         request: approved.request,
         userId: account.id,

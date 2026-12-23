@@ -2,7 +2,7 @@
  * MCP tools of the media library, over the same service as /api/v1/library:
  * `multix_library` reads, `multix_library_manage` adds files and
  * `multix_library_organize` sorts and labels them (jobs/rerun-tool.ts makes
- * one again). Failures carry
+ * one again); share-tool.ts has `multix_library_share`. Failures carry
  * the service's own error code (mcp-server.ts).
  */
 
@@ -24,11 +24,14 @@ import {
 } from "./library-types.js";
 import { MAX_LINEAGE_DEPTH } from "./lineage-reader.js";
 import { FILTER_FIELDS, NONE } from "./organise-input.js";
+import { registerShareTool } from "./share-tool.js";
 
 export interface LibraryToolsContext {
   library: LibraryService;
   /** Add an entry to the account's activity log. */
   record(kind: string, target: string): Promise<void>;
+  /** The user allowed this connection to make public links. */
+  maySharePublicly: boolean;
 }
 
 const READ_ACTIONS = [
@@ -67,9 +70,11 @@ const ORGANIZE_ACTIONS = [
 
 export function registerLibraryTools(
   server: McpServer,
-  { library, record }: LibraryToolsContext,
+  context: LibraryToolsContext,
   runTool: RunToolFn,
 ): void {
+  const { library, record } = context;
+  registerShareTool(server, context, runTool);
   const fileId = z.string().max(128).optional();
   const tagsField = z.array(z.string().max(60)).max(30).optional();
   server.registerTool(

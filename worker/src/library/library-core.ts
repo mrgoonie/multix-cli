@@ -49,6 +49,15 @@ import type {
 } from "./lineage-types.js";
 import { NONE } from "./organise-input.js";
 import type { ProjectResult } from "./project-store.js";
+import { ShareStore } from "./share-store.js";
+import type {
+  PasswordCheck,
+  Share,
+  ShareRequest,
+  ShareResult,
+  SharedItem,
+  SharedPage,
+} from "./share-types.js";
 import { UploadStore } from "./upload-store.js";
 
 export interface LibraryCoreOptions {
@@ -112,6 +121,13 @@ export interface LibraryApi {
   recordRun(run: RunRegistration): LineageProblem | null;
   reusable(fingerprint: string, bindingId: string): ReuseMatch;
   recordReuse(run: RunRegistration, from: string): LineageProblem | null;
+  shares(): Share[];
+  createShare(request: ShareRequest): ShareResult;
+  revokeShare(id: string): ShareResult;
+  /** For visitors of a public link, by the hash of its secret; see ShareStore. */
+  sharedPage(tokenHash: string, unlocked: string | null, page: number): SharedPage;
+  sharedItem(tokenHash: string, unlocked: string | null, item: string): SharedItem;
+  unlockShare(tokenHash: string, password: string): Promise<PasswordCheck>;
   stats(): LibraryStats;
 }
 
@@ -162,6 +178,16 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     jobPrefix: (settings, jobId) => options.jobPrefix(userId, settings, jobId),
   });
 
+  /** What finds the files of a collection, together with `more`; null when it does not exist. */
+  const filtersOf = (id: string, more: AssetFilter = {}): AssetFilter[] | null => {
+    const collection = collections.get(id);
+    if (!collection) return null;
+    return collection.filter
+      ? [{ ...more, collectionId: undefined }, savedFilter(collection.filter)]
+      : [{ ...more, collectionId: id }];
+  };
+  const shares = new ShareStore(index, filtersOf);
+
   /** Whether the places an edit puts files in are there. */
   const targetProblem = (change: AssetChange): TargetProblem | null => {
     if (change.folderId && !folders.get(change.folderId)) return "folder_not_found";
@@ -193,11 +219,8 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     list(filter, cursor, limit) {
       const collectionId = filter?.collectionId;
       if (collectionId === undefined) return index.list(filter, cursor, limit);
-      const collection = collections.get(collectionId);
-      if (!collection) return null;
-      const filters = collection.filter
-        ? [{ ...filter, collectionId: undefined }, savedFilter(collection.filter)]
-        : filter;
+      const filters = filtersOf(collectionId, filter);
+      if (!filters) return null;
       return index.list(filters, cursor, limit);
     },
     get: (id) => index.get(id),
@@ -218,7 +241,11 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     collection: (id) => collections.details(id, (filter) => index.count(filter)),
     createCollection: (name, filter) => collections.create(name, filter),
     updateCollection: (id, change) => collections.update(id, change),
-    removeCollection: (id) => collections.remove(id),
+    removeCollection: (id) =>
+      sql.transaction(() => {
+        shares.revokeCollection(id);
+        return collections.remove(id);
+      }),
     beginUpload(binding, request) {
       index.saveBinding(binding);
       const begun = uploads.begin(request);
@@ -236,6 +263,12 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     recordRun: (run) => lineage.record(run),
     reusable: (fingerprint, bindingId) => lineage.reusable(fingerprint, bindingId),
     recordReuse: (run, from) => lineage.recordReuse(run, from),
+    shares: () => shares.list(),
+    createShare: (request) => shares.create(request),
+    revokeShare: (id) => shares.revoke(id),
+    sharedPage: (hash, unlocked, page) => shares.page(hash, unlocked, page),
+    sharedItem: (hash, unlocked, item) => shares.item(hash, unlocked, item),
+    unlockShare: (hash, password) => shares.checkPassword(hash, password),
     stats() {
       const bySource = index.countBySource();
       const pending = captures.pending();

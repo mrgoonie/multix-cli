@@ -386,6 +386,12 @@ xếp file,
 dùng yêu cầu. Khi server từ chối một request, `error.remote_code` giữ mã lỗi của
 chính server, như `storage_not_configured`.
 
+`multix library shares create <file>` tạo liên kết công khai mà bất kỳ ai cũng mở được.
+Chỉ làm khi người dùng yêu cầu chia sẻ file đó: nói rõ ai xem được và đến khi nào, rồi
+đưa cho họ `data.url`, chỉ hiện một lần. Khi `originals_public` là true, hãy báo
+rằng file vốn đã công khai ở địa chỉ của bucket, nên thu hồi liên kết không lấy lại
+được. Không bao giờ đặt mật khẩu vào đối số: dùng `--password-file`.
+
 Khi nhiều bước trả phí phụ thuộc nhau, hãy dùng
 [workflow](/vi/guides/workflows/) trên server thay vì một chuỗi lệnh:
 `multix workflow plan <skill> --input name=value` cho xem từng bước và giá của cả
