@@ -531,7 +531,7 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 
 | Mã HTTP | `code` | Khi nào |
 |---|---|---|
-| `400` | `bad_request` | JSON, trường hoặc giá trị không hợp lệ, tên provider key không hợp lệ, hoặc lệnh, option hay input mà `multix_run` sẽ từ chối. |
+| `400` | `bad_request` | JSON, trường hoặc giá trị không hợp lệ, tên provider key không hợp lệ, hoặc lệnh, option hay input mà `multix_run` sẽ từ chối. Khi bị từ chối vì ngân sách, lỗi có thêm `error.reason`: `BUDGET_REQUIRED`, `BUDGET_UNPROVEN` hoặc `BUDGET_EXCEEDED` ([ý nghĩa](/vi/guides/mcp-server/)). |
 | `401` | `unauthorized` | Thiếu API key, sai định dạng, không tồn tại hoặc đã bị thu hồi. |
 | `403` | `forbidden` | Tài khoản không còn trong danh sách được phép đăng nhập, hoặc lần chạy workflow không có quyền khớp. |
 | `403` | `insufficient_scope` | API key thiếu [scope](#scope) mà route cần (nêu trong `WWW-Authenticate`). |

@@ -143,10 +143,10 @@ WaveSpeedAI a model outside the verified presets is refused; use `fal run` or
 `wavespeed run` for it. Atlas Cloud checks the request against the model's
 published schema.
 
-None of these commands has a proven price: fal, WaveSpeedAI and BytePlus 3D are
-unpriced, and Atlas Cloud's list price is an estimate. `--max-cost` therefore
-refuses with `BUDGET_UNPROVEN` (exit 2) before anything is sent. Atlas Cloud
-passes it with `--cost-policy estimate`, and only for a model its 3D price list
+On fal, [Meshy v7.5](/commands/fal/#3d-models) has a proven price, so `--max-cost`
+works. The other fal models, WaveSpeedAI and BytePlus 3D are unpriced, and Atlas
+Cloud's list price is an estimate: `--max-cost` refuses those with
+`BUDGET_UNPROVEN` (exit 2) before anything is sent. Atlas Cloud passes it with `--cost-policy estimate`, and only for a model its 3D price list
 prices (`multix models --task 3d --live` shows which); an unlisted model is still
 refused.
 

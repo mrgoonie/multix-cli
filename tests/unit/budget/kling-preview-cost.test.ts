@@ -239,7 +239,7 @@ describe("estimateCommand routing", () => {
     expect(estimateCommand("fal run", { input: "{}" }, { model: ATLAS_T2V, at: AT })).toMatchObject(
       {
         status: "unknown",
-        reason: "unsupported",
+        reason: "no_price",
       },
     );
     // Kling v3 through fal run keeps its old answer (no pre-flight price).
@@ -249,7 +249,7 @@ describe("estimateCommand routing", () => {
         { input: '{"prompt":"fox"}' },
         { model: "fal-ai/kling-video/v3/pro/text-to-video", at: AT },
       ),
-    ).toMatchObject({ status: "unknown", reason: "unsupported" });
+    ).toMatchObject({ status: "unknown", reason: "no_price" });
   });
 });
 

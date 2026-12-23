@@ -141,9 +141,10 @@ WaveSpeedAI, model ngoài các preset đã kiểm tra bị từ chối; hãy dù
 hoặc `wavespeed run` cho model đó. Atlas Cloud kiểm tra request theo schema mà
 model công bố.
 
-Không lệnh nào trong số này có giá đã chứng minh: 3D của fal, WaveSpeedAI và
-BytePlus chưa có giá, còn giá niêm yết của Atlas Cloud chỉ là ước tính. Vì vậy
-`--max-cost` từ chối với `BUDGET_UNPROVEN` (exit 2) trước khi gửi bất cứ gì.
+Trên fal, [Meshy v7.5](/vi/commands/fal/) có giá đã chứng minh nên dùng được
+`--max-cost`. Các model fal khác, WaveSpeedAI và BytePlus 3D chưa có giá, còn giá
+niêm yết của Atlas Cloud chỉ là ước tính: `--max-cost` từ chối chúng với
+`BUDGET_UNPROVEN` (exit 2) trước khi gửi bất cứ gì.
 Atlas Cloud chấp nhận nó khi có `--cost-policy estimate`, và chỉ với model có
 giá trong bảng giá 3D của Atlas (`multix models --task 3d --live` cho biết model
 nào); model không có trong bảng giá vẫn bị từ chối.
