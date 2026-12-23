@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { money } from "../src/pages/usage-format.js";
+import { money, timeText } from "../src/pages/usage-format.js";
 import { CSV_COLUMNS } from "../src/usage/usage-queries.js";
 import type { UsageService } from "../src/usage/usage-service.js";
 import type { BeginInput, SettleInput, UsageKpis } from "../src/usage/usage-types.js";
@@ -188,6 +188,46 @@ describe("usage dashboard pages", () => {
     expect(page).toContain("Top models");
     expect(page).toContain("gemini-3-pro-image");
     expect(page).toContain('action="/dashboard/balances/refresh"');
+  });
+
+  it("shows each balance with its unit, the time it was read and the unattributed part", async () => {
+    const { browser, service } = await signedIn();
+    const at = Date.now() - 2 * HOUR;
+    const read = (checkedAt: number, remaining: number) => ({
+      provider: "fal",
+      status: "ok" as const,
+      checkedAt,
+      kind: "cash" as const,
+      unit: "USD",
+      remaining,
+      used: null,
+      limit: null,
+      detail: null,
+      observedAt: checkedAt,
+      source: "api.fal.ai/v1/account/billing",
+      keySavedAt: 1,
+    });
+    const failed = {
+      ...read(at + HOUR + 60_000, 0),
+      status: "error" as const,
+      kind: null,
+      unit: null,
+      remaining: null,
+      observedAt: null,
+      detail: "The provider could not be reached",
+    };
+    service.saveBalances([read(at, 20)], "t");
+    service.saveBalances([read(at + HOUR, 17.5)], "t");
+    service.saveBalances([failed], "t");
+    const page = await (await browser.request("/dashboard/overview")).text();
+    const row = /<tr><td>fal<\/td>.*?<\/tr>/s.exec(page)?.[0] ?? "";
+    expect(row).toContain('<td class="num">$17.50</td>');
+    expect(row).toContain(`<td>${timeText(at + HOUR)}</td>`);
+    expect(row).toContain("$2.50");
+    expect(row).toContain("down $2.50, recorded $0.00");
+    expect(row).toContain(`Last tried ${timeText(at + HOUR + 60_000)}.`);
+    const vi = await browser.request("/dashboard/overview?lang=vi");
+    expect(vi.status).toBeLessThan(400);
   });
 
   it("lists runs with filters, marks estimates and unknown costs, and pages with Older", async () => {

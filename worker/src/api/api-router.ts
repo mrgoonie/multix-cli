@@ -66,8 +66,8 @@
  *   DELETE /api/v1/budgets/{id}                delete a budget
  *   GET    /api/v1/activities                  account activity log
  *   GET    /api/v1/activities/verify           check the activity log's hash chain
- *   GET    /api/v1/balances                    last stored provider balances
- *   POST   /api/v1/balances/refresh            read live balances with the saved keys
+ *   GET    /api/v1/usage/balances              last known provider balances
+ *   POST   /api/v1/usage/balances/refresh      read live balances with the saved keys
  *   *      /api/v1/library[/…]                 media library (library-api-handlers.ts)
  *
  * Every authenticated request checks the key, the per-account rate limit
@@ -368,6 +368,14 @@ async function routeUsage(
       if (method !== "GET") methodNotAllowed("GET");
       return first === "summary" ? getUsageSummary(usage, url) : exportUsage(usage, caller, url);
     }
+    if (first === "balances" && (!second || (second === "refresh" && !third))) {
+      if (second) {
+        if (method !== "POST") methodNotAllowed("POST");
+        return refreshBalances(app, usage, caller);
+      }
+      if (method !== "GET") methodNotAllowed("GET");
+      return listBalances(usage);
+    }
     if (first === "import" && !second) {
       if (method !== "POST") methodNotAllowed("POST");
       return importUsage(usage, caller, request);
@@ -402,17 +410,6 @@ async function routeUsage(
   if (resource === "activities" && !second && (!first || first === "verify")) {
     if (method !== "GET") methodNotAllowed("GET");
     return first ? verifyActivities(usage) : listActivities(usage, url);
-  }
-
-  if (resource === "balances" && !second) {
-    if (!first) {
-      if (method !== "GET") methodNotAllowed("GET");
-      return listBalances(usage);
-    }
-    if (first === "refresh") {
-      if (method !== "POST") methodNotAllowed("POST");
-      return refreshBalances(app, usage, caller);
-    }
   }
 
   throw new ApiError(404, "not_found", "Not found");

@@ -3,12 +3,14 @@
  */
 
 import { describe, expect, it } from "vitest";
+import type { Logger } from "../../../../src/core/logger.js";
 import {
   DEFAULT_BYTEPLUS_REF_LIMITS,
   findBytePlusVideoModel,
 } from "../../../../src/providers/byteplus/models.js";
 import {
   parseRefSpec,
+  resolveRefSpec,
   validateRefCounts,
 } from "../../../../src/providers/byteplus/reference-input.js";
 import type { ResolvedRef } from "../../../../src/providers/byteplus/types.js";
@@ -43,6 +45,40 @@ describe("parseRefSpec", () => {
       path: "https://example.com/x.jpg",
       role: "style",
     });
+  });
+
+  it.each([
+    ["https://example.com/x.jpg", undefined],
+    ["http://example.com:8443/x.jpg", undefined],
+    ["https://example.com:8443", undefined],
+    ["https://example.com/x.jpg?at=12:30&sig=ab:cd", undefined],
+    ["https://example.com/v1/files/x:download", undefined],
+    ["https://example.com:8443/x.jpg", "subject"],
+    ["https://example.com/x", "reference_image"],
+    ["https://example.com/x.jpg?sig=ab", "first_frame"],
+  ])("reads the URL %s as typed, with the role %s", (url, role) => {
+    const spec = role ? `${url}:${role}` : url;
+    expect(parseRefSpec(spec)).toEqual(role ? { path: url, role } : { path: url });
+  });
+
+  it("still takes an escaped colon in a URL", () => {
+    expect(parseRefSpec("https://example.com/a\\:b.jpg\\:c")).toEqual({
+      path: "https://example.com/a:b.jpg:c",
+    });
+  });
+});
+
+describe("resolveRefSpec", () => {
+  it("sends an unescaped URL without a role warning", async () => {
+    const warnings: string[] = [];
+    const logger = { warn: (m: string) => warnings.push(m) } as unknown as Logger;
+    const url = "https://example.com/a.mp4";
+    expect(await resolveRefSpec("video", url, logger)).toEqual({
+      kind: "video",
+      url,
+      role: "reference_video",
+    });
+    expect(warnings).toEqual([]);
   });
 });
 
