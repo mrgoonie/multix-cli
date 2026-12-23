@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BackfillStore } from "../src/library/backfill-store.js";
 import { LibraryIndex, isAssetCursor } from "../src/library/library-index.js";
 import { LIBRARY_SCHEMA_VERSION, migrateLibrary } from "../src/library/library-schema.js";
 import type { ObjectRecord } from "../src/library/library-types.js";
@@ -32,6 +33,19 @@ describe("library schema", () => {
       { key: "schema_version", value: String(LIBRARY_SCHEMA_VERSION) },
       { key: "snapshot_format", value: "multix.library/v1" },
     ]);
+  });
+
+  it("keeps an unfinished scan apart from checks when it gains the trash", () => {
+    const sql = memorySql();
+    migrateLibrary(sql, 7);
+    sql.exec(
+      `INSERT INTO backfills (id, binding_id, dry_run, state, prefixes_json, started_at, updated_at)
+       VALUES ('bf_1', 'sb_a', 0, 'running', '["multix/a"]', 1, 1)`,
+    );
+    migrateLibrary(sql);
+    const clock = testClock();
+    expect(new BackfillStore(sql, clock.now).latest()).toMatchObject({ id: "bf_1", missing: 0 });
+    expect(new BackfillStore(sql, clock.now, "check").latest()).toBeNull();
   });
 
   it("leaves a database written by a newer version alone", () => {

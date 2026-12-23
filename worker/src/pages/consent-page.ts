@@ -15,9 +15,13 @@ export function consentPage(
   details: ConsentDescription,
   handle: string,
   account: Account,
-  prefs: Preferences = DEFAULT_PREFERENCES,
-  here?: string,
+  options: {
+    prefs?: Preferences;
+    here?: string /** This server has the media library. */;
+    library?: boolean;
+  } = {},
 ): string {
+  const { prefs = DEFAULT_PREFERENCES, here, library } = options;
   const c = messagesFor(prefs.lang).consent;
   const origin = details.clientDomain ? c.publishedBy(details.clientDomain) : c.unverified;
   const loopback = details.redirectIsLoopback ? `<p class="notice warn">${c.loopback}</p>` : "";
@@ -25,6 +29,9 @@ export function consentPage(
     details.scope.length > 0
       ? `<p class="muted"><small>${escapeHtml(c.scopes)} <span class="mono">${details.scope.map(escapeHtml).join(", ")}</span></small></p>`
       : "";
+  const share = library
+    ? `<label class="choice"><input type="checkbox" name="share" value="true"> <span>${escapeHtml(c.share)}<br><small class="muted">${escapeHtml(c.shareHelp)}</small></span></label>`
+    : "";
   return focusPage(
     c.title(details.clientName),
     `<section class="panel">
@@ -34,11 +41,13 @@ ${loopback}
 <p>${escapeHtml(c.costs)}</p>
 ${scopes}
 <p class="muted"><small>${c.notYou(account.login)}</small></p>
-<form method="post" class="row actions">
+<form method="post" class="actions">
 <input type="hidden" name="handle" value="${escapeHtml(handle)}">
+${share}
+<div class="row">
 <button class="btn" name="decision" value="approve">${escapeHtml(c.allow)}</button>
 <button class="btn secondary" name="decision" value="deny">${escapeHtml(c.deny)}</button>
-</form>
+</div></form>
 </section>`,
     prefs,
     here,

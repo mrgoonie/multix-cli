@@ -10,12 +10,14 @@
  *   POST /dashboard/library/collections  the same for a collection, and its filters
  *   POST /dashboard/library/costs/…   see library-costs-dashboard.ts
  *   POST /dashboard/library/backups…  see library-backups-dashboard.ts
+ *   POST /dashboard/library/shares    make or revoke a public link
+ *   POST /dashboard/library/trash, …/cleanup  see library-trash-routes.ts
  *
  * A form gets a redirect, or the page with what went wrong. The page's script
  * asks for JSON and gets the changed files as markup.
  */
 
-import { type AppContext, type AppDeps, type SignedIn, usageLedgerFor } from "../app-context.js";
+import type { AppContext, AppDeps, SignedIn } from "../app-context.js";
 import { json, redirect } from "../http-responses.js";
 import { LibraryError } from "../library/library-errors.js";
 import { editTarget } from "../library/library-organiser.js";
@@ -24,13 +26,16 @@ import { MAX_DIRECT_UPLOAD_BYTES } from "../library/upload-input.js";
 import { VERSION_PATH, historyHref } from "../pages/history-pages.js";
 import { messagesFor } from "../pages/i18n.js";
 import { itemHtml } from "../pages/library-items.js";
-import { LIBRARY_PATH, type LibraryQuery, libraryHref, readQuery } from "../pages/library-query.js";
+import { LIBRARY_PATH, readQuery } from "../pages/library-query.js";
+import { SHARES_PATH } from "../pages/library-shares.js";
+import { CLEANUP_PATH, TRASH_PATH } from "../pages/library-trash.js";
 import type { NoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences } from "../pages/preferences.js";
-import { recordActivity } from "../usage/record-activity.js";
 import { BACKUP_POSTS, postBackups } from "./library-backups-dashboard.js";
 import { COST_POSTS, costsResponse } from "./library-costs-dashboard.js";
-import { libraryResponse } from "./library-dashboard-routes.js";
+import { type Post, backOf, logTo, savedAt } from "./library-dashboard-forms.js";
+import { libraryResponse, sharesResponse } from "./library-dashboard-routes.js";
+import { cleanupPost, trashPost } from "./library-trash-routes.js";
 
 export const LIBRARY_UPLOAD_PATH = `${LIBRARY_PATH}/upload`;
 const EDIT_PATH = `${LIBRARY_PATH}/edit`;
@@ -43,28 +48,6 @@ export const isLibraryPost = (pathname: string): boolean => Object.hasOwn(POSTS,
 export function uploadTooLarge(request: Request): boolean {
   const declared = Number(request.headers.get("content-length") ?? Number.NaN);
   return !(declared <= MAX_DIRECT_UPLOAD_BYTES + FORM_OVERHEAD_BYTES);
-}
-
-/** The list the form was sent from. */
-const backOf = (form: FormData): LibraryQuery =>
-  readQuery(new URLSearchParams(String(form.get("back") ?? "")));
-
-function savedAt(query: LibraryQuery, notice: NoticeCode): Response {
-  const href = libraryHref(query);
-  return redirect(`${href}${href.includes("?") ? "&" : "?"}notice=${notice}`);
-}
-
-type Post = (
-  ctx: AppContext,
-  deps: AppDeps,
-  request: Request,
-  signedIn: SignedIn,
-  form: FormData,
-) => Promise<Response>;
-
-function logTo(ctx: AppContext, deps: AppDeps, id: string) {
-  return (kind: string, target: string) =>
-    recordActivity(usageLedgerFor(ctx.env, deps, id), { actor: `dashboard:${id}`, kind, target });
 }
 
 const upload: Post = async (ctx, deps, request, { account }, form) => {
@@ -254,6 +237,35 @@ const collections: Post = async (ctx, deps, _request, { account }, form) => {
   }
 };
 
+const shares: Post = async (ctx, deps, request, signedIn, form) => {
+  const { sharing } = libraryServiceFor(ctx, deps, signedIn.account.id);
+  const log = logTo(ctx, deps, signedIn.account.id);
+  switch (form.get("intent")) {
+    case "create": {
+      const follow = form.get("follow") === "true";
+      const created = await sharing.create({
+        id: form.get("id"),
+        // The form has the version it showed; a link that follows the file has none.
+        version: follow ? undefined : form.get("version"),
+        collection_id: form.get("collection_id"),
+        title: form.get("title"),
+        pinned: !follow,
+        password: form.get("password"),
+        expires_in_seconds: form.get("expires_in_seconds"),
+      });
+      await log("library.shared", created.share.id);
+      return sharesResponse(ctx, deps, request, signedIn, { created, back: backOf(form) });
+    }
+    case "revoke": {
+      const share = await sharing.revoke(form.get("share_id"));
+      await log("library.unshared", share.id);
+      return redirect(`${SHARES_PATH}?notice=share-revoked`);
+    }
+    default:
+      throw new LibraryError("bad_request", "");
+  }
+};
+
 const POSTS: Record<string, Post> = {
   [LIBRARY_UPLOAD_PATH]: upload,
   [EDIT_PATH]: edit,
@@ -275,6 +287,9 @@ const POSTS: Record<string, Post> = {
         postBackups(ctx, deps, request, signedIn, form, logTo(ctx, deps, signedIn.account.id)),
     ]),
   ),
+  [SHARES_PATH]: shares,
+  [TRASH_PATH]: trashPost,
+  [CLEANUP_PATH]: cleanupPost,
 };
 
 const wantsJson = (request: Request): boolean =>

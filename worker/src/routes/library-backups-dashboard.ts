@@ -117,7 +117,7 @@ const changeRestores: Change = async ({ backups }, form, log) => {
   });
   if (answer.preview) return { chosen, checked: answer };
   await log("library.restored", answer.backup_id);
-  return { to: "library-restored", part: "#restores" };
+  return { to: "backup-restored", part: "#restores" };
 };
 
 export const BACKUP_POSTS: Record<string, Change> = {

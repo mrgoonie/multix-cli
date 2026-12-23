@@ -57,7 +57,9 @@ trong `security`.
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
 | `usage:manage` | Mọi thay đổi khác dưới `/usage` và `/budgets`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 | `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. Cùng với `jobs` hoặc `workflows`: dùng file của thư viện trong lượt chạy. |
-| `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file và quét file cũ. |
+| `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file, quét file cũ, và [sao lưu](/vi/guides/library-backups/), khôi phục. |
+| `library:share` | Tạo và thu hồi [liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai), cho phép bất kỳ ai mở file. `library:write` không bao gồm quyền này. |
+| `library:purge` | Chỉ `POST /library/purge`: xem trước và thực hiện việc [xóa hẳn](/vi/guides/media-library/#xóa-hẳn-file) file trong thùng rác. `library:write` không bao gồm quyền này. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -153,6 +155,16 @@ Mọi path đều tương đối với `/api/v1`.
 | `PATCH` `DELETE` | `/library/projects/{id}` | Đổi tên dự án; xóa dự án. File vẫn được giữ. |
 | `GET` `POST` | `/library/collections` | Các [bộ sưu tập](/vi/guides/media-library/#bộ-sưu-tập) của bạn; tạo bộ sưu tập (`name`, thêm `filter` để tạo loại thông minh). |
 | `GET` `PATCH` `DELETE` | `/library/collections/{id}` | Một bộ sưu tập với số file và các bộ lọc cũ; đổi `name` hoặc `filter`; xóa bộ sưu tập. File vẫn được giữ. |
+| `GET` `POST` | `/library/shares` | Các [liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai) của bạn; tạo một liên kết (`id` hoặc `collection_id`, `title`, `password`, `expires_in_seconds`, `pinned`). `url` chỉ có trong câu trả lời này. Tạo liên kết cần `library:share`. |
+| `GET` `DELETE` | `/library/shares/{id}` | Một liên kết công khai; thu hồi nó (cần `library:share`). |
+| `GET` `POST` | `/library/trash` | [Thùng rác](/vi/guides/media-library/#thùng-rác-và-dọn-dẹp), mới nhất trước (`limit`, `cursor`); chuyển `ids` vào đó. `dry_run: true` chỉ trả về những gì đang dùng tới chúng. |
+| `POST` | `/library/trash/restore` | Khôi phục `ids`, mỗi file giữ id cũ. |
+| `GET` | `/library/policies` | [Quy tắc](/vi/guides/media-library/#quy-tắc) của mọi dự án và quy tắc mặc định. |
+| `PUT` `DELETE` | `/library/policies/{scope}` | Đổi `trash_days` hoặc `draft_days` (`null` = không bao giờ) của một id dự án hoặc `default`; đặt lại. |
+| `POST` | `/library/cleanup` | Những file mà quy tắc coi là bản nháp, kèm `plan`; gửi `plan` đó để chuyển chúng vào thùng rác. |
+| `GET` | `/library/duplicates` | Các file cùng nội dung, nhóm tốn chỗ nhất trước (`page`). |
+| `GET` `POST` | `/library/check` | Các file mà bucket không còn; bắt đầu so sánh thư viện với bucket. |
+| `POST` | `/library/purge` | [Xóa hẳn tối đa 20 `ids` trong thùng rác](/vi/guides/media-library/#xóa-hẳn-file). Không có `plan` của bản xem trước thì không xóa gì. `skip_wait: true` cho file chưa tới `kept_until`. Cần `library:purge`. |
 | `POST` | `/library/uploads` | Báo trước một file (`name`, `bytes`, và tùy chọn `sha256`, `mime`, `project`). Gửi file bằng liên kết `PUT` trong `send`; nếu thư viện đã có file với `sha256` đó, `state` là `done` ngay. |
 | `GET` `POST` | `/library/uploads/{id}` | Trạng thái của một lần tải lên; một liên kết mới để tiếp tục. |
 | `POST` | `/library/uploads/{id}/finish` | Kiểm tra file trong bucket rồi thêm vào thư viện. Lặp lại không sao. |
@@ -163,6 +175,15 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` `POST` | `/library/cost-alerts` | Các [cảnh báo](/vi/guides/media-library/#nhận-báo-khi-vượt-mức) và tình trạng của chúng (cần thêm `usage`); tạo cảnh báo (`name`, `metric`, `threshold`, `days`, `project_id`). |
 | `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Sửa một cảnh báo; xóa cảnh báo. |
 | `PUT` | `/library/storage-rate` | Giá mỗi GB mỗi tháng trong bucket đang kết nối (`usd_per_gb_month`; `null` là giá niêm yết). |
+| `POST` | `/library/recovery-key` | Tạo [khóa mã hóa bản sao lưu](/vi/guides/library-backups/#tạo-khóa-khôi-phục), chỉ hiện một lần; hoặc nhập khóa có sẵn (`recovery_key`, `replace`). |
+| `GET` `POST` | `/library/backups` | Các [bản sao lưu](/vi/guides/library-backups/) và tuổi của bản mới nhất; tạo một bản (`project_id` cho một dự án). |
+| `DELETE` | `/library/backups/{id}` | Xóa một bản sao lưu. Không xóa file media nào. |
+| `GET` | `/library/backups/{id}/download`, `/library/backups/{id}/files` | Liên kết tới các file đã mã hóa; liên kết tới các file media liên quan (`cursor`). |
+| `POST` | `/library/backups/{id}/upload` | Liên kết để gửi các file của bản sao lưu bạn giữ ở nơi khác (`files` với `name`, `bytes`, `sha256`). |
+| `GET` `POST` | `/library/restores` | Các lần khôi phục gần đây; [khôi phục một bản sao lưu](/vi/guides/library-backups/#khôi-phục) (`backup_id`, `recovery_key`, `storage_map`, `path`, `preview`). |
+| `GET` | `/library/restores/{id}` | Những gì đã khôi phục, file nào đã có, và mất bao lâu. |
+| `GET` | `/library/restores/{id}/missing` | Các file bucket còn thiếu, kèm liên kết để gửi (`cursor`; cần `library:write`). |
+| `POST` | `/library/restores/{id}/check` | Tìm lại các file còn thiếu. |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
 | `POST` | `/events/subscriptions` | Đăng ký một callback URL nhận sự kiện job; trả về secret ký một lần duy nhất. |
@@ -619,6 +640,15 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `409` | `lineage_conflict`, `lineage_cycle` | File tải lên nêu một lần chạy đã được ghi khác đi, hoặc lần chạy đó đã dùng chính kết quả của nó. |
 | `404` | `version_not_found` | File không có phiên bản này. |
 | `410` | `file_missing` | Bucket không còn file này. |
+| `409` | `plan_changed` | `plan` của lần dọn dẹp hoặc xóa hẳn đã quá một giờ, hoặc điều làm căn cứ cho nó đã thay đổi. Chưa làm gì cả: hãy xem trước lại. |
+| `404` | `backup_not_found`, `restore_not_found` | Không có bản sao lưu này trong bucket đang kết nối, hoặc không có lần khôi phục này. |
+| `409` | `recovery_key_needed`, `recovery_key_exists` | Chưa có khóa khôi phục; hoặc đã có, mà không gửi `replace`. |
+| `422` | `wrong_recovery_key` | Bản sao lưu được tạo bằng khóa khác. |
+| `409` | `backup_incomplete` | Thiếu một file của bản sao lưu. Không có gì được khôi phục. |
+| `422` | `backup_corrupt`, `backup_unsupported` | Bản sao lưu bị hỏng, hoặc thuộc phiên bản mà server này không đọc. Không có gì được khôi phục. |
+| `409` | `storage_map_needed` | File của bản sao lưu nằm ở bucket khác: [hãy cho biết chúng đang ở đâu](/vi/guides/library-backups/#cho-biết-file-đang-ở-đâu). |
+| `409` | `purge_blocked` | Bucket có nội dung khác ở vị trí của một file. Không có gì bị xóa. |
+| `502` | `storage_error` | Bucket không phản hồi. Chưa làm gì cả; hãy thử lại. |
 | `409` | `upload_incomplete` | File chưa tới (hết) bucket; hãy gửi file rồi hoàn tất lại. |
 | `410` | `upload_expired` | Lần tải lên đã bị bỏ một ngày sau khi liên kết hết hạn; hãy báo lại file. |
 | `413` | `upload_too_large` | File lớn hơn 500 MB. Không có gì được lưu. |

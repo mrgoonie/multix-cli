@@ -57,7 +57,9 @@ scope under `security`.
 | `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
 | `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
 | `library:read` | Reading `/library`: listing files, and links to open them. With `jobs` or `workflows`: using library files in runs. |
-| `library:write` | Changes under `/library`: uploading, labelling and sorting files, and scanning for older ones. |
+| `library:write` | Changes under `/library`: uploading, labelling and sorting files, scanning for older ones, and [backups](/guides/library-backups/) and restores. |
+| `library:share` | Making and revoking [public links](/guides/media-library/#share-files-with-a-public-link), which let anyone open files. `library:write` does not include it. |
+| `library:purge` | Only `POST /library/purge`: previewing and doing the [permanent deletion](/guides/media-library/#delete-files-for-good) of files in the trash. `library:write` does not include it. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -153,6 +155,16 @@ All paths are relative to `/api/v1`.
 | `PATCH` `DELETE` | `/library/projects/{id}` | Rename a project; remove it. Its files stay. |
 | `GET` `POST` | `/library/collections` | Your [collections](/guides/media-library/#collections); create one (`name`, and `filter` for a smart one). |
 | `GET` `PATCH` `DELETE` | `/library/collections/{id}` | One collection with its file count and earlier filters; change `name` or `filter`; remove it. Its files stay. |
+| `GET` `POST` | `/library/shares` | Your [public links](/guides/media-library/#share-files-with-a-public-link); make one (`id` or `collection_id`, `title`, `password`, `expires_in_seconds`, `pinned`). `url` is only in this answer. Making one needs `library:share`. |
+| `GET` `DELETE` | `/library/shares/{id}` | One public link; revoke it (needs `library:share`). |
+| `GET` `POST` | `/library/trash` | The [trash](/guides/media-library/#trash-and-cleanup), newest first (`limit`, `cursor`); move `ids` there. `dry_run: true` only answers what refers to them. |
+| `POST` | `/library/trash/restore` | Bring `ids` back, each under the id it had. |
+| `GET` | `/library/policies` | The [rules](/guides/media-library/#rules) of every project, and the default ones. |
+| `PUT` `DELETE` | `/library/policies/{scope}` | Change `trash_days` or `draft_days` (`null` = never) of a project id or `default`; reset them. |
+| `POST` | `/library/cleanup` | Which files the rules call drafts, with a `plan`; send that `plan` to move them to the trash. |
+| `GET` | `/library/duplicates` | Files with the same content, the most wasted space first (`page`). |
+| `GET` `POST` | `/library/check` | Files the bucket no longer has; start comparing the library with it. |
+| `POST` | `/library/purge` | [Delete up to 20 `ids` of the trash for good](/guides/media-library/#delete-files-for-good). Without the `plan` of its preview it deletes nothing. `skip_wait: true` for files before `kept_until`. Needs `library:purge`. |
 | `POST` | `/library/uploads` | Announce a file (`name`, `bytes`, and optionally `sha256`, `mime`, `project`). Send the file with the `PUT` link in `send`; with a `sha256` the library already has, `state` is `done` at once. |
 | `GET` `POST` | `/library/uploads/{id}` | State of an upload; a new link to continue it. |
 | `POST` | `/library/uploads/{id}/finish` | Check the file in the bucket and add it. Safe to repeat. |
@@ -163,6 +175,15 @@ All paths are relative to `/api/v1`.
 | `GET` `POST` | `/library/cost-alerts` | Your [alerts](/guides/media-library/#get-told-about-a-limit) and where they stand (also needs `usage`); create one (`name`, `metric`, `threshold`, `days`, `project_id`). |
 | `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Change an alert; delete it. |
 | `PUT` | `/library/storage-rate` | What a GB costs per month in the connected bucket (`usd_per_gb_month`; `null` for the list price). |
+| `POST` | `/library/recovery-key` | Create the [key backups are encrypted with](/guides/library-backups/#create-the-recovery-key), shown once; or enter one (`recovery_key`, `replace`). |
+| `GET` `POST` | `/library/backups` | Your [backups](/guides/library-backups/) and the age of the newest; make one (`project_id` for one project). |
+| `DELETE` | `/library/backups/{id}` | Delete a backup. No media file is deleted. |
+| `GET` | `/library/backups/{id}/download`, `/library/backups/{id}/files` | Links to its encrypted files; links to the media files it is about (`cursor`). |
+| `POST` | `/library/backups/{id}/upload` | Links to send the files of a backup you kept elsewhere (`files` with `name`, `bytes`, `sha256`). |
+| `GET` `POST` | `/library/restores` | The last restores; [restore a backup](/guides/library-backups/#restore) (`backup_id`, `recovery_key`, `storage_map`, `path`, `preview`). |
+| `GET` | `/library/restores/{id}` | What was restored, which files are there, and how long it took. |
+| `GET` | `/library/restores/{id}/missing` | Files the bucket lacks, with links to send them (`cursor`; needs `library:write`). |
+| `POST` | `/library/restores/{id}/check` | Look for the missing files again. |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
 | `POST` | `/events/subscriptions` | Subscribe a callback URL to job events; returns the signing secret once. |
@@ -621,6 +642,15 @@ submitted values:
 | `409` | `lineage_conflict`, `lineage_cycle` | An upload names a run that is already recorded differently, or that would have used its own result. |
 | `404` | `version_not_found` | The file has no such version. |
 | `410` | `file_missing` | The bucket no longer has the library file. |
+| `409` | `plan_changed` | The `plan` of a cleanup or purge is over an hour old, or something it was based on changed. Nothing was done: preview again. |
+| `404` | `backup_not_found`, `restore_not_found` | No such backup in the connected bucket, or no such restore. |
+| `409` | `recovery_key_needed`, `recovery_key_exists` | There is no recovery key yet; or there is one, and `replace` was not sent. |
+| `422` | `wrong_recovery_key` | The backup was made with another key. |
+| `409` | `backup_incomplete` | A file of the backup is not there. Nothing was restored. |
+| `422` | `backup_corrupt`, `backup_unsupported` | The backup is damaged, or of a version this server does not read. Nothing was restored. |
+| `409` | `storage_map_needed` | The files of the backup are in another bucket: [say where they are now](/guides/library-backups/#say-where-the-files-are-now). |
+| `409` | `purge_blocked` | The bucket has other content in the place of a file. Nothing was deleted. |
+| `502` | `storage_error` | The bucket did not answer. Nothing was done; try again. |
 | `409` | `upload_incomplete` | The file has not (fully) reached the bucket; send it, then finish again. |
 | `410` | `upload_expired` | The upload was given up a day after its link expired; announce the file again. |
 | `413` | `upload_too_large` | The file is over 500 MB. Nothing was stored. |

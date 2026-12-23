@@ -298,6 +298,99 @@ describe("one library, every client", () => {
     expect((await a.call("/library/assets")).body.assets).toHaveLength(3);
   });
 
+  it("makes, lists and revokes public links alike", async () => {
+    const w = await fixtures();
+    const { cli, useCli, a } = w;
+    const [first] = (await cli("list", "--kind", "image")).data.assets;
+    expect((await cli("shares", "create", first.id)).code).toBe("insufficient_scope");
+
+    useCli(await a.key([...BOTH, "library:share"]));
+    const secret = path.join(dir, "password.txt");
+    fs.writeFileSync(secret, "correct horse battery\n");
+    const made = await cli(
+      "shares",
+      "create",
+      first.ref,
+      "--title",
+      "Poster",
+      "--password-file",
+      secret,
+    );
+    const { share, url } = made.data;
+    expect(share).toMatchObject({
+      title: "Poster",
+      pinned: true,
+      password: true,
+      asset_id: first.id,
+    });
+    // It ends by itself unless asked for otherwise.
+    const days = (Date.parse(share.expires_at) - Date.parse(share.created_at)) / 86_400_000;
+    expect(days).toBe(7);
+    expect(url).toContain("/share/");
+    const lists = [
+      (await cli("shares")).data,
+      (await a.call("/library/shares")).body,
+      (await w.mcp("multix_library_share", { action: "list" })).data,
+    ];
+    for (const list of lists) expect(list).toEqual({ shares: [share] });
+
+    const collection = (await cli("collections", "create", "Set")).data;
+    await cli("edit", first.id, "--add-to", collection.id);
+    const live = ["--collection", collection.id, "--follow", "--expires", "never"];
+    const followed = (await cli("shares", "create", ...live)).data.share;
+    expect(followed).toMatchObject({ kind: "collection", pinned: false, files: null });
+    expect(followed.expires_at).toBeNull();
+    expect((await cli("shares", "create", first.id, "--expires", "soon")).code).toBeDefined();
+    expect((await cli("shares", "create")).code).toBeDefined();
+
+    expect((await cli("shares", "revoke", share.id)).data.share.state).toBe("revoked");
+    expect((await cli("shares", "revoke", `shr_${"0".repeat(32)}`)).code).toBe("share_not_found");
+  });
+
+  it("moves to the trash, restores and cleans up alike, and deletes only with a key made for it", async () => {
+    const w = await fixtures();
+    const { cli, useCli, a, s3 } = w;
+    const [first, second] = (await cli("list")).data.assets;
+    const looked = (await cli("trash", "add", first.ref, "--dry-run")).data;
+    expect(looked).toMatchObject({ dry_run: true, trashed: 0, bytes: first.bytes });
+    expect((await cli("trash", "add", first.id, second.id)).data.trashed).toBe(2);
+    const lists = [
+      (await cli("trash")).data,
+      (await a.call("/library/trash")).body,
+      (await w.mcp("multix_library_trash", { action: "list" })).data,
+    ];
+    for (const list of lists) expect(list).toEqual(lists[0]);
+    expect(lists[0].total.files).toBe(2);
+    expect((await cli("trash", "restore", second.id)).data.results[0]).toMatchObject({
+      id: second.id,
+      ok: true,
+    });
+
+    expect((await cli("trash", "purge", first.id)).code).toBe("insufficient_scope");
+    useCli(await a.key([...BOTH, "library:purge"]));
+    expect((await cli("trash", "purge", first.id)).data).toMatchObject({
+      plan: null,
+      results: [{ blockers: [{ code: "trash_window" }] }],
+    });
+    const stored = s3.objects.size;
+    const { plan } = (await cli("trash", "purge", first.id, "--skip-wait")).data;
+    expect(s3.objects.size).toBe(stored);
+    const purge = ["trash", "purge", first.id, "--skip-wait", "--plan", plan];
+    expect((await cli(...purge)).data).toMatchObject({ purged: 1, failed: 0 });
+    expect(s3.objects.size).toBe(stored - 1);
+
+    const rules = (await cli("policies", "set", "default", "--draft-days", "1")).data;
+    expect(rules).toMatchObject({ scope: "default", trash_days: 30, draft_days: 1 });
+    expect((await cli("policies", "set", "default")).code).toBeDefined();
+    expect((await cli("cleanup")).data).toMatchObject({ preview: true, files: [] });
+    expect((await cli("cleanup", "--plan", "pln_x")).code).toBe("plan_changed");
+    expect((await cli("policies", "reset", "default")).data.inherited).toBe(true);
+    expect((await cli("policies")).data.policies).toHaveLength(1);
+    expect((await cli("duplicates")).data.groups).toEqual([]);
+    expect((await cli("check", "--start")).data.state).toBe("running");
+    expect((await cli("check")).data.missing.total).toBe(0);
+  });
+
   it("offers no library tools and says so when the server has it turned off", async () => {
     const w = await librarySetup({ MULTIX_LIBRARY_ENABLED: "false" });
     const { cli, page } = await clientsOf(w, w.a);

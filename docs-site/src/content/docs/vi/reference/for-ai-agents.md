@@ -386,6 +386,26 @@ xếp file,
 dùng yêu cầu. Khi server từ chối một request, `error.remote_code` giữ mã lỗi của
 chính server, như `storage_not_configured`.
 
+`multix library shares create <file>` tạo liên kết công khai mà bất kỳ ai cũng mở được.
+Chỉ làm khi người dùng yêu cầu chia sẻ file đó: nói rõ ai xem được và đến khi nào, rồi
+đưa cho họ `data.url`, chỉ hiện một lần. Khi `originals_public` là true, hãy báo
+rằng file vốn đã công khai ở địa chỉ của bucket, nên thu hồi liên kết không lấy lại
+được. Không bao giờ đặt mật khẩu vào đối số: dùng `--password-file`.
+
+`multix library trash add <ids...>` ẩn file và `trash restore` đưa file trở lại; hãy
+chạy với `--dry-run` trước và báo cho người dùng những liên kết công khai nào sẽ ngừng
+hiển thị file. `library cleanup` và `trash purge` in bản xem trước kèm `plan`. Hãy cho
+người dùng xem, và chỉ chạy lại với `--plan` khi họ đồng ý đúng những gì đã xem. Xóa
+hẳn không hoàn tác được: đừng tự chọn file để xóa, tự thêm `--skip-wait` hay tìm cách
+vượt qua blocker. Xem [Thùng rác và dọn dẹp](/vi/guides/media-library/#thùng-rác-và-dọn-dẹp).
+
+`multix library backups create` ghi một bản sao lưu đã mã hóa của các bản ghi trong thư
+viện. Khóa khôi phục chỉ dành cho người dùng: hãy để họ tạo bằng `backups key --save-to
+<file>`, không bao giờ in ra hay đọc file đó. Trước khi chạy `backups restore <backup>`, hãy
+chạy với `--preview`; khi gặp `storage_map_needed`, hãy hỏi file đang ở đâu thay vì tự chọn
+`--map`. Khôi phục `partial` thoát với mã `1`: hãy báo còn thiếu gì. Xem
+[Sao lưu thư viện](/vi/guides/library-backups/).
+
 `multix catalog usage` nhóm cùng ledger này theo offering, provider, model, task
 hoặc lệnh, còn `multix catalog compare` báo giá đúng một request trên nhiều
 offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).

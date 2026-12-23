@@ -178,6 +178,12 @@ export class SnapshotMerge {
       this.report.moved++;
       return "unchanged";
     }
+    // Deleted for good after the backup, and wanted back: storing it is no longer refused.
+    this.sql.exec(
+      "DELETE FROM purged_objects WHERE binding_id = ? AND object_key = ?",
+      to,
+      row.object_key ?? null,
+    );
     this.insert("asset_versions", { ...row, binding_id: to, missing_at: missing });
     return "added";
   }
@@ -239,7 +245,8 @@ export class SnapshotMerge {
   }
 
   private freeAlias(row: Row): void {
-    if (row.alias === null || row.alias === undefined) return;
+    // A file in the trash keeps its alias; the trash settles it when the file comes back.
+    if (!row.alias || row.trashed_at) return;
     const taken = this.sql.exec(
       "SELECT 1 AS n FROM assets WHERE project_id = ? AND alias = ? AND trashed_at IS NULL",
       row.project_id ?? null,
@@ -293,5 +300,6 @@ const KEYS: Record<string, string[]> = {
   asset_uses: ["asset_id", "kind"],
   collection_assets: ["collection_id", "asset_id"],
   run_inputs: ["run_id", "position"],
+  library_policies: ["scope"],
   storage_rates: ["binding_id"],
 };

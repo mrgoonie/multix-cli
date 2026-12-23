@@ -12,6 +12,8 @@ import { parseMediaReference } from "./media-reference.js";
 import { RemoteBackups } from "./remote-backups.js";
 import { RemoteCosts } from "./remote-costs.js";
 import { RemoteLineage } from "./remote-lineage.js";
+import { RemoteSharing } from "./remote-sharing.js";
+import { RemoteTrash } from "./remote-trash.js";
 
 export interface LibraryAsset {
   id: string;
@@ -209,6 +211,12 @@ export class RemoteLibrary {
   );
   /** Encrypted copies of the library and restoring them. */
   readonly backups = new RemoteBackups((path, options) => this.call(path, options));
+
+  /** Public links. */
+  readonly sharing = new RemoteSharing((path, options) => this.call(path, options));
+
+  /** The trash, its rules, cleanups, duplicates and missing files. */
+  readonly trash = new RemoteTrash((path, options) => this.call(path, options));
 
   constructor(
     readonly url: string,

@@ -217,7 +217,7 @@ describe("dashboard", () => {
     expect((await target.ok("/library/restores")).restores).toEqual([]);
     const restored = await post("/restore", { ...fields, intent: "restore", place: "connected" });
     expect(restored.headers.get("location")).toBe(
-      "/dashboard/library/backups?notice=library-restored#restores",
+      "/dashboard/library/backups?notice=backup-restored#restores",
     );
     await target.settle(target.a.userId);
     const page = await open();

@@ -115,6 +115,73 @@ describe("a restore on a clean second server with another bucket", () => {
     expect(await a.text()).toBe(await b.text());
   });
 
+  it("brings back the trash and its rules, but no public link", async () => {
+    const from = await backupServer();
+    const [kept, left] = [from.add("kept.png"), from.add("left.png")];
+    const project = await from.project("Summer");
+    await from.edit(left, { project_id: project, alias: "hero" });
+    await from.ok("/library/trash", post({ ids: [left] }));
+    await from.edit(kept, { project_id: project, alias: "hero" });
+    const rules = { trash_days: 90, draft_days: 14 };
+    await from.ok(`/library/policies/${project}`, send("PUT", rules));
+    const sharer = await from.a.key(["account", "library:read", "library:share"]);
+    const shared = await from.call("/library/shares", post({ id: kept }), sharer);
+    expect(shared.status).toBe(201);
+    const { recovery_key: recoveryKey } = await from.ok("/library/recovery-key", post());
+    const backup = await from.ok("/library/backups", post());
+    expect(Object.keys(backup.counts)).not.toContain("shares");
+
+    const to = await backupServer({ settings: ELSEWHERE });
+    await sendBackup(from, to, backup.id);
+    await copyFiles(from, to);
+    const { report } = await to.ok(
+      "/library/restores",
+      post({ backup_id: backup.id, recovery_key: recoveryKey, storage_map: "connected" }),
+    );
+    expect(report).toMatchObject({ aliases_dropped: [], conflict_count: 0 });
+    await to.settle(to.a.userId);
+    const { files } = await to.ok("/library/trash");
+    expect(files).toEqual((await from.ok("/library/trash")).files);
+    expect(files).toHaveLength(1);
+    expect((await to.ok("/library/policies")).policies).toEqual(
+      (await from.ok("/library/policies")).policies,
+    );
+    expect((await to.ok("/library/shares")).shares).toEqual([]);
+    expect((await to.ok("/library/resolve?ref=@Summer/hero")).asset.id).toBe(kept);
+  });
+
+  it("brings back a file that was deleted for good, if somebody has a copy", async () => {
+    const from = await backupServer();
+    await from.a.seed("11111111-2222-4333-8444-555555555555", "fox.png");
+    await from.a.scan();
+    const [{ id }] = (await from.ok("/library/assets")).assets;
+    const { recovery_key: recoveryKey } = await from.ok("/library/recovery-key", post());
+    const backup = await from.ok("/library/backups", post());
+    const link = (await from.ok(`/library/assets/${id}/download`)).url;
+    const copy = await (await from.s3.fetch(link)).arrayBuffer();
+    const purger = await from.a.key(["account", "library:read", "library:write", "library:purge"]);
+    await from.ok("/library/trash", post({ ids: [id] }));
+    const wanted = { ids: [id], skip_wait: true };
+    const { plan } = (await from.call("/library/purge", post(wanted), purger)).body;
+    const purged = await from.call("/library/purge", post({ ...wanted, plan }), purger);
+    expect(purged.body.purged).toBe(1);
+
+    const restore = await from.ok(
+      "/library/restores",
+      post({ backup_id: backup.id, recovery_key: recoveryKey }),
+    );
+    await from.settle(from.a.userId);
+    const path = `/library/restores/${restore.id}`;
+    expect(await from.ok(path)).toMatchObject({ state: "partial", files: { missing: 1 } });
+    const [missing] = (await from.ok(`${path}/missing`)).files;
+    const { url, headers } = missing.send;
+    await from.s3.fetch(url, { method: "PUT", headers, body: copy });
+    await from.ok(`${path}/check`, { method: "POST" });
+    await from.settle(from.a.userId);
+    expect((await from.ok(path)).state).toBe("complete");
+    expect((await from.ok(`/library/assets/${id}`)).status).toBe("ready");
+  });
+
   it("can run again, and never undoes what happened since", async () => {
     const { from, backup, recoveryKey, hero, second, picks } = await filled();
     const to = await backupServer({ settings: ELSEWHERE });

@@ -144,6 +144,46 @@ describe("media library on workerd", () => {
     expect(await call("library", "gh-2", "get", found.id)).toBeNull();
   });
 
+  it("keeps, opens and ends public links with the same queries", async () => {
+    const { assets } = await call("library", "gh-1", "list");
+    const col = (await call("library", "gh-1", "createCollection", "Set", null)).collection;
+    const changes = { addToCollections: [col.id] };
+    await call(
+      "library",
+      "gh-1",
+      "editAssets",
+      assets.map(({ id }: { id: string }) => id),
+      changes,
+    );
+    const make = (tokenHash: string, pinned: boolean) =>
+      call("library", "gh-1", "createShare", {
+        tokenHash,
+        target: { collectionId: col.id },
+        title: "Set",
+        pinned,
+        password: null,
+        lifetime: 60_000,
+      });
+    const { share } = await make("a".repeat(64), true);
+    expect(share).toMatchObject({ files: 2, state: "active" });
+    await make("b".repeat(64), false);
+    for (const hash of ["a".repeat(64), "b".repeat(64)]) {
+      const page = await call("library", "gh-1", "sharedPage", hash, null, 1);
+      expect(page).toMatchObject({ state: "open", more: false });
+      expect(page.files).toHaveLength(2);
+      const { item, asset } = page.files[1];
+      expect(await call("library", "gh-1", "sharedItem", hash, null, item)).toMatchObject({
+        file: { asset: { id: asset.id } },
+      });
+    }
+    await call("library", "gh-1", "revokeShare", share.id);
+    const revoked = await call("library", "gh-1", "sharedPage", "a".repeat(64), null, 1);
+    expect(revoked).toEqual({ state: "gone" });
+    await call("library", "gh-1", "removeCollection", col.id);
+    const ended = await call("library", "gh-1", "sharedPage", "b".repeat(64), null, 1);
+    expect(ended).toEqual({ state: "gone" });
+  });
+
   it("keeps its files after a restart, and a scan for older ones adds only those", async () => {
     await worker.stop();
     worker = await start();
@@ -161,20 +201,50 @@ describe("media library on workerd", () => {
     });
   }, 60_000);
 
+  it("moves files to the trash, restores and deletes them with the same queries", async () => {
+    const library = (method: string, ...args: unknown[]) =>
+      call("library", "gh-1", method, ...args);
+    const { assets } = await library("list");
+    const ids = assets.map(({ id }: { id: string }) => id);
+    const active = { assetIds: [], traceIds: [] };
+    expect((await library("trashAssets", ids.slice(0, 1), false))[0]).toMatchObject({
+      problem: null,
+      references: { shares: [], running: false, versions: 1 },
+    });
+    expect((await library("trash", null, 10)).files).toHaveLength(1);
+    expect((await library("restoreAssets", ids.slice(0, 1)))[0].asset.id).toBe(ids[0]);
+    await library("setPolicy", "default", { draftDays: 1 });
+    expect(await library("policies")).toMatchObject([{ scope: "default", draftDays: 1 }]);
+    const bindingId = (await call("binding")).id;
+    const preview = await library("cleanup", { scope: null, bindingId, active, plan: null });
+    expect(preview).toMatchObject({ plan: null, files: [] });
+    expect(await library("duplicates", 1)).toMatchObject({ groups: [], more: false });
+    await library("startCheck", await call("binding"));
+    await until(async () => (await library("check")).run.state === "done", "the check");
+    expect(await library("check")).toMatchObject({ run: { existing: 3, missing: 0 }, total: 0 });
+
+    await library("trashAssets", ids.slice(0, 1), false);
+    const request = { ids: ids.slice(0, 1), skipWait: true, active };
+    const { plan } = await library("purge", { ...request, plan: null });
+    const done = await library("purge", { ...request, plan });
+    expect(done.files).toMatchObject([{ id: ids[0], state: "purged" }]);
+    expect((await library("stats")).assets).toBe(2);
+  }, 60_000);
+
   it("backs up, and restores into another account with the alarm looking up the files", async () => {
     const { recovery_key: key } = await call("backups", "gh-1", "setRecoveryKey");
     const backup = await call("backups", "gh-1", "create");
-    expect(backup).toMatchObject({ files: 3, counts: { assets: 3 } });
+    expect(backup).toMatchObject({ files: 2, counts: { assets: 2 } });
     await call("connect", "gh-2");
     const input = { backup_id: backup.id, path: backup.folder, recovery_key: key };
     const { id } = await call("backups", "gh-2", "restore", input);
     const restored = () => call("backups", "gh-2", "restored", id);
     await until(async () => (await restored()).state !== "checking", "the files");
-    expect(await restored()).toMatchObject({ state: "complete", files: { total: 3, missing: 0 } });
+    expect(await restored()).toMatchObject({ state: "complete", files: { total: 2, missing: 0 } });
     const ids = async (user: string) =>
       (await call("library", user, "list")).assets.map((a: { id: string }) => a.id);
     expect(await ids("gh-2")).toEqual(await ids("gh-1"));
     const again = await call("backups", "gh-2", "restore", input);
-    expect(again.report.tables.assets).toMatchObject({ added: 0, unchanged: 3 });
+    expect(again.report.tables.assets).toMatchObject({ added: 0, unchanged: 2 });
   }, 30_000);
 });

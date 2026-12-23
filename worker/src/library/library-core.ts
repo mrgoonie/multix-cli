@@ -18,6 +18,7 @@ import type {
   StagedSnapshot,
 } from "./backup-types.js";
 import { CaptureQueue } from "./capture-queue.js";
+import { Cleaner } from "./cleaner.js";
 import { type CollectionResult, CollectionStore, savedFilter } from "./collection-store.js";
 import { CostStore } from "./cost-store.js";
 import type {
@@ -29,6 +30,8 @@ import type {
   StoredRuns,
   UnusedFiles,
 } from "./cost-types.js";
+import { findDuplicates } from "./duplicate-finder.js";
+import { ReferenceFinder } from "./file-references.js";
 import { type FolderResult, FolderStore } from "./folder-store.js";
 import { LibraryError } from "./library-errors.js";
 import { LibraryIndex } from "./library-index.js";
@@ -67,9 +70,33 @@ import type {
   RunRegistration,
 } from "./lineage-types.js";
 import { NONE } from "./organise-input.js";
+import { PolicyStore } from "./policy-store.js";
 import type { ProjectResult } from "./project-store.js";
+import { Purger } from "./purger.js";
 import { RestoreStore } from "./restore-store.js";
+import { ShareStore } from "./share-store.js";
+import type {
+  PasswordCheck,
+  Share,
+  ShareRequest,
+  ShareResult,
+  SharedItem,
+  SharedPage,
+} from "./share-types.js";
 import { SnapshotStore } from "./snapshot-store.js";
+import { accountName } from "./storage-binding.js";
+import { TrashStore } from "./trash-store.js";
+import type {
+  CleanupRequest,
+  CleanupResult,
+  DuplicatePage,
+  Policy,
+  PurgeRequest,
+  PurgeResult,
+  RestoreResult,
+  TrashPage,
+  TrashResult,
+} from "./trash-types.js";
 import { UploadStore } from "./upload-store.js";
 
 export interface LibraryCoreOptions {
@@ -177,6 +204,32 @@ export interface LibraryApi {
     after?: { assetId: string; version: number },
   ): RestoredFile[];
   recheckRestore(id: string): Restore | null;
+  shares(): Share[];
+  createShare(request: ShareRequest): ShareResult;
+  revokeShare(id: string): ShareResult;
+  /** For visitors of a public link, by the hash of its secret; see ShareStore. */
+  sharedPage(tokenHash: string, unlocked: string | null, page: number): SharedPage;
+  sharedItem(tokenHash: string, unlocked: string | null, item: string): SharedItem;
+  unlockShare(tokenHash: string, password: string): Promise<PasswordCheck>;
+  /** One result per id; `dryRun`: only what has to do with each file. */
+  trashAssets(ids: string[], dryRun: boolean): TrashResult[];
+  restoreAssets(ids: string[]): RestoreResult[];
+  trash(cursor: string | null, limit: number): TrashPage;
+  duplicates(page: number): DuplicatePage;
+  policies(): Policy[];
+  /** `change` null: the scope has no rules of its own any more. */
+  setPolicy(
+    scope: string,
+    change: { trashDays?: number; draftDays?: number | null } | null,
+  ): { policy: Policy } | { problem: "project_not_found" };
+  /** Preview or carry out moving drafts to the trash; see Cleaner. */
+  cleanup(request: CleanupRequest): Promise<CleanupResult>;
+  /** Preview or carry out deleting files of the trash for good; see Purger. */
+  purge(request: PurgeRequest): Promise<PurgeResult>;
+  /** Start looking for files the bucket no longer has, or continue. */
+  startCheck(binding: StorageBinding): Promise<Backfill>;
+  /** The last check, and the files that are missing as far as is known. */
+  check(): { run: Backfill | null; total: number; files: Asset[] };
   stats(): LibraryStats;
 }
 
@@ -214,6 +267,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   });
   const captures = new CaptureQueue(sql, now);
   const backfills = new BackfillStore(sql, now);
+  const checks = new BackfillStore(sql, now, "check");
   const lineage = new LineageStore(index);
   const costs = new CostStore(sql, now);
   const uploads = new UploadStore(sql, now, index, lineage);
@@ -224,11 +278,33 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     index,
     captures,
     backfills,
+    checks,
     uploads,
     lineage,
     restores,
     storage: () => options.storage(userId),
     jobPrefix: (settings, jobId) => options.jobPrefix(userId, settings, jobId),
+  });
+
+  /** What finds the files of a collection, together with `more`; null when it does not exist. */
+  const filtersOf = (id: string, more: AssetFilter = {}): AssetFilter[] | null => {
+    const collection = collections.get(id);
+    if (!collection) return null;
+    return collection.filter
+      ? [{ ...more, collectionId: undefined }, savedFilter(collection.filter)]
+      : [{ ...more, collectionId: id }];
+  };
+  const shares = new ShareStore(index, filtersOf);
+  const policies = new PolicyStore(index);
+  const references = new ReferenceFinder(index, shares);
+  const trash = new TrashStore(index, policies, references);
+  const cleaner = new Cleaner(index, policies, references, trash);
+  const purger = new Purger({
+    index,
+    trash,
+    references,
+    storage: () => options.storage(userId),
+    accountName: () => accountName(userId),
   });
 
   /** Whether the places an edit puts files in are there. */
@@ -262,11 +338,8 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     list(filter, cursor, limit) {
       const collectionId = filter?.collectionId;
       if (collectionId === undefined) return index.list(filter, cursor, limit);
-      const collection = collections.get(collectionId);
-      if (!collection) return null;
-      const filters = collection.filter
-        ? [{ ...filter, collectionId: undefined }, savedFilter(collection.filter)]
-        : filter;
+      const filters = filtersOf(collectionId, filter);
+      if (!filters) return null;
       return index.list(filters, cursor, limit);
     },
     get: (id) => index.get(id),
@@ -282,12 +355,20 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     projects: () => projects.list(),
     createProject: (name) => projects.create(name),
     renameProject: (id, name) => projects.rename(id, name),
-    removeProject: (id) => projects.remove(id),
+    removeProject: (id) =>
+      sql.transaction(() => {
+        policies.remove(id);
+        return projects.remove(id);
+      }),
     collections: () => collections.list(),
     collection: (id) => collections.details(id, (filter) => index.count(filter)),
     createCollection: (name, filter) => collections.create(name, filter),
     updateCollection: (id, change) => collections.update(id, change),
-    removeCollection: (id) => collections.remove(id),
+    removeCollection: (id) =>
+      sql.transaction(() => {
+        shares.revokeCollection(id);
+        return collections.remove(id);
+      }),
     beginUpload(binding, request) {
       index.saveBinding(binding);
       const begun = uploads.begin(request);
@@ -344,6 +425,25 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     restores: () => restores.list(),
     restoreFiles: (id, states, limit, after) => restores.files(id, states, limit, after),
     recheckRestore: (id) => restores.recheck(id),
+    shares: () => shares.list(),
+    createShare: (request) => shares.create(request),
+    revokeShare: (id) => shares.revoke(id),
+    sharedPage: (hash, unlocked, page) => shares.page(hash, unlocked, page),
+    sharedItem: (hash, unlocked, item) => shares.item(hash, unlocked, item),
+    unlockShare: (hash, password) => shares.checkPassword(hash, password),
+    trashAssets: (ids, dryRun) => trash.add(ids, dryRun),
+    restoreAssets: (ids) => trash.restore(ids),
+    trash: (cursor, limit) => trash.list(cursor, limit),
+    duplicates: (page) => findDuplicates(index, page),
+    policies: () => policies.list(),
+    setPolicy: (scope, change) => policies.set(scope, change),
+    cleanup: (request) => cleaner.run(request),
+    purge: (request) => purger.run(request),
+    async startCheck(binding) {
+      const folders = index.foldersOf(binding.id, await accountName(userId));
+      return checks.start(binding.id, folders, false);
+    },
+    check: () => ({ run: checks.latest(), ...trash.missing() }),
     stats() {
       const bySource = index.countBySource();
       const pending = captures.pending();
@@ -360,6 +460,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
         backfill: backfills.latest(),
         recoveryKey: snapshots.recoveryKey() !== null,
         lastBackup: snapshots.lastBackup(),
+        trash: trash.totals(),
       };
     },
   };
@@ -368,8 +469,9 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     api,
     index,
     nextDue() {
-      const queues = [captures, uploads, backfills, restores];
-      const times = queues.map((queue) => queue.nextDue()).filter((t) => t !== null);
+      const times = [captures, uploads, backfills, checks, restores]
+        .map((queue) => queue.nextDue())
+        .filter((t) => t !== null);
       return times.length > 0 ? Math.min(...times) : null;
     },
     reconcile: () => reconciler.run(),

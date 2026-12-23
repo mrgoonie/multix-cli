@@ -597,7 +597,7 @@ lượng từ bridge đó trong chain `INPUT`.
 
 Mọi thứ trừ secret đều nằm trong `/data`: `multix.sqlite` cùng các file
 `multix.sqlite-wal` và `multix.sqlite-shm` khi server đang chạy, mỗi tài khoản
-một file SQLite trong `/data/accounts` (sử dụng, ngân sách và hoạt động), và bản
+một file SQLite trong `/data/accounts` (sử dụng, ngân sách, hoạt động và thư viện media), và bản
 ghi job trong `/data/jobs`.
 
 - **Offline:** dừng server (hoặc scale về 0), sao chép toàn bộ thư mục `/data`,
@@ -613,6 +613,9 @@ Sao lưu `SECRETS_ENCRYPTION_KEY` cùng với dữ liệu: thiếu nó, provider
 lưu trong database được khôi phục sẽ không đọc được. Để khôi phục, dừng
 server, thay nội dung của `/data`, rồi khởi động lại.
 
+Để chỉ chuyển thư viện media của một tài khoản, hoặc khôi phục nó trên server khác với bucket
+khác, hãy dùng [bản sao lưu thư viện](/vi/guides/library-backups/).
+
 ## PostgreSQL (ghi chú thiết kế, chưa triển khai)
 
 Server chỉ hỗ trợ SQLite. Adapter PostgreSQL chưa được triển khai. Nó sẽ không
@@ -626,3 +629,4 @@ cho phép chạy nhiều hơn một replica: rate limiter nằm trong bộ nhớ
 instance Durable Object cùng alarm của nó chạy bên trong một tiến trình, nên
 nhiều replica còn cần rate limit dùng chung và một chủ sở hữu duy nhất cho mỗi
 object.
+| Đường dẫn | Chuyển mọi đường dẫn tới server. Người xem phải mở được `/share/*` ([liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai)) mà không bị lớp đăng nhập nào chặn phía trước; các địa chỉ này là bí mật, nên đừng để proxy ghi chúng vào access log. |

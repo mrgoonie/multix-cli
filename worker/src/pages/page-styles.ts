@@ -103,9 +103,12 @@ const FOCUS = `
 .focus{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:var(--mx-space-4)}
 .focus-top{width:100%;max-width:560px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--mx-space-3);padding:var(--mx-space-3) 0 var(--mx-space-6)}
 .focus main{width:100%;max-width:560px}
+.focus.wide :is(.focus-top,main){max-width:1040px}
 .panel{background:var(--mx-surface);border:1px solid var(--mx-line);border-radius:var(--mx-radius-xl);padding:clamp(var(--mx-space-5),5vw,var(--mx-space-6));box-shadow:var(--mx-shadow-lg)}
 .panel h1{font-size:var(--mx-text-2xl);margin-bottom:var(--mx-space-4)}
 .panel .actions{margin-top:var(--mx-space-5)}
+.choice{display:flex;gap:var(--mx-space-3);align-items:flex-start;margin-bottom:var(--mx-space-4)}
+.choice input{flex:none;width:18px;height:18px;margin:3px 0 0}
 `;
 
 const DASHBOARD = `

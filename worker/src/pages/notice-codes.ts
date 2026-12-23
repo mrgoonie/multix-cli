@@ -70,7 +70,7 @@ const NOTICE_CODES = [
   "recovery-key-saved",
   "backup-created",
   "backup-deleted",
-  "library-restored",
+  "backup-restored",
   "restore-checking",
   "library-not-reused",
   "folder-saved",
@@ -79,6 +79,12 @@ const NOTICE_CODES = [
   "project-deleted",
   "collection-saved",
   "collection-deleted",
+  "share-revoked",
+  "library-trashed",
+  "library-restored",
+  "library-purged",
+  "library-policy-saved",
+  "library-checking",
   ...WARNINGS,
 ] as const;
 

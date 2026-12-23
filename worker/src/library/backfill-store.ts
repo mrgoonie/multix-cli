@@ -1,12 +1,14 @@
 /**
- * Progress of the scan that adds files stored before the library existed. One
- * scan runs at a time; its position is the last key seen, so it continues
- * after an error, a restart or a pause where it stopped.
+ * Progress of a scan of the bucket: the one that adds files stored before the
+ * library existed, or the one that looks for files the bucket lost. One scan
+ * of each kind runs at a time; its position is the last key seen, so it
+ * continues after an error, a restart or a pause where it stopped.
  */
 
 import type { SqlPort, SqlRow } from "../usage/sql-port.js";
 import { retryDelay } from "./capture-queue.js";
 import type { Backfill, BackfillConflict, BackfillState } from "./library-types.js";
+import { newId } from "./names.js";
 
 const MAX_CONFLICT_SAMPLES = 50;
 /** A scan that keeps failing pauses after this many tries in a row, until it is resumed. */
@@ -25,6 +27,7 @@ interface BackfillRow extends SqlRow {
   added: number;
   existing: number;
   excluded: number;
+  missing: number;
   conflicts: number;
   conflicts_json: string;
   attempts: number;
@@ -39,6 +42,7 @@ export interface BackfillPage {
   added: number;
   existing: number;
   excluded: number;
+  missing?: number;
   conflicts: BackfillConflict[];
   /** Null when the current directory is finished. */
   lastKey: string | null;
@@ -53,15 +57,20 @@ export interface BackfillStep {
   lastKey: string | null;
 }
 
+export type ScanKind = "backfill" | "check";
+const ID_PREFIX: Record<ScanKind, string> = { backfill: "bf", check: "chk" };
+
 export class BackfillStore {
   constructor(
     private readonly sql: SqlPort,
     private readonly now: () => number,
+    private readonly kind: ScanKind = "backfill",
   ) {}
 
   private latestRow(): BackfillRow | undefined {
     return this.sql.exec<BackfillRow>(
-      "SELECT * FROM backfills ORDER BY started_at DESC, rowid DESC LIMIT 1",
+      "SELECT * FROM backfills WHERE kind = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
+      this.kind,
     )[0];
   }
 
@@ -78,6 +87,7 @@ export class BackfillStore {
       added: row.added,
       existing: row.existing,
       excluded: row.excluded,
+      missing: row.missing,
       conflicts: row.conflicts,
       conflictSamples: JSON.parse(row.conflicts_json) as BackfillConflict[],
       error: row.error,
@@ -106,13 +116,15 @@ export class BackfillStore {
     } else {
       this.sql.transaction(() => {
         this.sql.exec(
-          "UPDATE backfills SET state = 'paused', due_at = NULL, error = 'replaced', updated_at = ? WHERE state = 'running'",
+          "UPDATE backfills SET state = 'paused', due_at = NULL, error = 'replaced', updated_at = ? WHERE state = 'running' AND kind = ?",
           at,
+          this.kind,
         );
         this.sql.exec(
-          `INSERT INTO backfills (id, binding_id, dry_run, state, prefixes_json, due_at, started_at, updated_at)
-           VALUES (?, ?, ?, 'running', ?, ?, ?, ?)`,
-          `bf_${crypto.randomUUID().replace(/-/g, "")}`,
+          `INSERT INTO backfills (id, kind, binding_id, dry_run, state, prefixes_json, due_at, started_at, updated_at)
+           VALUES (?, ?, ?, ?, 'running', ?, ?, ?, ?)`,
+          newId(ID_PREFIX[this.kind]),
+          this.kind,
           bindingId,
           dryRun ? 1 : 0,
           JSON.stringify(prefixes),
@@ -121,7 +133,9 @@ export class BackfillStore {
           at,
         );
         this.sql.exec(
-          "DELETE FROM backfills WHERE rowid NOT IN (SELECT rowid FROM backfills ORDER BY started_at DESC, rowid DESC LIMIT ?)",
+          `DELETE FROM backfills WHERE kind = ?1 AND rowid NOT IN
+             (SELECT rowid FROM backfills WHERE kind = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2)`,
+          this.kind,
           KEPT_RUNS,
         );
       });
@@ -155,13 +169,14 @@ export class BackfillStore {
     const done = nextIndex >= (JSON.parse(row.prefixes_json) as string[]).length;
     this.sql.exec(
       `UPDATE backfills SET scanned = scanned + ?, added = added + ?, existing = existing + ?,
-         excluded = excluded + ?, conflicts = conflicts + ?, conflicts_json = ?, last_key = ?,
+         excluded = excluded + ?, missing = missing + ?, conflicts = conflicts + ?, conflicts_json = ?, last_key = ?,
          prefix_index = ?, attempts = 0, error = NULL, state = ?, due_at = ?, updated_at = ?
        WHERE id = ?`,
       page.scanned,
       page.added,
       page.existing,
       page.excluded,
+      page.missing ?? 0,
       page.conflicts.length,
       JSON.stringify(samples),
       page.lastKey,

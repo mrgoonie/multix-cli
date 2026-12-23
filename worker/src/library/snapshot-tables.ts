@@ -9,7 +9,7 @@
  * Oldest schema whose backups can be restored. Columns added since then are
  * left at their default; raise this when a migration rewrites rows instead.
  */
-export const OLDEST_BACKUP_SCHEMA = 8;
+export const OLDEST_BACKUP_SCHEMA = 10;
 
 /** Tables a backup leaves out, and why. */
 export const NOT_IN_BACKUPS: Record<string, string> = {
@@ -18,6 +18,9 @@ export const NOT_IN_BACKUPS: Record<string, string> = {
   skipped_files: "outputs of this server's jobs that never reached the bucket",
   backfills: "scans of this server",
   uploads: "tickets of uploads under way",
+  shares: "public links: a backup never opens a file to anybody",
+  share_items: "public links",
+  purged_objects: "what was deleted for good from this server's bucket",
   backup_parts: "backups and restores under way",
   restores: "restores on this server",
   restore_files: "restores on this server",
@@ -71,6 +74,7 @@ export const SNAPSHOT_TABLES: Record<string, SnapshotTable> = {
       "indexed_at",
       "updated_at",
       "trashed_at",
+      "trash_reason",
       "original_name",
       "favorite",
       "rating",
@@ -150,6 +154,10 @@ export const SNAPSHOT_TABLES: Record<string, SnapshotTable> = {
       "url",
     ],
     project: "t.run_id IN r",
+  },
+  library_policies: {
+    columns: ["scope", "trash_days", "draft_days", "updated_at"],
+    project: "t.scope IN p",
   },
   storage_rates: {
     columns: ["binding_id", "usd_per_gb_month", "set_at"],

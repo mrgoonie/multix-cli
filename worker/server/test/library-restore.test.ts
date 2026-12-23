@@ -6,6 +6,7 @@
  * are in memory.
  */
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -178,6 +179,17 @@ it("moves a library to a clean server with another S3 service", { timeout: 90_00
   });
   const repeated = await cli(old, "backups", "download", backup.id, "--output", folder, "--files");
   expect(repeated.out.media).toMatchObject({ copied: 0, already_there: 4 });
+  // The script of the guide reads it without multix.
+  const guide = join(import.meta.dirname, "../../../docs-site/src/content/docs/guides");
+  const page = readFileSync(join(guide, "library-backups.md"), "utf8");
+  const script = join(dir, "read-backup.mjs");
+  writeFileSync(script, /```js title="read-backup\.mjs"\n(.*?)```/s.exec(page)?.[1] ?? "");
+  const text = execFileSync(process.execPath, [script, folder, keyFile], { encoding: "utf8" });
+  const parts: Json[] = text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(parts.find(({ table }) => table === "assets").rows).toHaveLength(before.files.length);
   // The first server and its bucket are lost.
   await old.stop();
   old.bucket.objects.clear();

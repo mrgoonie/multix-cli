@@ -132,7 +132,12 @@ export async function registerClient(browser: Browser, name = "Test Client"): Pr
 }
 
 /** Walk the full browser flow and return an access token for `clientId`. */
-export async function authorizeAndGetToken(browser: Browser, clientId: string): Promise<string> {
+/** `choices`: boxes ticked on the consent page. */
+export async function authorizeAndGetToken(
+  browser: Browser,
+  clientId: string,
+  choices: Record<string, string> = {},
+): Promise<string> {
   const { verifier, challenge } = await pkce();
   const query = new URLSearchParams({
     response_type: "code",
@@ -153,7 +158,11 @@ export async function authorizeAndGetToken(browser: Browser, clientId: string): 
   if (response.status !== 200)
     throw new Error(`consent page: ${response.status} ${await response.text()}`);
   const handle = hiddenField(await response.text(), "handle");
-  const approved = await browser.post(authorizePath, { handle, decision: "approve" });
+  const approved = await browser.post(authorizePath, {
+    ...choices,
+    handle,
+    decision: "approve",
+  });
   const location = new URL(approved.headers.get("location") ?? "");
   const code = location.searchParams.get("code");
   if (approved.status !== 302 || !code) throw new Error(`approve: ${approved.status} ${location}`);

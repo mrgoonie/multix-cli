@@ -421,5 +421,18 @@ describe("unused files", () => {
       unused: { files: 0 },
       notKnown: { disconnected: 1 },
     });
+    // A working public link is a use, whoever opens it.
+    const link = library.createShare({
+      tokenHash: "a".repeat(64),
+      target: { assetId: idle as string, version: 1 },
+      title: "Idle",
+      pinned: true,
+      password: null,
+      lifetime: null,
+    });
+    expect(look(30)).toMatchObject({ unused: { files: 0 }, inUse: 3 });
+    if (!("share" in link)) throw new Error("no link was made");
+    library.revokeShare(link.share.id);
+    expect(look(30)).toMatchObject({ unused: { files: 1 }, inUse: 2 });
   });
 });

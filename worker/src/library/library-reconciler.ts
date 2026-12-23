@@ -43,6 +43,8 @@ export interface ReconcilerDeps {
   index: LibraryIndex;
   captures: CaptureQueue;
   backfills: BackfillStore;
+  /** Checks for files that the bucket no longer has. */
+  checks: BackfillStore;
   uploads: UploadStore;
   lineage: LineageStore;
   restores: RestoreStore;
@@ -62,16 +64,21 @@ function errorText(error: unknown): string {
 export class LibraryReconciler {
   constructor(private readonly deps: ReconcilerDeps) {}
 
-  /** Run what is due now: finished jobs, abandoned uploads, a page of a backfill, files of a restore. */
+  /**
+   * Run what is due now: finished jobs first, then abandoned uploads, then one
+   * page of each scan and some files of a restore.
+   */
   async run(): Promise<void> {
-    const { captures, uploads, backfills, restores } = this.deps;
+    const { captures, uploads, backfills, checks, restores } = this.deps;
     captures.prune();
     uploads.prune();
     const jobs = captures.due(JOBS_PER_RUN);
     const abandoned = uploads.due(UPLOADS_PER_RUN);
     const step = backfills.due();
+    const check = checks.due();
     const restore = restores.due();
-    if (jobs.length === 0 && abandoned.length === 0 && !step && !restore) return;
+    const nothing = !step && !check && !restore;
+    if (jobs.length === 0 && abandoned.length === 0 && nothing) return;
     let storage: ConnectedStorage | null;
     try {
       storage = await this.deps.storage();
@@ -80,12 +87,14 @@ export class LibraryReconciler {
       for (const job of jobs) captures.retry(job.jobId, SETTINGS_UNREADABLE);
       for (const upload of abandoned) uploads.retry(upload.id);
       if (step) backfills.fail(step.id, SETTINGS_UNREADABLE);
+      if (check) checks.fail(check.id, SETTINGS_UNREADABLE);
       if (restore) restores.retry(restore.id, SETTINGS_UNREADABLE);
       return;
     }
     for (const job of jobs) await this.scanJob(job, storage);
     for (const upload of abandoned) await this.settleUpload(upload, storage);
     if (step) await this.backfillPage(storage);
+    if (check) await this.checkPage(storage);
     if (restore) await checkRestoredFiles(restores, storage);
   }
 
@@ -153,6 +162,7 @@ export class LibraryReconciler {
         const name = object.key.slice(prefix.length + 1);
         if (name === "" || name.includes("/")) continue;
         found.add(name);
+        if (index.isPurged(binding.id, object.key)) continue;
         captures.clearSkipped(job.jobId, name);
         const record = {
           ...outputRecord(binding.id, object, job.jobId, name, index.now()),
@@ -199,7 +209,7 @@ export class LibraryReconciler {
         if (!step.dryRun) index.saveBinding(storage.binding);
         for (const object of page.objects) {
           const output = parseOutputKey(folder, object.key);
-          if (!output) {
+          if (!output || index.isPurged(storage.binding.id, object.key)) {
             counts.excluded++;
             continue;
           }
@@ -222,7 +232,65 @@ export class LibraryReconciler {
       backfills.fail(step.id, errorText(error));
     }
   }
+
+  /**
+   * Compare one page of the bucket with the files that should be in it. Only
+   * marks change: a file whose object is gone is `missing`, and is not any
+   * more when the object is back. A listing that fails says nothing.
+   */
+  private async checkPage(storage: ConnectedStorage | null): Promise<void> {
+    const { index, checks } = this.deps;
+    const step = checks.due();
+    if (!step) return;
+    if (!storage || storage.binding.id !== step.bindingId) {
+      return checks.fail(step.id, "storage_disconnected", true);
+    }
+    const { binding, client } = storage;
+    if (step.prefix === undefined) return checks.advance(step.id, { ...NOTHING_FOUND });
+    const prefix = `${step.prefix}/`;
+    const asked = index.now();
+    try {
+      const page = await client.listObjects(binding.bucket, prefix, {
+        startAfter: step.lastKey ?? undefined,
+      });
+      const lastKey = page.truncated ? (page.objects.at(-1)?.key ?? null) : null;
+      index.sql.transaction(() => {
+        const stored = new Map(page.objects.map((object) => [object.key, object.bytes]));
+        const counts = { ...NOTHING_FOUND, scanned: stored.size, excluded: stored.size };
+        const conflicts: BackfillConflict[] = [];
+        for (const file of index.filesBetween(binding.id, prefix, step.lastKey, lastKey)) {
+          const bytes = stored.get(file.key);
+          if (bytes === undefined) {
+            // Added while the bucket was being listed, so it may well be there.
+            if (file.touched >= asked) continue;
+            index.markMissing(file.id, true, file.version);
+            counts.missing++;
+            continue;
+          }
+          counts.excluded--;
+          if (file.missing) {
+            index.markMissing(file.id, false, file.version);
+            counts.added++;
+          } else counts.existing++;
+          if (bytes !== file.bytes) conflicts.push({ key: file.key, reason: "size_changed" });
+        }
+        checks.advance(step.id, { ...counts, conflicts, lastKey });
+      });
+    } catch (error) {
+      checks.fail(step.id, errorText(error));
+    }
+  }
 }
+
+const NOTHING_FOUND = {
+  scanned: 0,
+  added: 0,
+  existing: 0,
+  excluded: 0,
+  missing: 0,
+  conflicts: [],
+  lastKey: null,
+};
 
 /** A job output as the bucket shows it. The type follows from the name, as it did when it was stored. */
 function outputRecord(

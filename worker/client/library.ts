@@ -402,6 +402,8 @@ function start(root: HTMLElement): void {
   root.addEventListener("submit", async (event) => {
     const element = event.target;
     if (!(element instanceof HTMLFormElement) || !element.matches("[data-edit]")) return;
+    // A button that goes to another page.
+    if (event.submitter?.hasAttribute("formaction")) return;
     event.preventDefault();
     const form = new FormData(element, event.submitter);
     const quick = String(form.get("quick") ?? "").split(":")[0];

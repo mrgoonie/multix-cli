@@ -333,8 +333,10 @@ export interface Backfill {
   added: number;
   /** Objects already in the library. */
   existing: number;
-  /** Keys under the prefix that are not job outputs. */
+  /** Keys under the prefix that are not job outputs, or were deleted for good. */
   excluded: number;
+  /** Files of the library that are not in the bucket; only a check looks for them. */
+  missing: number;
   conflicts: number;
   /** The first conflicts, at most 50. */
   conflictSamples: BackfillConflict[];
@@ -413,4 +415,5 @@ export interface LibraryStats {
   /** Whether backups can be made. */
   recoveryKey: boolean;
   lastBackup: LastBackup | null;
+  trash: { files: number; bytes: number };
 }
