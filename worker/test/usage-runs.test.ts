@@ -233,23 +233,20 @@ describe("catalogue usage of jobs", () => {
           ...(actual_usd === null ? {} : { actual_usd, actual_source: "provider_reported" }),
         },
       });
-    const read = (operation_id: string, over: Partial<Run> = {}) =>
-      synced(
-        entry({
-          ts: new Date(T0 - 1000 + seq).toISOString(),
-          command: "fal status",
-          model_resolved: null,
-          ...(operation_id ? { cost: receipt(operation_id, { role: "observation" }) } : {}),
-          ...over,
-        }),
-      );
+    const read = (over: Partial<Run>) =>
+      entry({
+        ts: new Date(T0 - 1000 + seq).toISOString(),
+        command: "fal status",
+        model_resolved: null,
+        ...over,
+      });
     const claiming = (operation_id: string, actual_usd: number) =>
-      read("", { cost: receipt(operation_id, { role: "observation", actual_usd }) });
-    const cases: Array<[number | null, CliImportEntry[], number, number]> = [
+      read({ cost: receipt(operation_id, { role: "observation", actual_usd }) });
+    const cases: Array<[number | null, Run[], number, number]> = [
       [0.4, [claiming("fal:x", 0)], 0.4, 0],
       [0.4, [claiming("fal:x", 0.1)], 0.4, 0],
       // An entry without a receipt joins the operation by its job id.
-      [0.4, [read("", { usage: { cost_usd: 0 }, job: { id: "x", attempt: 1 } })], 0.4, 0],
+      [0.4, [read({ usage: { cost_usd: 0 }, job: { id: "x", attempt: 1 } })], 0.4, 0],
       [0.4, [claiming("fal:x", 0.9), claiming("fal:x", 0.5)], 0.9, 0],
       // $0 claimed by a machine does not prove that an uncertain job was free.
       [null, [claiming("fal:x", 0)], 0, 1],
@@ -258,16 +255,27 @@ describe("catalogue usage of jobs", () => {
     for (const [recorded, reads, known, uncertain] of cases) {
       const usage = new UsageService(memorySql(), now);
       job(usage, 1, { run: charge("fal:x", recorded) });
-      expect(usage.importCli(reads, undefined, "test")).toMatchObject({ value: { rejected: [] } });
+      expect(usage.importCli(reads.map(synced), undefined, "test")).toMatchObject({
+        value: { rejected: [] },
+      });
       const [row] = usage.catalogUsage("provider", {}).usage;
       expect(row).toMatchObject({ requests: 1 + reads.length, operations: 1 });
       expect(row?.cost).toMatchObject({ known_usd: known, uncertain_operations: uncertain });
-      // `multix catalog usage --remote` counts the same runs the same way.
+      // `multix catalog usage --remote` counts the same runs the same way, on any machine
+      // and on the one that made the reads, before and after it synced them.
       const page = usage.usageRuns({}, null);
       if (!page.ok) throw new Error("page failed");
-      expect(aggregateUsage(mergeRemoteRuns([], page.value.runs).entries, "provider")).toEqual([
-        row,
-      ]);
+      const { runs } = page.value;
+      const jobs = runs.filter((r) => !r.id.startsWith("h_"));
+      expect(jobs).toHaveLength(1);
+      for (const [local, remote] of [
+        [[], runs],
+        [reads, runs],
+        [reads.slice(0, 1), runs],
+        [reads, jobs],
+      ] as const) {
+        expect(aggregateUsage(mergeRemoteRuns(local, remote).entries, "provider")).toEqual([row]);
+      }
     }
   });
 

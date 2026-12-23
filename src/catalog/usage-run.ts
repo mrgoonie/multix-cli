@@ -216,28 +216,28 @@ export function toLedgerRun(r: UsageRun): LedgerRun {
   };
 }
 
-/** Synced from a machine's ledger, not recorded by the server itself. */
-const isSynced = (r: LedgerRun) => r.id.startsWith("h_");
+/** From a machine's ledger, here or synced, not recorded by the server itself. */
+const isMachineRun = (r: LedgerRun) => r.id.startsWith("h_");
 
 /**
- * A server's runs as ledger entries. A synced run is its machine's word, so for
- * an operation the server submitted itself, a synced status read may raise what
- * the server knows but never lower it; the usage ledger counts the same way.
+ * Ledger entries in which no machine lowers a cost a server recorded. A run
+ * from a machine's ledger is that machine's word, so for an operation the
+ * server submitted itself, a machine's status read may raise what the server
+ * knows but never lower it; the usage ledger counts the same way.
  */
-export function serverLedger(runs: readonly UsageRun[]): LedgerRun[] {
-  const entries = runs.map(toLedgerRun);
+function keepServerCosts(entries: readonly LedgerRun[]): LedgerRun[] {
   const operation = (e: LedgerRun, receipt: CostReceipt) => `${e.provider}|${receipt.operation_id}`;
   interface Known {
     charge: boolean;
     read: boolean;
     credits: boolean;
     usd: number;
-    /** The highest cost a synced read claims. */
+    /** The highest cost a machine's read claims. */
     claimed: number;
   }
   const own = new Map<string, Known>();
   for (const e of entries) {
-    const receipt = isSynced(e) ? undefined : receiptOf(e);
+    const receipt = isMachineRun(e) ? undefined : receiptOf(e);
     if (!receipt || isNoSpend(receipt)) continue;
     const key = operation(e, receipt);
     const op = own.get(key) ?? { charge: false, read: false, credits: false, usd: 0, claimed: 0 };
@@ -248,17 +248,17 @@ export function serverLedger(runs: readonly UsageRun[]): LedgerRun[] {
     if (receipt.provider_reported.credits !== null) op.credits = true;
     own.set(key, op);
   }
-  const syncedRead = (e: LedgerRun) => {
-    const receipt = isSynced(e) ? receiptOf(e) : undefined;
+  const machineRead = (e: LedgerRun) => {
+    const receipt = isMachineRun(e) ? receiptOf(e) : undefined;
     const op = receipt?.role === "observation" ? own.get(operation(e, receipt)) : undefined;
     return receipt && op ? { receipt, op, usd: receipt.actual_usd ?? 0 } : undefined;
   };
   for (const e of entries) {
-    const read = syncedRead(e);
+    const read = machineRead(e);
     if (read) read.op.claimed = Math.max(read.op.claimed, read.usd);
   }
   return entries.map((e) => {
-    const read = syncedRead(e);
+    const read = machineRead(e);
     if (!read) return e;
     const { receipt, op, usd } = read;
     const raises = !op.read && usd > 0 && (!op.charge || (usd >= op.usd && usd === op.claimed));
@@ -277,11 +277,15 @@ export function serverLedger(runs: readonly UsageRun[]): LedgerRun[] {
   });
 }
 
+/** A server's runs as ledger entries, counted as its usage ledger counts them. */
+export const serverLedger = (runs: readonly UsageRun[]): LedgerRun[] =>
+  keepServerCosts(runs.map(toLedgerRun));
+
 /**
  * Local ledger entries with the runs a server recorded. A run synced from this
  * ledger is the same run and is taken once, from here; other runs of the same
  * operation stay, and aggregateUsage counts that operation once by its
- * operation id.
+ * operation id. A local status read of a server job cannot lower its cost either.
  */
 export function mergeRemoteRuns(
   local: readonly LedgerRun[],
@@ -289,13 +293,15 @@ export function mergeRemoteRuns(
 ): { entries: LedgerRun[]; added: number; duplicates: number } {
   const seen = new Set(local.map((e) => e.id));
   const added: LedgerRun[] = [];
-  for (const run of serverLedger(remote)) {
+  for (const run of remote) {
     if (seen.has(run.id)) continue;
     seen.add(run.id);
-    added.push(run);
+    added.push(toLedgerRun(run));
   }
   return {
-    entries: [...local, ...added].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)),
+    entries: keepServerCosts([...local, ...added]).sort(
+      (a, b) => Date.parse(a.ts) - Date.parse(b.ts),
+    ),
     added: added.length,
     duplicates: remote.length - added.length,
   };
