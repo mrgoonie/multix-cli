@@ -479,7 +479,7 @@ export function registerVieneuTtsCommand(parent: Command): void {
     .option("--output <path>", "Copy the generated audio to this path")
     .option("-v, --verbose", "Verbose logging")
     .action(async (opts: VieneuTtsOptions) => {
-      const logger = createLogger({ verbose: opts.verbose ?? false });
+      const logger = createLogger({ verbose: opts.verbose ?? false, stderr: run.json });
       if (parseVieneuMode(opts.mode) === "local") {
         const local = await runVieneuLocalTts(planVieneuLocalTts(opts), {
           output: opts.output,

@@ -48,7 +48,7 @@ export function registerVieneuStatusCommand(parent: Command): void {
     .option("-v, --verbose", "Verbose logging")
     .action(async (opts: StatusOptions) => {
       if (parseVieneuMode(opts.mode) === "local") return runVieneuLocalStatus();
-      const logger = createLogger({ verbose: opts.verbose ?? false });
+      const logger = createLogger({ verbose: opts.verbose ?? false, stderr: run.json });
       const client = optionalVieneuClient();
       const engines = await getVieneuEngines(client);
       const balance = client.apiKey ? pick(await getVieneuBalance(client)) : null;

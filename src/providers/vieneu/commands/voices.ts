@@ -39,7 +39,7 @@ export function registerVieneuVoicesCommand(parent: Command): void {
     .option("--search <text>", "Match id, name or description (accents ignored)")
     .option("-v, --verbose", "Verbose logging")
     .action(async (opts: VoicesListOptions) => {
-      const logger = createLogger({ verbose: opts.verbose ?? false });
+      const logger = createLogger({ verbose: opts.verbose ?? false, stderr: run.json });
       if (parseVieneuMode(opts.mode) === "local") return listLocalVoices(opts, logger);
       const engine = parseVieneuEngine(opts.engine);
       const client = optionalVieneuClient();

@@ -16,7 +16,6 @@ import { type Logger, createLogger } from "../../../core/logger.js";
 import { localVieneuClient } from "../client.js";
 import { cloneVieneuLocalVoice, listVieneuLocalVoices } from "../local-client.js";
 import {
-  VIENEU_CLONE_LINK,
   VIENEU_LOCAL_CLIP_EXTENSIONS,
   VIENEU_LOCAL_CLIP_SECONDS,
   VIENEU_LOCAL_LABEL,
@@ -130,10 +129,10 @@ export function registerVieneuCloneCommand(voices: Command): void {
     .action(async (opts: CloneOptions) => {
       if (parseVieneuMode(opts.mode) !== "local") {
         throw new ValidationError(
-          `The hosted VieNeu Cloud API has no cloning route: create the voice at ${VIENEU_CLONE_LINK}, or pass --mode local to enroll it on your own server`,
+          "The hosted VieNeu Cloud API has no cloning route: create the voice on the Clone page of vieneu.io, or pass --mode local to enroll it on your own server",
         );
       }
-      const logger = createLogger({ verbose: opts.verbose ?? false });
+      const logger = createLogger({ verbose: opts.verbose ?? false, stderr: run.json });
       const name = checkLabel("--name", opts.name);
       const description = opts.description?.trim()
         ? checkLabel("--description", opts.description)
