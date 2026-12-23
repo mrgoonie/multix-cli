@@ -192,9 +192,7 @@ prints the typed inputs as JSON):
   exactly two `speakers` with distinct `speaker_id`s and voices from the list,
   and one or more `turns`, each naming one of them with non-empty `text`.
   `--voice` and a text are refused with a dialogue. A malformed dialogue is
-  refused before it is queued, so it costs nothing; fal currently rejects even
-  a well-formed one with HTTP 422 after queueing it
-  ([#310](https://github.com/mrgoonie/multix-cli/issues/310)).
+  refused before it is queued, so it costs nothing.
 
   ```bash
   multix fal tts --input '{"speakers":[{"speaker_id":"A","voice":"Kore"},{"speaker_id":"B","voice":"Puck"}],"turns":[{"speaker_id":"A","text":"Hi!"},{"speaker_id":"B","text":"Hello."}]}'
