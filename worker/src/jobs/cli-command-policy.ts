@@ -283,6 +283,7 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "openrouter generate": { caps: IMAGE_COUNT, priceOptions: ["image-size"] },
   "openrouter image-to-image": { fileOptions: { ref: "file" } },
   "openrouter image-to-video": {
+    fileOptions: { "ref-image": "file" },
     urlOptions: ["image-url", "last-frame-url"],
     caps: MODEL_VIDEO_CAPS,
   },
