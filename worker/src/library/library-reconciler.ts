@@ -1,0 +1,204 @@
+/**
+ * Brings the index in line with the bucket. The object listing is the
+ * authority for what exists; what a job reported only adds names' checksums,
+ * types and the reason a file is missing. Everything here can run again after
+ * a crash at any point: an object is one row, whoever finds it first.
+ */
+
+import type { R2Settings } from "../accounts/r2-settings.js";
+import { logEvent } from "../redaction.js";
+import { type R2Client, R2RequestError, type StoredObject } from "../storage/r2-client.js";
+import type { BackfillStore } from "./backfill-store.js";
+import type { Capture, CaptureQueue } from "./capture-queue.js";
+import type { LibraryIndex } from "./library-index.js";
+import type {
+  BackfillConflict,
+  ObjectRecord,
+  ReportedFile,
+  StorageBinding,
+} from "./library-types.js";
+import { mimeOfName } from "./media-kind.js";
+import { accountFolder, parseOutputKey } from "./storage-binding.js";
+
+/** Jobs scanned per run; more are picked up right after. */
+const JOBS_PER_RUN = 20;
+/** A job stores at most 50 files (container/job-outputs.mjs); a longer listing is cut off. */
+const MAX_JOB_OBJECTS = 1000;
+
+/** The account's storage as it is configured now. */
+export interface ConnectedStorage {
+  binding: StorageBinding;
+  settings: R2Settings;
+  client: R2Client;
+}
+
+export interface ReconcilerDeps {
+  userId: string;
+  index: LibraryIndex;
+  captures: CaptureQueue;
+  backfills: BackfillStore;
+  /** Null when the account has no storage configured; throws when its settings cannot be read. */
+  storage(): Promise<ConnectedStorage | null>;
+  /** Key prefix of a job under the current settings, for a job whose registration was lost. */
+  jobPrefix(settings: R2Settings, jobId: string): Promise<string>;
+}
+
+const SETTINGS_UNREADABLE = "The storage settings could not be read";
+
+function errorText(error: unknown): string {
+  if (error instanceof R2RequestError) return error.message;
+  return "The storage could not be read";
+}
+
+export class LibraryReconciler {
+  constructor(private readonly deps: ReconcilerDeps) {}
+
+  /** Run what is due now: finished jobs first, then one page of a backfill. */
+  async run(): Promise<void> {
+    const { captures, backfills } = this.deps;
+    captures.prune();
+    const jobs = captures.due(JOBS_PER_RUN);
+    const step = backfills.due();
+    if (jobs.length === 0 && !step) return;
+    let storage: ConnectedStorage | null;
+    try {
+      storage = await this.deps.storage();
+    } catch {
+      // Not the same as "no storage": there may be files to find, so everything waits.
+      for (const job of jobs) captures.retry(job.jobId, SETTINGS_UNREADABLE);
+      if (step) backfills.fail(step.id, SETTINGS_UNREADABLE);
+      return;
+    }
+    for (const job of jobs) await this.scanJob(job, storage);
+    if (step) await this.backfillPage(storage);
+  }
+
+  private async scanJob(job: Capture, storage: ConnectedStorage | null): Promise<void> {
+    const { captures } = this.deps;
+    if (!storage && job.bindingId === null) return captures.finish(job.jobId);
+    if (!storage || (job.bindingId !== null && job.bindingId !== storage.binding.id)) {
+      return captures.retry(job.jobId, "storage_disconnected");
+    }
+    try {
+      const prefix = job.keyPrefix ?? (await this.deps.jobPrefix(storage.settings, job.jobId));
+      const { objects } = await storage.client.listObjects(storage.binding.bucket, `${prefix}/`, {
+        maxKeys: MAX_JOB_OBJECTS,
+      });
+      this.saveJob(job, storage.binding, prefix, objects);
+      captures.scanned(job);
+    } catch (error) {
+      captures.retry(job.jobId, errorText(error));
+      logEvent("warn", "library_scan_failed", {
+        job: job.jobId,
+        status: error instanceof R2RequestError ? error.status : 0,
+      });
+    }
+  }
+
+  private saveJob(
+    job: Capture,
+    binding: StorageBinding,
+    prefix: string,
+    objects: StoredObject[],
+  ): void {
+    const { index, captures } = this.deps;
+    const reported = new Map(job.files.map((file) => [file.name, file]));
+    const found = new Set<string>();
+    index.sql.transaction(() => {
+      index.saveBinding(binding);
+      for (const object of objects) {
+        const name = object.key.slice(prefix.length + 1);
+        if (name === "" || name.includes("/")) continue;
+        found.add(name);
+        captures.clearSkipped(job.jobId, name);
+        index.record({
+          ...outputRecord(binding.id, object, job.jobId, name, index.now()),
+          ...matching(reported.get(name), object),
+          command: job.command,
+          provider: job.provider,
+          model: job.model,
+          project: job.project,
+          traceId: job.traceId,
+        });
+      }
+      for (const file of job.files) {
+        if (found.has(file.name)) continue;
+        const { name, bytes } = file;
+        const reason = file.state === "stored" ? "missing" : file.state;
+        captures.saveSkipped({ jobId: job.jobId, name, bytes, reason });
+      }
+    });
+  }
+
+  private async backfillPage(storage: ConnectedStorage | null): Promise<void> {
+    const { index, backfills } = this.deps;
+    const step = backfills.due();
+    if (!step) return;
+    if (!storage || storage.binding.id !== step.bindingId) {
+      return backfills.fail(step.id, "storage_disconnected", true);
+    }
+    const directory = step.prefix ?? "";
+    try {
+      const folder = await accountFolder(this.deps.userId, directory);
+      const page = await storage.client.listObjects(storage.binding.bucket, `${folder}/`, {
+        startAfter: step.lastKey ?? undefined,
+      });
+      const counts = { scanned: page.objects.length, added: 0, existing: 0, excluded: 0 };
+      const conflicts: BackfillConflict[] = [];
+      index.sql.transaction(() => {
+        if (!step.dryRun) index.saveBinding(storage.binding);
+        for (const object of page.objects) {
+          const output = parseOutputKey(folder, object.key);
+          if (!output) {
+            counts.excluded++;
+            continue;
+          }
+          const record = outputRecord(
+            storage.binding.id,
+            object,
+            output.jobId,
+            output.name,
+            index.now(),
+          );
+          const outcome = step.dryRun ? index.preview(record) : index.record(record).outcome;
+          if (outcome === "added") counts.added++;
+          else if (outcome === "existing") counts.existing++;
+          else conflicts.push({ key: object.key, reason: outcome });
+        }
+        const lastKey = page.truncated ? (page.objects.at(-1)?.key ?? null) : null;
+        backfills.advance(step.id, { ...counts, conflicts, lastKey });
+      });
+    } catch (error) {
+      backfills.fail(step.id, errorText(error));
+    }
+  }
+}
+
+/** A job output as the bucket shows it. The type follows from the name, as it did when it was stored. */
+function outputRecord(
+  bindingId: string,
+  object: StoredObject,
+  jobId: string,
+  name: string,
+  now: number,
+): ObjectRecord {
+  return {
+    bindingId,
+    key: object.key,
+    name,
+    source: "generated",
+    bytes: object.bytes,
+    mime: mimeOfName(name),
+    etag: object.etag,
+    jobId,
+    storedAt: object.lastModified ?? now,
+  };
+}
+
+/** Details the job reported about a file, if it is the same one (same size). */
+function matching(file: ReportedFile | undefined, object: StoredObject): Partial<ObjectRecord> {
+  if (!file || file.bytes !== object.bytes) return {};
+  const details: Partial<ObjectRecord> = { sha256: file.sha256, durationS: file.durationS };
+  if (file.mime) details.mime = file.mime;
+  return details;
+}

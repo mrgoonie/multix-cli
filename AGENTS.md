@@ -158,7 +158,8 @@ npm run check:mcp    # when worker/ or a client it imports changed
   (`worker/container/local-executor.mjs`, see `worker/server/local-jobs.ts`) and
   `MULTIX_JOB_QUOTA` to `AccountJobQuota` on SQLite; otherwise both are unbound
   and job tools are absent. `MULTIX_USAGE` (`AccountUsage`, `worker/src/usage/`)
-  keeps one SQLite file per account under `<data>/accounts/`. Its tests
+  keeps one SQLite file per account under `<data>/accounts/`, and so does
+  `MULTIX_LIBRARY` (`AccountLibrary`, `worker/src/library/`). Its tests
   (`worker/server/test/`) run in the worker's `npm test`, `npm run typecheck`
   covers `tsconfig.server.json`, and `npm run build:server` bundles it
   (`worker/server/Dockerfile` builds the image). Pull requests that touch
@@ -179,8 +180,13 @@ npm run check:mcp    # when worker/ or a client it imports changed
   that runner working too. Its pods are confined by the NetworkPolicy in
   `worker/server/k8s/job-executor.yaml`, which the server checks at start.
 - To react to finished jobs, add a consumer to `COMPLETION_CONSUMERS` in
-  `worker/src/jobs/job-completion.ts` (the usage ledger is one). Delivery is at
+  `worker/src/jobs/job-completion.ts` (the usage ledger and the media library are two). Delivery is at
   least once on both runtimes, so key it by the job id.
+- The media library (`worker/src/library/`): REST, MCP and the dashboard call
+  `LibraryService` and never the index, so rules and errors stay the same
+  everywhere. Bucket listings decide which files exist; job reports only add
+  detail. Never store credentials, signed links or prompts in the index. Applied
+  migrations in `library-schema.ts` are immutable: add a new one.
 - The job container (`worker/container/`) is rolled out before the Worker
   (`worker/scripts/roll-out-job-container.mjs`, run by `deploy-mcp.yml`), so a
   new container must work with the Worker that is still live, in both

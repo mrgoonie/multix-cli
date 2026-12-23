@@ -13,9 +13,10 @@ import { accountAllowed } from "./accounts/allowlist.js";
 import { localAuthEnabled } from "./accounts/local-auth.js";
 import { importEncryptionKey } from "./accounts/provider-secret-crypto.js";
 import { type Session, readSession } from "./auth/signed-cookies.js";
-import { MIN_SESSION_SECRET_LENGTH, type WorkerEnv } from "./config.js";
+import { MIN_SESSION_SECRET_LENGTH, type WorkerEnv, libraryEnabled } from "./config.js";
 import type { AccountEventsNamespace } from "./events/account-events.js";
 import type { JobBackend } from "./jobs/job-store.js";
+import type { AccountLibraryNamespace, AccountLibraryStub } from "./library/account-library.js";
 import type { ReviewBookNamespace } from "./reviews/review-book.js";
 import type { AccountSkillsNamespace } from "./skills/account-skills.js";
 import type { AccountUsageNamespace, AccountUsageStub } from "./usage/account-usage.js";
@@ -33,6 +34,18 @@ export interface AppDeps {
   reviews?: ReviewBookNamespace;
   /** Injected for tests; defaults to the MULTIX_USAGE Durable Object namespace. */
   usage?: AccountUsageNamespace;
+  /** Injected for tests; defaults to the MULTIX_LIBRARY Durable Object namespace. */
+  library?: AccountLibraryNamespace;
+}
+
+/** The account's library index, or undefined when this server has none or it is turned off. */
+export function libraryIndexFor(
+  env: WorkerEnv,
+  deps: AppDeps,
+  userId: string,
+): AccountLibraryStub | undefined {
+  if (!libraryEnabled(env)) return undefined;
+  return (deps.library ?? env.MULTIX_LIBRARY)?.getByName(userId);
 }
 
 /** The account's usage ledger, or undefined when the Worker has no MULTIX_USAGE binding. */

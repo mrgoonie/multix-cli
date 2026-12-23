@@ -162,6 +162,27 @@ export class R2RequestError extends Error {
   }
 }
 
+/** One object as ListObjectsV2 or HEAD describes it. */
+export interface StoredObject {
+  key: string;
+  bytes: number;
+  etag: string | null;
+  /** When it was stored (epoch ms); null when the service did not say. */
+  lastModified: number | null;
+}
+
+export interface ObjectHead extends StoredObject {
+  mime: string | null;
+  /** SHA-256 (hex) the service itself computed or verified; null when it keeps none. */
+  sha256: string | null;
+}
+
+export interface ObjectListPage {
+  objects: StoredObject[];
+  /** More keys follow; continue with `startAfter` set to the last key. */
+  truncated: boolean;
+}
+
 const encoder = new TextEncoder();
 
 /** RFC 3986 encoding; encodeURIComponent leaves !'()* raw, which SigV4 signs encoded. */
@@ -220,6 +241,94 @@ async function readCapped(response: Response): Promise<string> {
   return new TextDecoder().decode(bytes);
 }
 
+/** A list page holds at most 1000 keys of 1 KiB; anything much larger is not one. */
+const MAX_LIST_BODY_BYTES = 16 * 1024 * 1024;
+
+async function readListBody(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    total += value.byteLength;
+    if (total > MAX_LIST_BODY_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new R2RequestError("list", response.status, "ResponseTooLarge");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+const XML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+function xmlText(raw: string): string {
+  return raw.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
+    if (name[0] !== "#") return XML_ENTITIES[name] ?? whole;
+    const code = /^#x/i.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
+function xmlValue(xml: string, tag: string): string | undefined {
+  const raw = new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(xml)?.[1];
+  return raw === undefined ? undefined : xmlText(raw);
+}
+
+const unquote = (etag: string | null | undefined): string | null =>
+  etag?.replace(/^W\//, "").replace(/^"|"$/g, "") || null;
+
+function timeOf(value: string | null | undefined): number | null {
+  const time = value ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(time) ? time : null;
+}
+
+/** Parse a ListObjectsV2 answer (Workers have no XML parser); undefined when it is not one. */
+export function parseObjectList(xml: string): ObjectListPage | undefined {
+  if (!/<ListBucketResult[\s>]/.test(xml)) return undefined;
+  const encoded = xmlValue(xml, "EncodingType") === "url";
+  const objects: StoredObject[] = [];
+  for (const [, body = ""] of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+    const rawKey = xmlValue(body, "Key");
+    const bytes = Number(xmlValue(body, "Size") ?? Number.NaN);
+    if (rawKey === undefined || !Number.isSafeInteger(bytes) || bytes < 0) return undefined;
+    let key = rawKey;
+    try {
+      if (encoded) key = decodeURIComponent(rawKey.replace(/\+/g, " "));
+    } catch {
+      return undefined;
+    }
+    objects.push({
+      key,
+      bytes,
+      etag: unquote(xmlValue(body, "ETag")),
+      lastModified: timeOf(xmlValue(body, "LastModified")),
+    });
+  }
+  return { objects, truncated: xmlValue(xml, "IsTruncated") === "true" };
+}
+
+function base64ToHex(value: string): string | null {
+  try {
+    const hex = [...atob(value)].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+    return hex.length === 64 ? hex : null;
+  } catch {
+    return null;
+  }
+}
+
+function hexToBase64(hex: string): string {
+  return btoa(String.fromCharCode(...(hex.match(/../g) ?? []).map((b) => Number.parseInt(b, 16))));
+}
+
 async function errorCode(response: Response): Promise<string | undefined> {
   const body = await readCapped(response);
   return /<Code>([A-Za-z]{1,64})<\/Code>/.exec(body)?.[1];
@@ -242,7 +351,12 @@ export class R2Client {
   private signer(
     url: string,
     method: string,
-    extra: { headers?: HeadersInit; body?: BodyInit; signQuery?: boolean } = {},
+    extra: {
+      headers?: HeadersInit;
+      body?: BodyInit;
+      signQuery?: boolean;
+      allHeaders?: boolean;
+    } = {},
   ) {
     return new AwsV4Signer({
       url,
@@ -288,6 +402,79 @@ export class R2Client {
     await response.body?.cancel();
   }
 
+  /**
+   * One page of the keys under `prefix`, in key order. Continue after the last
+   * key of a truncated page: unlike a continuation token, a key never expires,
+   * so a scan can resume days later.
+   */
+  async listObjects(
+    bucket: string,
+    prefix: string,
+    options: { startAfter?: string; maxKeys?: number } = {},
+  ): Promise<ObjectListPage> {
+    const base = bucketBaseUrl(bucket, this.target);
+    const query = new URLSearchParams({
+      "encoding-type": "url",
+      "list-type": "2",
+      "max-keys": String(options.maxKeys ?? 1000),
+      prefix,
+    });
+    if (options.startAfter) query.set("start-after", options.startAfter);
+    // SigV4 signs a space as %20, URLSearchParams writes "+".
+    const search = query.toString().replace(/\+/g, "%20");
+    const slash = this.target.addressing === "virtual" ? "/" : "";
+    const response = await this.send("list", `${base}${slash}?${search}`, "GET");
+    const page = parseObjectList(await readListBody(response));
+    const foreign = page?.objects.some((o) => !o.key.startsWith(prefix));
+    if (!page || foreign || (page.truncated && page.objects.length === 0)) {
+      throw new R2RequestError("list", response.status, "UnexpectedListResponse");
+    }
+    return page;
+  }
+
+  /** What the service knows about one object; null when it is not there. */
+  async headObject(bucket: string, key: string): Promise<ObjectHead | null> {
+    let response: Response;
+    try {
+      response = await this.send("head", this.objectUrl(bucket, key), "HEAD", {
+        "x-amz-checksum-mode": "ENABLED",
+      });
+    } catch (error) {
+      if (error instanceof R2RequestError && error.status === 404) return null;
+      throw error;
+    }
+    const { headers } = response;
+    const length = headers.get("content-length");
+    // A proxy may drop the length of a HEAD answer; the listing always has the size.
+    const bytes =
+      length === null
+        ? (await this.listObjects(bucket, key, { maxKeys: 1 })).objects.find((o) => o.key === key)
+            ?.bytes
+        : Number(length);
+    if (bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 0) {
+      throw new R2RequestError("head", response.status, "UnexpectedHeadResponse");
+    }
+    const checksum = headers.get("x-amz-checksum-sha256");
+    return {
+      key,
+      bytes,
+      mime: headers.get("content-type"),
+      etag: unquote(headers.get("etag")),
+      lastModified: timeOf(headers.get("last-modified")),
+      sha256: checksum ? base64ToHex(checksum) : null,
+    };
+  }
+
+  /** Read an object, or the inclusive byte `range` of it; the caller consumes the body. */
+  async getObject(
+    bucket: string,
+    key: string,
+    range?: { start: number; end?: number },
+  ): Promise<Response> {
+    const headers = range ? { range: `bytes=${range.start}-${range.end ?? ""}` } : undefined;
+    return this.send("download", this.objectUrl(bucket, key), "GET", headers);
+  }
+
   /** Upload one object with a single PUT (R2 accepts up to ~5 GiB per PUT). */
   async putObject(
     bucket: string,
@@ -320,13 +507,53 @@ export class R2Client {
     bucket: string,
     key: string,
     expiresSeconds = MAX_PRESIGN_SECONDS,
+    /** Save the download under this file name instead of showing it in the browser. */
+    downloadName?: string,
   ): Promise<string> {
     const seconds = clampPresignSeconds(expiresSeconds);
     const url = new URL(this.objectUrl(bucket, key));
     url.searchParams.set("X-Amz-Expires", String(seconds));
+    if (downloadName !== undefined) {
+      url.searchParams.set("response-content-disposition", attachmentHeader(downloadName));
+    }
     const signed = await this.signer(url.toString(), "GET", { signQuery: true }).sign();
-    return signed.url.toString();
+    return signedUrl(signed.url);
   }
+
+  /**
+   * Presigned PUT of exactly `bytes` bytes. The size, type and checksum are
+   * signed headers the uploader must send as returned, so the service itself
+   * refuses a body of another size before it stores anything.
+   */
+  async presignPut(
+    bucket: string,
+    key: string,
+    object: { bytes: number; mime: string; sha256?: string },
+    expiresSeconds: number,
+  ): Promise<{ url: string; headers: Record<string, string> }> {
+    const url = new URL(this.objectUrl(bucket, key));
+    url.searchParams.set("X-Amz-Expires", String(clampPresignSeconds(expiresSeconds)));
+    const headers: Record<string, string> = {
+      "content-length": String(object.bytes),
+      "content-type": object.mime,
+    };
+    if (object.sha256) headers["x-amz-checksum-sha256"] = hexToBase64(object.sha256);
+    const signed = await this.signer(url.toString(), "PUT", {
+      signQuery: true,
+      allHeaders: true,
+      headers,
+    }).sign();
+    return { url: signedUrl(signed.url), headers };
+  }
+}
+
+/** URLSearchParams writes a space as "+", which S3 services read as a plus sign. */
+const signedUrl = (url: URL): string => url.toString().replace(/\+/g, "%20");
+
+/** RFC 6266 header with an ASCII fallback; control characters and quotes never pass. */
+function attachmentHeader(name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeSegment(name)}`;
 }
 
 /** Public URL of an object under an https base URL (custom domain or r2.dev), or undefined without one. */

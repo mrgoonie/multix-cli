@@ -56,6 +56,8 @@ scope under `security`.
 | `usage` | Reading `/usage` (with provider balances), `/budgets` and `/activities`, and exports. |
 | `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
 | `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
+| `library:read` | Reading `/library`: listing files, and links to open them. |
+| `library:write` | Changes under `/library`, such as scanning for older files. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -68,6 +70,9 @@ create a new key with that scope.
 
 The [usage scopes](/guides/usage-and-budgets/#rest-api) are not ticked by default
 either. Do not give `usage:manage` to an agent whose spending a budget limits.
+
+The [media library](/guides/media-library/) scopes are not ticked by default, and
+keys created before them do not have them.
 
 ## Authenticate
 
@@ -127,6 +132,10 @@ All paths are relative to `/api/v1`.
 | `PATCH` `DELETE` | `/budgets/{id}` | Change or delete a budget. |
 | `GET` | `/activities`, `/activities/verify` | The account's activity log, and a check of its hash chain. |
 | `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Last known provider balances with unit, time read and unattributed spend; read them again from the providers. See [Provider balances](/guides/usage-and-budgets/#provider-balances). |
+| `GET` | `/library` | [Media library](/guides/media-library/) status: file counts, jobs still being added, files that did not reach the bucket. |
+| `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. Filters: `q`, `kind`, `provider`, `project`, `job_id`, `limit`, `cursor`. |
+| `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600). |
+| `GET` `POST` | `/library/backfill` | Progress of the last scan for older files; start one or continue it (`{ "dry_run"?, "directories"? }`). |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
 | `POST` | `/events/subscriptions` | Subscribe a callback URL to job events; returns the signing secret once. |
@@ -557,16 +566,20 @@ submitted values:
 | `402` | `budget_exceeded` | `POST /jobs` was refused before anything started: a blocking [budget](/guides/usage-and-budgets/#budgets) would be exceeded, or cannot price the job. |
 | `403` | `forbidden` | The account is no longer in the sign-in allowlist, or a workflow run has no matching authorization. |
 | `403` | `insufficient_scope` | The API key lacks the [scope](#scopes) the route needs (named in `WWW-Authenticate`). |
-| `404` | `not_found` | Unknown path, job, API key, event subscription, skill, draft, revision, file, workflow or workflow run, or one of another account. |
+| `404` | `not_found` | Unknown path, job, API key, event subscription, skill, draft, revision, file, workflow, workflow run or library file, or one of another account. |
 | `405` | `method_not_allowed` | Wrong method; the `Allow` header lists the accepted ones. |
 | `413` | `payload_too_large` | Body over 64 KiB (about 11 MiB for `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body not sent as `application/json`. |
 | `409` | `limit_reached` | The account already has 10 active event subscriptions. |
 | `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, or a workflow authorization names a revision or digest the skill does not serve. |
+| `409` | `storage_not_configured` | The [media library](/guides/media-library/) needs output storage and none is set up. |
+| `409` | `storage_disconnected` | The library file is in a bucket that is no longer the connected one. |
+| `410` | `file_missing` | The bucket no longer has the library file. |
 | `422` | `storage_check_failed` | The storage access check failed (or the endpoint is not public); nothing was saved. |
 | `429` | `rate_limited` | Too many requests; retry after the `Retry-After` seconds. |
 | `429` | `busy` | Job caps reached: the account's running-job limit or the server's total, or 5 active workflow runs. Wait for a job or run to end (or cancel one) instead of retrying at once. |
-| `503` | `unavailable` | The server has no job container, so jobs cannot run, or no events binding, so event routes are off, or no skills store, so skill and workflow routes are off; or a new subscription's `callback_url` host could not be resolved (retry after `Retry-After`). |
+| `502` | `storage_error` | The bucket did not answer or refused the request of the media library; try again, then check the storage settings. |
+| `503` | `unavailable` | The media library is turned off; or the server has no job container, so jobs cannot run, or no events binding, so event routes are off, or no skills store, so skill and workflow routes are off; or a new subscription's `callback_url` host could not be resolved (retry after `Retry-After`). |
 | `500` | `internal` | Unexpected server error. |
 
 The set of codes is defined in `worker/src/api/api-http.ts`.

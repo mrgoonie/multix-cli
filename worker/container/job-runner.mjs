@@ -9,6 +9,9 @@
  * for uploads, so a finished job still has time to deliver its files before
  * the Durable Object gives up on it.
  *
+ * When an upload fails or the job is stopped during uploads, the job fails but
+ * its result still lists the files that reached the bucket.
+ *
  * The result also reports how long each phase took (`timings`) and, when the
  * CLI recorded its run in the job's history file, a redacted summary of that
  * record (`run`) for the usage ledger.
@@ -239,11 +242,17 @@ export async function runJob(spec, options = {}) {
     else if (run.killed) result.status = "timed_out";
     else result.status = run.exitCode === 0 ? "succeeded" : "failed";
 
-    result.outputs = await timed("uploadMs", async () => {
+    await timed("uploadMs", async () => {
       const files = await collectOutputs(outDir);
-      return spec.upload
-        ? await uploadOutputs(files, spec.upload, { fetch: options.fetch, signal })
-        : files.map(({ name, bytes }) => ({ name, url: null, bytes }));
+      if (!spec.upload) {
+        result.outputs = files.map(({ name, bytes }) => ({ name, url: null, bytes }));
+        return;
+      }
+      const uploaded = await uploadOutputs(files, spec.upload, { fetch: options.fetch, signal });
+      // Set before the error is reported, so the files that did arrive are never lost.
+      result.outputs = uploaded.outputs;
+      result.files = uploaded.files;
+      if (uploaded.error) throw uploaded.error;
     });
   } catch (error) {
     result.status = stopped() ?? "failed";

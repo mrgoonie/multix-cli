@@ -183,6 +183,8 @@ export const EN = {
       "usage:import": "add local CLI runs (multix history sync), nothing else",
       "usage:manage":
         "change budgets, correct costs, refresh balances and delete usage records; not for an agent's key",
+      "library:read": "list your media library and open its files",
+      "library:write": "add files to your media library",
     },
   },
   clients: {
