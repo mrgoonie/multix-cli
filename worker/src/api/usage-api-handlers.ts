@@ -7,6 +7,7 @@
  * adjustments, deletions, budget and balance changes).
  */
 
+import { USAGE_RUNS_SCHEMA } from "../../../src/catalog/usage-run.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { usageLedgerFor } from "../app-context.js";
 import { SECURITY_HEADERS, json } from "../http-responses.js";
@@ -21,6 +22,7 @@ import {
   parseUsageFilter,
   toCsv,
 } from "../usage/usage-queries.js";
+import { MAX_RUN_PAGE } from "../usage/usage-runs.js";
 import type { Result } from "../usage/usage-service.js";
 import type { UsageFilter } from "../usage/usage-types.js";
 import type { ApiCaller } from "./account-api-handlers.js";
@@ -99,6 +101,17 @@ export async function listUsageEvents(usage: AccountUsageStub, url: URL): Promis
   if (cursor !== null && cursor.length > 200) badRequest("cursor is not valid");
   const limit = intParam(url, "limit", 1, MAX_EVENT_PAGE);
   return json(200, unwrap(await usage.events(filter, cursor, limit)));
+}
+
+/** GET /usage/runs: what `multix catalog usage --remote` adds to the local ledger, newest first. */
+export async function listUsageRuns(usage: AccountUsageStub, url: URL): Promise<Response> {
+  const provider = url.searchParams.get("provider") || undefined;
+  if (provider && !/^[a-z0-9-]{1,64}$/.test(provider)) badRequest("provider is not valid");
+  const cursor = url.searchParams.get("cursor") || null;
+  if (cursor !== null && cursor.length > 200) badRequest("cursor is not valid");
+  const limit = intParam(url, "limit", 1, MAX_RUN_PAGE);
+  const page = await usage.usageRuns({ since: timeParam(url, "since"), provider }, cursor, limit);
+  return json(200, { schema: USAGE_RUNS_SCHEMA, ...unwrap(page) });
 }
 
 export async function getUsageEvent(usage: AccountUsageStub, id: string): Promise<Response> {

@@ -166,6 +166,7 @@ describe("container job runner", () => {
       command: "gemini generate",
       provider: "gemini",
       model: "gemini-2.5-flash-[redacted]",
+      modelResolved: null,
       ok: false,
       exitCode: 3,
       durationMs: 1234,
@@ -275,6 +276,7 @@ describe("container job runner", () => {
       expect(await readRunSummary(good, clean)).toEqual({
         command: "x",
         provider: "y",
+        modelResolved: null,
         ok: true,
         exitCode: 0,
         durationMs: 1,

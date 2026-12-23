@@ -22,6 +22,7 @@ multix catalog models -t video --priced          # offering có giá hiện hàn
 multix catalog show fal:bytedance/seedance-2.5/text-to-video
 multix catalog compare -t video --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 multix catalog usage --by provider --since 7d    # những gì đã chạy qua multix trên máy này
+multix catalog usage --by offering --remote      # thêm các lần chạy trên multix server của bạn
 multix catalog recommend -t video -u product-ugc --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 ```
 
@@ -159,6 +160,8 @@ báo và không nói gì về chất lượng output.
 chạy (`~/.multix/history.jsonl`, xem
 [Lịch sử chạy](/vi/reference/for-ai-agents/#lịch-sử-chạy)); đây không phải usage
 của tài khoản provider. Nhóm theo `--by provider|model|offering|task|command`.
+`--remote` đếm thêm các lần chạy của tài khoản bạn trên một multix server, xem
+[Lần chạy trên server](#lần-chạy-trên-server).
 
 - Một **request** là một lần chạy đã ghi lại có gửi đi thứ gì đó; lần chạy
   `--dry-run`, lần chạy chỉ ước tính giá và lần chạy không tới provider (thiếu
@@ -283,7 +286,7 @@ các view `providers`, `models`, `show` và `compare`. Với `providers`, `model
 `compare`, payload giống phần `data` của `multix catalog <view> --json`; còn `show`
 ở đó chỉ trả về offering, không kèm usage, rating, review và ghi chú cục bộ mà CLI
 thêm vào. Trạng thái sẵn sàng ở đó dựa trên các
-key bạn đã lưu trên server. Usage cục bộ cùng review và ghi chú `private` và
+key bạn đã lưu trên server. Ledger cục bộ cùng review và ghi chú `private` và
 `project` của bạn vẫn nằm trên máy của bạn và không được phục vụ.
 
 Chúng còn phục vụ ba view của server:
@@ -293,14 +296,43 @@ Chúng còn phục vụ ba view của server:
   hoặc `public`) và `mine`, phân trang bằng `limit` (tối đa 100) và `offset`,
   kèm tóm tắt rating cho từng offering (`summaries`).
 - `recommend`: bảng xếp hạng ở trên cho `task` (và `use_case`), từ giá báo và
-  rating team và public. Server không có run ledger và không có review
-  private, nên độ tin cậy, rating và ghi chú của riêng bạn không có ở đó
+  rating team và public. View này không dùng các lần chạy của bạn, và server
+  không có review private, nên độ tin cậy, rating và ghi chú của riêng bạn không có ở đó
   (`evidence` trong payload nói rõ điều này).
-- `usage`: server chưa đếm usage theo từng offering, nên `usage` là danh sách
-  rỗng kèm `ledger.available: false` và lý do. Tài khoản của bạn đã dùng và chi
-  bao nhiêu trên server thì xem
-  [Sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/); usage theo
-  offering được đếm trên máy của bạn (`multix catalog usage`).
+- `usage`: các lần chạy của chính tài khoản bạn trên server đó (job của server
+  và các lần chạy CLI bạn đã đồng bộ), đếm theo cùng quy tắc với
+  [Usage](#usage). Đặt `by` (mặc định `offering`), `provider` và `since` (`12h`,
+  `7d` hoặc ngày ISO). `ledger` cho biết số lần chạy đã đếm (`runs`) và
+  `truncated: true` khi chỉ đếm 10.000 lần chạy mới nhất. Key REST cần scope
+  `usage`; nếu thiếu, hoặc server không có ledger sử dụng, `usage` là danh sách
+  rỗng kèm `ledger.available: false` và lý do. Tổng số, hoàn tiền và ngân sách
+  nằm ở [Sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/).
+
+## Lần chạy trên server
+
+`multix catalog usage --remote` thêm các lần chạy của tài khoản bạn trên một
+multix server vào các lần chạy trong ledger trên máy, rồi đếm chung:
+
+```bash
+export MULTIX_API_KEY=mxk_…                      # key có scope usage
+multix catalog usage --by offering --remote --since 7d
+multix catalog usage --remote --url https://multix.example.com
+```
+
+- Lần chạy bạn đã [đồng bộ](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli)
+  từ máy này được nhận ra qua id lịch sử và chỉ tính một lần.
+- Job submit ở một bên và poll ở bên kia có chung operation id, nên chỉ tính là
+  một operation với một chi phí.
+- Server là `--url`, nếu không có thì `MULTIX_REMOTE_URL`, nếu không nữa thì
+  server được host. Key chỉ được đọc từ `MULTIX_API_KEY`.
+- `data.remote` trong JSON gồm `url`, số lần chạy đã đọc (`runs`), `added`,
+  `duplicates` và `truncated`: tối đa 10.000 lần chạy mới nhất được đọc, nên hãy
+  thu hẹp bằng `--since`.
+- Lệnh này chỉ đọc. Nó gửi cho server key của bạn, `--since` và `--provider`,
+  không bao giờ gửi các lần chạy trên máy. Các lần chạy nhận về không chứa
+  prompt, tham số, đường dẫn hay URL.
+- Khoản hoàn tiền và số tiền trên hóa đơn bạn nhập trên server không có trong
+  các dòng này; chúng cho thấy những gì provider đã báo.
 
 ## Review team và public
 

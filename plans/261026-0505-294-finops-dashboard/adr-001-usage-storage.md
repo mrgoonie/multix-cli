@@ -60,9 +60,14 @@ storage, same pattern as `AccountEvents` and `AccountJobQuota`.
 - **What a blocking budget guarantees.** Concurrent jobs cannot reserve more
   than the limit. Actual spend stays under it only when every quote is proven;
   the dashboard and docs say so instead of promising a hard cap.
-- **Rejected: hosted D1 rollups and `usage` rows by catalog offering.** Reads
-  over the indexed events are fast enough, and jobs do not record the offering
-  id yet.
+- **Rejected: hosted D1 rollups.** Reads over the indexed events are fast
+  enough.
+- **Catalogue usage counts stored runs with the CLI's code.** Each event keeps
+  the run in the reduced form `src/catalog/usage-run.ts` defines, and both
+  `multix catalog usage` and the server's usage view feed it to
+  `aggregateUsage`. Rebuilding rows in SQL would have been a second set of
+  counting rules. Amounts entered by hand stay out of it, because the CLI
+  cannot know them.
 - **Generation does not depend on the ledger unless a budget needs it.** The
   account's job-slot object, which every job already uses, keeps one flag:
   whether a blocking budget exists. The ledger raises it before such a budget

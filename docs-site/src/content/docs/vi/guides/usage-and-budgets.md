@@ -95,12 +95,15 @@ multix history sync --since 7d --project website
 ```
 
 Lệnh này gửi thời điểm, thời lượng, lệnh, nhà cung cấp, model, trạng thái, kích
-thước đầu ra, mức sử dụng và chi phí từ
+thước đầu ra, id job của nhà cung cấp, mức sử dụng và chi phí từ
 [ledger lịch sử chạy](/vi/reference/for-ai-agents/) trên máy. Lệnh không gửi tham
 số, prompt, đường dẫn hay nội dung lỗi. Mỗi lượt chạy có khóa là id lịch sử của
 nó, nên bạn có thể chạy lại lệnh an toàn. Với server của riêng bạn, truyền
 `--url <origin>` hoặc đặt `MULTIX_REMOTE_URL`. Cả hai biến được đọc từ shell hoặc
 `~/.multix/.env`, không bao giờ từ `.env` của project.
+
+Để so sánh offering giữa máy của bạn và server mà không gửi lượt chạy nào, dùng
+[`multix catalog usage --remote`](/vi/commands/catalog/#lần-chạy-trên-server).
 
 ## Số dư nhà cung cấp
 

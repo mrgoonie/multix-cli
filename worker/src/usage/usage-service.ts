@@ -7,6 +7,7 @@
  * because an error thrown across Durable Object RPC loses its type.
  */
 
+import type { UsageGroup } from "../../../src/catalog/catalog-types.js";
 import type { ActivityQuery } from "./activity-log.js";
 import { BalanceBook } from "./balance-book.js";
 import { BudgetError, parseBudgetInput } from "./budget-engine.js";
@@ -14,6 +15,7 @@ import type { SqlPort } from "./sql-port.js";
 import type { Adjustment } from "./usage-adjustments.js";
 import { UsageLedger } from "./usage-ledger.js";
 import { UsageQueries } from "./usage-queries.js";
+import { type RunFilter, UsageRuns } from "./usage-runs.js";
 import type {
   Activity,
   ActivityInput,
@@ -78,11 +80,13 @@ export class UsageService {
   readonly ledger: UsageLedger;
   readonly queries: UsageQueries;
   readonly balanceBook: BalanceBook;
+  private readonly runs: UsageRuns;
 
   constructor(sql: SqlPort, now: () => number = Date.now) {
     this.ledger = new UsageLedger(sql, now);
     this.queries = new UsageQueries(sql);
     this.balanceBook = new BalanceBook(sql, now);
+    this.runs = new UsageRuns(sql);
   }
 
   begin(input: BeginInput): BeginResult {
@@ -214,6 +218,16 @@ export class UsageService {
 
   recordActivity(input: ActivityInput): void {
     this.ledger.activities.record(input);
+  }
+
+  /** Runs as `multix catalog usage` counts them, newest first. */
+  usageRuns(filter: RunFilter, cursor: string | null, limit?: number) {
+    return attempt(() => this.runs.page(filter, cursor, limit));
+  }
+
+  /** The rows of the catalogue's usage view. */
+  catalogUsage(by: UsageGroup, filter: RunFilter) {
+    return this.runs.aggregate(by, filter);
   }
 
   balances(): BalanceView[] {

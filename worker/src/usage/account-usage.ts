@@ -187,6 +187,12 @@ export class AccountUsage extends DurableObject<AccountUsageEnv> implements Acco
   async recordActivity(...a: Parameters<Rpc["recordActivity"]>) {
     return this.service.recordActivity(...a);
   }
+  async usageRuns(...a: Parameters<Rpc["usageRuns"]>) {
+    return this.service.usageRuns(...a);
+  }
+  async catalogUsage(...a: Parameters<Rpc["catalogUsage"]>) {
+    return this.service.catalogUsage(...a);
+  }
   async balances() {
     return this.service.balances();
   }

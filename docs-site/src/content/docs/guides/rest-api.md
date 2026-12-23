@@ -102,7 +102,7 @@ All paths are relative to `/api/v1`.
 | `PUT` | `/storage` | Check access to the bucket, then save the storage settings. |
 | `DELETE` | `/storage` | Remove the storage settings. |
 | `GET` | `/catalog[?group=&task=&model=]` | CLI commands the server can run; same payload and filters as `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=`), see [Remote access](/commands/catalog/#remote-access). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=&provider=&since=`; rows need the `usage` scope), see [Remote access](/commands/catalog/#remote-access). |
 | `POST` | `/model-reviews` | Save your [team or public review](/commands/catalog/#team-and-public-reviews) of an offering (one per offering and use case); same fields as `multix_model_review`. |
 | `PATCH`, `DELETE` | `/model-reviews/{id}` | Change (`null` clears a field) or remove your own review; anyone else's answers `404`. |
 | `POST` | `/model-notes` | Add a team or public use-case note (`201`). |
@@ -118,6 +118,7 @@ All paths are relative to `/api/v1`.
 | `GET` | `/usage/events`, `/usage/events/{id}` | The recorded runs, newest first, and one run with its timings and adjustments. |
 | `POST` | `/usage/events/{id}/adjustments` | Record a refund, a correction or the billed amount of a run. |
 | `GET` | `/usage/export` | The filtered runs as CSV or JSON (at most 10,000). |
+| `GET` | `/usage/runs` | Runs in the reduced form `multix catalog usage --remote` counts, newest first (`since`, `provider`, `limit` up to 1,000, `cursor`). |
 | `POST` | `/usage/import` | Import CLI history; what `multix history sync` sends. |
 | `DELETE` | `/usage?confirm=delete-all-usage` | Delete all usage records. |
 | `GET` `POST` | `/budgets` | Budgets with their current spend and forecast; create one. |

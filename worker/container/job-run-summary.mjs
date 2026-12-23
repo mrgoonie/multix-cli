@@ -2,7 +2,7 @@
  * Summarize the CLI's own record of a job run: the last entry of the history
  * file the job pointed it at (MULTIX_HISTORY_FILE). Only what the usage ledger
  * needs is kept: command, provider, model, outcome, error code, usage, HTTP
- * counts, provider ids, the cost receipt (operation id, amounts, rate) and output
+ * counts, provider ids, the provider job, the cost receipt (operation id, amounts, rate) and output
  * metadata. argv, cwd, version, paths and
  * error messages are dropped. Every field is checked; anything unexpected is
  * left out and nothing here throws.
@@ -111,6 +111,7 @@ function summarize(entry, clean) {
     command,
     provider,
     model: text(entry.model_resolved, clean) ?? text(entry.model, clean),
+    modelResolved: text(entry.model_resolved, clean) ?? null,
     ok: entry.ok,
     exitCode,
     durationMs: Math.round(duration),
@@ -118,9 +119,18 @@ function summarize(entry, clean) {
     usage: usageOf(entry.usage, clean),
     http: httpOf(entry.http),
     providerIds: idsOf(entry.provider_ids, clean),
+    job: jobOf(entry.job, clean),
     outputs: outputsOf(entry.outputs, clean),
     cost: costOf(entry.cost, clean),
   });
+}
+
+/** The provider job the run submitted or read. */
+function jobOf(job, clean) {
+  if (!isObject(job)) return undefined;
+  const id = text(job.id, clean);
+  const attempt = count(job.attempt);
+  return id === undefined || attempt === undefined ? undefined : { id, attempt };
 }
 
 /** The run's cost receipt (`multix.cost/v1`), reduced to what the ledger reads; no free text. */
@@ -143,6 +153,7 @@ function costOf(cost, clean) {
     rate_id: text(estimate.rate_id, clean),
     rate_source: text(estimate.source, clean, 200),
     rate_checked: text(estimate.last_checked, clean, 32),
+    at: text(cost.at, clean, 32),
   });
 }
 

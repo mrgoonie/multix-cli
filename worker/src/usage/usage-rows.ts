@@ -69,6 +69,7 @@ export interface EventRow extends SqlRow {
   recorded_at: number | null;
   created_at: number;
   updated_at: number;
+  run_json: string | null;
 }
 
 /** Columns in insert order; the ledger writes every column on insert. */
@@ -129,6 +130,7 @@ export const EVENT_COLUMNS = [
   "recorded_at",
   "created_at",
   "updated_at",
+  "run_json",
 ] as const satisfies readonly (keyof EventRow)[];
 
 function parse<T>(json: string | null, fallback: T): T {

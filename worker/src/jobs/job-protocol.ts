@@ -63,6 +63,8 @@ export interface JobRunSummary {
   command: string;
   provider: string;
   model?: string;
+  /** The model the provider reported running, null when none; absent from an older container. */
+  modelResolved?: string | null;
   ok: boolean;
   exitCode: number;
   durationMs: number;
@@ -70,6 +72,8 @@ export interface JobRunSummary {
   usage?: JobRunUsage;
   http?: { requests: number; errors: number; ms: number };
   providerIds?: string[];
+  /** Provider job of the run and its sends; absent from an older container. */
+  job?: { id: string; attempt: number };
   outputs?: Array<{
     name: string;
     bytes: number;

@@ -93,12 +93,15 @@ multix history sync --since 7d --project website
 ```
 
 The command sends time, duration, command, provider, model, status, output
-sizes, usage and cost from the local
+sizes, provider job ids, usage and cost from the local
 [run ledger](/reference/for-ai-agents/). It does not send arguments, prompts,
 paths or error text. Each run is keyed by its history id, so you can repeat the
 command safely. For your own server, pass `--url <origin>` or set
 `MULTIX_REMOTE_URL`. Both variables are read from the shell or
 `~/.multix/.env`, never from a project `.env`.
+
+To compare offerings across your machine and the server without sending
+any run, use [`multix catalog usage --remote`](/commands/catalog/#runs-on-a-server).
 
 ## Provider balances
 

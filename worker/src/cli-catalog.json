@@ -18907,7 +18907,7 @@
         },
         {
           "command": "catalog usage",
-          "description": "What went through multix (local run ledger only, not the provider account): requests, operations, retries, success, latency, spend",
+          "description": "What went through multix (your run ledger, plus a multix server's with --remote; not the provider account): requests, operations, retries, success, latency, spend",
           "positionals": [],
           "options": [
             {
@@ -18936,6 +18936,26 @@
               "long": "--since",
               "flags": "--since <age>",
               "description": "Only runs newer than 30m, 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--remote",
+              "flags": "--remote",
+              "description": "Also count the runs your account has on a multix server; needs MULTIX_API_KEY with the usage scope",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server for --remote (default: MULTIX_REMOTE_URL or the hosted one)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

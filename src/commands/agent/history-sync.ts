@@ -29,6 +29,8 @@ export interface CliImportEntry {
   command: string;
   provider: string;
   model?: string;
+  /** The model the provider reported running; null when it reported none. */
+  model_resolved?: string | null;
   ok: boolean;
   exit_code: number;
   error_code?: string;
@@ -47,6 +49,8 @@ export interface CliImportEntry {
   };
   http?: { requests: number; errors: number; ms: number };
   provider_ids?: string[];
+  /** Provider job of the run, and how many sends it took. */
+  job?: { id: string; attempt: number };
   /** Operation id, cost and price of the run, so the server counts each operation once. */
   cost?: CompactReceipt;
 }
@@ -121,6 +125,7 @@ export function toImportEntry(e: HistoryEntry): CliImportEntry | undefined {
     command: e.command,
     provider: e.provider,
     ...(isStr(model) ? { model } : {}),
+    model_resolved: isStr(e.model_resolved) ? e.model_resolved : null,
     ok: e.ok,
     exit_code: e.exit_code,
     ...(isStr(e.error?.code) ? { error_code: e.error.code } : {}),
@@ -162,6 +167,9 @@ export function toImportEntry(e: HistoryEntry): CliImportEntry | undefined {
   if (Array.isArray(e.provider_ids)) {
     const ids = e.provider_ids.filter(isStr);
     if (ids.length > 0) out.provider_ids = ids;
+  }
+  if (isStr(e.job?.id) && isNum(e.job?.attempt)) {
+    out.job = { id: e.job.id, attempt: e.job.attempt };
   }
   const cost = compactReceipt(e.cost);
   if (cost) out.cost = cost;

@@ -395,7 +395,7 @@ describe("recommend and usage views", () => {
     expect(JSON.stringify(result)).not.toContain("gh-90");
   });
 
-  it("returns no usage rows and says the server has no ledger", async () => {
+  it("returns no usage rows and says so when there is no ledger to read", async () => {
     const result = await view(undefined, { view: "usage", by: "provider" });
     expect(result.structuredContent).toMatchObject({
       schema: "multix.catalog/v1",

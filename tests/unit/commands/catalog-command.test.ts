@@ -6,6 +6,8 @@
  */
 
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -340,6 +342,94 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
         }),
       }),
     ]);
+  });
+
+  describe("usage --remote", () => {
+    const KEY = "mxk_remote_usage_test_key_000000";
+    const requests: { url: string; auth?: string }[] = [];
+    let server: http.Server;
+    let origin: string;
+    let status = 200;
+
+    const remoteRun = (id: string, over = {}) => ({
+      id,
+      ts: "2026-10-27T11:00:00.000Z",
+      duration_ms: 6000,
+      command: "fal video",
+      provider: "fal",
+      model: "bytedance/seedance-2.5/text-to-video",
+      ok: true,
+      outputs: 1,
+      http_requests: 1,
+      cost_usd: 0.25,
+      provider_ids: [`job-${id}`],
+      ...over,
+    });
+
+    beforeAll(async () => {
+      server = http.createServer((req, res) => {
+        requests.push({ url: req.url ?? "", auth: req.headers.authorization });
+        const second = req.url?.includes("cursor=p2");
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify(
+            second
+              ? { runs: [remoteRun("job-2"), { id: "broken" }], next: null }
+              : { runs: [remoteRun("h_seed1"), remoteRun("job-1")], next: "p2" },
+          ),
+        );
+      });
+      await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+      origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    });
+    afterAll(() => new Promise((done) => server.close(done)));
+
+    const args = () => ["catalog", "usage", "--remote", "--url", origin];
+
+    it("adds the server's runs and takes a synced run once", async () => {
+      const local = {
+        ...remoteRun("h_seed1"),
+        v: 1,
+        cwd: dir,
+        version: "0.0.0",
+        argv: ["fal", "video"],
+        exit_code: 0,
+        model: undefined,
+        model_resolved: "bytedance/seedance-2.5/text-to-video",
+        outputs: [],
+        usage: { cost_usd: 0.25 },
+      };
+      fs.writeFileSync(historyFile, `${JSON.stringify(local)}\n`);
+      const result = await run([...args(), "--since", "2026-10-01", "--json"], {
+        MULTIX_API_KEY: KEY,
+      });
+      const body = JSON.parse(result.stdout);
+      expect(body.data).toMatchObject({
+        schema: "multix.catalog/v1",
+        scope: `multix run ledger on this machine and ${origin}`,
+        remote: { url: origin, runs: 3, added: 2, duplicates: 1, truncated: false },
+        usage: [{ key: SEEDANCE, requests: 3, operations: 3, cost: { known_usd: 0.75 } }],
+      });
+      expect(result.stdout + result.stderr).not.toContain(KEY);
+      expect(requests[0]).toEqual({
+        url: "/api/v1/usage/runs?since=2026-10-01T00%3A00%3A00.000Z",
+        auth: `Bearer ${KEY}`,
+      });
+    });
+
+    it("explains a missing key, a key without the scope and --url alone", async () => {
+      const missing = await run([...args(), "--json"]);
+      expect(missing.exitCode).not.toBe(0);
+      expect(missing.stdout + missing.stderr).toContain("MULTIX_API_KEY is not set");
+      status = 403;
+      const refused = await run([...args(), "--json"], { MULTIX_API_KEY: KEY });
+      status = 200;
+      expect(refused.stdout + refused.stderr).toContain("needs the usage scope");
+      expect(refused.stdout + refused.stderr).not.toContain(KEY);
+      const alone = await run(["catalog", "usage", "--url", origin, "--json"]);
+      expect(alone.exitCode).toBe(2);
+      expect(alone.stdout + alone.stderr).toContain("--url needs --remote");
+    });
   });
 
   it("shows project reviews tied to a run missing from this machine's ledger as unverified", async () => {
