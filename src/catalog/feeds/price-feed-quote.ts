@@ -80,6 +80,12 @@ const MODE_TASKS: Readonly<Record<string, readonly Task[]>> = {
   "image:generate + edit": ["image", "image-edit"],
 };
 
+/** The kinds of work one feed mode covers: "generate + edit" is one price for both. */
+export const modeParts = (mode: string): string[] => mode.split(" + ");
+
+export const modeTasks = (kind: FeedKind, mode: string): readonly Task[] =>
+  MODE_TASKS[`${kind}:${mode}`] ?? [];
+
 /** Feed provider names that are a multix provider, by exact name. */
 const PROVIDERS: Readonly<Record<string, string>> = {
   fal: "fal",
@@ -195,7 +201,7 @@ function toQuote(kind: FeedKind, row: unknown): ExternalQuote | undefined {
     ...(modelId ? { model_id: modelId } : {}),
     official: r.official === true,
     mode,
-    tasks: [...(MODE_TASKS[`${kind}:${mode}`] ?? [])],
+    tasks: [...modeTasks(kind, mode)],
     config,
     price,
     ...(original ? { original } : {}),

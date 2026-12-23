@@ -107,6 +107,14 @@ export function feedRows(): { video: Row[]; image: Row[] } {
         listed: "0.01 USD per second",
         source: "https://silent.example.com/pricing",
       }),
+      // Editing a video, at the same resolution and audio as the prices for generating one.
+      videoRow({
+        provider: "Edit Shop",
+        mode: "video input",
+        usdPerSec: 0.02,
+        listed: "0.02 USD per second",
+        source: "https://edit.example.com/pricing",
+      }),
     ],
     image: [imageRow()],
   };

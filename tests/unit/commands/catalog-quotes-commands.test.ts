@@ -22,6 +22,8 @@ const SEEDANCE = "bytedance/seedance-2.5/text-to-video";
 const EXACT = [
   "--feed-model",
   "clip-2-0",
+  "--mode",
+  "generate",
   "--resolution",
   "1080p",
   "--audio",

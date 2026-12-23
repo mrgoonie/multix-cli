@@ -232,6 +232,11 @@ when its page was confirmed in the last 30 days. Every other quote is listed
 after them with its `reasons`, such as another audio setting, tier or
 resolution. The rank is about price only.
 
+`--mode` says what is priced: `generate`, `edit`, `video input` or
+`motion / avatar`. When the matching quotes have more than one mode, none is
+ranked until you pin one (or pass a `--task` that only one mode serves). A quote
+for `generate + edit` is one price for both, so it matches either.
+
 `quotes --changes` lists price increases and decreases, additions and removals
 since multix first read the feed on this machine, each with the provider's page.
 `check_official: true` marks a removal or a move of 5% or more at a provider

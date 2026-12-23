@@ -46,7 +46,13 @@ beforeEach(() => {
 type Json = any;
 const ask = async (q: Partial<FeedQuery>): Promise<Json> =>
   priceFeedQuery({ view: "quotes", ...q }, deps);
-const EXACT = { feed_model: "clip-2-0", resolution: "1080p", audio: true, duration_s: 10 };
+const EXACT = {
+  feed_model: "clip-2-0",
+  mode: "generate",
+  resolution: "1080p",
+  audio: true,
+  duration_s: 10,
+};
 
 const one = (row: Record<string, unknown>, kind: "video" | "image" = "video") =>
   normalizeRows(kind, [row]).quotes[0];
@@ -148,7 +154,7 @@ describe("exact comparison", () => {
   });
 
   it("does not rank until the whole configuration is given", async () => {
-    for (const missing of ["resolution", "audio", "duration_s"] as const) {
+    for (const missing of ["mode", "resolution", "audio", "duration_s"] as const) {
       const { quotes } = await ask({ ...EXACT, [missing]: undefined });
       expect(
         quotes.filter((q: QuoteResult) => q.price_rank),
@@ -159,6 +165,48 @@ describe("exact comparison", () => {
         missing,
       ).toBe(true);
     }
+  });
+
+  it("never ranks prices of different work together", async () => {
+    const top = async (q: Partial<FeedQuery>) =>
+      (await ask(q)).quotes
+        .filter((r: QuoteResult) => r.price_rank)
+        .map((r: QuoteResult) => [r.price_rank, r.provider, r.mode]);
+    const open = await ask({ ...EXACT, mode: undefined });
+    const reasonsOf = (provider: string) =>
+      open.quotes.find((r: QuoteResult) => r.provider === provider).reasons;
+    expect(reasonsOf("fal")).toEqual(["pin mode generate"]);
+    expect(reasonsOf("Edit Shop")).toEqual(["pin mode video input"]);
+    // A task only one mode serves settles it, and so does the mode itself.
+    expect((await top({ ...EXACT, mode: undefined, task: "video" })).map((r) => r[2])).toEqual([
+      "generate",
+      "generate",
+      "generate",
+    ]);
+    expect(await top({ ...EXACT, mode: "video input" })).toEqual([[1, "Edit Shop", "video input"]]);
+  });
+
+  it("takes one price for generating and editing as the price of either", async () => {
+    http.data.image = [
+      imageRow(),
+      imageRow({ provider: "fal", mode: "edit", usdPerImage: 0.01, listed: "0.01 USD per image" }),
+      imageRow({
+        provider: "Runware",
+        mode: "generate + edit",
+        usdPerImage: 0.02,
+        listed: "0.02 USD per image",
+      }),
+    ];
+    const providers = async (q: Partial<FeedQuery>) =>
+      (await ask({ feed_model: "paint-1", ...q })).quotes
+        .filter((r: QuoteResult) => r.price_rank)
+        .map((r: QuoteResult) => r.provider);
+    expect(await providers({})).toEqual([]);
+    expect(await providers({ mode: "generate" })).toEqual(["Runware", "Replicate"]);
+    expect(await providers({ task: "image" })).toEqual(["Runware", "Replicate"]);
+    expect(await providers({ mode: "edit" })).toEqual(["fal", "Runware"]);
+    expect(await providers({ task: "image-edit" })).toEqual(["fal", "Runware"]);
+    expect(await providers({ mode: "generate + edit" })).toEqual(["Runware"]);
   });
 
   it("does not rank old, ended or withdrawn prices", async () => {
@@ -178,7 +226,7 @@ describe("exact comparison", () => {
     expect((await ask({ kind: "image" })).quotes[0].feed_model).toBe("paint-1");
     expect((await ask({ task: "image-to-video" })).total).toBe(8);
     const second = await ask({ limit: 2, offset: 2 });
-    expect([second.total, second.quotes.length]).toEqual([9, 2]);
+    expect([second.total, second.quotes.length]).toEqual([10, 2]);
     await expect(ask({ kind: "audio" })).rejects.toThrow(/Invalid kind/);
     await expect(ask({ limit: 101 })).rejects.toThrow(/limit/);
     await expect(ask({ since: "soon" })).rejects.toThrow(/Invalid since/);
@@ -238,7 +286,7 @@ describe("history", () => {
     const { feed, total } = await ask({});
     expect(http.calls.slice(2).every((c) => c.etag)).toBe(true);
     expect(http.calls).toHaveLength(4);
-    expect([feed.state, total]).toEqual(["fresh", 9]);
+    expect([feed.state, total]).toEqual(["fresh", 10]);
   });
 });
 
