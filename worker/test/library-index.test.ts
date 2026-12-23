@@ -88,6 +88,7 @@ describe("library index", () => {
     expect(index.record(object("job/cat.png", details))).toEqual({
       outcome: "existing",
       assetId: first.assetId,
+      version: 1,
     });
     index.record(object("job/cat.png", { provider: "fal", etag: "e1" }));
     expect(index.get(first.assetId)).toMatchObject({ ...{ provider: "gemini", model: "nano" } });

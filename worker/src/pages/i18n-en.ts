@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
 import { ROUTES_EN } from "./i18n-routes.js";
 import { RUN_EN } from "./i18n-run-en.js";
@@ -431,6 +432,7 @@ export const EN = {
   routes: ROUTES_EN,
   library: LIBRARY_EN,
   run: RUN_EN,
+  history: HISTORY_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
     "balances-failed": "Balances could not be refreshed. Try again later.",
@@ -443,6 +445,7 @@ export const EN = {
     adjusted: "Adjustment added.",
     "library-added": "File added to your library.",
     "library-saved": "Saved.",
+    "library-not-reused": "There was no equal earlier result to give you, so this is a new run.",
     "folder-saved": "Folder saved.",
     "folder-deleted": "Folder removed. What was in it moved one level up.",
     "project-saved": "Project saved.",

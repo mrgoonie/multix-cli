@@ -13,6 +13,7 @@ import { type JobBackend, JobStore } from "../src/jobs/job-store.js";
 import type { AccountUsageStub } from "../src/usage/account-usage.js";
 import { settleInputFor } from "../src/usage/usage-completion.js";
 import type { SettleInput } from "../src/usage/usage-types.js";
+import { memoryClaims } from "./fake-claims.js";
 import { fakeKv } from "./fake-kv.js";
 import { callTool, fullEnv } from "./helpers.js";
 import { memoryUsageNamespace } from "./usage-sql.js";
@@ -62,6 +63,7 @@ class Backend implements JobBackend {
 }
 
 const freeQuota: JobQuota = {
+  ...memoryClaims(),
   acquire: async () => "ok",
   release: async () => undefined,
   blockingBudget: async () => false,

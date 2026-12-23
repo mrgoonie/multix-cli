@@ -2,6 +2,7 @@
 
 import { escapeHtml } from "../http-responses.js";
 import type { Messages } from "./i18n-en.js";
+import { HISTORY_VI } from "./i18n-history-vi.js";
 import { LIBRARY_VI } from "./i18n-library-vi.js";
 import { ROUTES_VI } from "./i18n-routes.js";
 import { RUN_VI } from "./i18n-run-vi.js";
@@ -423,6 +424,7 @@ export const VI: Messages = {
   routes: ROUTES_VI,
   library: LIBRARY_VI,
   run: RUN_VI,
+  history: HISTORY_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
@@ -435,6 +437,8 @@ export const VI: Messages = {
     adjusted: "Đã thêm điều chỉnh.",
     "library-added": "Đã thêm file vào thư viện.",
     "library-saved": "Đã lưu.",
+    "library-not-reused":
+      "Không có kết quả giống hệt nào từ trước để trả lại, nên đây là một lần chạy mới.",
     "folder-saved": "Đã lưu thư mục.",
     "folder-deleted": "Đã bỏ thư mục. Những gì bên trong được chuyển lên một cấp.",
     "project-saved": "Đã lưu dự án.",

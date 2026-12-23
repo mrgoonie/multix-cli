@@ -17,6 +17,7 @@ import { MAX_UPLOAD_BYTES, UPLOAD_SOURCES } from "../library/upload-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
 import { FILTER_PARAMS } from "./openapi-library-filters.js";
 import { GROUP_PATHS, GROUP_SCHEMAS } from "./openapi-library-groups.js";
+import { LINEAGE_PATHS, LINEAGE_SCHEMAS } from "./openapi-library-lineage.js";
 import { ORGANISE_PATHS, ORGANISE_SCHEMAS } from "./openapi-library-organise.js";
 import {
   ASSET_ID,
@@ -51,7 +52,7 @@ const UPLOAD_MISMATCH: Json = {
 
 const EDIT_ERRORS: Json = {
   "404": error(
-    "`not_found`: no such file. `folder_not_found`, `project_not_found`, `collection_not_found`: no such place to put it in",
+    "`not_found`: no such file. `version_not_found`: the file has no such version. `folder_not_found`, `project_not_found`, `collection_not_found`: no such place to put it in",
   ),
 };
 
@@ -59,6 +60,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
   ...ORGANISE_PATHS,
   ...GROUP_PATHS,
   ...REFERENCE_PATHS,
+  ...LINEAGE_PATHS,
   "/library": {
     get: {
       summary: "Library status",
@@ -157,6 +159,25 @@ export const LIBRARY_PATHS: Record<string, Json> = {
             provider: filterText,
             model: filterText,
             project: filterText,
+            run_id: {
+              type: "string",
+              pattern: "^[A-Za-z0-9._-]{1,120}$",
+              description:
+                "Names the run on a computer that made the file; files with the same one belong together. It is kept as `cli_…`",
+            },
+            inputs: {
+              type: "array",
+              maxItems: 50,
+              description: "Library files that run read, in order; needs `run_id`",
+              items: {
+                type: "object",
+                required: ["input", "ref"],
+                properties: {
+                  input: { type: "string", description: "Option or positional it was given to" },
+                  ref: { type: "string", description: "One version: `multix://media/med_…@2`" },
+                },
+              },
+            },
           },
         },
         { name: "logo.png", bytes: 48213 },
@@ -166,7 +187,10 @@ export const LIBRARY_PATHS: Record<string, Json> = {
         ...ok("The library already has this file", ref("LibraryUpload")),
         ...ERRORS,
         ...BODY_ERRORS,
-        "409": STORAGE_ERRORS["409"],
+        "404": error("`not_found`: an input is not in this account's library"),
+        "409": error(
+          "`storage_not_configured`, `storage_disconnected`: the bucket is not connected. `lineage_cycle`: the run would read what it made. `lineage_conflict`: the run is recorded with other inputs",
+        ),
         "413": error("`upload_too_large`: the file is over the size limit; nothing was stored"),
         "502": STORAGE_ERRORS["502"],
         ...UNAVAILABLE,
@@ -277,6 +301,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...ORGANISE_SCHEMAS,
   ...GROUP_SCHEMAS,
   ...REFERENCE_SCHEMAS,
+  ...LINEAGE_SCHEMAS,
   LibraryAsset: {
     type: "object",
     required: ["id", "ref", "name", "kind", "source", "bytes", "version", "created_at", "status"],
@@ -350,6 +375,10 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
         description: "Where the file came from; null where nobody recorded it",
         properties: {
           job_id: nullable("string"),
+          run_id: {
+            ...nullable("string"),
+            description: "The run that made this version: GET /library/runs/{id}",
+          },
           command: nullable("string"),
           provider: nullable("string"),
           model: nullable("string"),
@@ -470,6 +499,16 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
         },
       },
       uploads: { type: "object", properties: { pending: { type: "integer" } } },
+      reuse: {
+        type: "object",
+        description: "Runs that asked to reuse a result",
+        properties: {
+          requests: { type: "integer" },
+          hits: { type: "integer" },
+          hit_rate: { type: ["number", "null"], description: "null: nobody asked yet" },
+          avoided_submits: { type: "integer", description: "Provider requests not made" },
+        },
+      },
       backfill: { anyOf: [ref("LibraryBackfill"), { type: "null" }] },
       limits: {
         type: "object",

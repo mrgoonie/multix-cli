@@ -20,6 +20,7 @@ interface EditOptions extends ServerOptions {
   removeTags?: string;
   project?: string;
   alias?: string;
+  fileVersion?: string;
   addTo?: string;
   removeFrom?: string;
 }
@@ -30,6 +31,9 @@ const list = (value: string | undefined): string[] | undefined =>
 async function edit(ids: string[], opts: EditOptions): Promise<void> {
   if (opts.rating !== undefined && !/^[0-5]$/.test(opts.rating)) {
     throw new ValidationError("--rating must be 0 to 5; 0 removes the rating");
+  }
+  if (opts.fileVersion !== undefined && !/^[1-9]\d*$/.test(opts.fileVersion)) {
+    throw new ValidationError("--file-version must be the number of a version, at least 1");
   }
   const changes: AssetChanges = {
     name: opts.name,
@@ -43,6 +47,7 @@ async function edit(ids: string[], opts: EditOptions): Promise<void> {
     remove_tags: list(opts.removeTags),
     project_id: opts.project,
     alias: opts.alias,
+    version: opts.fileVersion === undefined ? undefined : Number(opts.fileVersion),
     add_to_collections: list(opts.addTo),
     remove_from_collections: list(opts.removeFrom),
   };
@@ -119,6 +124,7 @@ export function registerOrganiseCommands(library: Command): void {
       "--alias <name>",
       "Name for @project/alias references (one file in a project); none: remove it",
     )
+    .option("--file-version <n>", "Make this version the current one (one file only)")
     .option("--add-to <ids>", "Collections to put them in, separated by commas")
     .option("--remove-from <ids>", "Collections to take them out of")
     .action(edit);

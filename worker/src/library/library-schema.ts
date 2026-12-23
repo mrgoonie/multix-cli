@@ -243,6 +243,56 @@ const MIGRATIONS: readonly Step[][] = [
     "ALTER TABLE assets ADD COLUMN alias TEXT",
     "CREATE UNIQUE INDEX assets_alias ON assets (project_id, alias) WHERE alias IS NOT NULL AND trashed_at IS NULL",
   ],
+  [
+    // How files were made. A server job has the id of its job; a version of a file belongs to
+    // the run in its `run_id`, else in its `job_id`. Request text is redacted before it gets
+    // here; the fingerprint is a hash and is never shown.
+    `CREATE TABLE runs (
+      id TEXT PRIMARY KEY,
+      command TEXT,
+      provider TEXT,
+      model TEXT,
+      project TEXT,
+      trace_id TEXT,
+      step TEXT,
+      request_json TEXT,
+      fingerprint TEXT,
+      status TEXT,
+      outputs_json TEXT,
+      receipts_json TEXT,
+      cost_usd REAL,
+      cost_estimated INTEGER,
+      rerun_of TEXT,
+      rerun_asset TEXT,
+      rerun_position INTEGER,
+      reused_from TEXT,
+      reuse TEXT,
+      created_at INTEGER NOT NULL,
+      finished_at INTEGER
+    )`,
+    "CREATE INDEX runs_fingerprint ON runs (fingerprint, created_at) WHERE fingerprint IS NOT NULL",
+    "CREATE INDEX runs_trace ON runs (trace_id) WHERE trace_id IS NOT NULL",
+    "CREATE INDEX runs_reuse ON runs (reuse) WHERE reuse IS NOT NULL",
+    // `asset_id` and `version` name the file; until an output of another run is indexed,
+    // `source_run` and `source_name` do. `url` is an address outside the library.
+    `CREATE TABLE run_inputs (
+      run_id TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      input TEXT NOT NULL,
+      asset_id TEXT,
+      version INTEGER,
+      source_run TEXT,
+      source_name TEXT,
+      url TEXT,
+      PRIMARY KEY (run_id, position)
+    )`,
+    "CREATE INDEX run_inputs_asset ON run_inputs (asset_id, version) WHERE asset_id IS NOT NULL",
+    "CREATE INDEX run_inputs_source ON run_inputs (source_run, source_name) WHERE source_run IS NOT NULL",
+    "ALTER TABLE asset_versions ADD COLUMN run_id TEXT",
+    "CREATE INDEX asset_versions_run ON asset_versions (run_id) WHERE run_id IS NOT NULL",
+    // The run on somebody's machine that a synced file came from.
+    "ALTER TABLE uploads ADD COLUMN run_id TEXT",
+  ],
 ];
 
 /** One project for each label files carry already. */

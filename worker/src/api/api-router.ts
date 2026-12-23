@@ -379,6 +379,14 @@ async function route(
       request,
       parts.slice(1),
       url,
+      () => ({
+        jobs: jobsContextFor(app.env, app, userId, keys, deps, {
+          source: "rest",
+          clientId: `api_key:${caller.keyId}`,
+          scopes: caller.scopes,
+        }),
+        limits: limitsFrom(toolEnvFor(serverSettings(app.env), keys)),
+      }),
     );
   }
 
@@ -540,7 +548,7 @@ export async function handleApi(
       routeName === "routes" ||
       routeName === "workflow-runs" ||
       // Which commands can take a file now depends on the keys that are saved.
-      (routeName === "library" && parts[3] === "actions");
+      (routeName === "library" && /^(?:actions|rerun|rerun-preview)$/.test(parts[3] ?? ""));
     const keys: ProviderKeys = needsKeys ? await app.accounts.providerKeys(caller.account.id) : {};
     // Scrub the caller's own key values from any error message that echoes CLI output.
     secrets = secretValues(keys);

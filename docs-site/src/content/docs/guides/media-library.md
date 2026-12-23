@@ -1,6 +1,6 @@
 ---
 title: Media library
-description: Browse, search and sort every file your multix server account generated, open it with a fresh link, use it in new commands by name, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
+description: Browse, search and sort every file your multix server account generated, open it with a fresh link, use it in new commands by name, see how it was made and make it again, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
 ---
 
 A multix server ([hosted](/guides/mcp-server/) or
@@ -10,7 +10,9 @@ an old link. The files stay in your own bucket. The library holds only facts
 about them: name, type, size, when it was made, and by which command, provider
 and model.
 
-It never stores your bucket's keys, a link, or the prompt.
+It also keeps what each job was asked for, with its prompt and settings, so you can see
+[how a file was made](#how-a-file-was-made) and make it again. Your keys and signed
+links are never part of that.
 
 ## What gets added
 
@@ -91,7 +93,8 @@ this machine and to the account of the key in `MULTIX_API_KEY`.
   multix version have none (`no_checksum`) and are skipped too: send those with
   `multix library upload`.
 - The server learns the file's name, size, checksum and type, and the command,
-  provider and model that made it. Prompts and folder names are not sent.
+  provider and model that made it, with the run's id and the library files it used.
+  Prompts and folder names are not sent.
 - Working offline is fine: the command still succeeds, a warning says the files
   are waiting, and the next command that makes files sends them.
   `multix library sync run` sends them at once; add `--dry-run` to only list them.
@@ -380,12 +383,99 @@ A reference that cannot be used stops the run before it costs anything:
 | `insufficient_scope` | The API key has no `library:read` scope. |
 | `alias_taken`, `alias_needs_project` | When setting an alias: another file of the project has it, or the file is in no project. |
 
+## How a file was made
+
+Open a file in the Dashboard and choose **How it was made**. The page shows its
+versions, the runs that led to it with their prompt, settings, model, cost and the
+files they used, and the runs that used it since.
+
+```bash
+multix library lineage med_…       # the runs before and after a file
+multix library provenance med_…    # the prompt, settings, inputs and cost of its run
+multix library uses med_…          # every run that read it
+multix library versions med_…      # its versions, newest first
+multix library compare med_…@1 med_…@2
+```
+
+Every input is kept with its order and its exact version, so the record stays true
+when a file later gets a new version. `lineage` follows 5 runs in each direction;
+`--depth` takes 1 to 10, and `truncated` says when there are more.
+
+Values that hold one of your saved keys or a signed link are not kept, and very long
+texts are cut. `redacted` names them. Files made before this record existed, and
+files sent by [sync](#keep-local-results-in-the-library), show
+`parameters_known: false`: multix says what is unknown instead of guessing it.
+An unknown cost is `null`, not 0.
+
+### Make a file again
+
+**Make it again** opens a form with the first run's settings. Change what you like,
+look at the price, and run it. The result becomes a new version of the same file;
+earlier versions stay, and **Use this version** makes any of them the current one.
+In a run with several results, only the one in the same place with the same file type
+becomes the new version. The others are new files.
+
+```bash
+multix library rerun med_… --preview                 # what would run, its price, what is missing
+multix library rerun med_… --set seed=8 --max-cost 0.10
+multix library edit med_… --file-version 1           # version 1 is the current one again
+```
+
+A rerun is a new run: it costs what the run costs and passes the same price checks
+and [budgets](/guides/usage-and-budgets/#budgets). It uses the versions of the input
+files that the first run used, not newer ones.
+
+Nothing is filled in for you. The preview lists what stands in the way, and nothing
+starts until you settle it:
+
+| Problem | What to do |
+|---|---|
+| `origin_unknown` | The file was uploaded, so there is no run to repeat. |
+| `parameters_unknown` | Give the options yourself. |
+| `parameter_redacted` | Give this value again. |
+| `input_unavailable` | Choose another file with `--input <name>=<file>`. |
+| `model_retired`, `model_unknown` | Name the model to use: `--set model=…`. |
+| `key_missing` | Save a key for the provider. |
+| `budget_required` | Set `--max-cost`. |
+| `command_unavailable`, `request_refused` | The server cannot run this request any more; the message says why. |
+
+`setting_kept`, `setting_added`, `settings_unknown` and `model_deprecated` do not stop
+the run. They say what differs from the first run, such as a default that changed
+since. `settings_unknown` appears for files from before runs were recorded: only the
+options and inputs you give are sent, and you always name the model yourself.
+
+### Reuse a result instead of paying again
+
+Every run makes something new, even when you ask for the same thing twice. To get the
+earlier result instead, ask for it: tick the box in the Dashboard form, pass
+`--reuse` to `library rerun`, or send `"reuse": true` with a job over REST or MCP.
+
+A stored result is handed out only when the command, provider, model, all settings
+and the content of the input files are the same, and its files are still in your
+bucket. Nothing is sent to the provider then. The answer has `reuse.hit: true`, the
+`job_id` of the original run and `new_cost_usd: 0`; your usage counts the original
+cost once.
+
+Otherwise the job runs and costs as usual, and `reuse.reason` says why:
+
+| Reason | Meaning |
+|---|---|
+| `no_match` | You have no finished run with exactly this request. |
+| `output_missing`, `storage_disconnected` | The result, or your bucket, cannot be read now. |
+| `input_hash_unknown` | An input is a web link or a file without a checksum, or a web address stands in an argument, a prompt or the JSON of `--input`, so the content behind it cannot be compared. |
+| `model_not_fixed` | The command picks a model itself. Name one. |
+| `not_reusable` | Results of this command are not reused, such as those of `media` commands. |
+
+Results are never shared between accounts. To retry a request safely after a lost
+connection, use an [idempotency key](/guides/rest-api/#run-a-job-and-poll-it) instead: it finds the job
+that request started, running or finished, and does not look at other runs.
+
 ## Access
 
 An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
 and open files and `library:write` to upload,
 label and sort files or start a scan. Using library files in a run needs `jobs`
-and `library:read`. Neither is ticked by
+and `library:read`. Making a file again needs all three. Neither is ticked by
 default, and keys created earlier do not have them: create a new key. Each
 account sees only its own files.
 

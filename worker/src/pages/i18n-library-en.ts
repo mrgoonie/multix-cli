@@ -242,6 +242,12 @@ export const LIBRARY_EN = {
     project_not_found: "This project no longer exists.",
     collection_not_found: "This collection no longer exists.",
     wrong_collection_kind: "Files join this collection by its filters, not by hand.",
+    version_not_found: "This file has no such version.",
+    run_not_found: "This run is not in your library.",
+    lineage_cycle: "That would make the file one of its own sources.",
+    lineage_conflict: "This run is already recorded with other inputs.",
+    rerun_blocked: "Something this run needs is missing. Fill in what is marked below.",
+    idempotency_conflict: "This request was already used for another run. Start again.",
     insufficient_scope: "This API key may not read your library.",
     ambiguous_reference:
       "Two of your projects are written alike, so this alias could be more than one file. Pick the file instead.",

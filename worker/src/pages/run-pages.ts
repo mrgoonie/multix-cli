@@ -8,10 +8,12 @@ import { TASKS } from "../../../src/capabilities/capability-types.js";
 import { escapeHtml } from "../http-responses.js";
 import { CLI_CATALOG } from "../jobs/cli-catalog.js";
 import type { JobOutput, JobStatus } from "../jobs/job-protocol.js";
+import type { RerunProblem } from "../jobs/rerun.js";
 import type { AssetView } from "../library/library-views.js";
 import type { MediaAction } from "../library/media-actions.js";
 import { MAX_DIRECT_UPLOAD_BYTES } from "../library/upload-input.js";
 import { clientAssetUrl } from "./client-assets.js";
+import { historyHref } from "./history-pages.js";
 import type { LibraryMessages } from "./i18n-library-en.js";
 import type { RunMessages } from "./i18n-run-en.js";
 import { messagesFor } from "./i18n.js";
@@ -99,7 +101,7 @@ export interface FormView {
   title: string;
   description: string;
   /** The parameters that lead to this form, sent back with it. */
-  target: { use?: string; workflow?: string; file?: string };
+  target: { use?: string; workflow?: string; file?: string; again?: string };
   fields: RunField[];
   values: FieldValues;
   /** Names of files already chosen, by their reference. */
@@ -110,6 +112,12 @@ export interface FormView {
   hasKeys: boolean;
   available: boolean;
   price?: { low: number | null; high: number | null };
+  /** Whether an equal earlier result will do; undefined where that cannot be asked for. */
+  reuse?: boolean;
+  /** Whether results of the command can be handed out again at all. */
+  reusable?: boolean;
+  /** What stands in the way of making a file again, and what differs from the first run. */
+  problems?: RerunProblem[];
 }
 
 function control(field: RunField, value: string): string {
@@ -159,9 +167,11 @@ export function runFormPage(ctx: UsagePageContext, view: FormView): string {
   const show = (fields: RunField[]) => fields.map((f) => fieldHtml(f, view, t, m)).join("\n");
   const first = view.fields.filter((f) => f.main || view.values[f.key]);
   const rest = view.fields.filter((f) => !first.includes(f));
-  const back = target.file
-    ? backLink(runHref({ file: target.file }), t.backToChoices)
-    : backLink(LIBRARY_PATH, t.backToLibrary);
+  const back = target.again
+    ? backLink(historyHref(target.again.split("@")[0] ?? ""), t.backToFile)
+    : target.file
+      ? backLink(runHref({ file: target.file }), t.backToChoices)
+      : backLink(LIBRARY_PATH, t.backToLibrary);
   const { price } = view;
   const known = price && price.high !== null;
   const priceNote = price
@@ -170,6 +180,19 @@ export function runFormPage(ctx: UsagePageContext, view: FormView): string {
   const cost = view.priced
     ? `<div class="run-field"><label for="f-max">${escapeHtml(t.maxCost)}</label><input type="text" inputmode="decimal" id="f-max" name="max_cost_usd" value="${escapeHtml(view.maxCost)}" autocomplete="off" aria-describedby="f-max-help"><small id="f-max-help">${escapeHtml(t.maxCostHelp)}</small></div>`
     : "";
+  const h = messagesFor(ctx.prefs.lang).history;
+  const problems = view.problems?.length
+    ? `<div class="notice${view.problems.some((p) => p.blocking) ? " warn" : ""}"><ul>${view.problems
+        .map(
+          ({ code, field, message }) =>
+            `<li>${field ? `<strong>${escapeHtml(field.replace(/^\w+\./, ""))}</strong>: ` : ""}${escapeHtml(h.problems[code])} <small lang="en">${escapeHtml(message)}</small></li>`,
+        )
+        .join("")}</ul></div>`
+    : "";
+  const reuse =
+    view.reuse === undefined || !view.reusable
+      ? ""
+      : `<div class="run-field"><label class="lib-check"><input type="checkbox" name="reuse" value="1"${view.reuse ? " checked" : ""} aria-describedby="f-reuse-help"> ${escapeHtml(h.reuse)}</label><small id="f-reuse-help">${escapeHtml(h.reuseHelp)}</small></div>`;
   const texts = {
     ...t.script,
     maxBytes: MAX_DIRECT_UPLOAD_BYTES,
@@ -181,10 +204,10 @@ export function runFormPage(ctx: UsagePageContext, view: FormView): string {
     : `<p class="notice warn">${escapeHtml(t.noKey)}. <a href="/dashboard">${escapeHtml(t.addKey)}</a></p>`;
   const form = view.available
     ? `<form method="post" action="${RUN_PATH}" class="run-form card" data-run-form>
-${hidden("csrf", ctx.csrf)}${hidden("use", target.use ?? "")}${hidden("workflow", target.workflow ?? "")}${hidden("file", target.file ?? "")}
+${hidden("csrf", ctx.csrf)}${hidden("use", target.use ?? "")}${hidden("workflow", target.workflow ?? "")}${hidden("file", target.file ?? "")}${hidden("again", target.again ?? "")}
 ${show(first)}
 ${rest.length ? `<details><summary>${escapeHtml(t.more)}</summary><div>${show(rest)}</div></details>` : ""}
-${cost}${priceNote}
+${cost}${reuse}${priceNote}
 <div class="row"><button class="btn" name="intent" value="run">${escapeHtml(t.run)}</button>${view.priced ? `<button class="btn secondary" name="intent" value="price">${escapeHtml(t.showPrice)}</button>` : ""}</div>
 </form>`
     : `<p class="notice warn">${escapeHtml(t.noJobs)}</p>`;
@@ -201,7 +224,7 @@ ${cost}${priceNote}
     view.title,
     view.description,
     back,
-    `${keys}<div class="run" data-run data-text="${escapeHtml(JSON.stringify(texts))}">${form}${picker}</div>
+    `${keys}${problems}<div class="run" data-run data-text="${escapeHtml(JSON.stringify(texts))}">${form}${picker}</div>
 <p class="lib-status" role="status" data-status></p>
 <script type="module" src="${clientAssetUrl("run.js")}"></script>`,
   );

@@ -139,8 +139,15 @@ All paths are relative to `/api/v1`.
 | `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. [All filters](/guides/media-library/#find-and-open-files), plus `limit` and `cursor`. |
 | `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600; `version` for an earlier version). |
 | `GET` | `/library/assets/{id}/actions` | The commands that take this file, and in which input (`task` narrows them). |
+| `GET` | `/library/assets/{id}/versions` | Its versions, newest first. `PATCH` the file with `version` to make one current. |
+| `GET` | `/library/assets/{id}/lineage` | The runs [it was made by and used in](/guides/media-library/#how-a-file-was-made), with their files (`version`, `depth` 1 to 10). |
+| `GET` | `/library/assets/{id}/uses` | The runs that read it (`version`, `limit`). |
+| `GET` | `/library/compare?a=&b=` | What differs between two files or versions and how they were made. |
+| `GET` | `/library/runs/{id}` | One run: prompt, settings, inputs, outputs, cost and provider ids. |
+| `POST` | `/library/assets/{id}/rerun-preview` | What [making the file again](/guides/media-library/#make-a-file-again) would send and cost, and its `problems`. Starts nothing. |
+| `POST` | `/library/assets/{id}/rerun` | Make it again as a new version, with `options`, `args` or `inputs` to change. Takes the limits of `POST /jobs`; needs `library:write`, `library:read` and `jobs`. |
 | `GET` | `/library/resolve?ref=` | The file and version a [reference](/guides/media-library/#use-your-files-in-commands) names now, with its `pinned_ref`. |
-| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
+| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `version`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
 | `POST` | `/library/assets/edit` | The same `changes` for up to 100 `ids`, with one result for each file. |
 | `GET` | `/library/tags` | The tags in use and how many files have each. |
 | `GET` `POST` | `/library/folders` | Your folders; create one (`name`, `parent_id`). |
@@ -330,6 +337,12 @@ task, and `GET /catalog?model=<id>` for a verified model's inputs.
 An input can also be a file of your [media library](/guides/media-library/#use-your-files-in-commands),
 such as `multix://media/med_…` or `@project/alias`; the response then lists the
 files used in `media_inputs`.
+
+`"reuse": true` hands out the [stored result of an equal earlier run](/guides/media-library/#reuse-a-result-instead-of-paying-again)
+instead of paying again, when there is one. To repeat a request safely after a lost
+connection, send an `Idempotency-Key` header (or `idempotency_key`, up to 200 visible
+ASCII characters): a repeat answers with the job the first request started and has
+`replayed: true`. A key is kept for at least 7 days.
 
 ```bash
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \
@@ -600,6 +613,10 @@ submitted values:
 | `409` | `wrong_collection_kind` | Files cannot be added to a smart collection by hand, and only a smart collection has a filter. |
 | `409` | `limit_reached`, `too_many_tags` | The media library has 500 folders, projects or collections, or the file would have more than 30 tags. |
 | `409` | `storage_disconnected` | The library file is in a bucket that is no longer the connected one. |
+| `409` | `rerun_blocked` | A [problem of the preview](/guides/media-library/#make-a-file-again) is not settled. Nothing was started. |
+| `409` | `idempotency_conflict` | The idempotency key was used for another request. Use a new key. |
+| `409` | `lineage_conflict`, `lineage_cycle` | An upload names a run that is already recorded differently, or that would have used its own result. |
+| `404` | `version_not_found` | The file has no such version. |
 | `410` | `file_missing` | The bucket no longer has the library file. |
 | `409` | `upload_incomplete` | The file has not (fully) reached the bucket; send it, then finish again. |
 | `410` | `upload_expired` | The upload was given up a day after its link expired; announce the file again. |

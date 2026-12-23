@@ -13,6 +13,7 @@ import type { JobToolsContext } from "../src/jobs/job-runner.js";
 import { type JobBackend, JobStore } from "../src/jobs/job-store.js";
 import { settleInputFor } from "../src/usage/usage-completion.js";
 import type { SettleInput } from "../src/usage/usage-types.js";
+import { memoryClaims } from "./fake-claims.js";
 import { fakeNamespace, fakeQuotaNamespace } from "./fake-job-bindings.js";
 import { fakeKv } from "./fake-kv.js";
 import { callTool, fullEnv } from "./helpers.js";
@@ -52,6 +53,7 @@ const freeQuota: JobQuota = {
   acquire: async () => "ok",
   release: async () => undefined,
   blockingBudget: async () => false,
+  ...memoryClaims(),
 };
 
 /** Jobs that end as `outcomes` says per provider (success by default) and settle the real ledger. */

@@ -1,7 +1,9 @@
 /** Checks and cleans what a client says about a file it wants to upload. */
 
+import { parseMediaReference } from "../../../src/media-library/media-reference.js";
 import { LibraryError } from "./library-errors.js";
 import type { UploadRequest } from "./library-types.js";
+import { LOCAL_RUN_ID_RE } from "./lineage-types.js";
 import { mimeOfName } from "./media-kind.js";
 
 /** Largest file the library takes, as for job outputs (container/job-outputs.mjs). */
@@ -18,6 +20,7 @@ const MAX_NAME_CHARS = 200;
 /** Keeps the object key under the 1,024 byte limit of S3, whatever the characters. */
 const MAX_OBJECT_NAME_CHARS = 100;
 const MAX_TEXT_CHARS = 128;
+const MAX_RUN_INPUTS = 50;
 const MIME_RE =
   /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}(?:; ?charset=[a-z0-9-]{1,32})?$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
@@ -34,6 +37,10 @@ export interface UploadInput {
   provider?: unknown;
   model?: unknown;
   project?: unknown;
+  /** Id of the local run that made the file. */
+  run_id?: unknown;
+  /** Library files that run read, in order: `{ input, ref }` with a reference to one version. */
+  inputs?: unknown;
 }
 
 function bad(message: string): never {
@@ -65,6 +72,34 @@ export function assertUploadSize(bytes: number, max = MAX_UPLOAD_BYTES): void {
     "upload_too_large",
     `The file is larger than ${max / (1024 * 1024)} MB; nothing was stored`,
   );
+}
+
+/** The local run a synced file came from. Its id never looks like the id of a server job. */
+function runOf({ run_id: raw, inputs }: UploadInput): UploadRequest["run"] {
+  if (raw === undefined || raw === null || raw === "") {
+    if (inputs !== undefined && inputs !== null) bad("inputs need the run_id they belong to");
+    return null;
+  }
+  const id = `cli_${typeof raw === "string" ? raw.replace(/^cli_/, "") : ""}`;
+  if (!LOCAL_RUN_ID_RE.test(id)) {
+    bad('run_id must be 1 to 120 letters, digits, ".", "_" or "-"');
+  }
+  const files = inputs ?? [];
+  if (!Array.isArray(files) || files.length > MAX_RUN_INPUTS) {
+    bad(`inputs must be a list of at most ${MAX_RUN_INPUTS} files`);
+  }
+  return {
+    id,
+    inputs: (files as { input?: unknown; ref?: unknown }[]).map((item) => {
+      const reference = typeof item?.ref === "string" ? parseMediaReference(item.ref) : null;
+      const input = typeof item?.input === "string" ? item.input : "";
+      if (!/^[A-Za-z0-9-]{1,64}$/.test(input)) bad("inputs: input must be the name of an option");
+      if (reference?.type !== "asset" || reference.version === null) {
+        return bad("inputs: ref must name one version, as in multix://media/<id>@<version>");
+      }
+      return { input, file: { assetId: reference.id, version: reference.version } };
+    }),
+  };
 }
 
 export function parseUpload(
@@ -102,5 +137,6 @@ export function parseUpload(
     provider: text(input.provider, "provider"),
     model: text(input.model, "model"),
     project: text(input.project, "project"),
+    run: runOf(input),
   };
 }

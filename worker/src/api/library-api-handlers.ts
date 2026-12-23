@@ -24,6 +24,8 @@
  *   GET  /library/uploads/{id}          state of an upload
  *   POST /library/uploads/{id}          a new link for it
  *   POST /library/uploads/{id}/finish   add the file that was sent to the library
+ *
+ * lineage-api-handlers.ts has the routes about versions, origins and reruns.
  */
 
 import { json } from "../http-responses.js";
@@ -31,6 +33,7 @@ import { editTarget } from "../library/library-organiser.js";
 import type { LibraryService } from "../library/library-service.js";
 import { type ApiCaller, logActivity } from "./account-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
+import { type RunContext, routeLineage } from "./lineage-api-handlers.js";
 
 function allow(request: Request, ...methods: string[]): void {
   if (methods.includes(request.method)) return;
@@ -120,8 +123,11 @@ export async function routeLibrary(
   request: Request,
   parts: string[],
   url: URL,
+  runs: RunContext,
 ): Promise<Response> {
   const [collection, id, action] = parts;
+  const answer = await routeLineage(library, caller, request, parts, query(url), runs);
+  if (answer) return answer;
   if (!collection) {
     allow(request, "GET");
     return json(200, await library.status());

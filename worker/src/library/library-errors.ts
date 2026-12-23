@@ -5,6 +5,8 @@
  * that does not exist.
  */
 
+import type { LineageProblem } from "./lineage-types.js";
+
 export const LIBRARY_ERRORS = {
   bad_request: 400,
   /** The API key may not read the library. */
@@ -13,6 +15,16 @@ export const LIBRARY_ERRORS = {
   folder_not_found: 404,
   project_not_found: 404,
   collection_not_found: 404,
+  run_not_found: 404,
+  version_not_found: 404,
+  /** The file would be made from itself, directly or through other runs. */
+  lineage_cycle: 409,
+  /** This run is recorded with other inputs. */
+  lineage_conflict: 409,
+  /** The run cannot be repeated as asked: something it needs is unknown or gone. */
+  rerun_blocked: 409,
+  /** This idempotency key was used for another request. */
+  idempotency_conflict: 409,
   /** A folder cannot be moved into itself or into a folder inside it. */
   folder_cycle: 409,
   /** Files are not put into a smart collection by hand, and only a smart one has a filter. */
@@ -69,3 +81,12 @@ export class LibraryError extends Error {
     this.status = LIBRARY_ERRORS[code];
   }
 }
+
+const LINEAGE_PROBLEMS: Record<LineageProblem, string> = {
+  not_found: "An input of this run is not in your library",
+  lineage_cycle:
+    "A file cannot be an input of the run that made it, directly or through other runs",
+  lineage_conflict: "This run is recorded with other inputs already",
+};
+export const lineageError = (problem: LineageProblem): LibraryError =>
+  new LibraryError(problem, LINEAGE_PROBLEMS[problem]);

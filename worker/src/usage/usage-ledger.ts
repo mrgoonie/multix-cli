@@ -117,29 +117,45 @@ export class UsageLedger {
   begin(input: BeginInput): BeginResult {
     return this.sql.transaction(() => {
       const existing = this.store.row(input.jobId);
-      if (existing) return this.replayBegin(existing);
+      const refused = existing?.status === "rejected";
+      if (existing && !refused) return this.replayBegin(existing);
       const { store } = this;
       const model = safeName(input.modelRequested);
       const project = input.project ?? null;
       const clientId = input.clientId ?? null;
       const task = taskOf(input.command);
-      store.insert({
-        id: input.jobId,
-        source: input.source,
-        client_id: clientId,
-        project,
-        trace_id: input.traceId ?? input.jobId,
-        job_id: input.jobId,
-        command: input.command,
-        task,
-        provider: input.provider,
-        model_requested: model,
-        status: "submitted",
-        started_at: input.startedAt,
-        price_json: JSON.stringify(input.price),
-        provenance: "unknown",
-        charge_state: "pending",
-      });
+      // A job that never started is tried again under its id: it is checked and held like a new one.
+      if (refused) {
+        store.update(input.jobId, {
+          status: "submitted",
+          started_at: input.startedAt,
+          price_json: JSON.stringify(input.price),
+          error_code: null,
+          error_reason: null,
+          finished_at: null,
+          duration_ms: null,
+          op_role: "charge",
+          charge_state: "pending",
+          settled: 0,
+        });
+      } else
+        store.insert({
+          id: input.jobId,
+          source: input.source,
+          client_id: clientId,
+          project,
+          trace_id: input.traceId ?? input.jobId,
+          job_id: input.jobId,
+          command: input.command,
+          task,
+          provider: input.provider,
+          model_requested: model,
+          status: "submitted",
+          started_at: input.startedAt,
+          price_json: JSON.stringify(input.price),
+          provenance: "unknown",
+          charge_state: "pending",
+        });
       // A run that cannot bill (a status read, a local media command) needs no budget.
       const result: BeginResult = input.price.free
         ? { ok: true, reservedUsd: null }
@@ -181,14 +197,6 @@ export class UsageLedger {
 
   /** The answer the first `begin` of this job gave. */
   private replayBegin(row: EventRow): BeginResult {
-    if (row.status === "rejected" && row.error_code?.startsWith("BUDGET_")) {
-      return {
-        ok: false,
-        reason: row.error_code === "BUDGET_UNKNOWN_PRICE" ? "unknown_price" : "over_budget",
-        message: row.error_reason ?? "Budget exceeded",
-        budgetId: "",
-      };
-    }
     const held = this.sql.exec<{ amount_usd: number }>(
       "SELECT amount_usd FROM reservations WHERE job_id = ?",
       row.id,

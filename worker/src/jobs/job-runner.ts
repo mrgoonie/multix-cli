@@ -5,9 +5,12 @@
  * credential value scrubbed from the CLI's output.
  */
 
+import type { DiscoveryDeps } from "../../../src/catalog/discovery/discovery-service.js";
 import { ValidationError } from "../../../src/core/errors.js";
 import { DEFAULT_R2_PREFIX, type R2Settings, r2Prefix } from "../accounts/r2-settings.js";
 import type { AccountLibraryStub } from "../library/account-library.js";
+import { LibraryError, lineageError } from "../library/library-errors.js";
+import type { ReuseMiss, RunRegistration } from "../library/lineage-types.js";
 import type { MediaResolver } from "../library/media-resolver.js";
 import { storageBindingOf } from "../library/storage-binding.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
@@ -31,6 +34,7 @@ import {
 } from "./job-protocol.js";
 import type { JobBackend, JobStore } from "./job-store.js";
 import type { PreparedRun } from "./run-argv-builder.js";
+import { lineageInputs, recordedRequest, runFingerprint } from "./run-lineage.js";
 import { mediaView, withSignedMedia } from "./run-media.js";
 
 /**
@@ -67,6 +71,8 @@ export interface JobToolsContext {
   library?: AccountLibraryStub;
   /** Turns references to library files in media inputs into files the job can read. */
   media?: MediaResolver;
+  /** What providers list now, to tell whether the model of an earlier run is still served. */
+  discovery?: DiscoveryDeps;
   /** Where jobs come from (`mcp`, `rest`) and which client sent them, for the ledger. */
   source?: UsageSource;
   clientId?: string;
@@ -91,6 +97,12 @@ export interface RunMeta {
   project?: string;
   /** Groups the jobs of one workflow run into one trace; the job id by default. */
   traceId?: string;
+  /** Name of the step in that workflow. */
+  step?: string;
+  /** The run is a repetition: it starts only once the library has recorded what it repeats. */
+  rerun?: RunRegistration["rerun"];
+  /** Why a run that could have used an earlier result does not. */
+  reuse?: ReuseMiss;
 }
 
 /** The `--model` value of a prepared argv, if any. */
@@ -135,7 +147,7 @@ export function jobEnv(groups: readonly string[], keys: ProviderKeys): Record<st
 }
 
 /** Values to scrub from anything returned: provider keys and R2 credentials. */
-function scrubList(keys: ProviderKeys, r2: R2Settings | null): string[] {
+export function scrubList(keys: ProviderKeys, r2: R2Settings | null): string[] {
   const values = Object.entries(keys)
     .filter(([name]) => !NON_SECRET_NAMES.has(name as keyof ProviderKeys))
     .map(([, value]) => value?.trim() ?? "");
@@ -229,7 +241,13 @@ export class JobRunner {
       await this.releaseUsage(jobId, "NO_CAPACITY", message);
       throw new JobCapacityError(message);
     }
-    await this.registerOutputs(spec, prepared, meta);
+    try {
+      await this.registerOutputs(spec, prepared, meta);
+    } catch (error) {
+      await this.ctx.quota.release(userId, jobId).catch(() => undefined);
+      await this.releaseUsage(jobId, "NOT_STARTED", "The run could not be recorded");
+      throw error;
+    }
     let view: JobView;
     let handedOver = false;
     try {
@@ -272,6 +290,17 @@ export class JobRunner {
     await this.assertOwned(jobId);
     const view = await this.ctx.backend.status(jobId);
     if (!view) throw new JobNotFoundError();
+    return jobPayload(jobId, view, scrubList(this.ctx.keys, await this.ctx.r2Settings()));
+  }
+
+  /**
+   * The job a client named earlier with the same idempotency key. Undefined when nothing was
+   * started under this id, `refused` when the server had no room for it: then it never ran.
+   */
+  async resume(jobId: string): Promise<Record<string, unknown> | "refused" | undefined> {
+    const view = await this.ctx.backend.status(jobId);
+    if (!view) return undefined;
+    if (view.status === "failed" && view.error === SERVER_AT_CAPACITY_ERROR) return "refused";
     return jobPayload(jobId, view, scrubList(this.ctx.keys, await this.ctx.r2Settings()));
   }
 
@@ -324,8 +353,10 @@ export class JobRunner {
 
   /**
    * Tell the library where the outputs will be, so it looks for them even if
-   * the job crashes. The library never holds up or fails a job: without this
-   * record it still finds the files from the job's final report.
+   * the job crashes, and what the job reads and was asked for. The library never
+   * holds up or fails a job: without this record it still finds the files from the
+   * job's final report. Only a rerun waits for it, because its output has to become
+   * a new version of the file it repeats.
    */
   private async registerOutputs(
     { jobId, upload }: JobSpec,
@@ -333,9 +364,17 @@ export class JobRunner {
     meta: RunMeta,
   ): Promise<void> {
     const library = this.ctx.library;
-    if (!library || !upload) return;
+    if (!library || !upload) {
+      if (meta.rerun) throw new LibraryError("storage_not_configured", NO_STORAGE_NOTE);
+      return;
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      const { userId, keys } = this.ctx;
+      const [{ inputs, redacted }, found] = await Promise.all([
+        lineageInputs(prepared.request, upload.r2, userId),
+        runFingerprint(userId, prepared),
+      ]);
       const registered = library.registerJob({
         jobId,
         binding: await storageBindingOf(upload.r2),
@@ -345,15 +384,33 @@ export class JobRunner {
         model: prepared.target?.model ?? requestedModel(prepared.argv) ?? null,
         project: meta.project ?? null,
         traceId: meta.traceId ?? null,
+        run: {
+          step: meta.step ?? null,
+          request: recordedRequest(prepared, scrubList(keys, upload.r2), redacted),
+          fingerprint: "fingerprint" in found ? found.fingerprint : null,
+          inputs,
+          rerun: meta.rerun,
+          reuse: meta.reuse,
+        },
       });
       const late = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("timeout")), LIBRARY_REGISTER_TIMEOUT_MS);
       });
-      await Promise.race([registered, late]);
+      const problem = await Promise.race([registered, late]);
+      if (problem) throw lineageError(problem);
     } catch (error) {
+      if (meta.rerun) {
+        if (error instanceof LibraryError) throw error;
+        throw new LibraryError("unavailable", "The library did not answer, so nothing was started");
+      }
       logEvent("warn", "library_register_failed", {
         job: jobId,
-        error: error instanceof Error ? error.name : "unknown",
+        error:
+          error instanceof LibraryError
+            ? error.code
+            : error instanceof Error
+              ? error.name
+              : "unknown",
       });
     } finally {
       if (timer !== undefined) clearTimeout(timer);

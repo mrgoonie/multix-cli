@@ -15,6 +15,7 @@ import { MediaResolver } from "../src/library/media-resolver.js";
 import { storageBindingOf } from "../src/library/storage-binding.js";
 import { WorkflowManager } from "../src/skills/workflow-manager.js";
 import { WORKFLOW_FILE } from "../src/skills/workflow-manifest.js";
+import { memoryClaims } from "./fake-claims.js";
 import { fakeNamespace, fakeQuotaNamespace } from "./fake-job-bindings.js";
 import { fakeKv } from "./fake-kv.js";
 import { fullEnv } from "./helpers.js";
@@ -225,6 +226,7 @@ describe("references in a workflow", () => {
           store,
           backend: durableJobBackend(namespace),
           quota: {
+            ...memoryClaims(),
             acquire: async () => "ok",
             release: async () => {},
             blockingBudget: async () => false,

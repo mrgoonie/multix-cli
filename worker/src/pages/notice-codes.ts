@@ -65,6 +65,7 @@ const NOTICE_CODES = [
   "usage-deleted",
   "library-added",
   "library-saved",
+  "library-not-reused",
   "folder-saved",
   "folder-deleted",
   "project-saved",

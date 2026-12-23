@@ -67,6 +67,11 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
         reply({ ref, pinned_ref: `${MEDIA}@3`, asset: { ...HERO, kind } });
       } else if (req.url === `/api/v1/library/assets/${HERO.id}/download?version=3`) {
         reply({ asset: HERO, url: `${origin}/bucket/hero?X-Amz-Signature=secret`, expires_at: "" });
+      } else if (req.url === `/api/v1/library/assets/${HERO.id}/rerun`) {
+        reply({ job_id: "job-1", status: "running" });
+      } else if (req.url === "/api/v1/jobs/job-1") {
+        const outputs = [{ name: "hero.png", url: `${origin}/bucket/new`, bytes: 1 }];
+        reply({ job_id: "job-1", status: "succeeded", outputs });
       } else if (req.url?.startsWith("/bucket/hero")) {
         res.writeHead(200).end(PIXEL);
       } else {
@@ -206,6 +211,31 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
     const broken = await edit("multix://media/nope");
     expect(JSON.parse(broken.stdout).error.message).toMatch(/Not a media reference/);
     expect(requests.filter((r) => !r.line.includes("/library/resolve"))).toEqual([]);
+  });
+
+  it("has the server make a file again, with its own price check, and waits for it", async () => {
+    const run = await cli(
+      ...["library", "rerun", `${MEDIA}@3`, "--set", "seed=8", "--set", "raw=true"],
+      ...["--unset", "style", "--input", "ref=@summer/a", "--input", `ref=${MEDIA}`],
+      ...["--max-cost", "0.5", "--idempotency-key", "k1", "--json"],
+    );
+    expect(run.exitCode, run.stdout).toBe(0);
+    expect(JSON.parse(run.stdout).data).toMatchObject({
+      job_id: "job-1",
+      status: "succeeded",
+      outputs: [{ name: "hero.png" }],
+    });
+    expect(JSON.parse(requests[0]?.body.toString() ?? "{}")).toEqual({
+      version: 3,
+      options: { seed: "8", raw: true, style: null },
+      inputs: { ref: ["@summer/a", MEDIA] },
+      max_cost_usd: 0.5,
+      idempotency_key: "k1",
+      wait_seconds: 30,
+    });
+    const wrong = await cli("library", "rerun", MEDIA, "--set", "seed", "--json");
+    expect(JSON.parse(wrong.stdout).error.message).toContain("name=value");
+    expect(requests).toHaveLength(2);
   });
 
   it("prefers a local file that is really there", async () => {

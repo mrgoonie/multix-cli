@@ -32,6 +32,7 @@ import { type EventsContext, registerEventMethods } from "./events/events-method
 import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
+import { registerRerunTool } from "./jobs/rerun-tool.js";
 import { registerRouteTools } from "./jobs/route-tools.js";
 import { LibraryError, type LibraryErrorCode } from "./library/library-errors.js";
 import { type LibraryToolsContext, registerLibraryTools } from "./library/library-tools.js";
@@ -226,6 +227,11 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
     registerLibraryTools(server, deps.library, (tool, fields, body) =>
       runTool(env, tool, fields, body),
     );
+    if (deps.jobs) {
+      registerRerunTool(server, deps.jobs, deps.library.library, limits, (tool, fields, body) =>
+        runTool(env, tool, fields, body),
+      );
+    }
   }
   if (deps.reviews) {
     registerReviewTool(server, deps.reviews, (tool, fields, body) =>

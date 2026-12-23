@@ -6,6 +6,7 @@ import { COLORS, MAX_RATING, REVIEW_STATES } from "../library/library-types.js";
 import type { AssetView } from "../library/library-views.js";
 import { previewOf } from "../library/preview-types.js";
 import { copyField } from "./copy-button.js";
+import { againHref, historyHref } from "./history-pages.js";
 import type { LibraryMessages } from "./i18n-library-en.js";
 import { type Lang, messagesFor } from "./i18n.js";
 import { folderOptions } from "./library-folders.js";
@@ -81,7 +82,8 @@ function facts(asset: AssetView, m: LibraryMessages): string {
 }
 
 /** The file in the pane: video and audio with the browser's own controls, which need no script. */
-function preview(asset: AssetView, m: LibraryMessages, useText: string): string {
+function preview(asset: AssetView, m: LibraryMessages, lang: Lang): string {
+  const { run, history: t } = messagesFor(lang);
   const family = previewOf(asset)?.family;
   const source = escapeHtml(previewPath(asset));
   const name = escapeHtml(asset.name);
@@ -100,13 +102,14 @@ function preview(asset: AssetView, m: LibraryMessages, useText: string): string 
       : `<p class="muted">${escapeHtml(m.viewer.unsupported)}</p>`;
   const use =
     asset.status === "ready"
-      ? `<a class="btn secondary small" href="${RUN_PATH}?file=${asset.id}">${escapeHtml(useText)}</a>`
+      ? `<a class="btn secondary small" href="${RUN_PATH}?file=${asset.id}">${escapeHtml(run.useFile)}</a>`
       : "";
+  const history = `<a class="btn secondary small" href="${historyHref(asset.id)}">${escapeHtml(t.link)}</a>${asset.origin.run_id ? `<a class="btn secondary small" href="${escapeHtml(againHref(asset.id, asset.version))}">${escapeHtml(t.again)}</a>` : ""}`;
   const open =
     asset.status === "ready"
       ? `<a class="btn${family ? " secondary" : ""} small" href="${LIBRARY_PATH}/${asset.id}/open" target="_blank" rel="noopener">${escapeHtml(m.open)}</a>`
       : "";
-  return `<div class="lib-large" data-file="${fileData(asset, m)}">${shown}</div>${none}<div class="row lib-actions">${view}${open}${use}</div>`;
+  return `<div class="lib-large" data-file="${fileData(asset, m)}">${shown}</div>${none}<div class="row lib-actions">${view}${open}${use}${history}</div>`;
 }
 
 export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: string): string {
@@ -125,7 +128,7 @@ export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: strin
     )
     .join("");
   return `<div class="lib-detail-head"><h2 id="lib-detail-title" tabindex="-1">${escapeHtml(asset.name)}</h2><a class="btn secondary small" data-close href="${escapeHtml(back)}">${escapeHtml(m.close)}</a></div>
-${preview(asset, m, messagesFor(lang).run.useFile)}
+${preview(asset, m, lang)}
 ${ready ? "" : `<p class="unknown">${escapeHtml(asset.status === "missing" ? m.missing : m.disconnected)}</p>`}
 <form method="post" action="${LIBRARY_PATH}/edit" class="lib-fields" data-edit>
 ${hidden("csrf", csrf)}${hidden("back", queryText(query))}${hidden("id", asset.id)}

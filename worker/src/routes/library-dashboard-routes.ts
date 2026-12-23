@@ -5,6 +5,8 @@
  *   GET  /dashboard/library?part=…         `items` or `file` alone as JSON, for the page's script
  *   GET  /dashboard/library/{id}/open      redirect to a fresh link of one file
  *   GET  /dashboard/library/{id}/preview   the file itself or a part of it, for this page to show
+ *   GET  /dashboard/library/{id}/history   its versions, the runs that made it and that used it
+ *   GET  /dashboard/library/compare?a=&b=  two files or versions side by side
  *
  * Same service and error codes as /api/v1/library; the page says what a code
  * means in the visitor's language. Changes are in library-dashboard-posts.ts.
@@ -15,6 +17,7 @@ import { html, json, redirect } from "../http-responses.js";
 import { LibraryError, type LibraryErrorCode } from "../library/library-errors.js";
 import { type LibraryService, libraryServiceFor } from "../library/library-service.js";
 import { CLIENT_ASSET_PATH, VIEWER_FRAME_PATH } from "../pages/client-assets.js";
+import { COMPARE_PATH, comparePage, historyPage } from "../pages/history-pages.js";
 import { messagesFor } from "../pages/i18n.js";
 import { detailHtml } from "../pages/library-detail.js";
 import type { LibraryPlaces } from "../pages/library-groups.js";
@@ -26,10 +29,10 @@ import { logEvent } from "../redaction.js";
 import { previewResponse } from "./library-preview.js";
 import { usagePageContext } from "./usage-dashboard-routes.js";
 
-const FILE_RE = /^\/dashboard\/library\/([^/]+)\/(open|preview)$/;
+const FILE_RE = /^\/dashboard\/library\/([^/]+)\/(open|preview|history)$/;
 
 export function isLibraryGet(pathname: string): boolean {
-  return pathname === LIBRARY_PATH || FILE_RE.test(pathname);
+  return pathname === LIBRARY_PATH || pathname === COMPARE_PATH || FILE_RE.test(pathname);
 }
 
 /** What the page shows instead of plain success. */
@@ -157,6 +160,43 @@ async function partResponse(
   }
 }
 
+/** The history of a file, or two files side by side when there is no `id`. */
+async function historyResponse(
+  ctx: AppContext,
+  deps: AppDeps,
+  request: Request,
+  signedIn: SignedIn,
+  id: string | undefined,
+): Promise<Response> {
+  const { page, resolved } = await usagePageContext(ctx, request, signedIn);
+  const params = new URL(request.url).searchParams;
+  const { lineage } = libraryServiceFor(ctx, deps, signedIn.account.id);
+  try {
+    let body: string;
+    if (id) {
+      const version = params.get("version") ?? undefined;
+      const [graph, versions] = await Promise.all([
+        lineage.graph(id, { version }),
+        lineage.versions(id),
+      ]);
+      body = historyPage(page, { graph, versions });
+    } else {
+      const [a, b] = [params.get("a")?.trim(), params.get("b")?.trim()];
+      body = comparePage(page, await lineage.compare({ a, b }));
+    }
+    return html(200, body, withPreferenceCookies(resolved), {
+      "img-src": "'self'",
+      "media-src": "'self'",
+    });
+  } catch (error) {
+    if (!(error instanceof LibraryError)) throw error;
+    const m = messagesFor(page.prefs.lang).library;
+    const notice = { warning: m.problems[error.code] };
+    const body = usageShell({ ...page, notice }, "library", { title: m.title }, "");
+    return html(error.status, body, withPreferenceCookies(resolved));
+  }
+}
+
 export async function handleLibraryGet(
   ctx: AppContext,
   deps: AppDeps,
@@ -166,6 +206,9 @@ export async function handleLibraryGet(
   const { pathname, searchParams } = new URL(request.url);
   const [, id, action] = FILE_RE.exec(pathname) ?? [];
   const query = readQuery(searchParams);
+  if (pathname === COMPARE_PATH || action === "history") {
+    return historyResponse(ctx, deps, request, signedIn, id);
+  }
   if (!id) {
     const part = searchParams.get("part");
     return part
@@ -175,7 +218,9 @@ export async function handleLibraryGet(
   try {
     const library = libraryServiceFor(ctx, deps, signedIn.account.id);
     if (action === "preview") return await previewResponse(library, id, request);
-    const { url: link } = await library.download(id);
+    const { url: link } = await library.download(id, {
+      version: searchParams.get("version") ?? undefined,
+    });
     return redirect(link, { "referrer-policy": "no-referrer" });
   } catch (error) {
     if (!(error instanceof LibraryError)) throw error;

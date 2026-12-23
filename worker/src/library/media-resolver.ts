@@ -19,7 +19,7 @@ import {
   parseMediaReference,
   pinnedReference,
 } from "../../../src/media-library/media-reference.js";
-import { R2RequestError } from "../storage/r2-client.js";
+import { R2RequestError, publicObjectUrl } from "../storage/r2-client.js";
 import type { AccountLibraryStub } from "./account-library.js";
 import { LibraryError } from "./library-errors.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
@@ -59,6 +59,8 @@ export interface PinnedMedia {
   version: number;
   name: string;
   kind: MediaKind;
+  /** Hash of its content; null when it was never computed. */
+  sha256: string | null;
 }
 
 export interface MediaResolverDeps {
@@ -71,6 +73,35 @@ export interface MediaResolverDeps {
 
 export class MediaResolver {
   constructor(private readonly deps: MediaResolverDeps) {}
+
+  get mayRead(): boolean {
+    return this.deps.mayRead;
+  }
+
+  /**
+   * Links to files that a finished run stored, after a look at the bucket; null when one of them
+   * cannot be handed out any more.
+   */
+  async outputs(files: readonly Asset[], linkSeconds?: number) {
+    const storage = await this.deps.storage();
+    const outputs: { name: string; url: string; bytes: number }[] = [];
+    for (const asset of files) {
+      try {
+        const { binding, client, settings } = await this.check(asset, storage, "");
+        outputs.push({
+          name: asset.key.slice(asset.key.lastIndexOf("/") + 1),
+          bytes: asset.bytes,
+          url:
+            publicObjectUrl(settings.publicBaseUrl, asset.key) ??
+            (await client.presignGet(binding.bucket, asset.key, linkSeconds)),
+        });
+      } catch (error) {
+        if (error instanceof LibraryError && error.code !== "storage_error") return null;
+        throw error;
+      }
+    }
+    return outputs;
+  }
 
   private get index(): AccountLibraryStub {
     if (this.deps.index) return this.deps.index;
@@ -122,7 +153,7 @@ export class MediaResolver {
       const pin = pinnedReference(id, version);
       if (!checked.has(pin)) await this.check(asset, storage, where);
       checked.add(pin);
-      pinned.push({ ref, pinned: pin, id, version, name, kind });
+      pinned.push({ ref, pinned: pin, id, version, name, kind, sha256: asset.sha256 });
     }
     return pinned;
   }

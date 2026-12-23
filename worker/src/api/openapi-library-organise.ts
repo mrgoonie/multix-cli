@@ -166,6 +166,11 @@ export const ORGANISE_SCHEMAS: Record<string, Json> = {
       add_tags: tagArray,
       remove_tags: tagArray,
       project_id: { type: ["string", "null"], description: "null: in no project" },
+      version: {
+        type: "integer",
+        minimum: 1,
+        description: "One file only: make this version the current one; no version is lost",
+      },
       alias: {
         type: ["string", "null"],
         maxLength: 200,
@@ -198,7 +203,13 @@ export const ORGANISE_SCHEMAS: Record<string, Json> = {
                   properties: {
                     code: {
                       type: "string",
-                      enum: ["not_found", "too_many_tags", "alias_taken", "alias_needs_project"],
+                      enum: [
+                        "not_found",
+                        "version_not_found",
+                        "too_many_tags",
+                        "alias_taken",
+                        "alias_needs_project",
+                      ],
                     },
                     message: { type: "string" },
                   },

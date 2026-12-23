@@ -109,6 +109,8 @@ describe("CLI catalog", () => {
     const missing: string[] = [];
     for (const group of CLI_CATALOG.groups) {
       for (const command of group.commands) {
+        // Commands that never run remotely have no policy to read.
+        if (EXCLUDED_COMMANDS.has(command.command)) continue;
         const policy = policyFor(command.command);
         for (const option of command.options) {
           const documented = /\brepeatable\b(?!\s+output)|\brepeat --/i.test(option.description);

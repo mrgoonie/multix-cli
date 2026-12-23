@@ -629,8 +629,9 @@ export function installAgentRuntime(
       await resolveMediaReferences(action, names.join(" "));
       run.options = action.opts();
     }
-    // Throws BudgetError (classified, nothing sent) when --max-cost refuses.
-    if (await preflightCost(action.processedArgs)) {
+    // Throws BudgetError (classified, nothing sent) when --max-cost refuses. The limit of
+    // `library rerun` is for a run on the server, which prices it.
+    if (names[0] !== "library" && (await preflightCost(action.processedArgs))) {
       realExit(finalizeRun({ exitCode: 0, estimateOnly: true }));
     }
     // After the cost preflight, which prices by what the environment really holds.

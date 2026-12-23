@@ -24,6 +24,7 @@ import {
   RUN_IDLE_EXPIRY_MS,
   type WorkflowRun,
 } from "../src/skills/workflow-store.js";
+import { memoryClaims } from "./fake-claims.js";
 import { fakeKv } from "./fake-kv.js";
 import { callTool, fullEnv, rpc } from "./helpers.js";
 import { OTHER, OWNER, fakeRegistries, skillFiles } from "./skills-helpers.js";
@@ -109,6 +110,9 @@ class FakeBackend implements JobBackend {
 }
 
 class FakeQuota implements JobQuota {
+  private readonly claims = memoryClaims();
+  claimed = this.claims.claimed;
+  claim = this.claims.claim;
   async blockingBudget(): Promise<boolean> {
     return false;
   }
@@ -596,7 +600,7 @@ describe("workflow runs", () => {
     };
     await publishWorkflow(registries, speech);
     const text = "x".repeat(1000);
-    const { estimate } = (await import("../src/jobs/job-tools.js")).costPreflight(
+    const { estimate } = (await import("../src/jobs/cost-preflight.js")).costPreflight(
       "elevenlabs tts",
       { options: { text }, estimate: true },
     ) as { estimate: { high_usd: number } };
@@ -699,7 +703,7 @@ describe("workflow runs", () => {
     };
     await publishWorkflow(registries, fish);
     const text = "50 km/h";
-    const jobTools = await import("../src/jobs/job-tools.js");
+    const jobTools = await import("../src/jobs/cost-preflight.js");
     // The same request without the file input is priced, well under the cap.
     const plain = jobTools.costPreflight("fish tts", {
       options: { text, model: "s3-pro" },

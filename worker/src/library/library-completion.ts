@@ -63,6 +63,7 @@ export function completionReport(
     model: run?.model ?? null,
     ...runCost(view),
     files: reportedFiles(view),
+    ...(run?.providerIds?.length ? { receipts: run.providerIds } : {}),
   };
 }
 

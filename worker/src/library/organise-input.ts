@@ -66,6 +66,7 @@ export const CHANGE_FIELDS = [
   "alias",
   "add_to_collections",
   "remove_from_collections",
+  "version",
 ] as const;
 export type ChangeInput = Partial<Record<(typeof CHANGE_FIELDS)[number], unknown>>;
 
@@ -251,6 +252,9 @@ export function parseChange(input: ChangeInput): AssetChange {
       remove_from_collections,
       "remove_from_collections",
     );
+  }
+  if (input.version !== undefined) {
+    change.version = wholeNumber(input.version, "version", 1, 1_000_000_000);
   }
   if (Object.keys(change).length === 0) bad(`Nothing to change. Use: ${CHANGE_FIELDS.join(", ")}`);
   return change;

@@ -15,8 +15,9 @@ import type { ProviderKeys } from "../provider-secret-names.js";
 import { R2Client, R2RequestError } from "../storage/r2-client.js";
 import type { AccountLibraryStub } from "./account-library.js";
 import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
-import { LibraryError } from "./library-errors.js";
+import { LibraryError, lineageError } from "./library-errors.js";
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE, isAssetCursor } from "./library-index.js";
+import { LibraryLineage } from "./library-lineage.js";
 import { LibraryOrganiser } from "./library-organiser.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
 import {
@@ -91,10 +92,17 @@ export class LibraryService {
   private connected: Promise<ConnectedStorage | null> | undefined;
   /** Edits, folders and tags. */
   readonly organise: LibraryOrganiser;
+  /** Versions, origins and uses. */
+  readonly lineage: LibraryLineage;
 
   constructor(private readonly deps: LibraryServiceDeps) {
     this.now = deps.now ?? Date.now;
     this.organise = new LibraryOrganiser(deps.index, () => this.storage());
+    this.lineage = new LibraryLineage(
+      deps.index,
+      () => this.storage(),
+      (id, version) => this.find(id, version),
+    );
   }
 
   /** Read the settings once per request. */
@@ -129,6 +137,15 @@ export class LibraryService {
         skipped_files: stats.skipped.map(({ jobId, ...file }) => ({ job_id: jobId, ...file })),
       },
       uploads: { pending: stats.pendingUploads },
+      reuse: {
+        /** Runs that were allowed to use an earlier result. */
+        requests: stats.reuse.requests,
+        hits: stats.reuse.hits,
+        /** null: nobody asked yet. */
+        hit_rate: stats.reuse.requests > 0 ? stats.reuse.hits / stats.reuse.requests : null,
+        /** Requests that were not sent to a provider because of it. */
+        avoided_submits: stats.reuse.hits,
+      },
       backfill: stats.backfill ? backfillView(stats.backfill) : null,
       limits: {
         max_upload_bytes: MAX_UPLOAD_BYTES,
@@ -302,6 +319,7 @@ export class LibraryService {
       if (!begun) {
         throw new LibraryError("busy", "Too many uploads are under way: finish some of them first");
       }
+      if ("problem" in begun) throw lineageError(begun.problem);
       const { asset, upload } = begun;
       if (!asset) return { upload: upload as Upload, asset, storage };
       // Trust the bucket, not the index: the file may have been deleted there.
