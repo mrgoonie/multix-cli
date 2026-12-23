@@ -2,7 +2,7 @@
  * `multix library`: files in the media library of an account on a multix
  * server. `status`, `list`, `get` and `download` answer with the server's own
  * ids, cursors and error codes; organise.ts has the commands that
- * label and sort, lineage.ts those about how files were made. `upload` sends
+ * label and sort, lineage.ts those about how files were made, costs.ts those about costs. `upload` sends
  * files you name; `sync` (off unless turned on) sends the outputs of local runs.
  */
 
@@ -24,6 +24,7 @@ import {
   updateProfile,
 } from "../../media-library/sync-profiles.js";
 import { resolveRemoteUrl, validateProject } from "../agent/history-sync.js";
+import { registerCostCommands } from "./costs.js";
 import { type FilterOptions, addFilterOptions, filterFields } from "./filter-options.js";
 import { registerGroupCommands } from "./groups.js";
 import { type ServerOptions, URL_OPTION, connect, print } from "./library-client.js";
@@ -329,6 +330,7 @@ export function registerLibraryCommands(program: Command): void {
   registerOrganiseCommands(library);
   registerGroupCommands(library);
   registerLineageCommands(library);
+  registerCostCommands(library);
 
   const sync = library
     .command("sync")

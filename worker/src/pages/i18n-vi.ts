@@ -1,6 +1,7 @@
 /** Vietnamese UI strings of the HTML pages; same entries as i18n-en.ts. */
 
 import { escapeHtml } from "../http-responses.js";
+import { COSTS_VI } from "./i18n-costs-vi.js";
 import type { Messages } from "./i18n-en.js";
 import { HISTORY_VI } from "./i18n-history-vi.js";
 import { LIBRARY_VI } from "./i18n-library-vi.js";
@@ -406,6 +407,7 @@ export const VI: Messages = {
   library: LIBRARY_VI,
   run: RUN_VI,
   history: HISTORY_VI,
+  costs: COSTS_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
@@ -417,6 +419,8 @@ export const VI: Messages = {
     "debug-off": "Đã tắt ghi log gỡ lỗi và xóa các log đã giữ.",
     adjusted: "Đã thêm điều chỉnh.",
     "library-added": "Đã thêm file vào thư viện.",
+    "cost-alert-saved": "Đã tạo cảnh báo.",
+    "cost-alert-deleted": "Đã xóa cảnh báo.",
     "library-saved": "Đã lưu.",
     "library-not-reused":
       "Không có kết quả giống hệt nào từ trước để trả lại, nên đây là một lần chạy mới.",

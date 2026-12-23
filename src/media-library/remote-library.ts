@@ -9,6 +9,7 @@ import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
 import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
+import { RemoteCosts } from "./remote-costs.js";
 import { RemoteLineage } from "./remote-lineage.js";
 
 export interface LibraryAsset {
@@ -200,6 +201,11 @@ export class RemoteLibrary {
     (path, options) => this.call(path, options),
     (id, version) => this.filePath(id, version),
   );
+  /** What files cost and take up. */
+  readonly costs = new RemoteCosts(
+    (path, options) => this.call(path, options),
+    (id, version) => this.filePath(id, version),
+  );
 
   constructor(
     readonly url: string,
@@ -209,7 +215,7 @@ export class RemoteLibrary {
 
   private async call<T>(
     path: string,
-    options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {},
+    options: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown } = {},
   ): Promise<T> {
     let answer: T | undefined;
     try {

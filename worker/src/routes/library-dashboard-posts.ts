@@ -8,6 +8,7 @@
  *   POST /dashboard/library/folders   create, change or remove a folder
  *   POST /dashboard/library/projects  create, rename or remove a project
  *   POST /dashboard/library/collections  the same for a collection, and its filters
+ *   POST /dashboard/library/costs/…   see library-costs-dashboard.ts
  *
  * A form gets a redirect, or the page with what went wrong. The page's script
  * asks for JSON and gets the changed files as markup.
@@ -26,6 +27,7 @@ import { LIBRARY_PATH, type LibraryQuery, libraryHref, readQuery } from "../page
 import type { NoticeCode } from "../pages/notice-codes.js";
 import { resolvePreferences } from "../pages/preferences.js";
 import { recordActivity } from "../usage/record-activity.js";
+import { COST_POSTS, costsResponse } from "./library-costs-dashboard.js";
 import { libraryResponse } from "./library-dashboard-routes.js";
 
 export const LIBRARY_UPLOAD_PATH = `${LIBRARY_PATH}/upload`;
@@ -257,6 +259,13 @@ const POSTS: Record<string, Post> = {
   [`${LIBRARY_PATH}/folders`]: folders,
   [`${LIBRARY_PATH}/projects`]: projects,
   [`${LIBRARY_PATH}/collections`]: collections,
+  ...Object.fromEntries(
+    Object.entries(COST_POSTS).map(([path, change]): [string, Post] => [
+      path,
+      (ctx, deps, _request, { account }, form) =>
+        change(libraryServiceFor(ctx, deps, account.id), form, logTo(ctx, deps, account.id)),
+    ]),
+  ),
 };
 
 const wantsJson = (request: Request): boolean =>
@@ -279,6 +288,9 @@ export async function handleLibraryPost(
     if (wantsJson(request)) {
       const { lang } = resolvePreferences(request).prefs;
       return json(error.status, { error: messagesFor(lang).library.problems[error.code] });
+    }
+    if (Object.hasOwn(COST_POSTS, pathname)) {
+      return costsResponse(ctx, deps, request, signedIn, error.code);
     }
     const query = form ? backOf(form) : readQuery(new URLSearchParams());
     return libraryResponse(ctx, deps, request, signedIn, query, { code: error.code });

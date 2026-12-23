@@ -1,12 +1,14 @@
 /** How a file was made and used, its versions, and two files side by side. Links and forms only. */
 
 import { escapeHtml } from "../http-responses.js";
+import type { FileCosts } from "../library/cost-report.js";
 import type { LibraryLineage } from "../library/library-lineage.js";
 import type { AssetView } from "../library/library-views.js";
 import type { RunView } from "../library/lineage-views.js";
 import { MAX_THUMBNAIL_BYTES, previewOf } from "../library/preview-types.js";
 import type { HistoryMessages } from "./i18n-history-en.js";
 import { type Messages, messagesFor } from "./i18n.js";
+import { fileCostHtml } from "./library-costs-page.js";
 import { typeLabel } from "./library-items.js";
 import { LIBRARY_PATH, previewPath } from "./library-query.js";
 import { LIBRARY_STYLES } from "./library-styles.js";
@@ -125,9 +127,11 @@ const backTo = (id: string, m: Messages) =>
 export interface HistoryView {
   graph: Awaited<ReturnType<LibraryLineage["graph"]>>;
   versions: Awaited<ReturnType<LibraryLineage["versions"]>>;
+  /** Null when the usage records cannot be read. */
+  cost: FileCosts | null;
 }
 
-export function historyPage(ctx: UsagePageContext, { graph, versions }: HistoryView): string {
+export function historyPage(ctx: UsagePageContext, { graph, versions, cost }: HistoryView): string {
   const m = messagesFor(ctx.prefs.lang);
   const t = m.history;
   const { file, runs } = graph;
@@ -155,6 +159,7 @@ export function historyPage(ctx: UsagePageContext, { graph, versions }: HistoryV
     `<div class="row">${again}<a class="btn secondary small" href="${LIBRARY_PATH}/${file.id}/open?version=${file.version}" target="_blank" rel="noopener">${e(t.open)}</a></div>
 <h2>${e(t.versions)}</h2><p class="muted">${e(t.versionsHelp)}</p><ul class="hist-grid">${versions.versions.map(version).join("")}</ul>
 <h2>${e(t.made)}</h2>${made.length ? `<p class="muted">${e(t.madeHelp)}</p>${made.map((run) => runCard(run, t)).join("\n")}` : `<p>${e(t.uploaded)}</p>`}
+${cost ? fileCostHtml(cost, m.costs) : ""}
 <h2>${e(t.usedIn)}</h2>${used.length ? used.map((run) => runCard(run, t)).join("\n") : `<p class="muted">${e(t.notUsed)}</p>`}
 ${graph.truncated ? `<p class="muted">${e(t.more)}</p>` : ""}
 <h2>${e(t.compareTitle)}</h2><form method="get" action="${COMPARE_PATH}" class="hist-compare">${hidden("a", `multix://media/${file.id}@${file.version}`)}<label for="hist-b">${e(t.compareWith)}</label><input type="text" id="hist-b" name="b" maxlength="512" required autocomplete="off" spellcheck="false" aria-describedby="hist-b-help"><small id="hist-b-help" class="muted">${e(t.compareHelp)}</small><div><button class="btn secondary small">${e(t.compareGo)}</button></div></form>`,

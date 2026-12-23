@@ -225,6 +225,7 @@ export const LIBRARY_VI: LibraryMessages = {
     collection_not_found: "Bộ sưu tập này không còn nữa.",
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
     version_not_found: "File này không có phiên bản đó.",
+    alert_not_found: "Cảnh báo này không còn tồn tại.",
     run_not_found: "Lần chạy này không có trong thư viện của bạn.",
     lineage_cycle: "Làm vậy thì file sẽ là nguồn của chính nó.",
     lineage_conflict: "Lần chạy này đã được ghi lại với các file đầu vào khác.",
