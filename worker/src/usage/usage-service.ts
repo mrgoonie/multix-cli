@@ -191,6 +191,11 @@ export class UsageService {
     return this.ledger.budgets.statuses();
   }
 
+  /** Whether any budget may refuse a job. */
+  hasBlockingBudget(): boolean {
+    return this.ledger.budgets.list().some((b) => b.mode === "block");
+  }
+
   createBudget(input: unknown, actor: string): Result<Budget> {
     return attempt(() => this.ledger.budgets.create(parseBudgetInput(input), actor));
   }

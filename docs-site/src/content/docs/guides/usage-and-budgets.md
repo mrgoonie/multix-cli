@@ -69,8 +69,9 @@ What a blocking budget cannot do:
   unpriced job, or choose to allow such jobs.
 - A model budget only covers jobs that name the model.
 
-While the ledger cannot be reached, new jobs are refused with `503` instead of
-running unchecked.
+While the ledger cannot be reached, an account with a blocking budget gets `503`
+for new jobs, because the budget cannot be checked. Without a blocking budget,
+jobs still run and are recorded when they end, without their project and client.
 
 The forecast assumes that spending continues at the same rate to the end of the
 period. It is not a bill.

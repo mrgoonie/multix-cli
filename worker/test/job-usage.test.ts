@@ -64,6 +64,7 @@ class Backend implements JobBackend {
 const freeQuota: JobQuota = {
   acquire: async () => "ok",
   release: async () => undefined,
+  blockingBudget: async () => false,
 };
 
 function setup(backend: JobBackend = new Backend(), usage?: AccountUsageStub | null) {
@@ -151,18 +152,55 @@ describe("job usage capture", () => {
     expect(events.ok && events.value.items[0]?.status).toBe("rejected");
   });
 
-  it("fails closed when the ledger cannot be reached", async () => {
-    const backend = new Backend();
+  describe("while the ledger cannot be reached", () => {
     const broken = new Proxy({} as AccountUsageStub, {
       get: () => async () => {
         throw new Error("DO unavailable");
       },
     });
-    const { jobs } = setup(backend, broken);
-    const result = await run(jobs);
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toMatch(/usage ledger is unavailable/);
-    expect(backend.specs.size).toBe(0);
+
+    it("runs a job of an account without a blocking budget", async () => {
+      const backend = new Backend();
+      const { jobs } = setup(backend, broken);
+      const result = await run(jobs);
+      expect(result.isError).toBeUndefined();
+      expect(backend.specs.size).toBe(1);
+    });
+
+    it("refuses when a blocking budget exists, or when that cannot be read", async () => {
+      for (const blockingBudget of [
+        async () => true,
+        async () => {
+          throw new Error("DO unavailable");
+        },
+      ]) {
+        const backend = new Backend();
+        const { jobs } = setup(backend, broken);
+        const result = await run({ ...jobs, quota: { ...freeQuota, blockingBudget } });
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toMatch(/usage ledger is unavailable/);
+        expect(backend.specs.size).toBe(0);
+      }
+    });
+  });
+
+  it("gives the hold back when a failure proves the job never started", async () => {
+    const failing = async () => {
+      throw new Error("storage down");
+    };
+    for (const broken of [
+      { quota: { ...freeQuota, acquire: failing } },
+      { store: { create: failing } as unknown as JobStore },
+    ]) {
+      const { jobs: base, ledger } = setup();
+      const result = await run({ ...base, ...broken });
+      expect(result.isError).toBe(true);
+      const events = ledger.events({ from: T0 - 1, to: T0 + 1 }, null);
+      expect(events.ok && events.value.items[0]).toMatchObject({
+        status: "rejected",
+        chargeState: "no_charge",
+      });
+    }
   });
 
   it("releases the event when the server is at capacity", async () => {
@@ -289,6 +327,17 @@ describe("usage outbox", () => {
     expect(scheduled).toEqual([["usage", 2]]);
     await relayCompletion(port, "usage", 1_000);
     expect(scheduled).toHaveLength(1);
+
+    // Another consumer's record is neither held up nor touched by this one's failure.
+    const taken: string[] = [];
+    stored.set("library", { userId: "gh-1", data: { jobId: "j1" } });
+    await relayCompletion(
+      { ...port, deliver: async (name: string) => void taken.push(name) },
+      "library",
+      1,
+    );
+    expect(taken).toEqual(["library"]);
+    expect([...stored.keys()]).toEqual(["usage"]);
 
     fail = false;
     await relayCompletion(port, "usage", 2);

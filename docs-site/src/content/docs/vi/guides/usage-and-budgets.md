@@ -71,8 +71,9 @@ Những điều ngân sách chặn không làm được:
   mỗi job như vậy, hoặc chọn cho phép chúng.
 - Ngân sách theo model chỉ áp dụng cho job có nêu tên model.
 
-Khi không truy cập được sổ ghi, job mới bị từ chối với `503` thay vì chạy mà
-không được kiểm tra.
+Khi không truy cập được sổ ghi, tài khoản có ngân sách ở chế độ chặn nhận `503`
+cho job mới, vì không kiểm tra được ngân sách. Nếu không có ngân sách chặn, job
+vẫn chạy và được ghi lại khi kết thúc, không kèm dự án và client.
 
 Dự báo giả định bạn tiếp tục chi tiêu với cùng tốc độ tới cuối kỳ. Đó không phải
 hóa đơn.

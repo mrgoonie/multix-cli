@@ -9,9 +9,15 @@ import { ValidationError } from "../../../src/core/errors.js";
 import { DEFAULT_R2_PREFIX, type R2Settings, r2Prefix } from "../accounts/r2-settings.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { NON_SECRET_NAMES } from "../provider-secret-names.js";
+import { logEvent } from "../redaction.js";
 import type { AccountUsageStub } from "../usage/account-usage.js";
 import type { UsageSource } from "../usage/usage-types.js";
-import { type JobCaps, type JobQuota, quotaError } from "./account-job-quota.js";
+import {
+  type AcquireResult,
+  type JobCaps,
+  type JobQuota,
+  quotaError,
+} from "./account-job-quota.js";
 import { GROUP_KEYS } from "./cli-command-policy.js";
 import {
   JOB_TIMEOUT_MS,
@@ -199,13 +205,20 @@ export class JobRunner {
     const { userId } = this.ctx;
     const deadline = this.now() + waitSeconds * 1000;
     await this.beginUsage(jobId, prepared, meta);
-    const acquired = await this.ctx.quota.acquire(userId, jobId);
+    let acquired: AcquireResult;
+    try {
+      acquired = await this.ctx.quota.acquire(userId, jobId);
+    } catch (error) {
+      await this.releaseUsage(jobId, "NOT_STARTED", "No job slot could be taken");
+      throw error;
+    }
     if (acquired !== "ok") {
       const message = quotaError(acquired, this.ctx.caps);
       await this.releaseUsage(jobId, "NO_CAPACITY", message);
       throw new JobCapacityError(message);
     }
     let view: JobView;
+    let handedOver = false;
     try {
       await this.ctx.store.create(jobId, {
         userId,
@@ -213,14 +226,19 @@ export class JobRunner {
         createdAt: this.now(),
         ...(prepared.target ?? {}),
       });
+      handedOver = true;
       view = await this.ctx.backend.start(jobId, spec, userId, prepared.command);
     } catch (error) {
       // The job Durable Object normally gives the slot back; here it may never have run.
       await this.ctx.quota.release(userId, jobId).catch(() => undefined);
-      // The hand-over may have succeeded without an answer, so the budget hold stays.
-      await this.ctx.usage
-        ?.hold(jobId, "START_UNCERTAIN", "The job start had no clear answer")
-        .catch(() => undefined);
+      if (handedOver) {
+        // The hand-over may have succeeded without an answer, so the budget hold stays.
+        await this.ctx.usage
+          ?.hold(jobId, "START_UNCERTAIN", "The job start had no clear answer")
+          .catch(() => undefined);
+      } else {
+        await this.releaseUsage(jobId, "NOT_STARTED", "The job could not be recorded");
+      }
       throw error;
     }
     if (view.status === "failed" && view.error === SERVER_AT_CAPACITY_ERROR) {
@@ -251,8 +269,9 @@ export class JobRunner {
   }
 
   /**
-   * Record the job and apply blocking budgets before anything starts. Fails
-   * closed: a job the ledger could not check does not run.
+   * Record the job and apply blocking budgets before anything starts. When
+   * the ledger cannot answer, a job of an account with a blocking budget does
+   * not run; any other job runs, and the ledger records it when it ends.
    */
   private async beginUsage(jobId: string, prepared: PreparedRun, meta: RunMeta): Promise<void> {
     if (meta.project !== undefined && !PROJECT_RE.test(meta.project)) {
@@ -274,7 +293,14 @@ export class JobRunner {
         price: prepared.price,
         startedAt: this.now(),
       });
-    } catch {
+    } catch (error) {
+      logEvent("warn", "usage_begin_failed", {
+        job: jobId,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+      if (!(await this.ctx.quota.blockingBudget(this.ctx.userId).catch(() => true))) return;
+      // The ledger may have recorded the job before its answer was lost.
+      await this.releaseUsage(jobId, "NOT_STARTED", "Budgets could not be checked");
       throw new LedgerUnavailableError(
         "The usage ledger is unavailable, so budgets cannot be checked; retry shortly",
       );

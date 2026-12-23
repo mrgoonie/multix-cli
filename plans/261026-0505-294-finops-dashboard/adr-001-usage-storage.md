@@ -63,3 +63,9 @@ storage, same pattern as `AccountEvents` and `AccountJobQuota`.
 - **Rejected: hosted D1 rollups and `usage` rows by catalog offering.** Reads
   over the indexed events are fast enough, and jobs do not record the offering
   id yet.
+- **Generation does not depend on the ledger unless a budget needs it.** The
+  account's job-slot object, which every job already uses, keeps one flag:
+  whether a blocking budget exists. The ledger raises it before such a budget
+  is created and lowers it only after the last one is gone. When the ledger
+  cannot answer, a job is refused if the flag is set or unreadable, and runs
+  otherwise.
