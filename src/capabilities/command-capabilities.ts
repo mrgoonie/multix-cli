@@ -318,6 +318,7 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "elevenlabs voices list",
   "fish voices list",
   "vieneu voices list",
+  "vieneu voices clone",
   "vieneu job status",
   "vieneu status",
   "fish voices get",

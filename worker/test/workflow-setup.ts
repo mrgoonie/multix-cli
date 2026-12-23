@@ -30,7 +30,7 @@ export const KEYS = {
   WAVESPEED_API_KEY: "wave-secret-value-123456789",
 };
 /** High ends of the prices of the steps below. */
-export const PRICE = { still: 0.151, clip: 0.4, music: 1.5 };
+export const PRICE = { still: 0.151, clip: 0.4, music: 0.075 };
 
 /** Image to video to edit for two aspect ratios, and music that waits for nothing. */
 export const FILM = {

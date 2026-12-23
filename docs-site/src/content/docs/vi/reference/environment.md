@@ -258,6 +258,11 @@ IteraCompute nhận `ITERACOMPUTE_BASE_URL` (mặc định
 `https://api.iteracompute.com/v1`) và `ITERACOMPUTE_IMAGE_MODEL` (mặc định
 `openai/gpt-image-2.6-sunburst`); xem [IteraCompute](/vi/commands/iteracompute/).
 
+`--mode local` của VieNeu dùng server VieNeu-TTS của bạn tại
+`VIENEU_LOCAL_BASE_URL` (mặc định `http://127.0.0.1:8000/v1`), kèm
+`VIENEU_LOCAL_API_KEY` khi server đó yêu cầu key. `VIENEU_API_KEY` không bao giờ
+được gửi tới đó; xem [VieNeu](/vi/commands/vieneu/#server-của-bạn---mode-local).
+
 Meta nhận `META_BASE_URL` (mặc định `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (mặc định `muse-image-2.0`) và `META_VIDEO_MODEL` (mặc định
 `muse-video-2.0`); xem [Meta](/vi/commands/meta/).

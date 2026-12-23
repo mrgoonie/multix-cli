@@ -243,7 +243,7 @@ describe("workflow graph plan", () => {
     await w.ready(FILM, { cost_policy: "strict" });
     await expect(w.manager().start(URI, INPUT)).rejects.toThrow(/BUDGET_UNPROVEN/);
     // Each step fits the cap, all of them do not.
-    await w.authorize({ max_cost_usd: 2, cost_policy: "estimate" });
+    await w.authorize({ max_cost_usd: 1, cost_policy: "estimate" });
     expect(await w.manager().plan(URI, INPUT)).toMatchObject({
       ok: false,
       refused: { step: null, code: "BUDGET_EXCEEDED" },
@@ -257,7 +257,11 @@ describe("workflow graph plan", () => {
     const w = graphSetup();
     await w.publish({ version: 1, steps: [music("a"), music("b")] });
     const plan = (await w.manager().plan(URI)) as View;
-    expect(plan).toMatchObject({ manifest_version: 1, concurrency: 1, cost: { high_usd: 3 } });
+    expect(plan).toMatchObject({
+      manifest_version: 1,
+      concurrency: 1,
+      cost: { high_usd: 2 * PRICE.music },
+    });
     expect(step(plan, "b").depends_on).toEqual(["a"]);
   });
 });

@@ -19,7 +19,7 @@ const POLL_MS = 20;
 const JOBS: Record<string, { ms: number; usd: number }> = {
   "gemini generate": { ms: 300, usd: 0.134 },
   "openrouter image-to-video": { ms: 900, usd: 0.4 },
-  "elevenlabs music": { ms: 400, usd: 0.6 },
+  "elevenlabs music": { ms: 400, usd: 0.07 },
   "media optimize": { ms: 150, usd: 0 },
 };
 

@@ -19,19 +19,19 @@ idempotency key, and two readers move every run on at the same time.
 
 | Mode | Median wall time | Peak jobs | Steps with output | Duplicate submits | Planned at most | Billed |
 |---|---|---|---|---|---|---|
-| list (version 1) | 3188 ms | 1 | 35 of 35 | 0 | $2.602, and 2 steps without a price | $1.668 |
-| graph, 1 at a time | 3233 ms | 1 | 35 of 35 | 0 | $2.602 | $1.668 |
-| graph, 3 at a time | 1415 ms | 3 | 35 of 35 | 0 | $2.602 | $1.668 |
+| list (version 1) | 3209 ms | 1 | 35 of 35 | 0 | $1.177, and 2 steps without a price | $1.138 |
+| graph, 1 at a time | 3227 ms | 1 | 35 of 35 | 0 | $1.177 | $1.138 |
+| graph, 3 at a time | 1424 ms | 3 | 35 of 35 | 0 | $1.177 | $1.138 |
 
 - The longest chain (image, video, edit) needs 1350 ms, so three at a time adds
-  about 65 ms, mostly the 20 ms between reads.
+  about 75 ms, mostly the 20 ms between reads.
 - One at a time, a graph costs about the same time as a list.
 - A graph knows that local steps cost nothing. A list still reports them as
   steps without a price, as before.
 
 ## Limits
 
-- The planned amount is the ceiling that the budget holds, and is 56% above the
+- The planned amount is the ceiling that the budget holds, and is 3% above the
   bill here. The bill is the stand-in's, not a provider's, so this shows that the
   ceiling covers the run and that all modes plan alike. It does not measure how
   close estimates are to real invoices.
