@@ -438,8 +438,10 @@ không có gì chạy cho đến khi bạn xử lý xong:
 | `budget_required` | Đặt `--max-cost`. |
 | `command_unavailable`, `request_refused` | Server không còn chạy được yêu cầu này; thông báo nêu lý do. |
 
-`setting_kept`, `setting_added` và `model_deprecated` không chặn lần chạy. Chúng cho
-biết điều gì khác lần đầu, như một giá trị mặc định đã đổi.
+`setting_kept`, `setting_added`, `settings_unknown` và `model_deprecated` không chặn
+lần chạy. Chúng cho biết điều gì khác lần đầu, như một giá trị mặc định đã đổi.
+`settings_unknown` xuất hiện với các file có từ trước khi lần chạy được ghi lại: chỉ
+những option và input bạn cung cấp mới được gửi đi, và bạn luôn phải tự nêu model.
 
 ### Dùng lại kết quả thay vì trả tiền lần nữa
 
@@ -458,7 +460,7 @@ Nếu không, job vẫn chạy và tốn chi phí như thường, và `reuse.rea
 |---|---|
 | `no_match` | Bạn chưa có lần chạy nào hoàn tất với đúng yêu cầu này. |
 | `output_missing`, `storage_disconnected` | Hiện không đọc được kết quả hoặc bucket của bạn. |
-| `input_hash_unknown` | Input là liên kết web hoặc file không có mã kiểm tra nên không so sánh được nội dung. |
+| `input_hash_unknown` | Input là liên kết web hoặc file không có mã kiểm tra, hoặc có địa chỉ web trong tham số, prompt hay JSON của `--input`, nên không so sánh được nội dung phía sau. |
 | `model_not_fixed` | Lệnh tự chọn model. Hãy nêu rõ một model. |
 | `not_reusable` | Kết quả của lệnh này không được dùng lại, như của các lệnh `media`. |
 
