@@ -1,6 +1,6 @@
 /**
  * multix byteplus reference-to-video — video from image, video and audio
- * references (limits depend on the model). Each ref accepts `path:role` syntax.
+ * references (limits depend on the model). Each ref accepts `path[:role]`.
  */
 
 import path from "node:path";
@@ -36,7 +36,7 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
     .command("reference-to-video")
     .alias("r2v")
     .description(
-      "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Use path:role syntax (escape literal colons with \\:).",
+      "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Say in the prompt what each one is for (Image 1, Video 1, ...). Escape a literal colon as \\:.",
     )
     .requiredOption("--prompt <text>", "Text prompt")
     .option(

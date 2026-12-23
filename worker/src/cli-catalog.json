@@ -4667,7 +4667,7 @@
         },
         {
           "command": "byteplus reference-to-video",
-          "description": "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Use path:role syntax (escape literal colons with \\:).",
+          "description": "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Say in the prompt what each one is for (Image 1, Video 1, ...). Escape a literal colon as \\:.",
           "positionals": [],
           "options": [
             {
