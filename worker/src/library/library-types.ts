@@ -8,16 +8,16 @@
  */
 
 import type { MediaKind } from "../../../src/media-library/media-input-kinds.js";
+import type { LastBackup } from "./backup-types.js";
 import type { ReuseStats, RunInput, RunRegistration } from "./lineage-types.js";
 
 export { MEDIA_KINDS, type MediaKind } from "../../../src/media-library/media-input-kinds.js";
 export { MEDIA_REF_PREFIX } from "../../../src/media-library/media-reference.js";
 export const ASSET_ID_RE = /^med_[0-9a-f]{32}$/;
 /**
- * Format name of a private library snapshot: a JSON document with this
- * `format`, the `schema_version` it was written from, and one array per table
- * of library-schema.ts. Reserved here so ids and columns stay portable; a
- * snapshot never contains credentials, signed URLs or upload tickets.
+ * Format name of what a library backup holds (backup-format.ts): the rows of
+ * snapshot-tables.ts and the `schema_version` they were written from. A backup
+ * never contains credentials, signed URLs or upload tickets.
  */
 export const LIBRARY_SNAPSHOT_FORMAT = "multix.library/v1";
 
@@ -410,4 +410,7 @@ export interface LibraryStats {
   pendingUploads: number;
   reuse: ReuseStats;
   backfill: Backfill | null;
+  /** Whether backups can be made. */
+  recoveryKey: boolean;
+  lastBackup: LastBackup | null;
 }

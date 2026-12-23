@@ -9,6 +9,14 @@ import type { R2Settings } from "../accounts/r2-settings.js";
 import type { SqlPort } from "../usage/sql-port.js";
 import { AssetEditor } from "./asset-editor.js";
 import { BackfillStore } from "./backfill-store.js";
+import type {
+  FileCheck,
+  LastBackup,
+  Restore,
+  RestoreRequest,
+  RestoredFile,
+  StagedSnapshot,
+} from "./backup-types.js";
 import { CaptureQueue } from "./capture-queue.js";
 import { type CollectionResult, CollectionStore, savedFilter } from "./collection-store.js";
 import { CostStore } from "./cost-store.js";
@@ -22,6 +30,7 @@ import type {
   UnusedFiles,
 } from "./cost-types.js";
 import { type FolderResult, FolderStore } from "./folder-store.js";
+import { LibraryError } from "./library-errors.js";
 import { LibraryIndex } from "./library-index.js";
 import { type ConnectedStorage, LibraryReconciler } from "./library-reconciler.js";
 import { LIBRARY_SCHEMA_VERSION } from "./library-schema.js";
@@ -59,6 +68,8 @@ import type {
 } from "./lineage-types.js";
 import { NONE } from "./organise-input.js";
 import type { ProjectResult } from "./project-store.js";
+import { RestoreStore } from "./restore-store.js";
+import { SnapshotStore } from "./snapshot-store.js";
 import { UploadStore } from "./upload-store.js";
 
 export interface LibraryCoreOptions {
@@ -146,6 +157,26 @@ export interface LibraryApi {
   removeCostAlert(id: string): boolean;
   /** True when the limit was not known to be passed before. */
   noteCostAlert(id: string, crossed: boolean): boolean;
+  /** Copies of the rows for a backup, and parts of one to restore; see SnapshotStore. */
+  stageSnapshot(id: string, projectId: string | null): StagedSnapshot | null;
+  snapshotPart(id: string, part: number): string | null;
+  stageRestorePart(id: string, part: number, json: string): void;
+  dropStage(id: string): void;
+  recoveryKey(): string | null;
+  saveRecoveryKey(sealed: string, replace: boolean): boolean;
+  noteBackup(backup: LastBackup): void;
+  forgetBackup(id: string): void;
+  /** `damaged`: the parts do not make a whole backup, and nothing was restored. */
+  commitRestore(id: string, request: RestoreRequest): Restore | { damaged: string };
+  restore(id: string): Restore | null;
+  restores(): Restore[];
+  restoreFiles(
+    id: string,
+    states: FileCheck[],
+    limit: number,
+    after?: { assetId: string; version: number },
+  ): RestoredFile[];
+  recheckRestore(id: string): Restore | null;
   stats(): LibraryStats;
 }
 
@@ -186,6 +217,8 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   const lineage = new LineageStore(index);
   const costs = new CostStore(sql, now);
   const uploads = new UploadStore(sql, now, index, lineage);
+  const snapshots = new SnapshotStore(sql, now);
+  const restores = new RestoreStore(sql, now, snapshots);
   const reconciler = new LibraryReconciler({
     userId,
     index,
@@ -193,6 +226,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     backfills,
     uploads,
     lineage,
+    restores,
     storage: () => options.storage(userId),
     jobPrefix: (settings, jobId) => options.jobPrefix(userId, settings, jobId),
   });
@@ -284,6 +318,32 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     saveCostAlert: (id, alert) => costs.saveAlert(id, alert),
     removeCostAlert: (id) => costs.removeAlert(id),
     noteCostAlert: (id, crossed) => costs.noteAlert(id, crossed),
+    stageSnapshot(id, projectId) {
+      const staged = snapshots.stage(id, projectId);
+      const pendingJobs = captures.pending().jobs;
+      return staged && { ...staged, pendingJobs, pendingUploads: uploads.pending() };
+    },
+    snapshotPart: (id, part) => snapshots.part(id, part),
+    stageRestorePart: (id, part, json) => snapshots.put(id, part, json),
+    dropStage: (id) => snapshots.drop(id),
+    recoveryKey: () => snapshots.recoveryKey(),
+    saveRecoveryKey: (sealed, replace) => snapshots.saveRecoveryKey(sealed, replace),
+    noteBackup: (backup) => snapshots.noteBackup(backup),
+    forgetBackup: (id) => snapshots.forgetBackup(id),
+    commitRestore(id, request) {
+      index.saveBinding(request.connected);
+      try {
+        return restores.commit(id, request);
+      } catch (error) {
+        // An error loses its class on the way to the caller.
+        if (error instanceof LibraryError) return { damaged: error.message };
+        throw error;
+      }
+    },
+    restore: (id) => restores.get(id),
+    restores: () => restores.list(),
+    restoreFiles: (id, states, limit, after) => restores.files(id, states, limit, after),
+    recheckRestore: (id) => restores.recheck(id),
     stats() {
       const bySource = index.countBySource();
       const pending = captures.pending();
@@ -298,6 +358,8 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
         pendingUploads: uploads.pending(),
         reuse: lineage.reuseStats(),
         backfill: backfills.latest(),
+        recoveryKey: snapshots.recoveryKey() !== null,
+        lastBackup: snapshots.lastBackup(),
       };
     },
   };
@@ -306,9 +368,8 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     api,
     index,
     nextDue() {
-      const times = [captures.nextDue(), uploads.nextDue(), backfills.nextDue()].filter(
-        (t) => t !== null,
-      );
+      const queues = [captures, uploads, backfills, restores];
+      const times = queues.map((queue) => queue.nextDue()).filter((t) => t !== null);
       return times.length > 0 ? Math.min(...times) : null;
     },
     reconcile: () => reconciler.run(),

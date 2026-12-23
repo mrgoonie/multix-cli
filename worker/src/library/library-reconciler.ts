@@ -20,6 +20,8 @@ import type {
 } from "./library-types.js";
 import type { LineageStore } from "./lineage-store.js";
 import { mimeOfName } from "./media-kind.js";
+import { checkRestoredFiles } from "./restore-checker.js";
+import type { RestoreStore } from "./restore-store.js";
 import { accountFolder, parseOutputKey } from "./storage-binding.js";
 import type { UploadStore } from "./upload-store.js";
 
@@ -43,6 +45,7 @@ export interface ReconcilerDeps {
   backfills: BackfillStore;
   uploads: UploadStore;
   lineage: LineageStore;
+  restores: RestoreStore;
   /** Null when the account has no storage configured; throws when its settings cannot be read. */
   storage(): Promise<ConnectedStorage | null>;
   /** Key prefix of a job under the current settings, for a job whose registration was lost. */
@@ -59,15 +62,16 @@ function errorText(error: unknown): string {
 export class LibraryReconciler {
   constructor(private readonly deps: ReconcilerDeps) {}
 
-  /** Run what is due now: finished jobs first, then abandoned uploads, then one page of a backfill. */
+  /** Run what is due now: finished jobs, abandoned uploads, a page of a backfill, files of a restore. */
   async run(): Promise<void> {
-    const { captures, uploads, backfills } = this.deps;
+    const { captures, uploads, backfills, restores } = this.deps;
     captures.prune();
     uploads.prune();
     const jobs = captures.due(JOBS_PER_RUN);
     const abandoned = uploads.due(UPLOADS_PER_RUN);
     const step = backfills.due();
-    if (jobs.length === 0 && abandoned.length === 0 && !step) return;
+    const restore = restores.due();
+    if (jobs.length === 0 && abandoned.length === 0 && !step && !restore) return;
     let storage: ConnectedStorage | null;
     try {
       storage = await this.deps.storage();
@@ -76,11 +80,13 @@ export class LibraryReconciler {
       for (const job of jobs) captures.retry(job.jobId, SETTINGS_UNREADABLE);
       for (const upload of abandoned) uploads.retry(upload.id);
       if (step) backfills.fail(step.id, SETTINGS_UNREADABLE);
+      if (restore) restores.retry(restore.id, SETTINGS_UNREADABLE);
       return;
     }
     for (const job of jobs) await this.scanJob(job, storage);
     for (const upload of abandoned) await this.settleUpload(upload, storage);
     if (step) await this.backfillPage(storage);
+    if (restore) await checkRestoredFiles(restores, storage);
   }
 
   /** Nobody finished this upload: keep the file if all of it arrived, delete it otherwise. */

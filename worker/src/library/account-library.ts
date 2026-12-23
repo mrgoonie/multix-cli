@@ -3,7 +3,7 @@
  * database (`MULTIX_LIBRARY.getByName(userId)`), so no query can reach another
  * account's files. The name always comes from the authenticated user.
  *
- * It stores no credentials: when a scan is due, the alarm reads the account's
+ * It stores no storage credentials: when a scan is due, the alarm reads the account's
  * storage settings again, and works only while they point at the bucket the
  * files are in.
  */
@@ -228,6 +228,45 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   }
   async noteCostAlert(...a: Parameters<LibraryCore["api"]["noteCostAlert"]>) {
     return this.library().api.noteCostAlert(...a);
+  }
+  async stageSnapshot(...a: Parameters<LibraryCore["api"]["stageSnapshot"]>) {
+    return this.library().api.stageSnapshot(...a);
+  }
+  async snapshotPart(...a: Parameters<LibraryCore["api"]["snapshotPart"]>) {
+    return this.library().api.snapshotPart(...a);
+  }
+  async stageRestorePart(...a: Parameters<LibraryCore["api"]["stageRestorePart"]>) {
+    return this.library().api.stageRestorePart(...a);
+  }
+  async dropStage(...a: Parameters<LibraryCore["api"]["dropStage"]>) {
+    return this.library().api.dropStage(...a);
+  }
+  async saveRecoveryKey(...a: Parameters<LibraryCore["api"]["saveRecoveryKey"]>) {
+    return this.library().api.saveRecoveryKey(...a);
+  }
+  async noteBackup(...a: Parameters<LibraryCore["api"]["noteBackup"]>) {
+    return this.library().api.noteBackup(...a);
+  }
+  async forgetBackup(...a: Parameters<LibraryCore["api"]["forgetBackup"]>) {
+    return this.library().api.forgetBackup(...a);
+  }
+  async commitRestore(...a: Parameters<LibraryCore["api"]["commitRestore"]>) {
+    return this.write(this.library().api.commitRestore(...a));
+  }
+  async restore(...a: Parameters<LibraryCore["api"]["restore"]>) {
+    return this.library().api.restore(...a);
+  }
+  async restoreFiles(...a: Parameters<LibraryCore["api"]["restoreFiles"]>) {
+    return this.library().api.restoreFiles(...a);
+  }
+  async recheckRestore(...a: Parameters<LibraryCore["api"]["recheckRestore"]>) {
+    return this.write(this.library().api.recheckRestore(...a));
+  }
+  async recoveryKey() {
+    return this.library().api.recoveryKey();
+  }
+  async restores() {
+    return this.library().api.restores();
   }
   async stats() {
     return this.library().api.stats();

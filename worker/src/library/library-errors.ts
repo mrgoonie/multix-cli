@@ -5,6 +5,7 @@
  * that does not exist.
  */
 
+import { R2RequestError } from "../storage/r2-client.js";
 import type { LineageProblem } from "./lineage-types.js";
 
 export const LIBRARY_ERRORS = {
@@ -18,6 +19,22 @@ export const LIBRARY_ERRORS = {
   run_not_found: 404,
   version_not_found: 404,
   alert_not_found: 404,
+  backup_not_found: 404,
+  restore_not_found: 404,
+  /** There is no recovery key yet, or a restore was not given one. */
+  recovery_key_needed: 409,
+  /** There is a recovery key: replacing it has to be asked for. */
+  recovery_key_exists: 409,
+  /** The backup was made with another recovery key. */
+  wrong_recovery_key: 422,
+  /** Files of the backup are not there. */
+  backup_incomplete: 409,
+  /** What is stored is not what was backed up. Nothing was restored. */
+  backup_corrupt: 422,
+  /** Its format or schema is one this server does not know, or no longer knows. */
+  backup_unsupported: 422,
+  /** The backup is from another bucket, and nobody said where its files are now. */
+  storage_map_needed: 409,
   /** The file would be made from itself, directly or through other runs. */
   lineage_cycle: 409,
   /** This run is recorded with other inputs. */
@@ -91,3 +108,13 @@ const LINEAGE_PROBLEMS: Record<LineageProblem, string> = {
 };
 export const lineageError = (problem: LineageProblem): LibraryError =>
   new LibraryError(problem, LINEAGE_PROBLEMS[problem]);
+
+/** Run a request to the bucket; a failure of it becomes `storage_error`. */
+export async function storageCall<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof R2RequestError) throw new LibraryError("storage_error", error.message);
+    throw error;
+  }
+}
