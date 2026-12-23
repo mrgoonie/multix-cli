@@ -1,6 +1,6 @@
 ---
 title: Media library
-description: Find every file your multix server account generated in one searchable list, open it with a fresh link, and add files made before the library existed. Works with your own R2 or S3-compatible bucket.
+description: Find every file your multix server account generated in one searchable list, open it with a fresh link, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
 ---
 
 A multix server ([hosted](/guides/mcp-server/) or
@@ -54,6 +54,48 @@ running it again adds nothing twice.
 If you changed the storage folder (`prefix`) in the past, name the old ones:
 `{ "directories": ["old-folder"] }`, at most 5.
 
+## Upload files from your machine
+
+Create an API key with the `library:write` scope and set it as `MULTIX_API_KEY`.
+Then name the files:
+
+```bash
+multix library upload logo.png intro.mp4
+multix library upload logo.png --dry-run   # only check the files
+```
+
+Each file goes straight from your machine to your bucket, up to 500 MB. If the
+transfer breaks off, it is tried again; running the same command later continues
+it. A file the library already has is not sent twice.
+
+`MULTIX_REMOTE_URL` or `--url` chooses another server.
+
+## Keep local results in the library
+
+Files made by multix commands on your own machine stay there. To also get them
+in your library, turn sync on:
+
+```bash
+multix library sync on       # from now on, each command's files are sent when it ends
+multix library sync status   # what was sent and what is waiting
+multix library sync off      # stop; files already sent stay in the library
+```
+
+Sync is off until you do this, and while it is off nothing is sent. It applies to
+this machine and to the account of the key in `MULTIX_API_KEY`.
+
+- Only files multix itself made are sent, taken from its
+  [run history](/reference/for-ai-agents/#run-history). It never searches
+  your folders, and it skips a file that you changed, replaced or deleted since.
+- The server learns the file's name, size, checksum and type, and the command,
+  provider and model that made it. Prompts and folder names are not sent.
+- Working offline is fine: the command still succeeds, a warning says the files
+  are waiting, and the next command that makes files sends them.
+  `multix library sync run` sends them at once; add `--dry-run` to only list them.
+- `sync on --since 7d` includes files from the last 7 days, and `--project site`
+  labels the files.
+- A run with `MULTIX_HISTORY=0` is not recorded, so its files are not sent.
+
 ## Find and open files
 
 ```bash
@@ -65,6 +107,7 @@ curl "https://mcp.multix.zuey.me/api/v1/library/assets?kind=image&q=logo" \
 |---|---|
 | `q` | Words in the file name; case and accents do not matter. |
 | `kind` | `image`, `video`, `audio`, `document`, `model` (3D) or `other`. |
+| `source` | `generated` (made by a job on the server), `synced` or `uploaded`. |
 | `provider`, `project`, `job_id` | Exact match. |
 | `limit`, `cursor` | Up to 100 files per page (50 by default), newest first. Pass `next_cursor` to get the next page. |
 
@@ -97,7 +140,7 @@ the bucket shows to everyone.
 ## Access
 
 An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
-and open files and `library:write` to start a scan. Neither is ticked by
+and open files and `library:write` to upload files or start a scan. Neither is ticked by
 default, and keys created earlier do not have them: create a new key. Each
 account sees only its own files.
 

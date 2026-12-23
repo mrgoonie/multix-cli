@@ -136,6 +136,8 @@ export interface RunState {
   /** True once a command action started (help and parse errors never get there). */
   actionStarted: boolean;
   finalized: boolean;
+  /** The run's files are in the history ledger. */
+  outputsRecorded?: boolean;
 }
 
 export const run: RunState = {

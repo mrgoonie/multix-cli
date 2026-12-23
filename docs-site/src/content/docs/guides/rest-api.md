@@ -57,7 +57,7 @@ scope under `security`.
 | `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
 | `usage:manage` | Every other change under `/usage`, `/budgets` and `/balances`: budgets, adjustments, balance refresh and deletion. |
 | `library:read` | Reading `/library`: listing files, and links to open them. |
-| `library:write` | Changes under `/library`, such as scanning for older files. |
+| `library:write` | Changes under `/library`: uploading files and scanning for older ones. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -130,8 +130,11 @@ All paths are relative to `/api/v1`.
 | `GET` | `/activities`, `/activities/verify` | The account's activity log, and a check of its hash chain. |
 | `GET`, `POST` | `/balances`, `/balances/refresh` | Stored provider balances; read them again from the providers. |
 | `GET` | `/library` | [Media library](/guides/media-library/) status: file counts, jobs still being added, files that did not reach the bucket. |
-| `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. Filters: `q`, `kind`, `provider`, `project`, `job_id`, `limit`, `cursor`. |
+| `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. Filters: `q`, `kind`, `source`, `provider`, `project`, `job_id`, `limit`, `cursor`. |
 | `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600). |
+| `POST` | `/library/uploads` | Announce a file (`name`, `bytes`, and optionally `sha256`, `mime`, `project`). Send the file with the `PUT` link in `send`; with a `sha256` the library already has, `state` is `done` at once. |
+| `GET` `POST` | `/library/uploads/{id}` | State of an upload; a new link to continue it. |
+| `POST` | `/library/uploads/{id}/finish` | Check the file in the bucket and add it. Safe to repeat. |
 | `GET` `POST` | `/library/backfill` | Progress of the last scan for older files; start one or continue it (`{ "dry_run"?, "directories"? }`). |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
@@ -572,9 +575,13 @@ submitted values:
 | `409` | `storage_not_configured` | The [media library](/guides/media-library/) needs output storage and none is set up. |
 | `409` | `storage_disconnected` | The library file is in a bucket that is no longer the connected one. |
 | `410` | `file_missing` | The bucket no longer has the library file. |
+| `409` | `upload_incomplete` | The file has not (fully) reached the bucket; send it, then finish again. |
+| `410` | `upload_expired` | The upload was given up a day after its link expired; announce the file again. |
+| `413` | `upload_too_large` | The file is over 500 MB. Nothing was stored. |
+| `422` | `content_mismatch` | The file in the bucket is not the announced one (size or checksum); it was not added. |
 | `422` | `storage_check_failed` | The storage access check failed (or the endpoint is not public); nothing was saved. |
 | `429` | `rate_limited` | Too many requests; retry after the `Retry-After` seconds. |
-| `429` | `busy` | Job caps reached: the account's running-job limit or the server's total, or 5 active workflow runs. Wait for a job or run to end (or cancel one) instead of retrying at once. |
+| `429` | `busy` | Job caps reached: the account's running-job limit or the server's total, or 5 active workflow runs; or 100 unfinished library uploads. Wait for a job or run to end (or cancel one) instead of retrying at once. |
 | `502` | `storage_error` | The bucket did not answer or refused the request of the media library; try again, then check the storage settings. |
 | `503` | `unavailable` | The media library is turned off; or the server has no job container, so jobs cannot run, or no events binding, so event routes are off, or no skills store, so skill and workflow routes are off; or a new subscription's `callback_url` host could not be resolved (retry after `Retry-After`). |
 | `500` | `internal` | Unexpected server error. |

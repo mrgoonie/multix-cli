@@ -18427,6 +18427,143 @@
       ]
     },
     {
+      "group": "library",
+      "description": "Media library of your account on a multix server: upload files and sync local outputs. Key: MULTIX_API_KEY",
+      "commands": [
+        {
+          "command": "library upload",
+          "description": "Send files to your bucket and add them to the library (at most 500 MB each)",
+          "positionals": [
+            {
+              "name": "files",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <label>",
+              "description": "Project label stored with the files (1-64 of A-Z a-z 0-9 . _ -)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--dry-run",
+              "flags": "--dry-run",
+              "description": "Check the files and show what would be sent without sending anything",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library sync on",
+          "description": "Turn sync on for the account of MULTIX_API_KEY, for runs from now on",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--since",
+              "flags": "--since <age>",
+              "description": "Include earlier runs: 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <label>",
+              "description": "Project label stored with the files (1-64 of A-Z a-z 0-9 . _ -)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library sync off",
+          "description": "Turn sync off; files already sent stay in the library",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library sync status",
+          "description": "Show whether sync is on and what is waiting (sends nothing)",
+          "positionals": [],
+          "options": []
+        },
+        {
+          "command": "library sync run",
+          "description": "Send what is waiting now",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--dry-run",
+              "flags": "--dry-run",
+              "description": "List the files that would be sent without sending anything",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "group": "history",
       "description": "Review past runs: outcome, outputs, provider usage (tokens, cost, credits), duration. Ledger: ~/.multix/history.jsonl",
       "commands": [

@@ -33,7 +33,7 @@ import {
   settleTelemetry,
   shortenText,
 } from "./fetch-telemetry.js";
-import { appendHistory, newHistoryId, redactArgv } from "./history-store.js";
+import { appendHistory, historyEnabled, newHistoryId, redactArgv } from "./history-store.js";
 import { type OutputFile, type OutputWarning, inspectOutput } from "./output-file-inspect.js";
 import { installOutputFileTracker, producedFiles } from "./output-file-tracker.js";
 import {
@@ -61,6 +61,7 @@ const TOOLING_GROUPS = [
   "update",
   "catalog",
   "presets",
+  "library",
 ];
 /** Commands that are themselves agent tooling or setup: not recorded in history. */
 const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b`);
@@ -419,6 +420,7 @@ export function finalizeRun(input: FinalizeInput): number {
   }
 
   if (recorded && historyId) {
+    run.outputsRecorded = outputs.length > 0 && historyEnabled();
     appendHistory({
       v: 1,
       id: historyId,
@@ -527,7 +529,15 @@ export function finalizeRun(input: FinalizeInput): number {
   return exitCode;
 }
 
-export function installAgentRuntime(program: Command, cliVersion: string): void {
+/**
+ * `afterOutputs` runs once a command that saved files is done and has printed
+ * its result; it cannot change either.
+ */
+export function installAgentRuntime(
+  program: Command,
+  cliVersion: string,
+  afterOutputs?: (warn: (message: string) => void) => Promise<void>,
+): void {
   version = cliVersion;
   run.argv = process.argv.slice(2);
   run.json = flagInArgv(run.argv, "--json") || process.env.MULTIX_OUTPUT?.toLowerCase() === "json";
@@ -588,6 +598,9 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
     await settleTelemetry();
     const code = typeof process.exitCode === "number" ? process.exitCode : 0;
     process.exitCode = finalizeRun({ exitCode: code });
+    if (run.outputsRecorded) {
+      await afterOutputs?.((message) => void realStderrWrite(`⚠ ${message}\n`));
+    }
   });
 }
 

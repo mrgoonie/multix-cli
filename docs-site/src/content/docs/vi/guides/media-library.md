@@ -1,6 +1,6 @@
 ---
 title: Thư viện media
-description: Tìm mọi file mà tài khoản trên multix server đã tạo trong một danh sách tìm kiếm được, mở bằng liên kết mới, và thêm các file có từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
+description: Tìm mọi file mà tài khoản trên multix server đã tạo trong một danh sách tìm kiếm được, mở bằng liên kết mới, và thêm file từ máy của bạn hoặc từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
 ---
 
 Multix server ([bản hosted](/vi/guides/mcp-server/) hoặc
@@ -53,6 +53,49 @@ không thêm trùng.
 Nếu trước đây bạn từng đổi thư mục lưu (`prefix`), hãy nêu các thư mục cũ:
 `{ "directories": ["old-folder"] }`, tối đa 5.
 
+## Tải file từ máy của bạn lên
+
+Tạo một API key có scope `library:write` và đặt vào `MULTIX_API_KEY`. Sau đó nêu
+tên các file:
+
+```bash
+multix library upload logo.png intro.mp4
+multix library upload logo.png --dry-run   # chỉ kiểm tra file
+```
+
+Mỗi file đi thẳng từ máy bạn tới bucket của bạn, tối đa 500 MB. Nếu đứt giữa
+chừng, việc tải được thử lại; chạy lại cùng lệnh sau đó sẽ tiếp tục phần còn dở.
+File thư viện đã có sẽ không bị gửi lần hai.
+
+Dùng `MULTIX_REMOTE_URL` hoặc `--url` để chọn server khác.
+
+## Giữ kết quả trên máy trong thư viện
+
+File do các lệnh multix tạo trên máy bạn sẽ nằm lại ở máy. Muốn chúng cũng có
+trong thư viện, hãy bật đồng bộ:
+
+```bash
+multix library sync on       # từ giờ, file của mỗi lệnh được gửi khi lệnh kết thúc
+multix library sync status   # đã gửi gì và còn gì đang chờ
+multix library sync off      # dừng; file đã gửi vẫn ở trong thư viện
+```
+
+Đồng bộ tắt cho đến khi bạn làm việc này, và khi tắt thì không có gì được gửi.
+Thiết lập áp dụng cho máy này và cho tài khoản của key trong `MULTIX_API_KEY`.
+
+- Chỉ gửi file do chính multix tạo, lấy từ
+  [lịch sử chạy](/vi/reference/for-ai-agents/#lịch-sử-chạy). Multix không bao
+  giờ lục tìm trong thư mục của bạn, và bỏ qua file bạn đã sửa, thay hoặc xóa.
+- Server biết tên, dung lượng, mã kiểm tra và loại của file, cùng lệnh, nhà cung
+  cấp và model đã tạo ra nó. Prompt và tên thư mục không được gửi.
+- Làm việc offline vẫn ổn: lệnh vẫn thành công, một cảnh báo cho biết file đang
+  chờ, và lệnh tạo file tiếp theo sẽ gửi chúng. `multix library sync run` gửi
+  ngay; thêm `--dry-run` để chỉ xem danh sách.
+- `sync on --since 7d` gồm cả file của 7 ngày qua, và `--project site` gắn nhãn
+  cho file.
+- Lần chạy với `MULTIX_HISTORY=0` không được ghi lại nên file của nó không được
+  gửi.
+
 ## Tìm và mở file
 
 ```bash
@@ -64,6 +107,7 @@ curl "https://mcp.multix.zuey.me/api/v1/library/assets?kind=image&q=logo" \
 |---|---|
 | `q` | Các từ trong tên file; không phân biệt hoa thường và dấu. |
 | `kind` | `image`, `video`, `audio`, `document`, `model` (3D) hoặc `other`. |
+| `source` | `generated` (do job trên server tạo), `synced` (đồng bộ) hoặc `uploaded` (tải lên). |
 | `provider`, `project`, `job_id` | Khớp chính xác. |
 | `limit`, `cursor` | Tối đa 100 file mỗi trang (mặc định 50), mới nhất trước. Truyền `next_cursor` để lấy trang tiếp theo. |
 
@@ -96,7 +140,7 @@ cho mọi người xem.
 ## Quyền truy cập
 
 API key cần [scope](/vi/guides/rest-api/#scope) `library:read` để liệt kê và mở
-file, và `library:write` để bắt đầu quét. Cả hai không được tick sẵn, và key tạo
+file, và `library:write` để tải file lên hoặc bắt đầu quét. Cả hai không được tick sẵn, và key tạo
 trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ thấy file của mình.
 
 ## Tắt thư viện
