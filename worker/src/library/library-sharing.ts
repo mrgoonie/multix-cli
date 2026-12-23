@@ -119,7 +119,6 @@ export class LibrarySharing {
     private readonly storage: StorageAccess,
     private readonly find: (id: unknown, version?: unknown) => Promise<Asset>,
     private readonly links: ShareLinks,
-    private readonly now: () => number,
   ) {}
 
   private async targetOf(
@@ -177,7 +176,7 @@ export class LibrarySharing {
         title: title || name,
         pinned,
         password,
-        expiresAt: seconds === null ? null : this.now() + seconds * 1000,
+        lifetime: seconds === null ? null : seconds * 1000,
       }),
     );
     return { share: shareView(share, storage), url: this.links.urlOf(token) };

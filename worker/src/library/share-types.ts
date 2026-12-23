@@ -39,7 +39,8 @@ export interface ShareRequest {
   /** False: the link shows whatever the file or the collection is when it is opened. */
   pinned: boolean;
   password: SharePassword | null;
-  expiresAt: number | null;
+  /** Milliseconds it works for; null: until it is revoked. */
+  lifetime: number | null;
 }
 
 export interface Share {

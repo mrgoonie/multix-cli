@@ -92,7 +92,7 @@ export const SHARING_PATHS: Record<string, Json> = {
         ...ERRORS,
         ...BODY_ERRORS,
         "404": error(
-          "`not_found`, `version_not_found`: no such file or version. `collection_not_found`: no such collection",
+          "`not_found`: no such file or version. `collection_not_found`: no such collection",
         ),
         "409": error(
           `\`share_empty\`: the collection has no files to pin. \`share_too_large\`: it has more than ${MAX_SHARED_FILES}. \`limit_reached\`: ${MAX_ACTIVE_SHARES} links work already. \`storage_not_configured\`, \`storage_disconnected\`: the bucket of the file is not connected`,

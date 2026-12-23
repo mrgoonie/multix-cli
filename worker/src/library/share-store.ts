@@ -137,7 +137,7 @@ export class ShareStore {
         password?.hash ?? null,
         password?.salt ?? null,
         password?.iterations ?? null,
-        request.expiresAt,
+        request.lifetime === null ? null : now + request.lifetime,
         now,
       );
       this.addItems(id, items);

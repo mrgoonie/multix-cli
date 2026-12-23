@@ -55,7 +55,7 @@ export const SHARE_EN = {
   >,
   oneFile: "File",
   collection: "Collection",
-  files: (n: string) => `${n} file(s)`,
+  files: (n: string) => (n === "1" ? "1 file" : `${n} files`),
   follows: "Always up to date",
   hasPassword: "With password",
   until: (time: string) => `Until ${time}`,

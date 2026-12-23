@@ -114,7 +114,6 @@ export class LibraryService {
       { connected: () => this.storage(), required: () => this.requireStorage() },
       (id, version) => this.find(id, version),
       deps.shareLinks,
-      this.now,
     );
   }
 

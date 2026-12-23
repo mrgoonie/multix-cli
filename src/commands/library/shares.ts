@@ -34,7 +34,7 @@ function passwordFrom(file: string): string {
 }
 
 function shareLine(share: LibraryShare): string {
-  const files = share.files === null ? "" : `${share.files} file(s)`;
+  const files = share.kind === "asset" || share.files === null ? "" : `${share.files} file(s)`;
   const end =
     share.state !== "active" ? share.state : share.expires_at ? `until ${share.expires_at}` : "";
   const details = [
