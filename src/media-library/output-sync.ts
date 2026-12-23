@@ -24,7 +24,7 @@ export interface SyncCandidate {
   details: Omit<UploadAnnouncement, "name" | "bytes" | "sha256">;
 }
 
-export type SkipReason = "gone" | "changed" | "unreadable" | "empty" | "too_large";
+export type SkipReason = "gone" | "changed" | "unreadable" | "empty" | "too_large" | "no_checksum";
 
 export interface SyncReport {
   server: string;
@@ -85,7 +85,9 @@ export function skipReason(candidate: SyncCandidate): SkipReason | undefined {
   if (!stat) return "gone";
   if (!stat.isFile() || stat.size !== candidate.bytes) return "changed";
   if (stat.size === 0) return "empty";
-  return stat.size > MAX_UPLOAD_BYTES ? "too_large" : undefined;
+  if (stat.size > MAX_UPLOAD_BYTES) return "too_large";
+  // An older version recorded none for large files: nothing proves this is still the run's file.
+  return candidate.sha256 ? undefined : "no_checksum";
 }
 
 /** The API key of a command that talks to the server; never accepted as a flag. */
@@ -156,7 +158,7 @@ export async function syncOutputs(server: string, options: SyncOptions = {}): Pr
     if (!reason) {
       try {
         const local = await describeFile(file);
-        if (local.bytes !== bytes || (candidate.sha256 && candidate.sha256 !== local.sha256)) {
+        if (local.bytes !== bytes || candidate.sha256 !== local.sha256) {
           reason = "changed";
         } else {
           options.onFile?.(file);

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { inspectOutput } from "../../src/agent/output-file-inspect.js";
 import { describeFile, uploadLocalFile } from "../../src/media-library/file-upload.js";
 import { syncAfterRun, syncCandidates, syncOutputs } from "../../src/media-library/output-sync.js";
 import { RemoteLibrary } from "../../src/media-library/remote-library.js";
@@ -208,6 +209,39 @@ describe("syncing outputs", () => {
     calls.length = 0;
     expect((await syncOutputs(SERVER, options)).files).toEqual([]);
     expect(calls).toEqual([`GET ${SERVER}/api/v1/me`]);
+  });
+
+  it("never sends a large file that was replaced, or one recorded without a checksum", async () => {
+    const { options, turnOn, assets, calls } = await setup();
+    const big = write("big.wav", "RIFF");
+    fs.truncateSync(big, 65 * 1024 * 1024);
+    const { bytes, mime, sha256: recorded } = inspectOutput(big, []);
+    expect(recorded).toMatch(/^[0-9a-f]{64}$/);
+    write("old.wav", "OLD VERSION");
+    recordRun(
+      {},
+      {
+        outputs: [
+          { path: "big.wav", bytes, mime, sha256: recorded },
+          { path: "old.wav", bytes: 11, mime },
+        ],
+      },
+    );
+    turnOn();
+    const file = fs.openSync(big, "r+");
+    fs.writeSync(file, "PRIVATE", 1024);
+    fs.closeSync(file);
+    expect((await syncOutputs(SERVER, { ...options, dryRun: true })).skipped).toMatchObject([
+      { reason: "no_checksum" },
+    ]);
+    const report = await syncOutputs(SERVER, options);
+    expect(report.files).toEqual([]);
+    expect(report.skipped.map((s) => [path.basename(s.path), s.reason])).toEqual([
+      ["big.wav", "changed"],
+      ["old.wav", "no_checksum"],
+    ]);
+    expect(calls.filter((c) => !c.startsWith("GET"))).toEqual([]);
+    expect(await assets()).toEqual([]);
   });
 
   it("warns and leaves the rest waiting when the server cannot take files, then catches up", async () => {
