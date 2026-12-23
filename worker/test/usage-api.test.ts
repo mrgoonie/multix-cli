@@ -509,6 +509,58 @@ describe("API key scopes", () => {
   });
 });
 
+describe("runs and the catalogue's usage view", () => {
+  it("serve the account's own runs, only to a key that may read usage", async () => {
+    const { a, account } = await setup();
+    const run = entry({ model_resolved: "gemini-3-pro-image", provider_ids: ["resp-1"] });
+    await post(a.browser, a.key, "/usage/import", { entries: [run] });
+
+    const page = await body(await api(a.browser, a.key, "/usage/runs"));
+    expect(page).toMatchObject({ schema: "multix.usage-runs/v1", next: null });
+    expect(page.runs).toEqual([
+      expect.objectContaining({ id: run.id, model: "gemini-3-pro-image", cost_usd: 0.04 }),
+    ]);
+    const catalog = "/model-catalog?view=usage&by=offering&since=7d";
+    expect(await body(await api(a.browser, a.key, catalog))).toMatchObject({
+      schema: "multix.catalog/v1",
+      by: "offering",
+      usage: [{ key: "gemini:gemini-3-pro-image", requests: 1, cost: { known_usd: 0.04 } }],
+      ledger: { available: true, runs: 1, truncated: false },
+    });
+    expect((await api(a.browser, a.key, "/model-catalog?view=usage&since=soon")).status).toBe(400);
+    expect((await api(a.browser, a.key, "/usage/runs?cursor=x")).status).toBe(400);
+    expect((await post(a.browser, a.key, "/usage/runs", {})).status).toBe(405);
+
+    const plain = await createApiKey(a.browser, "plain", DEFAULT_API_KEY_SCOPES);
+    expect((await api(a.browser, plain, "/usage/runs")).status).toBe(403);
+    expect(await body(await api(a.browser, plain, catalog))).toMatchObject({
+      usage: [],
+      ledger: { available: false },
+    });
+
+    const b = await account(HUBOT);
+    expect((await body(await api(b.browser, b.key, "/usage/runs"))).runs).toEqual([]);
+    expect((await body(await api(b.browser, b.key, catalog))).usage).toEqual([]);
+  });
+
+  it("keep no URL, key or prompt an import carries", async () => {
+    const { a } = await setup();
+    const dirty = {
+      ...entry({
+        model_resolved: "https://cdn.example.com/x?sig=SIGNED",
+        provider_ids: ["https://cdn.example.com/y?sig=SIGNED"],
+      }),
+      argv: ["PROMPT"],
+      prompt: "PROMPT",
+      error: { code: "X", message: "PROMPT" },
+    };
+    await post(a.browser, a.key, "/usage/import", { entries: [dirty] });
+    const text = await (await api(a.browser, a.key, "/usage/runs")).text();
+    expect(JSON.parse(text).runs).toHaveLength(1);
+    expect(text).not.toMatch(/SIGNED|PROMPT|https/);
+  });
+});
+
 describe("cross-account isolation", () => {
   it("never lets one account's key read or change another account's usage", async () => {
     const { a, account } = await setup();

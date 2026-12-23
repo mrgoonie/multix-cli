@@ -27,6 +27,10 @@ To configure multix, set at least one provider API key:
     IteraCompute       : https://iteracompute.com/console/api-keys
     Meta               : https://dev.meta.ai/
 
+  Or run your own VieNeu-TTS v3 Turbo server (no provider key):
+    export VIENEU_LOCAL_BASE_URL=http://127.0.0.1:8000/v1
+    multix vieneu status --mode local
+
   Option A — user global config (recommended):
     echo 'GEMINI_API_KEY=your-key' >> ~/.multix/.env
 

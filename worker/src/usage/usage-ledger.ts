@@ -23,6 +23,7 @@ import type { SqlPort } from "./sql-port.js";
 import { Adjustments } from "./usage-adjustments.js";
 import { importCliEntries } from "./usage-import.js";
 import { type EventRow, toEvent } from "./usage-rows.js";
+import { settledRun } from "./usage-runs.js";
 import { migrate } from "./usage-schema.js";
 import type {
   BeginInput,
@@ -317,6 +318,7 @@ export class UsageLedger {
         http_requests: nonNegative(run?.http?.requests),
         http_errors: nonNegative(run?.http?.errors),
         http_ms: nonNegative(run?.http?.ms),
+        run_json: settledRun(input, row.started_at, row, outcome.charge, errorCode(input)),
         settled: 1,
         recorded_at: this.now(),
       });
