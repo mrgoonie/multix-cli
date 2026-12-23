@@ -42,7 +42,11 @@ export function registerSumeEstimateCommand(parent: Command): void {
     .option("--output-format <format>", "Output format (image models)")
     .option("--generate-audio", "Make a soundtrack (video models with audio)")
     .option("--no-generate-audio", "Make no soundtrack (video models with audio)")
-    .option("--param <key=value>", "Another request field the model lists (repeatable)", collect)
+    .option(
+      "--param <key=value>",
+      "Model field (repeatable). For topaz-video use upscale.factor, upscale.fps or upscale.model",
+      collect,
+    )
     .option("-v, --verbose", "Verbose logging")
     .action(async (prompt: string | undefined, opts: EstimateOpts) => {
       const logger = createLogger({ verbose: opts.verbose ?? false, stderr: true });

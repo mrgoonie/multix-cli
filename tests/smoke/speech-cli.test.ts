@@ -193,7 +193,7 @@ describe("speech (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       expect(out.request.url).toMatch(/^https:\/\/queue\.fal\.run\//);
     });
 
-    it("an Atlas dry run without its key stops with MISSING_KEY and no request", async () => {
+    it("an Atlas dry run without its key shows the first request and names the key", async () => {
       const result = await run([
         "speech",
         "generate",
@@ -204,10 +204,10 @@ describe("speech (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
         "--dry-run",
         "--json",
       ]);
-      expect(result.exitCode).toBe(3);
-      expect(envelope(result.stdout).error).toMatchObject({
-        code: "MISSING_KEY",
-        env: "ATLASCLOUD_API_KEY",
+      expect(result.exitCode).toBe(0);
+      expect(envelope(result.stdout)).toMatchObject({
+        dry_run: true,
+        missing_keys: ["ATLASCLOUD_API_KEY"],
       });
     });
   });

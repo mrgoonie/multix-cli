@@ -221,8 +221,9 @@ phí, hoặc ước tính giá một câu bằng `elevenlabs tts --estimate` hay
 Mọi lệnh `scene` đều nhận `--json` (một envelope `multix.result/v1` trên stdout;
 dữ liệu của lệnh nằm trong `data`) và `--dry-run`.
 
-- `render --dry-run` chạy mọi kiểm tra local và kiểm tra key. Sau đó lệnh in
-  request đầu tiên tới provider thay vì gửi đi, và không ghi manifest.
+- `render --dry-run` chạy mọi kiểm tra local, rồi in request đầu tiên tới
+  provider thay vì gửi đi, và không ghi manifest. Key mà các giọng cần nhưng
+  chưa đặt được liệt kê trong `missing_keys`.
 - `voice add`, `plan`, `approve`, `reject` và `export` với `--dry-run` chỉ kiểm
   tra hợp lệ và báo `written: false` mà không thay đổi file.
 

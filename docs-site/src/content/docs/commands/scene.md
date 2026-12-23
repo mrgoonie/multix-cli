@@ -224,8 +224,9 @@ unknown and sends nothing, and `--max-cost` refuses to run with
 Every `scene` command accepts `--json` (one `multix.result/v1` envelope on
 stdout; command data under `data`) and `--dry-run`.
 
-- `render --dry-run` runs every local check and the key check. Then it prints
-  the first provider request instead of sending it, and writes no manifest.
+- `render --dry-run` runs every local check, then prints the first provider
+  request instead of sending it, and writes no manifest. Keys your voices need
+  that are not set are listed in `missing_keys`.
 - `voice add`, `plan`, `approve`, `reject` and `export` validate with
   `--dry-run` and report `written: false` without changing files.
 

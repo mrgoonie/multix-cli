@@ -19,7 +19,7 @@ trên Kubernetes.
   [Chạy job](#chạy-job)). Nếu không bật, `multix_run`, `multix_job_status` và
   `multix_job_cancel` không được liệt kê, các route job của REST API trả về
   `503`, và workflow không thể khởi chạy run. `multix_catalog`,
-  `multix_model_catalog`, review danh mục team và public, skill, event, tài
+  `multix_model_catalog`, `multix_model_discovery`, review danh mục team và public, skill, event, tài
   khoản, API key và dashboard hoạt động trong cả hai trường hợp (không có job
   thì review không thể được đánh dấu verified bằng `job_id`).
 - **Một server là một team.** Team của

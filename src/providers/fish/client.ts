@@ -4,16 +4,16 @@
  */
 
 import { resolveKey } from "../../core/env-loader.js";
-import { ConfigError } from "../../core/errors.js";
+import { requireKey } from "../../core/required-key.js";
 import { FISH_API_KEY_URL } from "./models.js";
 
 export const FISH_API_KEY_ENV = "FISH_API_KEY";
 
 /** Resolve FISH_API_KEY or throw ConfigError (nothing is sent). */
 export function requireFishKey(): string {
-  const key = resolveKey(FISH_API_KEY_ENV);
-  if (!key) {
-    throw new ConfigError(`${FISH_API_KEY_ENV} is not set. Get one at ${FISH_API_KEY_URL}`);
-  }
-  return key;
+  return requireKey(
+    FISH_API_KEY_ENV,
+    resolveKey(FISH_API_KEY_ENV),
+    `${FISH_API_KEY_ENV} is not set. Get one at ${FISH_API_KEY_URL}`,
+  );
 }

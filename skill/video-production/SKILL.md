@@ -1,7 +1,7 @@
 ---
 name: video-production
 description: Generate, edit and extend video with multix — text-to-video and image-to-video (i2v) on Gemini Omni Flash (plus legacy Veo), MiniMax Hailuo, OpenRouter (Veo, Seedance, Kling), Leonardo (Motion, Veo, Kling, Hailuo, Seedance, LTX), BytePlus Seedance reference-to-video, Cloudflare AI Gateway via Replicate, fal.ai and Runway Gen-4.5 / Gen-4 Turbo, plus HeyGen Video Agent, scripted avatar videos, video translation, dubbing and lipsync, and TopView product marketing videos, talking/product avatars, product photos and API Platform models (Seedance, Wan). Sume catalog video, ToAPIs reseller video and Meta Muse Video 2 (`multix meta video`) are in the root multix skill. Includes a provider decision tree and resume/cancel rules for async jobs.
-version: 1.36.1-beta # x-release-please-version
+version: 1.37.0-beta.2 # x-release-please-version
 license: MIT
 metadata:
   tasks: video, image-to-video, video-edit, avatar-video
@@ -11,7 +11,7 @@ metadata:
 
 Check verified model capabilities before picking a model: `multix models --task video --ready` (or `--task image-to-video`, `video-edit`, `avatar-video`) lists each command with its default model and whether its key is set, and `multix models --model <id>` shows a verified model's inputs, formats and example. `multix generate video` (and `lipsync`) runs the same request on any video provider (`multix models --task video --live` lists them). are examples and defaults, not a complete list. Agent protocol, keys, output dir and the generic fal.ai / Atlas Cloud / Replicate runners (including `atlas video`, `replicate video`): [../SKILL.md](../SKILL.md).
 
-Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`: the default video models that `multix generate` routes to on minimax, fal, replicate, runway and cloudflare (`cloudflare generate-video`, billed by Replicate), and `atlas video` / `atlas image-to-video` (Atlas Cloud's live price list), are priced. Pass `--duration` for a per-second model whose length is otherwise unknown; Atlas re-quotes most models at submit, so their ceiling is an estimate and `--max-cost` needs `--cost-policy estimate`. A Replicate p-video run with an audio input (`--input` `audio`, or `--image-key audio`) takes the audio's length and stays unknown. OpenRouter `google/veo-3.1` and `meta/muse-video-2` (image references at 720p for 4–30 seconds, no verified silent rate), Gemini video with `--model gemini-omni-1.2-flash`, BytePlus video (default `dreamina-seedance-2-0-260128`) and `topview run` on per-second routes (resolution and duration from `--input`) are priced too. The default Gemini video model, Leonardo, HeyGen and TopView Seedance routes stay unknown, and `--max-cost` refuses them.
+Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`: the default video models that `multix generate` routes to on minimax, fal, replicate, runway and cloudflare (`cloudflare generate-video`, billed by Replicate), and `atlas video` / `atlas image-to-video` (Atlas Cloud's live price list), are priced. Pass `--duration` for a per-second model whose length is otherwise unknown; Atlas re-quotes most models at submit, so their ceiling is an estimate and `--max-cost` needs `--cost-policy estimate`. A Replicate p-video run with an audio input (`--input` `audio`, or `--image-key audio`) takes the audio's length and stays unknown. OpenRouter `google/veo-3.1` and `meta/muse-video-2` (image references at 720p for 4–30 seconds, no verified silent rate), Gemini video with `--model gemini-omni-1.2-flash`, BytePlus `video` / `i2v` on its listed Seedance models and `topview run` on per-second routes (resolution and duration from `--input`) are priced too. The default Gemini video model, Leonardo, HeyGen and TopView Seedance routes stay unknown, and `--max-cost` refuses them.
 
 ## When to use
 
@@ -50,10 +50,15 @@ multix openrouter video-status <jobId> [--download] [--output <path>]
 multix leonardo video "<text>" [--model MOTION2|VEO3|kling-2.6]
 multix leonardo i2v <imageId> --prompt "camera pans left" [--duration 6]
 
-# BytePlus Seedance + reference-to-video (up to 9 imgs + 3 videos + 3 audio refs)
+# BytePlus Seedance: 2.0 (default dreamina-seedance-2-0-260128, 4-15 s), 2.5 and 2.6 (4-30 s) via -m:
+#   dreamina-seedance-2-0-fast-260128 | -2-0-mini-260615 | -2-5-flash-261115   480p, 720p
+#   dreamina-seedance-2-5-260628   480p-4k      dreamina-seedance-2-6-261215   720p-4k
+#   dreamina-seedance-2-6-flash-261215   480p-1080p
+# Refs: 2.0 up to 9 imgs + 3 videos + 3 audio; 2.5/2.6 30+10+10; 2.5/2.6 flash 10+5+5.
+# 2.5/2.6 i2v keeps the first frame's ratio (omit --aspect-ratio). --duration -1 lets the model pick.
 multix byteplus video --prompt "<text>" [--resolution 1080p] [--duration 8]
 multix byteplus i2v ./photo.jpg --prompt "<text>"
-multix byteplus reference-to-video --prompt "<text>" --ref-image ./hero.jpg:subject ...
+multix byteplus reference-to-video --prompt "<use Image 1 as ...>" --ref-image ./hero.jpg ...   # numbered in order
 
 # Text-to-video (default fal-ai/kling-video/v1.6/standard/text-to-video), or
 # image-to-video with --image-url (default switches to fal-ai/kling-video/v1.6/standard/image-to-video when -m is omitted)
@@ -85,12 +90,12 @@ User wants to generate a video?
   │   ├── Gemini Omni Flash (Google billing)               → multix gemini generate-video
   │   ├── MiniMax Hailuo (async, auto-poll)                → multix minimax generate-video
   │   ├── Leonardo (Motion/Veo/Kling/Hailuo/Seedance/LTX) → multix leonardo video
-  │   └── BytePlus Seedance 2.0 (direct)                  → multix byteplus video
+  │   └── BytePlus Seedance 2.0-2.6 (direct)              → multix byteplus video
   ├── Image-to-video?
   │   ├── Gemini Omni Flash (local file, first/last frame) → multix gemini i2v
   │   ├── OpenRouter frame or ordered-reference mode    → multix openrouter i2v
   │   ├── Leonardo (needs imageId from Leonardo upload)    → multix leonardo i2v
-  │   └── BytePlus Seedance 2.0 (local file or URL)       → multix byteplus i2v
+  │   └── BytePlus Seedance 2.0-2.6 (local file or URL)   → multix byteplus i2v
   ├── Edit or extend an existing video?                   → multix gemini edit-video / extend-video
   └── Multi-reference video (images + videos + audio)?     → multix byteplus reference-to-video
 ```

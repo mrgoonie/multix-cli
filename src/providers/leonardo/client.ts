@@ -5,19 +5,18 @@
  */
 
 import { resolveProviderBaseUrl, resolveRoutedKey } from "../../core/env-loader.js";
-import { ConfigError, HttpError } from "../../core/errors.js";
+import { HttpError } from "../../core/errors.js";
 import { httpJson } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
+import { requireKey } from "../../core/required-key.js";
 import { LEONARDO_ROUTING } from "./models.js";
 
 export function requireLeonardoKey(): string {
-  const key = resolveRoutedKey(LEONARDO_ROUTING);
-  if (!key) {
-    throw new ConfigError(
-      "LEONARDO_API_KEY is not set. Get one at https://app.leonardo.ai/settings/api-keys",
-    );
-  }
-  return key;
+  return requireKey(
+    "LEONARDO_API_KEY",
+    resolveRoutedKey(LEONARDO_ROUTING),
+    "LEONARDO_API_KEY is not set. Get one at https://app.leonardo.ai/settings/api-keys",
+  );
 }
 
 export function leonardoBaseUrl(): string {

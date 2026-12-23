@@ -35,7 +35,8 @@ https://multix.zuey.me/llms.txt
    tra trước khi gửi; id TTS khác của fal cần `--text-field`), còn MiniMax dùng
    một dòng `fal run` chỉ nêu model đã xác minh đó.
    `multix models --task <task> --live` liệt kê thêm những model mà catalog
-   của fal và OpenRouter đang phục vụ, và khi có `GEMINI_API_KEY`, các model
+   của fal, OpenRouter và Atlas Cloud đang phục vụ (và của WaveSpeedAI, khi có
+   `WAVESPEED_API_KEY`), và khi có `GEMINI_API_KEY`, các model
    Gemini tạo media (ảnh, video, giọng nói, nhạc và âm thanh khác) mà danh sách
    Models API của key đó nêu. Gemini không báo modality đầu ra, nên một model
    chỉ được tính là media khi thuộc một họ model mà Google ghi rõ là tạo media;
@@ -60,16 +61,22 @@ https://multix.zuey.me/llms.txt
    `MULTIX_MODELS_TTL` đổi thư mục và TTL tính bằng giây, tối đa 7 ngày). Khi offline, bản
    cache cũ (tối đa 7 ngày) được dùng; không có bản nào như vậy thì catalog là
    `unavailable` và không model nào được coi là có sẵn.
+   Với model có niêm yết mà multix chưa xác minh,
+   [`multix catalog schema`](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết)
+   cho biết các trường input và multix có chạy được không, còn `catalog validate`
+   kiểm tra input của bạn miễn phí.
    Với `image`, `video`, `lipsync`, `upscale` và `3d`, `--live` còn thêm
    `providers`: mọi provider mà [`multix generate`](/vi/commands/generate/)
    có thể route task tới, kèm model của nó (live khi provider có catalog, nếu
    không thì static), `ready` và `command` để chạy.
 2. **Kiểm tra miễn phí.** Thêm `--dry-run` vào bất kỳ lệnh nào: các bước kiểm
-   tra cục bộ vẫn chạy (flag, file đầu vào, key), rồi request đầu tiên tới
+   tra cục bộ vẫn chạy (flag, file đầu vào), rồi request đầu tiên tới
    provider được in ra (method, URL không có query string, body với giá trị dài
    đã rút gọn, chỉ tên header, trừ giá trị header `model` của Fish Audio) thay
-   vì gửi đi. Lệnh `media` cục bộ dừng trước
-   khi chạy. Thêm `--estimate` để ước tính chi phí, và `--max-cost <usd>` để
+   vì gửi đi. Không cần key của provider: key chưa đặt được hiển thị bằng giá
+   trị thay thế như `FAL_KEY_NOT_SET` và liệt kê trong `missing_keys`, còn lần
+   chạy thật dừng với `MISSING_KEY` cho tới khi bạn đặt key. Lệnh `media` cục bộ
+   dừng trước khi chạy. Thêm `--estimate` để ước tính chi phí, và `--max-cost <usd>` để
    đặt trần chi phí; xem [Chi phí](#chi-phí-ước-tính-giới-hạn-chi-tiêu-và-biên-nhận).
 3. **Chạy với `--json`** (hoặc `MULTIX_OUTPUT=json`). stdout đúng một dòng, là
    envelope `multix.result/v1`; output cho người đọc được giữ lại.
@@ -110,7 +117,7 @@ https://multix.zuey.me/llms.txt
 | Trường | Ý nghĩa |
 | --- | --- |
 | `outputs[]` | File lần chạy đã ghi: path tương đối, kích thước, MIME đoán từ nội dung, SHA-256, `width`/`height` của ảnh, `duration_s` của media (cần ffprobe). |
-| `warnings[]` | Vấn đề tìm thấy trong output, ví dụ file rỗng hoặc nội dung không khớp phần mở rộng. |
+| `warnings[]` | Vấn đề tìm thấy trong output, ví dụ file rỗng hoặc nội dung không khớp phần mở rộng. Khi dry run, `MISSING_KEY` nêu tên từng key chưa đặt. |
 | `data` / `text` | stdout của lệnh: JSON đã parse, hoặc text tối đa 32 KB. |
 | `error` | `code`, `message`, `retryable`, `retry_after_s`, `hint`, `http_status`, `env` (tên key khi thiếu key). Query string của URL trong `message` và `log` đều bị che, kể cả URL đầu vào đã ký mà provider lặp lại trong thông báo lỗi. |
 | `usage` | Số liệu provider trả về: `tokens` (`input`, `output`, `total`, `thinking`), `cost_usd`, `credits` và các `metrics` dạng số khác theo key path. `sources.cost_usd` / `sources.credits` ghi nguồn của từng số (ví dụ `api.elevenlabs.io header.character-cost`). Không ước tính: số ước tính hoặc báo giá của provider (như `estimatedCost` của Runway) chỉ nằm trong `metrics`, không bao giờ được báo là `cost_usd` hay `credits`. `cost_usd` và `credits` là số đã tiêu cho lần chạy: số dư tài khoản (`apiCredit` của Leonardo từ `leonardo me`, credit còn lại hoặc credit đi kèm gói của HeyGen từ `heygen me`, `remainCredit` của TopView từ `topview credit`) không bao giờ được tính vào `credits` hay `cost_usd`. |
@@ -118,7 +125,8 @@ https://multix.zuey.me/llms.txt
 | `model_requested` / `model_resolved` | Một cặp lấy từ cùng một request, request sinh nội dung: request không phải GET đầu tiên thành công có nêu model trong body hoặc path, hoặc có path chứa model của lệnh (`fal run <model>`, `replicate run <model>`). `model_requested` là model request đó yêu cầu và `model_resolved` là model mà chính response của nó báo đã dùng (`model` cấp cao nhất, `modelVersion` của Gemini, hoặc các khóa đó bên trong `data`). Khi có fallback, cả hai lấy từ route thành công. Payload của poll, status và result không bao giờ được đọc làm model đã dùng. Nếu không có request sinh nội dung thành công, `model_requested` là model đầu tiên một request nêu, nếu không thì `--model` hoặc đối số `<model>`. `model_resolved` là `null` khi response đó không báo, và luôn là `null` khi dry run hoặc estimate; không bao giờ đoán. Trường `model` giữ để tương thích: model đầu tiên một request nêu, nếu không thì `--model` hoặc `<model>`. |
 | `job` | `{ provider, id, attempt }` cho job mà lần chạy nhắm tới: job đang chạy (prediction của Atlas, job của Sume hoặc request fal mà lần chạy đang chờ), nếu không thì job được truyền cho lệnh (`fal result <model> <requestId>`, `replicate status <id>` và các lệnh đọc trạng thái khác, vẫn được nêu khi lần đọc lỗi, nên lần đọc lỗi thuộc về operation của job đó), nếu không thì id đầu tiên mà một lần submit thành công trả về (không tính upload file), nếu không nữa thì id đầu tiên mà một lần đọc trạng thái thành công trả về. `name` của operation Gemini (`models/<model>/operations/<id>`, lần chạy Veo), `dubbing_id` của ElevenLabs và `lipsync_id` của HeyGen là id job. Id của request thất bại chỉ nằm trong `provider_ids`. `provider` là nhóm lệnh, trừ lần chạy `speech` và `scene` mà nhóm vẫn là bộ định tuyến: khi đó là API host đã trả id (ví dụ `openrouter.ai`). `attempt` là 1, cộng thêm một cho mỗi lần gửi cùng submit đó thất bại trước đó (ví dụ một lệnh Gemini thử lại bằng key khác sau 429); lần đọc trạng thái thất bại không được tính. |
 | `provider_ids` | Request id, job id hoặc prediction id provider trả về: 10 id đầu tiên, cộng thêm id của job khi lần chạy đã thấy nhiều id hơn trước lần submit (ví dụ upload nhiều input). |
-| `request` | Với `--dry-run`: request lẽ ra đã được gửi. Giá trị header, các trường có tên dạng secret, cùng query string, fragment và `user:password@` của mọi URL (trong body và trong đối số `EXEC` của driver Codex) đều bị che; giá trị header duy nhất được hiển thị là `model` của Fish Audio (trong `header_values`), vì nó quyết định model nào chạy và bị tính phí, và không chứa secret. |
+| `request` | Với `--dry-run`: request lẽ ra đã được gửi. Giá trị header, các trường có tên dạng secret, cùng query string, fragment và `user:password@` của mọi URL (trong body và trong đối số `EXEC` của driver Codex) đều bị che; giá trị header duy nhất được hiển thị là `model` của Fish Audio (trong `header_values`), vì nó quyết định model nào chạy và bị tính phí, và không chứa secret. Header xác thực mà key chưa đặt cũng được hiển thị với giá trị thay thế (`Key FAL_KEY_NOT_SET`). |
+| `missing_keys` | Với `--dry-run`: các biến còn thiếu khi dry run (key, và các id gửi kèm như `CLOUDFLARE_ACCOUNT_ID`). Khi đó `next[0]` là `multix check`. Không có trường này khi mọi thứ đã được đặt. |
 | `estimate` | Giá ước tính trước khi chạy (với `--estimate`, `--max-cost`, hoặc với lệnh có bảng giá). `estimate_only: true` đánh dấu lần chạy `--estimate`. |
 | `budget` | Với `--max-cost`: `ok`, `max_cost_usd`, `policy`, cùng `code` và `message` khi bị từ chối. |
 | `cost` | Biên nhận chi phí của lần chạy (`multix.cost/v1`); xem [Biên nhận chi phí](#biên-nhận-chi-phí). |
@@ -218,7 +226,7 @@ Giá kiểm tra ngày 2026-12-16:
 | `openai generate`, `openai image-to-image` | `gpt-image-2` (Image API; `--driver codex` không được tính giá) | Chi phí đầu ra mỗi ảnh do OpenAI công bố: low $0.006 / $0.005, medium $0.053 / $0.041, high $0.211 / $0.165 ở 1024x1024 / 1024x1536 hoặc 1536x1024, cộng token văn bản và ảnh đầu vào; `--size auto` không được tính giá (model có thể chọn kích thước có cạnh tới 3840 px) | [Hướng dẫn tạo ảnh OpenAI](https://developers.openai.com/api/docs/guides/image-generation) |
 | `openrouter image-to-video` | `google/veo-3.1` | $0.40 mỗi giây ở 720p/1080p, $0.60 ở 4K (có âm thanh, mặc định của Veo; không âm thanh $0.20 / $0.40); `--duration` 4, 6 hoặc 8, tối đa 8 s khi không đặt | [Model video OpenRouter](https://openrouter.ai/api/v1/videos/models) |
 | `openrouter image-to-video` | `meta/muse-video-2` | Ảnh tham chiếu ở 720p, 4–30 giây, $0.08 mỗi giây. Chưa có giá riêng cho `--no-generate-audio`. | [Model video OpenRouter](https://openrouter.ai/api/v1/videos/models) |
-| `byteplus video`, `byteplus image-to-video` | `dreamina-seedance-2-0-260128` (mặc định) hoặc `dreamina-seedance-2-0-fast-260128` qua `--model`; tên cũ `seedance-2.0`, `-fast` và `-pro` được tính giá theo id mà multix gửi thay cho chúng | Ví dụ 5 s 16:9 của chính BytePlus: $0.07 / $0.152 / $0.374 mỗi giây ở 480p / 720p / 1080p (fast: $0.056 / $0.12 ở 480p / 720p); tính theo video token mà BytePlus báo, tăng theo kích thước khung hình, nên là ước tính; mức cao dùng khung hình lớn nhất trong mọi tỷ lệ khung ở độ phân giải đó (720p: 21:9, 1504x640, cao hơn 16:9 khoảng 9,6%) | [Bảng giá BytePlus ModelArk](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) |
+| `byteplus video`, `byteplus image-to-video` | `dreamina-seedance-2-0-260128` (mặc định) hoặc [model Seedance 2.0, 2.5, 2.6 khác trong danh sách](/vi/commands/byteplus/#video-seedance) qua `--model`; tên cũ `seedance-2.0`, `-fast` và `-pro` được tính giá theo id mà multix gửi thay cho chúng | Ví dụ 5 s 16:9 theo giá niêm yết của chính BytePlus: $0.07 / $0.152 / $0.374 / $0.778 mỗi giây ở 480p / 720p / 1080p / 4K cho model mặc định, [giá các model khác](/vi/commands/byteplus/#video-seedance) ở trang BytePlus; tính theo video token mà BytePlus báo, tăng theo kích thước khung hình, nên là ước tính; mức cao dùng khung hình lớn nhất trong mọi tỷ lệ khung ở độ phân giải đó (cao hơn 16:9 tối đa 4,6%); `--duration -1` được tính tới video dài nhất model tạo được | [Bảng giá BytePlus ModelArk](https://docs.byteplus.com/en/docs/ModelArk/model-pricing) |
 | `topview run` (route Topview T1, MiniMax H3, Wan 3.0, GPT Image 2) | route | `saleUnitUsd` của dòng khớp trong catalog công khai của TopView (cache 24 giờ, chỉ tải khi lần chạy yêu cầu tính giá) nhân số giây hoặc số ảnh; độ phân giải, thời lượng và chất lượng lấy từ `--input` hoặc mặc định API của route; kích thước pixel (WxH) trong `size` hoặc `aspect_ratio` của GPT Image 2 dùng bậc 4k; lần chạy có video tham chiếu (`video_url` của Topview T1, `reference_video` của Wan 3.0) không được tính giá, vì số giây đầu vào cũng bị tính phí; khoản phí được chốt bằng `charged_usd` | [Catalog TopView API Platform](https://platform.topview.ai/pricing) |
 
 Không được tính giá, và lý do (`--estimate` báo `unknown` kèm lý do này; `--max-cost` từ chối):

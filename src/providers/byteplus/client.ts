@@ -5,19 +5,18 @@
  */
 
 import { resolveProviderBaseUrl, resolveRoutedKey } from "../../core/env-loader.js";
-import { ConfigError, HttpError } from "../../core/errors.js";
+import { HttpError } from "../../core/errors.js";
 import { httpJson } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
+import { requireKey } from "../../core/required-key.js";
 import { BYTEPLUS_ROUTING } from "./models.js";
 
 export function requireBytePlusKey(): string {
-  const key = resolveRoutedKey(BYTEPLUS_ROUTING);
-  if (!key) {
-    throw new ConfigError(
-      "BytePlus API key not set. Set BYTEPLUS_API_KEY or ARK_API_KEY. Get one at https://console.byteplus.com/auth/api-keys",
-    );
-  }
-  return key;
+  return requireKey(
+    "BYTEPLUS_API_KEY",
+    resolveRoutedKey(BYTEPLUS_ROUTING),
+    "BytePlus API key not set. Set BYTEPLUS_API_KEY or ARK_API_KEY. Get one at https://console.byteplus.com/auth/api-keys",
+  );
 }
 
 export function bytePlusBaseUrl(): string {

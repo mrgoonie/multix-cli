@@ -193,9 +193,7 @@ in input có kiểu dạng JSON):
   đúng hai `speakers` với `speaker_id` khác nhau và giọng thuộc danh sách, cùng
   một hoặc nhiều `turns`, mỗi lượt gọi tên một trong hai người nói và có `text`
   không rỗng. `--voice` và văn bản bị từ chối khi có hội thoại. Hội thoại sai
-  cấu trúc bị từ chối trước khi vào hàng đợi nên không tốn phí; hiện fal vẫn
-  trả HTTP 422 cho cả hội thoại đúng cấu trúc sau khi đã xếp hàng
-  ([#310](https://github.com/mrgoonie/multix-cli/issues/310)).
+  cấu trúc bị từ chối trước khi vào hàng đợi nên không tốn phí.
 
   ```bash
   multix fal tts --input '{"speakers":[{"speaker_id":"A","voice":"Kore"},{"speaker_id":"B","voice":"Puck"}],"turns":[{"speaker_id":"A","text":"Xin chào!"},{"speaker_id":"B","text":"Chào bạn."}]}'
