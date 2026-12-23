@@ -1,9 +1,9 @@
 ---
 title: Lệnh VieNeu
-description: Text-to-speech tiếng Việt trên VieNeu Cloud API v4 (bản hosted), stream pcm/ulaw, job bất đồng bộ tiếp tục được cho văn bản dài, và danh mục giọng v4.
+description: Text-to-speech tiếng Việt trên VieNeu Cloud API v4 bản hosted (stream pcm/ulaw, job bất đồng bộ tiếp tục được, giọng v4) hoặc trên server VieNeu-TTS v3 Turbo của bạn.
 ---
 
-Lệnh VieNeu dùng [VieNeu Cloud API](https://docs.vieneu.io/docs/cloud-api/overview/)
+Mặc định, lệnh VieNeu dùng [VieNeu Cloud API](https://docs.vieneu.io/docs/cloud-api/overview/)
 bản hosted (`https://api.vieneu.io/api/v1`, engine v4) và cần `VIENEU_API_KEY`.
 Tạo key ở trang Developer của ứng dụng web VieNeu (xem
 [quickstart](https://docs.vieneu.io/docs/cloud-api/quickstart/)); key cần một
@@ -11,8 +11,9 @@ gói token đang hoạt động. Key `vn_test_` dùng như key thật `vn_sk_` n
 hạn mỗi request 100 từ. Kiểm tra CLI đã cài trước khi tự động hóa:
 `multix vieneu <command> --help`.
 
-Chỉ hỗ trợ cloud API bản hosted. `--mode` chỉ nhận `cloud` và không bao giờ
-chuyển sang server VieNeu-TTS tự host, vốn có danh mục giọng v3 Turbo khác.
+`--mode cloud` (mặc định) là API hosted này, và mọi phần trước
+[Server của bạn](#server-của-bạn---mode-local) nói về nó. `--mode local` dùng
+server VieNeu-TTS v3 Turbo do bạn tự chạy, không cần key VieNeu Cloud.
 
 ## Text-to-speech
 
@@ -129,7 +130,7 @@ không phải giọng v4 và VieNeu trả `400`.
 
 Giọng clone được tạo trong Studio web của VieNeu
 ([vieneu.io/#/clone](https://vieneu.io/#/clone)); API không có route đăng ký
-giọng. Sau đó id `clone_…` dùng được trên mọi route `tts`.
+giọng (server của bạn thì có: xem [Clone giọng](#clone-giọng)). Sau đó id `clone_…` dùng được trên mọi route `tts`.
 
 ## Trạng thái và số dư
 
@@ -163,9 +164,126 @@ VieNeu không công bố giá USD cho mỗi ký tự, nên `--estimate` báo `un
 Thông báo lỗi trích thông điệp, mã lỗi và request id của VieNeu, không bao giờ
 chứa văn bản hay key.
 
+## Server của bạn (`--mode local`)
+
+`--mode local` dùng một server
+[VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) v3 Turbo do bạn tự chạy.
+Đây là một backend riêng, có giọng riêng, địa chỉ riêng và key riêng (không bắt
+buộc). multix không bao giờ tự chuyển từ chế độ này sang chế độ kia, và không
+bao giờ gửi `VIENEU_API_KEY` tới server của bạn.
+
+### Chạy server
+
+multix không cài và không khởi động server. Từ bản clone của repo VieNeu-TTS,
+chọn một cách:
+
+```bash
+uv run python -m apps.openai_speech                              # GPU nếu có CUDA, không thì CPU
+docker compose -f docker/docker-compose.yml --profile api-cpu up # ONNX Runtime trên CPU
+docker compose -f docker/docker-compose.yml --profile api-gpu up # PyTorch trên GPU NVIDIA (CUDA)
+```
+
+| | CPU (ONNX) | GPU (CUDA) |
+| --- | --- | --- |
+| Số stream cùng lúc, mặc định | 1 (2 với `VIENEU_PRECISION=int8`, cần CPU có VNNI) | 16 |
+| Tốc độ upstream đo được | 0,55 đến 0,61 giây cho mỗi giây âm thanh trên máy bàn 6 nhân | nhanh hơn thời gian thực với 16 stream trên RTX 3060 |
+
+Server lắng nghe ở `http://127.0.0.1:8000` sau khi nạp xong trọng số. Lần chạy
+đầu phải tải trọng số nên có thể mất vài phút; trước đó multix báo không kết nối
+được. [Hướng dẫn streaming](https://github.com/pnnbao97/VieNeu-TTS/blob/main/docs/streaming.md)
+của upstream liệt kê các thiết lập của chính server.
+
+```bash
+export VIENEU_LOCAL_BASE_URL=http://127.0.0.1:8000/v1   # đây là giá trị mặc định
+multix vieneu status --mode local
+multix vieneu voices list --mode local --json
+multix vieneu tts --mode local --text "Xin chào từ server riêng" --voice "Mai Anh" --output speech.wav
+multix vieneu tts --mode local --text "Xin chào" --format pcm --sample-rate 24000
+```
+
+`status --mode local` đọc `/health`, danh sách model và danh sách giọng, và báo
+lỗi khi server tắt, từ chối key hoặc báo engine đã chết. `multix check` cũng báo
+tình trạng server khi một trong hai biến của nó được đặt.
+
+### Tùy chọn local
+
+| Tùy chọn | Giá trị |
+| --- | --- |
+| `--voice` | Một giọng của server đó. Không truyền thì server dùng giọng mặc định. Id giọng v4 không có ở đây. |
+| `--format` | `wav` (mặc định) hoặc `pcm` (16-bit little-endian mono, không header). |
+| `--sample-rate` | 48000 (mặc định), 24000, 16000 hoặc 8000. |
+| `--temperature`, `--top-k`, `--top-p`, `--repetition-penalty` | Lấy mẫu: 0 đến 2, 1 đến 1024, trên 0 đến 1, 1 đến 2. |
+| `--max-chars` | Độ dài tối đa của mỗi đoạn khi chia văn bản, 64 đến 512. |
+| `--stream` | `sse` (mặc định) hoặc `audio`. |
+| `--wait-timeout` | Giới hạn thời gian cho cả lần chạy, tính bằng mili giây, mặc định 30 phút. |
+
+Mỗi request nhận tối đa 20.000 ký tự. `--speed` bị từ chối vì server nhận nhưng
+bỏ qua nó. Các tùy chọn chỉ có ở bản hosted (`--engine`, `--ai-refine`,
+`--no-pronunciation`, `--async`, `--wait`, `--idempotency-key`) cũng bị từ chối.
+Server luôn nạp v3 Turbo dù request ghi model nào, nên multix không có tùy chọn
+model ở đây; v3 Nano không được hỗ trợ.
+
+Server luôn stream. Mặc định multix đọc SSE và chỉ giữ file sau
+`speech.audio.done`, đồng thời kiểm tra đã nhận đủ mọi mẫu. Với
+`--stream audio`, kết nối đứt vẫn làm lệnh thất bại, nhưng không có dấu kết thúc
+nên kết quả ghi `completion_proven: false`. Lệnh thất bại không để lại file.
+File WAV được ghi với độ dài thật, nên trình phát nào cũng tua được.
+
+### Clone giọng
+
+```bash
+multix vieneu voices clone --mode local --name "My Voice" --file reference.wav
+multix vieneu tts --mode local --text "Giọng vừa thêm" --voice "My Voice"
+```
+
+Dùng 3 đến 8 giây giọng của một người, khi người đó đã đồng ý: wav, mp3, flac,
+ogg hoặc m4a, tối đa 20 MB. Server lọc tiếng ồn nền trước, trừ khi bạn truyền
+`--no-denoise`. `--name` và `--description` (không bắt buộc) nhận 1 đến 64 chữ
+cái, chữ số, dấu cách, `.`, `-` hoặc `_`. Tên của giọng có sẵn bị từ chối; dùng
+lại tên của chính bạn sẽ thay giọng clone đó.
+
+Server **chỉ giữ giọng clone trong bộ nhớ** và không có route xóa. Khởi động lại
+là mất, nên hãy giữ các đoạn mẫu và chạy lại `voices clone` sau mỗi lần khởi
+động.
+
+### Key và server ở máy khác
+
+Nếu server được chạy kèm key (biến `VIENEU_API_KEY` của chính nó), đặt giá trị
+đó vào `VIENEU_LOCAL_API_KEY` phía multix. Biến của server trùng tên với key
+VieNeu Cloud của multix: hãy chạy server từ một shell không chứa key cloud, nếu
+không server sẽ lấy nó làm key của mình. Các profile Docker mở cổng 8000 trên
+mọi giao diện mạng, nên hãy đặt key cho chúng. `http://` chỉ được chấp nhận với
+`localhost`, `127.0.0.1` và `[::1]`. Muốn dùng server ở máy khác, hãy đặt key
+cho nó, đặt nó sau reverse proxy có HTTPS và dùng địa chỉ đó:
+
+```bash
+export VIENEU_LOCAL_BASE_URL=https://tts.example.com/v1
+export VIENEU_LOCAL_API_KEY=your-server-key
+```
+
+Cho proxy chuyển cả `/health` lẫn `/v1/`, và tắt đệm phản hồi để âm thanh được
+stream.
+
+`--mode local` chỉ có trong CLI. MCP server từ xa luôn dùng API hosted và không
+có `voices clone`, nên người gọi từ xa không thể khiến nó truy cập một địa chỉ
+trong mạng của bạn.
+
+### Lỗi local
+
+| Mã | Ý nghĩa |
+| --- | --- |
+| không kết nối được | Server chưa chạy hoặc còn đang nạp. |
+| `400` | Giọng không tồn tại (giọng clone mất sau khi khởi động lại), hoặc giá trị không hỗ trợ. |
+| `401` | `VIENEU_LOCAL_API_KEY` thiếu hoặc sai. |
+| `409` / `413` | Tên clone trùng giọng có sẵn / đoạn mẫu vượt 20 MB. |
+| `429` | Mọi slot stream và hàng đợi đều đầy. multix chờ theo `Retry-After` và thử tối đa 5 lần. |
+| `503` | Engine đã chết và không tự hồi phục: hãy khởi động lại server. |
+
 ## Cấu hình
 
 | Biến | Công dụng |
 | --- | --- |
 | `VIENEU_API_KEY` | Key VieNeu Cloud API (`vn_sk_…` hoặc `vn_test_…`). |
 | `VIENEU_CLOUD_BASE_URL` | Ghi đè API root cho mock hoặc proxy (mặc định `https://api.vieneu.io/api/v1`). Theo cùng quy tắc tin cậy như các thiết lập `*_BASE_URL` khác. |
+| `VIENEU_LOCAL_BASE_URL` | Server của bạn, chỉ dùng với `--mode local` (mặc định `http://127.0.0.1:8000/v1`). Cùng quy tắc tin cậy. |
+| `VIENEU_LOCAL_API_KEY` | Key mà server đó được chạy kèm, nếu có. |
