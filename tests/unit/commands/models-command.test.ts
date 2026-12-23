@@ -31,6 +31,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multix-models-cmd-"));
   vi.stubEnv("MULTIX_CACHE_DIR", tmp);
   vi.stubEnv("FAL_KEY", "");
+  vi.stubEnv("FALAI_KEY", "");
   vi.stubEnv("OPENROUTER_API_KEY", "");
   // Gemini lists models per key: no key here unless a test sets one.
   for (const k of Object.keys(process.env)) {
@@ -108,7 +109,7 @@ describe("multix models --json", () => {
       );
     }
     const fal = rows.find((r) => r.command === "fal run");
-    expect(fal).toMatchObject({ provider: "fal", ready: false, keys: ["FAL_KEY"] });
+    expect(fal).toMatchObject({ provider: "fal", ready: false, keys: ["FAL_KEY|FALAI_KEY"] });
     expect(fal?.any_model).toBeUndefined();
   });
 
@@ -118,11 +119,25 @@ describe("multix models --json", () => {
       schema: "multix.capabilities/v1",
       model: "elevenlabs/tts/eleven-v4",
       ready: false,
-      keys: ["FAL_KEY"],
+      keys: ["FAL_KEY|FALAI_KEY"],
       verified: { provider: "fal", command: "fal tts", tasks: ["speech"] },
     });
     expect(result.verified.inputs.text).toMatchObject({ required: true, max_length: 5000 });
     expect(result.listed).toBeUndefined();
+  });
+
+  it("marks fal, generate and speech ready with only FALAI_KEY", async () => {
+    const { groupReady, GROUP_KEY_ROWS } = await import(
+      "../../../src/commands/agent/provider-group-keys.js"
+    );
+    const groups = ["fal", "generate", "speech"];
+    for (const group of groups) {
+      for (const name of GROUP_KEY_ROWS[group]?.flat() ?? []) vi.stubEnv(name, "");
+      expect(groupReady(group), group).toBe(false);
+    }
+    vi.stubEnv("FALAI_KEY", "test-fal-alias");
+    for (const group of groups) expect(groupReady(group), group).toBe(true);
+    expect(await models("--model", "elevenlabs/tts/eleven-v4")).toMatchObject({ ready: true });
   });
 
   it("reports an unknown model as unverified instead of guessing", async () => {

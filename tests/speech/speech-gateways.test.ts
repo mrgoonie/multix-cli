@@ -483,14 +483,22 @@ describe("fal route", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("without FAL_KEY throws ConfigError and sends nothing", async () => {
+  it("sends the trimmed FALAI_KEY when FAL_KEY is blank", async () => {
+    useEnv({ FAL_KEY: "  ", FALAI_KEY: ` ${FAL_KEY} ` });
+    falQueue("google/gemini-3.8-flash-tts", { name: "a.wav", bytes: WAV, type: "audio/wav" });
+    await runSpeech(["generate", "--provider", "fal", "--text", "Hi.", "--async"]);
+    expect(posts(FAL_QUEUE)).toHaveLength(1);
+    expect(posts(FAL_QUEUE)[0]?.headers.authorization).toBe(`Key ${FAL_KEY}`);
+  });
+
+  it("without a fal key throws ConfigError and sends nothing", async () => {
     await expect(
       runSpeech(["generate", "--provider", "fal", "--text", "Hi."]),
     ).rejects.toBeInstanceOf(ConfigError);
     expect(calls).toHaveLength(0);
   });
 
-  it("a missing FAL_KEY takes the listed fallback before anything is sent", async () => {
+  it("a missing fal key takes the listed fallback before anything is sent", async () => {
     useEnv({ OPENROUTER_API_KEY: OR_KEY });
     openRouter(audioReply(MP3));
     const r = await runSpeech([

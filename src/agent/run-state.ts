@@ -111,7 +111,7 @@ export interface RunState {
    * signal reports how to resume it instead of a rerun that would pay twice.
    */
   inFlight?: { id: string; resume: string };
-  /** A job the command named itself (a read of a job given on the command line). */
+  /** A job explicitly identified by the command, such as a status read or detached submit. */
   namedJob?: string;
   /**
    * What a signal left behind, recorded by the handler of a phase that knows better
@@ -168,8 +168,8 @@ export function trackInFlight(id: string, resume: string, state: RunState = run)
 }
 
 /**
- * Name the job a command acts on when its responses may not carry the id (a
- * result read), so the run joins that job's operation; its id goes in provider_ids.
+ * Name the job a command acts on when generic response IDs are ambiguous or
+ * missing, so the run joins that job's operation; its id goes in provider_ids.
  */
 export function nameJob(given: string, state: RunState = run): void {
   // Clients trim the id they send, so name the job by the same trimmed form.
@@ -211,7 +211,10 @@ const ROUTING_GROUPS = new Set(["speech", "scene"]);
 const UPLOAD_PATH = /upload|\/(files|assets)(\/|$)/i;
 
 /** A call whose returned id can name the job: it succeeded and is not an upload (a GET only when `submit` is false). */
-export function namesJob(call: HttpCall | undefined, submit: boolean): boolean {
+export function namesJob(call: HttpCall | undefined, submit: boolean, group: string): boolean {
+  // Atlas commands explicitly name the prediction. Even a successful submit response
+  // can carry diagnostic request IDs without an accepted prediction.
+  if (group === "atlas") return false;
   if (!call || call.status === 0 || call.status >= 400 || UPLOAD_PATH.test(call.path)) return false;
   return !submit || call.method !== "GET";
 }
@@ -219,14 +222,14 @@ export function namesJob(call: HttpCall | undefined, submit: boolean): boolean {
 /**
  * The provider job or request this run is about: the in-flight job when one
  * was tracked, else the job the command named, else the first id a successful submit (non-GET, not an upload)
- * returned, else the first id a successful GET returned. Ids from failed calls
+ * returned, else the first eligible GET id. Ids from failed calls
  * stay in provider_ids but never name the job. `provider` is the command group,
  * or the API host for a group that routes to other providers.
  */
 export function jobIdentity(state: RunState = run): JobIdentity | undefined {
   if (!state.group) return undefined;
   const ok = (id: string, submit: boolean) =>
-    namesJob(state.calls[state.idCalls.get(id) ?? -1], submit);
+    namesJob(state.calls[state.idCalls.get(id) ?? -1], submit, state.group);
   const id =
     state.inFlight?.id ??
     state.namedJob ??

@@ -50,7 +50,12 @@ JSON:
   file, keyed by their name. The container downloads them (at most 10 files,
   200 MB each) and passes the local paths to the CLI. Plain file paths are
   rejected. Where a provider accepts its own asset ID, `asset:<id>` can be
-  given as the value instead.
+  given as the value instead. For `openrouter image-to-video` reference mode,
+  pass an ordered public HTTPS array as `inputs["ref-image"]`; do not put paths
+  in `options`. Frame mode still uses `options["image-url"]` and optional
+  `options["last-frame-url"]`. Use `true` for an explicit
+  `options["generate-audio"]` or `options["no-generate-audio"]` only when the
+  selected model supports it.
 - `wait_seconds`: how long the call waits for the job, counted from the
   call, so starting the container is included (0–40, default 25).
 - `estimate`: `true` prices the run like the CLI's `--estimate` and returns

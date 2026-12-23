@@ -31,9 +31,24 @@ completions rejects the model. That endpoint ignores `--strength` and
 
 ## Image-to-video jobs
 
-`image-to-video` (alias `i2v`) is asynchronous. Its first frame, and optional
-last frame, must be HTTPS URLs—not local paths. Submit and retain the job ID,
-then query it with `video-status`; `--download` implies waiting.
+`image-to-video` (alias `i2v`) is asynchronous. It has two mutually exclusive
+input modes:
+
+- Frame mode uses `--image-url <HTTPS>` and an optional
+  `--last-frame-url <HTTPS>`.
+- Reference mode repeats `--ref-image <pathOrUrl>`. Local image files are
+  accepted on the CLI; public HTTPS URLs are passed through in order as
+  `input_references`.
+
+Do not combine the modes. For a hosted `multix_run`, send reference files as
+an ordered public HTTPS array in `inputs["ref-image"]`; never put local paths
+in `options`. Use `--generate-audio` or `--no-generate-audio` only when the
+selected model supports that control. Omit both flags to keep the provider's
+default. Model support and regional availability vary; `--dry-run` cannot
+verify provider eligibility.
+
+Submit and retain the job ID, then query it with `video-status`; `--download`
+implies waiting.
 
 ```bash
 multix openrouter i2v \
@@ -44,6 +59,18 @@ multix openrouter i2v \
 
 multix openrouter video-status <jobId> --download --output clip.mp4
 ```
+
+For ordered reference images instead of first/last frames:
+
+```bash
+multix openrouter i2v \
+  --model meta/muse-video-2 --duration 30 --resolution 720p --generate-audio \
+  --prompt "Product rotates slowly" \
+  --ref-image ./front.jpg --ref-image https://example.com/side.jpg
+```
+
+Add `--estimate` to check the cost before submitting. With image references,
+Muse Video 2 is priced per second of 720p output for durations from 4 to 30 seconds.
 
 To submit and wait in one command, add `--wait`; adding `--download` waits and
 downloads the completed video.

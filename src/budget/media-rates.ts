@@ -22,6 +22,8 @@ export interface MediaRate {
   unit: MediaUnit;
   /** USD per unit by tier ("*" = any tier). */
   usd: Readonly<Record<string, number>>;
+  /** Per-second SKUs for video models that charge less without a soundtrack. */
+  usdWithoutAudio?: Readonly<Record<string, number>>;
   /** Date (YYYY-MM-DD) the price was read from `source`. */
   last_checked: string;
   source: string;
@@ -205,15 +207,27 @@ export const MEDIA_RATES: readonly MediaRate[] = [
       "OpenAI's published output cost per gpt-image-2 image ($30 per 1M image output tokens); text input ($5 per 1M) and image input ($8 per 1M) tokens are billed on top.",
   },
   {
+    id: "openrouter/meta/muse-video-2@api",
+    provider: "openrouter",
+    models: ["meta/muse-video-2"],
+    unit: "second",
+    usd: { "720p": 0.08 },
+    last_checked: "2026-12-17",
+    source: OPENROUTER_VIDEO_MODELS,
+    notes:
+      "video_output_seconds_720p costs $0.08 per second. This command only accepts images, so the video_input_seconds SKU does not apply.",
+  },
+  {
     id: "openrouter/google/veo-3.1@api",
     provider: "openrouter",
     models: ["google/veo-3.1"],
     unit: "second",
     usd: { "720p": 0.4, "1080p": 0.4, "4K": 0.6 },
-    last_checked: CHECKED,
+    usdWithoutAudio: { "720p": 0.2, "1080p": 0.2, "4K": 0.4 },
+    last_checked: "2026-12-17",
     source: OPENROUTER_VIDEO_MODELS,
     notes:
-      "pricing_skus duration_seconds_with_audio $0.40 (4K $0.60) per second; without audio $0.20 (4K $0.40). Veo 3.1 adds audio unless told not to, so the with-audio price is used.",
+      "pricing_skus duration_seconds_with_audio $0.40 (4K $0.60) per second; without audio $0.20 (4K $0.40). Veo 3.1 adds audio unless told not to.",
   },
   seedanceRate(
     "2-0",

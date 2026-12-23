@@ -133,7 +133,7 @@ multix speech generate --provider fal --text "Welcome to multix." --async
 ```
 
 The route submits to the fal queue with the same input mapping as
-[`multix fal tts`](/commands/fal/) and `FAL_KEY`. It accepts the fal endpoints
+[`multix fal tts`](/commands/fal/) and `FAL_KEY` or `FALAI_KEY`. It accepts the fal endpoints
 listed by `speech models -p fal` (Gemini 3.8 Flash and Flash-Lite TTS,
 ElevenLabs v4 and v4 Turbo); voices are each endpoint's own names
 (`multix fal voices`). Without `--async` it waits for the result and saves the

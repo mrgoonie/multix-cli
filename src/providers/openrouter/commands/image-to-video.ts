@@ -3,27 +3,42 @@
  *
  * Async — prints the job id to stdout. Poll with `multix openrouter video-status <id>`.
  *
- * OpenRouter image inputs are URL-only — pass --image-url <https-url>.
- * Optional --last-frame-url for models supporting first/last frame interpolation.
+ * Choose frame URLs for interpolation or ordered image references for guidance.
  */
 
 import type { Command } from "commander";
 import { envDefault } from "../../../core/env-default.js";
+import { ValidationError } from "../../../core/errors.js";
+import { refUrl, resolveImageInput } from "../../../core/image-input.js";
 import { createLogger } from "../../../core/logger.js";
 import { poll } from "../../leonardo/poll.js";
 import { type OpenRouterVideoPollResponse, pollVideoJob, submitVideoJob } from "../video-client.js";
+import { assertVideoOptions } from "../video-guidance.js";
 import { downloadOpenRouterVideo, isStoppedVideoJob, toVideoJobError } from "./video-status.js";
+
+const imagePart = (url: string) => ({ type: "image_url", image_url: { url } });
 
 export function registerOpenRouterImageToVideoCommand(parent: Command): void {
   parent
     .command("image-to-video")
     .alias("i2v")
     .description(
-      "Generate video from an image via OpenRouter (image-to-video, async); models: Veo, Seedance, Kling — use video-models to list all",
+      "Generate a video from frame URLs or reference images via OpenRouter (async). Input and audio support depend on the model.",
     )
     .requiredOption("--prompt <text>", "Motion/scene prompt")
-    .requiredOption("--image-url <url>", "First-frame image URL (https)")
-    .option("--last-frame-url <url>", "Optional last-frame image URL")
+    .option("--image-url <url>", "First-frame image URL (HTTPS), required unless using --ref-image")
+    .option("--last-frame-url <url>", "Optional last-frame URL with --image-url")
+    .option(
+      "--ref-image <pathOrUrl>",
+      "Reference image (local path or public HTTPS URL, repeatable in order). Omit both frame flags.",
+      (value: string, previous: string[]) => [...previous, value],
+      [] as string[],
+    )
+    .option(
+      "--generate-audio",
+      "Generate a soundtrack (omit both audio flags for the model default)",
+    )
+    .option("--no-generate-audio", "Request a silent video")
     .option("--model <id>", "OpenRouter video model id (e.g. google/veo-3.1)")
     .option("--resolution <r>", "Resolution hint (e.g. 720p, 1080p)")
     .option("--aspect-ratio <r>", "Aspect ratio hint (e.g. 16:9, 9:16)")
@@ -38,8 +53,10 @@ export function registerOpenRouterImageToVideoCommand(parent: Command): void {
     .action(
       async (opts: {
         prompt: string;
-        imageUrl: string;
+        imageUrl?: string;
         lastFrameUrl?: string;
+        refImage: string[];
+        generateAudio?: boolean;
         model?: string;
         resolution?: string;
         aspectRatio?: string;
@@ -55,26 +72,29 @@ export function registerOpenRouterImageToVideoCommand(parent: Command): void {
         const logger = createLogger({ verbose: opts.verbose ?? false });
         const model = opts.model ?? envDefault("OPENROUTER_VIDEO_MODEL", "google/veo-3.1");
 
-        const frame_images: Array<Record<string, unknown>> = [
-          {
-            type: "image_url",
-            image_url: { url: opts.imageUrl },
-            frame_type: "first_frame",
-          },
-        ];
-        if (opts.lastFrameUrl) {
-          frame_images.push({
-            type: "image_url",
-            image_url: { url: opts.lastFrameUrl },
-            frame_type: "last_frame",
-          });
+        assertVideoOptions(opts);
+        const body: Record<string, unknown> = { model, prompt: opts.prompt };
+        if (opts.imageUrl) {
+          const frames = [{ ...imagePart(opts.imageUrl), frame_type: "first_frame" }];
+          if (opts.lastFrameUrl) {
+            frames.push({ ...imagePart(opts.lastFrameUrl), frame_type: "last_frame" });
+          }
+          body.frame_images = frames;
+        } else {
+          const references = [];
+          for (const input of opts.refImage) {
+            try {
+              const image = await resolveImageInput(input, { logger, sniffImageType: true });
+              references.push(imagePart(refUrl(image)));
+            } catch (error) {
+              throw new ValidationError(
+                `--ref-image: ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }
+          }
+          body.input_references = references;
         }
-
-        const body: Record<string, unknown> = {
-          model,
-          prompt: opts.prompt,
-          frame_images,
-        };
+        if (opts.generateAudio !== undefined) body.generate_audio = opts.generateAudio;
         if (opts.resolution) body.resolution = opts.resolution;
         if (opts.aspectRatio) body.aspect_ratio = opts.aspectRatio;
         if (opts.duration) body.duration = Number.parseInt(opts.duration, 10);

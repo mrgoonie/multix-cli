@@ -51,6 +51,7 @@ import {
   DEFAULT_OPENROUTER_TTS_MODEL,
   OPENROUTER_TTS_MODEL_ENV,
 } from "../providers/openrouter/speech-defaults.js";
+import { assertVideoOptions } from "../providers/openrouter/video-guidance.js";
 import { replicateImageModel, replicateVideoModel } from "../providers/replicate/node-client.js";
 import { runwayImageModel, runwayVideoModel } from "../providers/runway/node-client.js";
 import { SUME_IMAGE_MODEL_ENV, SUME_VIDEO_MODEL_ENV } from "../providers/sume/models.js";
@@ -447,6 +448,7 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   const hasMax = o.maxCost !== undefined;
   // A retired command refuses before it is priced, as a plain run does.
   if ((estimateOnly || hasMax) && run.command === MUSIC_LIVE_COMMAND) refuseMusicLive();
+  if (estimateOnly && run.command === "openrouter image-to-video") assertVideoOptions(o);
   const maxCost = hasMax ? parseMaxCost(o.maxCost) : undefined;
   const policy = parseCostPolicy(o.costPolicy);
   const asked = estimateOnly || hasMax;

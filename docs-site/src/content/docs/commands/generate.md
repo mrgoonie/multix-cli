@@ -83,6 +83,15 @@ multix generate 3d --provider wavespeed --image front.png --image left.png --mod
 
 `--estimate` prices the default image and video models of gemini (images), openai (`gpt-image-2`), minimax, openrouter (images and `google/veo-3.1` video), fal, replicate, byteplus (images and the [listed Seedance models](/commands/byteplus/#seedance-video)), runway, cloudflare (video), atlas, sume and toapis from each provider's own price list, plus Gemini video with `--model gemini-omni-1.2-flash` and `topview run` on per-second and per-image routes. The default Gemini video model, Leonardo, Cloudflare images, HeyGen and TopView Seedance routes stay `unknown` (never $0), so `--max-cost` refuses them; see [Image and video prices](/reference/for-ai-agents/#image-and-video-prices) for the prices, sources and reasons.
 
+For `--provider openrouter`, `generate video` stays in frame mode: pass one
+public HTTPS `--image` as the first frame and optionally one public HTTPS
+`--end-image`. It does not infer reference mode from repeated `--image` values;
+use [`multix openrouter i2v`](/commands/openrouter/#image-to-video-jobs) with
+`--ref-image` for ordered references. Explicit `--generate-audio` or
+`--no-generate-audio` is forwarded when supplied; omit both unless the selected
+model supports the control. Model support and regional availability vary, and
+`--dry-run` cannot verify provider eligibility.
+
 A request the provider command cannot take (an unsupported task, a flag it has
 no equivalent for, a local file where it needs a URL) fails with
 `CONFIG_ERROR` (exit 3) before any request, naming each field and the providers

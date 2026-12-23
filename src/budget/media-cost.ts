@@ -459,13 +459,21 @@ function openaiImage(edit: boolean): Builder {
 /** Output lengths an OpenRouter video model accepts (its /videos/models supported_durations). */
 const OPENROUTER_VIDEO_DURATIONS: Readonly<Record<string, readonly number[]>> = {
   "google/veo-3.1": [4, 6, 8],
+  "meta/muse-video-2": Array.from({ length: 27 }, (_, i) => i + 4),
 };
 
 /** `openrouter image-to-video`: seconds of output at the model's per-second SKU. */
 const openrouterVideo: Builder = (o, d) => {
   const model = (str(o, "model") ?? d.model ?? "google/veo-3.1").trim().toLowerCase();
-  const rate = rateFor("openrouter", model);
-  if (rate instanceof Unpriced) return rate;
+  const listed = rateFor("openrouter", model);
+  if (listed instanceof Unpriced) return listed;
+  // Commander gives generateAudio=false. The hosted runner emits only flags set to true.
+  const silent = o.generateAudio === false || o["no-generate-audio"] === true;
+  if (silent && !listed.usdWithoutAudio) {
+    return new Unpriced("no_price", `No silent video price for ${model}`);
+  }
+  const rate =
+    silent && listed.usdWithoutAudio ? { ...listed, usd: listed.usdWithoutAudio } : listed;
   const res = str(o, "resolution");
   const tier =
     res === undefined
@@ -474,7 +482,7 @@ const openrouterVideo: Builder = (o, d) => {
   const tiers = tiersOf(rate, tier, "--resolution");
   if (tiers instanceof Unpriced) return tiers;
   const allowed = OPENROUTER_VIDEO_DURATIONS[model] ?? [];
-  const assumptions: string[] = [];
+  const assumptions: string[] = silent ? ["Priced without generated audio."] : [];
   if (res === undefined)
     assumptions.push("No --resolution: priced across the model's resolutions.");
   const duration = str(o, "duration");

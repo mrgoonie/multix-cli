@@ -2554,7 +2554,7 @@
         },
         {
           "command": "openrouter image-to-video",
-          "description": "Generate video from an image via OpenRouter (image-to-video, async); models: Veo, Seedance, Kling — use video-models to list all",
+          "description": "Generate a video from frame URLs or reference images via OpenRouter (async). Input and audio support depend on the model.",
           "positionals": [],
           "options": [
             {
@@ -2570,8 +2570,8 @@
             {
               "long": "--image-url",
               "flags": "--image-url <url>",
-              "description": "First-frame image URL (https)",
-              "required": true,
+              "description": "First-frame image URL (HTTPS), required unless using --ref-image",
+              "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
@@ -2580,12 +2580,43 @@
             {
               "long": "--last-frame-url",
               "flags": "--last-frame-url <url>",
-              "description": "Optional last-frame image URL",
+              "description": "Optional last-frame URL with --image-url",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false
+            },
+            {
+              "long": "--ref-image",
+              "flags": "--ref-image <pathOrUrl>",
+              "description": "Reference image (local path or public HTTPS URL, repeatable in order). Omit both frame flags.",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--generate-audio",
+              "flags": "--generate-audio",
+              "description": "Generate a soundtrack (omit both audio flags for the model default)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-generate-audio",
+              "flags": "--no-generate-audio",
+              "description": "Request a silent video",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
             },
             {
               "long": "--model",
@@ -6696,7 +6727,7 @@
         },
         {
           "command": "fal 3d",
-          "description": "3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1",
+          "description": "3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1/v7.5",
           "positionals": [
             {
               "name": "prompt",

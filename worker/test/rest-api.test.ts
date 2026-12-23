@@ -477,6 +477,30 @@ describe("REST API jobs", () => {
     expect(specs.size).toBe(0);
   });
 
+  it("checks Muse budgets against the duration passed to the worker", async () => {
+    const { namespace, specs } = fakeNamespace();
+    const { browser } = await signedInBrowser({
+      MULTIX_JOBS: namespace,
+      MULTIX_JOB_QUOTA: fakeQuotaNamespace(),
+    });
+    const key = await createApiKey(browser);
+    const submit = (max: number) =>
+      api(browser, key, "/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          command: "openrouter image-to-video",
+          options: { model: "meta/muse-video-2", prompt: "waves", resolution: "720p" },
+          inputs: { "ref-image": ["https://cdn.example.com/guide.jpg"] },
+          max_cost_usd: max,
+        }),
+      });
+    expect((await submit(0.39)).status).toBe(400);
+    expect(specs.size).toBe(0);
+    const accepted = await submit(0.4);
+    expect(accepted.status).toBe(200);
+    expect(specs.get((await body(accepted)).job_id)?.argv).toContain("--duration=5");
+  });
+
   it("reports jobs as unavailable without the job bindings", async () => {
     const { browser } = await signedInBrowser();
     const key = await createApiKey(browser);

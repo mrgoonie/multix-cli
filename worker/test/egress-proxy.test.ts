@@ -172,33 +172,36 @@ describe("egress proxy: blocked destinations", () => {
   });
 
   it("checks every connection again, so a rebinding host gets its private answer refused", async () => {
-    const internal = await internalService();
-    closers.push(() => internal.server.close());
+    const target = await internalService();
+    closers.push(() => target.server.close());
+    let connections = 0;
+    target.server.on("connection", () => connections++);
     // First lookup: a public address; second lookup of the same name: loopback.
     const checked = await publicOnly({
       "rebind.attacker.test": [[v4("93.184.216.34")], [v4("127.0.0.1")]],
     });
     const { calls } = checked;
-    // Keep the test off the network: an address that passed the check is dialled on 127.0.0.2,
-    // where nothing listens (the internal service is bound to 127.0.0.1 only).
+    // Redirect only an answer that passed the real public-address check.
     const lookup = (host: string, opts: Any, cb: Any) =>
-      checked.lookup(host, opts, (error: Any, address: Any, family: Any) => {
+      checked.lookup(host, opts, (error: Any) => {
         if (error) return cb(error);
-        if (Array.isArray(address))
-          return cb(
-            null,
-            address.map(() => v4("127.0.0.2")),
-          );
-        return cb(null, "127.0.0.2", family);
+        return loopbackLookup(host, opts, cb);
       });
     const proxy = await startProxy({ lookup });
-    const auth = basicAuth(proxy.url);
-    const first = await raw(proxy, connectReq(`rebind.attacker.test:${internal.port}`, auth));
-    expect(first.status).toBe(502);
-    const second = await raw(proxy, connectReq(`rebind.attacker.test:${internal.port}`, auth));
+    // Keep the authority identical so caching by host and port would fail this test.
+    const request = connectReq(`rebind.attacker.test:${target.port}`, basicAuth(proxy.url));
+    const accepted = once(target.server, "connection");
+    const first = await raw(proxy, request);
+    expect(first.status).toBe(200);
+    await accepted;
+    first.socket.destroy();
+    expect(connections).toBe(1);
+    const second = await raw(proxy, request);
     expect(second.status).toBe(403);
+    expect(second.reply).toContain("not a public address");
     expect(calls).toEqual(["rebind.attacker.test", "rebind.attacker.test"]);
-    expect(internal.hits).toEqual([]);
+    expect(connections).toBe(1);
+    expect(target.hits).toEqual([]);
   });
 
   it("refuses requests without the proxy credential and absolute-form https or bad targets", async () => {
