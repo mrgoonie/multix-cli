@@ -70,6 +70,24 @@ export function modelsPage(data: ModelsData, prefs: Preferences = DEFAULT_PREFER
       return `<li><span class="mono">${escapeHtml(s.provider)}</span> <span class="mx-tag ${read && !s.partial ? "ok" : "warn"}">${escapeHtml(s.state)}</span> <span class="mono muted">${escapeHtml(s.url)}</span> <span class="muted">(${escapeHtml(about.join(" · "))})</span></li>`;
     })
     .join("");
+  const feed = data.external_feed;
+  const credit = feed?.attribution;
+  const feedAbout = feed
+    ? [
+        feed.fetched_at
+          ? m.quotesRead(`${feed.fetched_at.slice(0, 16).replace("T", " ")} UTC`)
+          : "",
+        feed.feed_updated
+          ? m.quotesDated(feed.feed_updated.video ?? feed.feed_updated.image ?? "")
+          : "",
+        feed.feed_is_old ? m.quotesOld : "",
+        feed.error ?? "",
+      ].filter(Boolean)
+    : [];
+  const thirdParty =
+    feed && credit
+      ? `<h2>${escapeHtml(m.quotesTitle)}</h2><p class="muted small">${escapeHtml(m.quotesNote)}</p><p class="small">${escapeHtml(m.quotesCredit)} <a href="${escapeHtml(credit.url)}" target="_blank" rel="noopener">${escapeHtml(credit.credit)}</a>, <a href="${escapeHtml(credit.license_url)}" target="_blank" rel="noopener license">${escapeHtml(credit.license)}</a>. <span class="muted" lang="en">${escapeHtml(credit.changes)}</span> <span class="mx-tag ${feed.state === "fresh" || feed.state === "cached" ? "ok" : "warn"}">${escapeHtml(feed.state)}</span> <span class="muted">(${escapeHtml(feedAbout.join(" · "))})</span></p>`
+      : "";
   return appShell(
     {
       title: m.title,
@@ -119,7 +137,7 @@ export function modelsPage(data: ModelsData, prefs: Preferences = DEFAULT_PREFER
 </div>
 <div id="mx-out"></div>
 </section>
-<section class="card"><h2>${escapeHtml(m.sourcesTitle)}</h2><ul class="small">${sources || `<li class="muted">${escapeHtml(m.liveNone)}</li>`}</ul>${lists ? `<h2>${escapeHtml(m.listsTitle)}</h2><p class="muted small">${escapeHtml(m.listsNote)}</p><ul class="small">${lists}</ul>` : ""}</section>
+<section class="card"><h2>${escapeHtml(m.sourcesTitle)}</h2><ul class="small">${sources || `<li class="muted">${escapeHtml(m.liveNone)}</li>`}</ul>${lists ? `<h2>${escapeHtml(m.listsTitle)}</h2><p class="muted small">${escapeHtml(m.listsNote)}</p><ul class="small">${lists}</ul>` : ""}${thirdParty}</section>
 <script type="application/json" id="mx-models-data">${scriptJson(data)}</script>
 <script type="application/json" id="mx-models-text">${scriptJson(m.client)}</script>
 <script>${MODELS_SCRIPT}</script>`,

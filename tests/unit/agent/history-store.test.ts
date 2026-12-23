@@ -166,6 +166,10 @@ describe("parseSince", () => {
     expect(parseSince("2h", 10_000_000)).toBe(10_000_000 - 7_200_000);
     expect(parseSince("2026-01-01T00:00:00Z")).toBe(Date.parse("2026-01-01T00:00:00Z"));
     expect(() => parseSince("yesterday")).toThrow(/Invalid --since/);
+    // Longer than any run can be old: every run, and still a date.
+    for (const age of ["99999999999d", `${"9".repeat(400)}w`]) {
+      expect(new Date(parseSince(age)).toISOString()).toBe("1970-01-01T00:00:00.000Z");
+    }
   });
 });
 

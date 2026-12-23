@@ -8,6 +8,8 @@
  * 4. none: the row links to the provider's own pricing page instead.
  * Provider discovery (src/catalog/discovery) adds the models only its lists
  * know and, for each row, whether the provider lists it and multix can run it.
+ * Third-party quotes (src/catalog/feeds) are listed beside these sources, never
+ * instead of one: they do not fill in a price, sort or filter a row.
  * A missing price is never shown as $0, and a first-party price is never replaced.
  */
 
@@ -27,6 +29,16 @@ import {
   type DiscoveredView,
   type DiscoverySourceView,
 } from "../../../src/catalog/discovery/discovery-types.js";
+import {
+  type CompactQuote,
+  FEED_NOTICE,
+  type FeedSource,
+  compactQuote,
+  feedSource,
+  quotesByModel,
+  quotesForOffering,
+} from "../../../src/catalog/feeds/price-feed-query.js";
+import type { FeedView } from "../../../src/catalog/feeds/price-feed.js";
 import {
   type FalPriceBook,
   type ListedPrice,
@@ -73,6 +85,8 @@ export interface ModelRow {
   openrouter_fallback?: OpenRouterFallback;
   /** Provider page to check the price on when none is known. */
   price_link?: string;
+  /** Third-party prices for the same provider and model id; not verified, credit in `external_feed`. */
+  external_quotes?: CompactQuote[];
   /** Present for the providers of `discovery.sources`; the same run states as multix_model_discovery. */
   discovery?: RowDiscovery;
 }
@@ -91,6 +105,8 @@ export interface ModelsData {
   providers: Record<string, { name: string; homepage: string; pricing_url?: string }>;
   /** How the provider model lists behind the rows' `discovery` were read. */
   discovery: { schema: typeof DISCOVERY_SCHEMA; sources: DiscoverySourceView[] };
+  /** Source, state, credit and licence of the rows' `external_quotes`; absent when the feed is off. */
+  external_feed?: FeedSource & { notice: string };
   rows: ModelRow[];
 }
 
@@ -207,6 +223,7 @@ export function buildModelsData(
   snap: LiveSnapshot | undefined,
   at: Date = new Date(),
   provided: readonly ProviderListing[] = [],
+  feed?: FeedView,
 ): ModelsData {
   const listings = snap?.listings ?? [];
   const live = new Map<string, (typeof listings)[number][]>();
@@ -270,6 +287,13 @@ export function buildModelsData(
     const fallback = openRouterFallback(orIndex, r.provider, r.model);
     if (fallback) r.openrouter_fallback = fallback;
   }
+  const quotes = feed ? quotesByModel(feed) : undefined;
+  if (quotes?.size) {
+    for (const r of rows) {
+      const found = quotesForOffering(r, quotes);
+      if (found.length) r.external_quotes = found.map(compactQuote);
+    }
+  }
   for (const [command, cap] of Object.entries(COMMAND_CAPABILITIES)) {
     const provider = command.split(" ")[0] ?? command;
     if (!PROVIDER_INFO[provider]) continue;
@@ -304,6 +328,7 @@ export function buildModelsData(
     sources: snap?.sources ?? [],
     providers,
     discovery: { schema: DISCOVERY_SCHEMA, sources: provided.map((l) => l.source) },
+    ...(feed ? { external_feed: { ...feedSource(feed, at.getTime()), notice: FEED_NOTICE } } : {}),
     rows,
   };
 }

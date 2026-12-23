@@ -413,6 +413,7 @@ offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
 | Nhu cầu | Bắt đầu từ |
 | --- | --- |
 | So sánh provider, model và giá cho đúng một request; usage, rating và ghi chú của bạn | [Danh mục](/vi/commands/catalog/) |
+| So sánh hoặc chọn provider của cùng model và tier theo chính sách của bạn (`routing` trong envelope) | [Định tuyến provider](/vi/guides/provider-routing/) |
 | Phân tích hoặc transcribe file | [Gemini](/vi/commands/gemini/) |
 | Speech từ mọi provider TTS: so sánh model theo ngôn ngữ, một kiểu request | [Speech](/vi/commands/speech/) |
 | Sinh/sửa ảnh, speech hoặc transcription | [OpenAI](/vi/commands/openai/) |

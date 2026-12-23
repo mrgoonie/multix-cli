@@ -11,7 +11,14 @@ import { type NavItem, appShell } from "./page-layout.js";
 import type { Preferences } from "./preferences.js";
 import { USAGE_STYLES } from "./usage-styles.js";
 
-export type UsageTab = "overview" | "library" | "usage" | "budgets" | "traces" | "activities";
+export type UsageTab =
+  | "overview"
+  | "library"
+  | "usage"
+  | "budgets"
+  | "traces"
+  | "routes"
+  | "activities";
 
 /** A known notice, or a warning in plain text (a rejected filter or form). */
 export type UsageNotice = { code: NoticeCode } | { warning: string };
@@ -41,6 +48,7 @@ export function usageNav(t: Messages, current?: UsageTab): NavItem[] {
     tab("usage", "chart"),
     tab("budgets", "wallet"),
     tab("traces", "trace"),
+    tab("routes", "route"),
     tab("activities", "activity"),
     { href: "/dashboard", label: n.settings, icon: "key" },
   ];

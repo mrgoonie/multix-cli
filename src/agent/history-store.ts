@@ -32,7 +32,7 @@ export interface HistoryEntry {
   exit_code: number;
   dry_run?: boolean;
   estimate_only?: boolean;
-  error?: { code: string; message: string };
+  error?: { code: string; message: string; http_status?: number };
   outputs?: Array<{
     path: string;
     bytes: number;
@@ -45,6 +45,8 @@ export interface HistoryEntry {
   /** The one scene a `scene render` run worked on; absent when it covered several. */
   scene?: string;
   provider_ids?: string[];
+  /** Set on the runs of `multix generate --route`: runs of one request share the id. */
+  routed?: { id: string; attempt: number };
   /** Library files the run read, with the version each reference named. */
   media_inputs?: RunMediaInput[];
   /** Reconciled cost receipt (multix.cost/v1); absent on entries before it existed. */

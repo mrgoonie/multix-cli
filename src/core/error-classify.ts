@@ -268,8 +268,17 @@ export function classifyMessage(message: string): ErrorInfo {
   return build(codeFromText(message) ?? "UNKNOWN", message);
 }
 
+/** A failure already classified elsewhere (the attempt of a routed run), kept as it was. */
+export class ClassifiedError extends MultixError {
+  constructor(public readonly info: ErrorInfo) {
+    super(info.message, info.code);
+    this.name = "ClassifiedError";
+  }
+}
+
 /** Classify any thrown value. */
 export function classifyError(error: unknown): ErrorInfo {
+  if (error instanceof ClassifiedError) return error.info;
   if (error instanceof HttpError) {
     const code = codeFromHttp(error.status, error.snippet);
     const extra: Partial<ErrorInfo> = { http_status: error.status || undefined };

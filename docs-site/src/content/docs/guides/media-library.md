@@ -709,6 +709,7 @@ none is:
 
 - Runs that used the file stay in the history without it, and files made from it stay.
 - If the bucket stops answering half way, the rest stays in the trash as `failed`.
+  A file that was restored while the server stood still is `failed` too, and is kept.
   Nothing tries again by itself: preview it again, or restore it. A file is restored
   with the versions the bucket still has; the others show as `missing`.
 - Copies your bucket keeps itself, such as object versions or backups, are not
