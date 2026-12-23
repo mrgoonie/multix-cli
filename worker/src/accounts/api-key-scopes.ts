@@ -16,7 +16,9 @@
  * `library:read` lists the account's files and opens them, `library:write`
  * adds to the library; both are opt-in, so no earlier key gains access.
  * `library:share` makes and revokes public links, which let people without an
- * account open files, so `library:write` does not include it. Keys created before
+ * account open files, so `library:write` does not include it. `library:purge`
+ * deletes files of the trash from the bucket, which nothing can undo; no other
+ * scope includes it. Keys created before
  * scopes existed hold LEGACY_API_KEY_SCOPES and gain none of these.
  */
 
@@ -32,6 +34,7 @@ export const API_KEY_SCOPES = [
   "library:read",
   "library:write",
   "library:share",
+  "library:purge",
 ] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
@@ -136,6 +139,7 @@ export function requiredScope(
   // It takes a body, but only reads. A rerun itself also needs `jobs` and `library:read`.
   if (resource === "library" && parts[3] === "rerun-preview") return "library:read";
   if (resource === "library" && method !== "GET" && method !== "HEAD") {
+    if (id === "purge") return "library:purge";
     return id === "shares" ? "library:share" : "library:write";
   }
   const scope =

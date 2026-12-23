@@ -220,6 +220,36 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async unlockShare(...a: Parameters<LibraryCore["api"]["unlockShare"]>) {
     return this.library().api.unlockShare(...a);
   }
+  async trashAssets(...a: Parameters<LibraryCore["api"]["trashAssets"]>) {
+    return this.library().api.trashAssets(...a);
+  }
+  async restoreAssets(...a: Parameters<LibraryCore["api"]["restoreAssets"]>) {
+    return this.library().api.restoreAssets(...a);
+  }
+  async trash(...a: Parameters<LibraryCore["api"]["trash"]>) {
+    return this.library().api.trash(...a);
+  }
+  async duplicates(...a: Parameters<LibraryCore["api"]["duplicates"]>) {
+    return this.library().api.duplicates(...a);
+  }
+  async setPolicy(...a: Parameters<LibraryCore["api"]["setPolicy"]>) {
+    return this.library().api.setPolicy(...a);
+  }
+  async cleanup(...a: Parameters<LibraryCore["api"]["cleanup"]>) {
+    return this.library().api.cleanup(...a);
+  }
+  async purge(...a: Parameters<LibraryCore["api"]["purge"]>) {
+    return this.library().api.purge(...a);
+  }
+  async startCheck(...a: Parameters<LibraryCore["api"]["startCheck"]>) {
+    return this.write(await this.library().api.startCheck(...a));
+  }
+  async policies() {
+    return this.library().api.policies();
+  }
+  async check() {
+    return this.library().api.check();
+  }
   async stats() {
     return this.library().api.stats();
   }

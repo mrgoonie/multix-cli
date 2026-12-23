@@ -1,6 +1,6 @@
 ---
 title: Media library
-description: Browse, search and sort every file your multix server account generated, open it with a fresh link, use it in new commands by name, see how it was made and make it again, and add files from your own machine or from before the library existed. Works with your own R2 or S3-compatible bucket.
+description: Browse, search and sort every file your multix server account generated, open it with a fresh link, use it in new commands by name, see how it was made and make it again, add files from your own machine or from before the library existed, and clean up with a trash that never deletes by itself. Works with your own R2 or S3-compatible bucket.
 ---
 
 A multix server ([hosted](/guides/mcp-server/) or
@@ -186,7 +186,7 @@ Two facts can be unknown, and multix never guesses them:
 |---|---|
 | `ready` | It was in the bucket when last seen. |
 | `disconnected` | It is in another bucket than the one connected now. Connect that bucket again to open it; nothing is lost. |
-| `missing` | The bucket no longer has it, for example after a cleanup rule removed it. |
+| `missing` | The bucket no longer has it, for example after a lifecycle rule of the bucket removed it. [Check for missing files](#find-duplicates-and-missing-files). |
 
 `public: true` means your bucket also has a public address
 (`public_base_url`). The library's own access check does not protect files that
@@ -527,14 +527,125 @@ revoke links; `library:write` does not include it. An AI assistant uses
 you connect it. For one connected before, disconnect it in the Dashboard and connect
 it again.
 
+## Trash and cleanup
+
+Nothing in your library is ever deleted by itself. You move files to the trash, and
+you alone decide whether any of them is deleted for good.
+
+### Move files to the trash and back
+
+A file in the trash disappears from the library, but keeps its id, versions, details
+and history, and stays in your bucket. Restoring it brings the same file back.
+
+**In the Dashboard**, open a file, or select several, and choose **Move to trash**.
+**Trash** lists them and restores them.
+
+```bash
+multix library trash add med_… --dry-run   # only what refers to the file
+multix library trash add med_…
+multix library trash                       # what is in the trash
+multix library trash restore med_…
+```
+
+You can move a file that is still in use: the answer names its public links and
+collections and how many runs read it. Until you restore it, those links do not show
+it and commands cannot use it. If another file took its alias in the meantime, it
+comes back without one (`alias_dropped`).
+
+### Clean up drafts
+
+A draft is a file that a command made and that nobody marked, sorted or used for a
+number of days you choose. A file you rejected becomes a draft after the same time,
+unless it is a favorite, has an alias or is in a collection. **No file counts as a
+draft until you choose the days.**
+
+**In the Dashboard**, open **Clean up**. In the terminal, set the rule once, look,
+then use the plan it prints:
+
+```bash
+multix library policies set default --draft-days 60
+multix library cleanup                     # which files, how much, and what stays
+multix library cleanup --plan pln_…        # move exactly those to the trash
+```
+
+Files stay when a public link shows them, a run read them, a job or workflow may
+still use them, or their bucket is not connected. A plan is valid for an hour. If
+anything it was based on changes, nothing is moved and you get `plan_changed`.
+
+### Rules
+
+| Rule | Default | Meaning |
+|---|---|---|
+| `trash_days` | 30 | Days in the trash before you can delete a file without extra consent (`--skip-wait`). Nothing happens when they are over. |
+| `draft_days` | never | Days without use after which an unmarked file is a draft. |
+
+`default` holds for every file whose project has no rules of its own:
+
+```bash
+multix library policies
+multix library policies set prj_… --trash-days 90 --draft-days never
+multix library policies reset prj_…
+```
+
+### Find duplicates and missing files
+
+`multix library duplicates` groups files with the same content, those that waste the
+most space first. Each copy can have its own name, tags and history, so you choose
+which to move to the trash. Files without a known checksum are only counted
+(`unchecked`).
+
+`multix library check --start` compares the library with your bucket in the
+background, and `multix library check` lists files the bucket no longer has. It
+changes nothing in the bucket. A file that comes back is found by the next check. A
+bucket that does not answer never makes a file count as missing.
+
+### Delete files for good
+
+This frees the space, and **nothing can bring the files back**. It works only for
+files you name that are already in the trash, 20 at a time.
+
+**In the Dashboard**, select files in **Trash**, choose **Delete for good…**, read
+what will be deleted and confirm. In the terminal you need an API key with the
+`library:purge` scope, which no other scope includes:
+
+```bash
+multix library trash purge med_…               # a preview; deletes nothing
+multix library trash purge med_… --plan pln_…  # deletes exactly that
+```
+
+Everything is checked again right before deleting. If one file cannot be deleted,
+none is:
+
+| `blockers` | What to do |
+|---|---|
+| `not_in_trash` | Move it to the trash first. |
+| `trash_window` | Wait until `kept_until`, or use `--skip-wait`. |
+| `shared` | Revoke the public link that shows it. |
+| `in_use` | A job, a workflow or the link of a recent upload may still use it. Try again in an hour. |
+| `shared_object` | Another file may be stored in the same place, or it is outside the folders of your account. It stays. |
+| `storage_disconnected` | Connect the bucket the file is in. |
+| `object_changed` | The bucket has other content in its place. multix does not delete what it did not store. |
+| `purge_running` | It is being deleted already. |
+
+- Runs that used the file stay in the history without it, and files made from it stay.
+- If the bucket stops answering half way, the rest stays in the trash as `failed`.
+  A file that was restored while the server stood still is `failed` too, and is kept.
+  Nothing tries again by itself: preview it again, or restore it. A file is restored
+  with the versions the bucket still has; the others show as `missing`.
+- Copies your bucket keeps itself, such as object versions or backups, are not
+  deleted. Remove them at your storage provider.
+- An AI assistant cannot do this over MCP. `multix_library_trash` offers everything
+  else in this section.
+
 ## Access
 
 An API key needs the `library:read` [scope](/guides/rest-api/#scopes) to list
 and open files, `library:write` to upload,
-label and sort files or start a scan, and `library:share` to make
-[public links](#share-files-with-a-public-link). Using library files in a run needs `jobs`
-and `library:read`. Making a file again needs all three. None is ticked by
-default, and keys created earlier do not have them: create a new key. Each
+label and sort files, use the trash or start a scan, `library:share` to make
+[public links](#share-files-with-a-public-link), and `library:purge` to
+[delete files for good](#delete-files-for-good). Using library files in a run needs `jobs`
+and `library:read`; making a file again also needs `library:write`. None is ticked
+by default, and keys created earlier do not have them: create a new key. Each
 account sees only its own files.
 
 ## Turn it off

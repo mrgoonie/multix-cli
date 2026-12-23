@@ -38,6 +38,7 @@ import {
   queryText,
 } from "./library-query.js";
 import { LIBRARY_STYLES } from "./library-styles.js";
+import { TRASH_PATH } from "./library-trash.js";
 import type { Preferences } from "./preferences.js";
 import { bytesText, count } from "./usage-format.js";
 import { type UsagePageContext, hidden, selectOptions, usageShell } from "./usage-shell.js";
@@ -126,7 +127,7 @@ ${label(m.to, input("date", "to"))}
 }
 
 /** The form every item's checkbox belongs to. With script it appears once something is selected. */
-function bulkBar(view: LibraryPageView, m: LibraryMessages, csrf: string): string {
+function bulkBar(view: LibraryPageView, m: LibraryMessages, csrf: string, toTrash: string): string {
   const { places, query } = view;
   const open = places.collections.find(({ id }) => id === query.filter.collection_id);
   const toAdd = collectionOptions(places);
@@ -143,7 +144,7 @@ ${hidden("csrf", csrf)}${hidden("back", queryText(view.query))}
 <button type="button" class="btn secondary small js-only" data-select-all>${escapeHtml(m.selectAll)}</button>
 <button type="button" class="btn secondary small js-only" data-clear>${escapeHtml(m.clearSelection)}</button>
 <button type="button" class="btn secondary small js-only" data-compare hidden>${escapeHtml(m.viewer.compare)}</button>
-${quick("favorite:true", m.addFavorite)}${quick("favorite:false", m.removeFavorite)}${quick("review:approved", m.approve)}${quick("review:rejected", m.reject)}${open?.kind === "manual" ? quick(`remove_from_collections:${open.id}`, m.takeOut) : ""}</div>
+${quick("favorite:true", m.addFavorite)}${quick("favorite:false", m.removeFavorite)}${quick("review:approved", m.approve)}${quick("review:rejected", m.reject)}${open?.kind === "manual" ? quick(`remove_from_collections:${open.id}`, m.takeOut) : ""}<button class="btn secondary small" formaction="${TRASH_PATH}" name="intent" value="trash">${escapeHtml(toTrash)}</button></div>
 <details><summary>${escapeHtml(m.editMore)}</summary><div class="form-grid">
 ${label(m.rating, select("rating", ratingOptions(m)))}
 ${label(m.color, select("color", colorOptions(m)))}
@@ -178,7 +179,7 @@ export function itemsPart(
 }
 
 export function libraryPage(ctx: UsagePageContext, view: LibraryPageView): string {
-  const { usage: t, library: m } = messagesFor(ctx.prefs.lang);
+  const { usage: t, library: m, trash } = messagesFor(ctx.prefs.lang);
   const { query } = view;
   const part = itemsPart(view, ctx.prefs);
   const filtered = Object.keys(query.filter).length > 0 || query.cursor !== undefined;
@@ -230,7 +231,7 @@ ${view.pendingJobs ? `<p class="muted">${escapeHtml(m.pending(count(view.pending
 <div data-items>${part.html}</div>
 ${view.assets.length ? "" : `<p class="muted lib-empty">${escapeHtml(filtered ? m.noMatch : m.empty)}</p>`}
 <div class="pager">${newest}${more}</div>
-${view.assets.length ? bulkBar(view, m, ctx.csrf) : ""}
+${view.assets.length ? bulkBar(view, m, ctx.csrf, trash.move) : ""}
 <details class="lib-keys js-only"><summary>${escapeHtml(m.shortcuts)}</summary><dl class="facts">${m.shortcutList.map(([key, what]) => `<dt><kbd>${escapeHtml(key)}</kbd></dt><dd>${escapeHtml(what)}</dd>`).join("")}</dl></details>
 </div>
 <aside class="lib-detail card" data-detail aria-label="${escapeHtml(m.details)}"${view.detail ? "" : " hidden"}>${view.detail ? detailHtml(view.detail, detailContext, view.problems.get(view.detail.id)) : ""}</aside>

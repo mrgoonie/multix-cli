@@ -7,6 +7,7 @@
  *   GET  /dashboard/library/{id}/preview   the file itself or a part of it, for this page to show
  *   GET  /dashboard/library/{id}/history   its versions, the runs that made it and that used it
  *   GET  /dashboard/library/shares         the public links
+ *   GET  /dashboard/library/trash, …/cleanup  see library-trash-routes.ts
  *   GET  /dashboard/library/compare?a=&b=  two files or versions side by side
  *
  * Same service and error codes as /api/v1/library; the page says what a code
@@ -25,16 +26,19 @@ import type { LibraryPlaces } from "../pages/library-groups.js";
 import { type LibraryPageView, itemsPart, libraryPage } from "../pages/library-page.js";
 import { LIBRARY_PATH, type LibraryQuery, readQuery } from "../pages/library-query.js";
 import { SHARES_PATH, type SharesView, sharesPage } from "../pages/library-shares.js";
+import { CLEANUP_PATH, TRASH_PATH } from "../pages/library-trash.js";
 import { withPreferenceCookies } from "../pages/preferences.js";
 import { type UsageNotice, usageShell } from "../pages/usage-shell.js";
 import { logEvent } from "../redaction.js";
 import { previewResponse } from "./library-preview.js";
+import { cleanupResponse, trashResponse } from "./library-trash-routes.js";
 import { usagePageContext } from "./usage-dashboard-routes.js";
 
 const FILE_RE = /^\/dashboard\/library\/([^/]+)\/(open|preview|history)$/;
 
 export function isLibraryGet(pathname: string): boolean {
-  return [LIBRARY_PATH, COMPARE_PATH, SHARES_PATH].includes(pathname) || FILE_RE.test(pathname);
+  const pages = [LIBRARY_PATH, COMPARE_PATH, SHARES_PATH, TRASH_PATH, CLEANUP_PATH];
+  return pages.includes(pathname) || FILE_RE.test(pathname);
 }
 
 /** What the page shows instead of plain success. */
@@ -227,8 +231,10 @@ export async function handleLibraryGet(
   if (pathname === COMPARE_PATH || action === "history") {
     return historyResponse(ctx, deps, request, signedIn, id);
   }
-  if (pathname === SHARES_PATH) {
+  if ([SHARES_PATH, TRASH_PATH, CLEANUP_PATH].includes(pathname)) {
     try {
+      if (pathname === TRASH_PATH) return await trashResponse([ctx, deps, request, signedIn]);
+      if (pathname === CLEANUP_PATH) return await cleanupResponse([ctx, deps, request, signedIn]);
       return await sharesResponse(ctx, deps, request, signedIn);
     } catch (error) {
       if (!(error instanceof LibraryError)) throw error;

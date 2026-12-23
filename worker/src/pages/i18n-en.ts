@@ -10,6 +10,7 @@ import { LIBRARY_EN } from "./i18n-library-en.js";
 import { ROUTES_EN } from "./i18n-routes.js";
 import { RUN_EN } from "./i18n-run-en.js";
 import { SHARE_EN } from "./i18n-share-en.js";
+import { TRASH_EN } from "./i18n-trash-en.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
 
@@ -192,6 +193,8 @@ export const EN = {
       "library:write": "add, label and sort files in your media library",
       "library:share":
         "make and turn off public links, which let anyone open files of your media library",
+      "library:purge":
+        "delete files of your library's trash from the bucket for good; not for an agent's key",
     },
   },
   clients: {
@@ -439,6 +442,7 @@ export const EN = {
   run: RUN_EN,
   history: HISTORY_EN,
   share: SHARE_EN,
+  trash: TRASH_EN,
   routes: ROUTES_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
@@ -459,6 +463,11 @@ export const EN = {
     "project-deleted": "Project removed. Its files are still in your library.",
     "collection-saved": "Collection saved.",
     "collection-deleted": "Collection removed. Its files are still in your library.",
+    "library-trashed": "Moved to the trash. You can restore it from there.",
+    "library-restored": "Restored. It is back in your library.",
+    "library-purged": "Deleted for good.",
+    "library-policy-saved": "Rules saved.",
+    "library-checking": "Your bucket is being checked. This can take a few minutes.",
     "share-revoked": "The link is turned off. It no longer opens anything.",
     "usage-deleted": "Usage records deleted.",
     "usage-not-confirmed": "Nothing was deleted: tick the confirmation first.",

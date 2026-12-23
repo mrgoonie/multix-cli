@@ -59,6 +59,7 @@ trong `security`.
 | `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. Cùng với `jobs` hoặc `workflows`: dùng file của thư viện trong lượt chạy. |
 | `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file và quét file cũ. |
 | `library:share` | Tạo và thu hồi [liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai), cho phép bất kỳ ai mở file. `library:write` không bao gồm quyền này. |
+| `library:purge` | Chỉ `POST /library/purge`: xem trước và thực hiện việc [xóa hẳn](/vi/guides/media-library/#xóa-hẳn-file) file trong thùng rác. `library:write` không bao gồm quyền này. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -159,6 +160,14 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` `PATCH` `DELETE` | `/library/collections/{id}` | Một bộ sưu tập với số file và các bộ lọc cũ; đổi `name` hoặc `filter`; xóa bộ sưu tập. File vẫn được giữ. |
 | `GET` `POST` | `/library/shares` | Các [liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai) của bạn; tạo một liên kết (`id` hoặc `collection_id`, `title`, `password`, `expires_in_seconds`, `pinned`). `url` chỉ có trong câu trả lời này. Tạo liên kết cần `library:share`. |
 | `GET` `DELETE` | `/library/shares/{id}` | Một liên kết công khai; thu hồi nó (cần `library:share`). |
+| `GET` `POST` | `/library/trash` | [Thùng rác](/vi/guides/media-library/#thùng-rác-và-dọn-dẹp), mới nhất trước (`limit`, `cursor`); chuyển `ids` vào đó. `dry_run: true` chỉ trả về những gì đang dùng tới chúng. |
+| `POST` | `/library/trash/restore` | Khôi phục `ids`, mỗi file giữ id cũ. |
+| `GET` | `/library/policies` | [Quy tắc](/vi/guides/media-library/#quy-tắc) của mọi dự án và quy tắc mặc định. |
+| `PUT` `DELETE` | `/library/policies/{scope}` | Đổi `trash_days` hoặc `draft_days` (`null` = không bao giờ) của một id dự án hoặc `default`; đặt lại. |
+| `POST` | `/library/cleanup` | Những file mà quy tắc coi là bản nháp, kèm `plan`; gửi `plan` đó để chuyển chúng vào thùng rác. |
+| `GET` | `/library/duplicates` | Các file cùng nội dung, nhóm tốn chỗ nhất trước (`page`). |
+| `GET` `POST` | `/library/check` | Các file mà bucket không còn; bắt đầu so sánh thư viện với bucket. |
+| `POST` | `/library/purge` | [Xóa hẳn tối đa 20 `ids` trong thùng rác](/vi/guides/media-library/#xóa-hẳn-file). Không có `plan` của bản xem trước thì không xóa gì. `skip_wait: true` cho file chưa tới `kept_until`. Cần `library:purge`. |
 | `POST` | `/library/uploads` | Báo trước một file (`name`, `bytes`, và tùy chọn `sha256`, `mime`, `project`). Gửi file bằng liên kết `PUT` trong `send`; nếu thư viện đã có file với `sha256` đó, `state` là `done` ngay. |
 | `GET` `POST` | `/library/uploads/{id}` | Trạng thái của một lần tải lên; một liên kết mới để tiếp tục. |
 | `POST` | `/library/uploads/{id}/finish` | Kiểm tra file trong bucket rồi thêm vào thư viện. Lặp lại không sao. |
@@ -626,6 +635,9 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `409` | `lineage_conflict`, `lineage_cycle` | File tải lên nêu một lần chạy đã được ghi khác đi, hoặc lần chạy đó đã dùng chính kết quả của nó. |
 | `404` | `version_not_found` | File không có phiên bản này. |
 | `410` | `file_missing` | Bucket không còn file này. |
+| `409` | `plan_changed` | `plan` của lần dọn dẹp hoặc xóa hẳn đã quá một giờ, hoặc điều làm căn cứ cho nó đã thay đổi. Chưa làm gì cả: hãy xem trước lại. |
+| `409` | `purge_blocked` | Bucket có nội dung khác ở vị trí của một file. Không có gì bị xóa. |
+| `502` | `storage_error` | Bucket không phản hồi. Chưa làm gì cả; hãy thử lại. |
 | `409` | `upload_incomplete` | File chưa tới (hết) bucket; hãy gửi file rồi hoàn tất lại. |
 | `410` | `upload_expired` | Lần tải lên đã bị bỏ một ngày sau khi liên kết hết hạn; hãy báo lại file. |
 | `413` | `upload_too_large` | File lớn hơn 500 MB. Không có gì được lưu. |

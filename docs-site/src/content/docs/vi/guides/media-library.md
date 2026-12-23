@@ -1,6 +1,6 @@
 ---
 title: Thư viện media
-description: Duyệt, tìm và sắp xếp mọi file mà tài khoản trên multix server đã tạo, mở bằng liên kết mới, gọi tên file trong lệnh mới, xem file được tạo thế nào và tạo lại, và thêm file từ máy của bạn hoặc từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
+description: Duyệt, tìm và sắp xếp mọi file mà tài khoản trên multix server đã tạo, mở bằng liên kết mới, gọi tên file trong lệnh mới, xem file được tạo thế nào và tạo lại, thêm file từ máy của bạn hoặc từ trước khi có thư viện, và dọn dẹp với thùng rác không bao giờ tự xóa. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
 ---
 
 Multix server ([bản hosted](/vi/guides/mcp-server/) hoặc
@@ -186,7 +186,7 @@ Có hai thông tin có thể chưa rõ, và multix không bao giờ đoán:
 |---|---|
 | `ready` | File có trong bucket ở lần thấy gần nhất. |
 | `disconnected` | File nằm ở bucket khác với bucket đang kết nối. Kết nối lại bucket đó để mở; không có gì bị mất. |
-| `missing` | Bucket không còn file này, ví dụ sau khi một quy tắc dọn dẹp xóa nó. |
+| `missing` | Bucket không còn file này, ví dụ sau khi quy tắc vòng đời (lifecycle) của bucket xóa nó. [Kiểm tra file bị mất](#tìm-file-trùng-và-file-bị-mất). |
 
 `public: true` nghĩa là bucket của bạn còn có một địa chỉ công khai
 (`public_base_url`). Kiểm tra quyền của thư viện không bảo vệ được file mà bucket
@@ -528,13 +528,125 @@ liên kết; `library:write` không bao gồm quyền này. Trợ lý AI dùng
 lúc kết nối. Với ứng dụng đã kết nối từ trước, hãy ngắt kết nối trong Dashboard rồi
 kết nối lại.
 
+## Thùng rác và dọn dẹp
+
+Không có gì trong thư viện tự bị xóa. Bạn chuyển file vào thùng rác, và chỉ bạn quyết
+định có xóa hẳn file nào hay không.
+
+### Chuyển file vào thùng rác và khôi phục
+
+File trong thùng rác biến mất khỏi thư viện nhưng giữ nguyên id, các phiên bản, thông
+tin và lịch sử, và vẫn nằm trong bucket. Khôi phục sẽ đưa đúng file đó trở lại.
+
+**Trong Dashboard**, mở một file hoặc chọn nhiều file rồi chọn **Chuyển vào thùng
+rác**. Trang **Thùng rác** liệt kê và khôi phục chúng.
+
+```bash
+multix library trash add med_… --dry-run   # chỉ xem những gì đang dùng tới file
+multix library trash add med_…
+multix library trash                       # trong thùng rác có gì
+multix library trash restore med_…
+```
+
+Bạn chuyển được cả file đang được dùng: câu trả lời nêu các liên kết công khai và bộ
+sưu tập của file, và số lần chạy đã đọc nó. Cho đến khi bạn khôi phục, các liên kết đó
+không hiển thị file và lệnh không dùng được file. Nếu trong lúc đó file khác đã lấy
+alias của nó, file trở lại mà không có alias (`alias_dropped`).
+
+### Dọn bản nháp
+
+Bản nháp là file do một lệnh tạo ra mà không ai đánh dấu, sắp xếp hay dùng tới trong
+số ngày bạn chọn. File bạn đã loại cũng thành bản nháp sau chừng đó thời gian, trừ khi
+nó được yêu thích, có alias hoặc nằm trong bộ sưu tập. **Không file nào là bản nháp cho
+đến khi bạn chọn số ngày.**
+
+**Trong Dashboard**, mở **Dọn dẹp**. Trong terminal, đặt quy tắc một lần, xem trước,
+rồi dùng plan mà lệnh in ra:
+
+```bash
+multix library policies set default --draft-days 60
+multix library cleanup                     # file nào, bao nhiêu, và file nào được giữ
+multix library cleanup --plan pln_…        # chuyển đúng những file đó vào thùng rác
+```
+
+File được giữ lại khi có liên kết công khai hiển thị nó, có lần chạy đã đọc nó, một job
+hoặc workflow có thể vẫn đang dùng nó, hoặc bucket của nó không được kết nối. Plan có
+hiệu lực một giờ. Nếu bất kỳ điều gì làm căn cứ cho plan thay đổi, không file nào bị
+chuyển và bạn nhận `plan_changed`.
+
+### Quy tắc
+
+| Quy tắc | Mặc định | Ý nghĩa |
+|---|---|---|
+| `trash_days` | 30 | Số ngày trong thùng rác trước khi bạn xóa được file mà không cần đồng ý thêm (`--skip-wait`). Hết hạn cũng không có gì tự xảy ra. |
+| `draft_days` | không bao giờ | Số ngày không dùng để một file chưa đánh dấu thành bản nháp. |
+
+`default` áp dụng cho mọi file mà dự án của nó không có quy tắc riêng:
+
+```bash
+multix library policies
+multix library policies set prj_… --trash-days 90 --draft-days never
+multix library policies reset prj_…
+```
+
+### Tìm file trùng và file bị mất
+
+`multix library duplicates` gom các file có cùng nội dung, nhóm tốn chỗ nhất trước. Mỗi
+bản có thể có tên, thẻ và lịch sử riêng, nên bạn chọn bản nào vào thùng rác. File không
+rõ checksum chỉ được đếm (`unchecked`).
+
+`multix library check --start` so sánh thư viện với bucket ở chế độ nền, còn
+`multix library check` liệt kê các file mà bucket không còn. Việc này không thay đổi gì
+trong bucket. File có lại trong bucket sẽ được lần kiểm tra sau nhận ra. Bucket không
+phản hồi không bao giờ khiến file bị coi là mất.
+
+### Xóa hẳn file
+
+Thao tác này giải phóng dung lượng, và **không có cách nào lấy lại file**. Chỉ xóa được
+những file bạn nêu rõ và đã nằm trong thùng rác, mỗi lần 20 file.
+
+**Trong Dashboard**, chọn file trong **Thùng rác**, chọn **Xóa hẳn…**, đọc những gì sẽ
+bị xóa rồi xác nhận. Trong terminal, bạn cần API key có scope `library:purge`; không
+scope nào khác bao gồm quyền này:
+
+```bash
+multix library trash purge med_…               # xem trước; không xóa gì
+multix library trash purge med_… --plan pln_…  # xóa đúng những gì đã xem
+```
+
+Mọi thứ được kiểm tra lại ngay trước khi xóa. Nếu một file không xóa được thì không file
+nào bị xóa:
+
+| `blockers` | Cần làm gì |
+|---|---|
+| `not_in_trash` | Chuyển file vào thùng rác trước. |
+| `trash_window` | Đợi đến `kept_until`, hoặc dùng `--skip-wait`. |
+| `shared` | Thu hồi liên kết công khai đang hiển thị file. |
+| `in_use` | Một job, workflow hoặc liên kết tải lên gần đây có thể vẫn đang dùng file. Thử lại sau một giờ. |
+| `shared_object` | Có thể một file khác được lưu ở cùng vị trí, hoặc file nằm ngoài các thư mục của tài khoản. File được giữ lại. |
+| `storage_disconnected` | Kết nối bucket chứa file. |
+| `object_changed` | Bucket có nội dung khác ở vị trí đó. multix không xóa thứ nó không lưu. |
+| `purge_running` | File đang được xóa. |
+
+- Các lần chạy đã dùng file vẫn nằm trong lịch sử mà không còn file đó, và các file được
+  tạo từ nó vẫn còn.
+- Nếu bucket ngừng phản hồi giữa chừng, phần còn lại ở lại thùng rác với trạng thái
+  `failed`. File được khôi phục trong lúc server bị treo cũng là `failed` và được giữ lại.
+  Không có gì tự thử lại: hãy xem trước lần nữa, hoặc khôi phục file. File
+  được khôi phục với các phiên bản mà bucket còn giữ; các phiên bản khác hiện `missing`.
+- Bản sao do chính bucket giữ, như phiên bản object hoặc bản sao lưu, không bị xóa. Hãy
+  xóa chúng ở nhà cung cấp lưu trữ của bạn.
+- Trợ lý AI không làm được việc này qua MCP. `multix_library_trash` có mọi thao tác khác
+  trong phần này.
+
 ## Quyền truy cập
 
 API key cần [scope](/vi/guides/rest-api/#scope) `library:read` để liệt kê và mở
 file, `library:write` để tải lên, gắn
-nhãn, sắp xếp file hoặc bắt đầu quét, và `library:share` để tạo
-[liên kết công khai](#chia-sẻ-file-bằng-liên-kết-công-khai). Dùng file của thư viện trong một lượt chạy cần
-`jobs` và `library:read`. Tạo lại một file cần cả ba. Các scope này không được tick sẵn, và key tạo
+nhãn, sắp xếp file, dùng thùng rác hoặc bắt đầu quét, `library:share` để tạo
+[liên kết công khai](#chia-sẻ-file-bằng-liên-kết-công-khai), và `library:purge` để
+[xóa hẳn file](#xóa-hẳn-file). Dùng file của thư viện trong một lượt chạy cần
+`jobs` và `library:read`. Tạo lại một file cần `library:read`, `library:write` và `jobs`. Các scope này không được tick sẵn, và key tạo
 trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ thấy file của mình.
 
 ## Tắt thư viện

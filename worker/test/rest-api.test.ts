@@ -680,6 +680,7 @@ describe("REST API documentation", () => {
           .replace("{id}", "00000000-0000-4000-8000-000000000000")
           .replace("{skill}", "brand-voice")
           .replace("{revision}", "1")
+          .replace("{scope}", "default")
           .replace("{account}", "gh-2")
           .replace("{owner}", "gh-2");
         const response = await api(browser, key, concrete, {
@@ -719,6 +720,7 @@ describe("REST API documentation", () => {
             .replace("{id}", "00000000-0000-4000-8000-000000000000")
             .replace("{skill}", "brand-voice")
             .replace("{revision}", "1")
+            .replace("{scope}", "default")
             .replace("{account}", "gh-2")
             .replace("{owner}", "gh-2");
           const response = await api(browser, key, concrete, {

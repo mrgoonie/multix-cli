@@ -8,6 +8,7 @@ import { type Lang, messagesFor } from "./i18n.js";
 import { folderOptions } from "./library-folders.js";
 import { LIBRARY_PATH, type LibraryQuery, libraryHref, queryText } from "./library-query.js";
 import { SHARES_PATH, shareForm } from "./library-shares.js";
+import { CLEANUP_PATH, TRASH_PATH } from "./library-trash.js";
 import { count } from "./usage-format.js";
 import { hidden } from "./usage-shell.js";
 
@@ -98,7 +99,8 @@ export function collectionList(ctx: PlacesContext): string {
     : "";
   return `<h2>${escapeHtml(m.collections)}</h2><ul>${links.join("")}</ul>
 <details><summary>${escapeHtml(m.newCollection)}</summary><p class="muted"><small>${escapeHtml(m.newCollectionHelp)}</small></p>${placeForm(ctx, "collections", "create", nameInput(m.collectionName), m.createCollection)}</details>${change}${current && ctx.originalsPublic !== null ? shareForm({ collection: current, title: current.name }, ctx) : ""}
-<h2>${escapeHtml(messagesFor(ctx.lang).share.title)}</h2><ul><li><a href="${SHARES_PATH}">${escapeHtml(messagesFor(ctx.lang).share.manage)}</a></li></ul>`;
+<h2>${escapeHtml(messagesFor(ctx.lang).share.title)}</h2><ul><li><a href="${SHARES_PATH}">${escapeHtml(messagesFor(ctx.lang).share.manage)}</a></li></ul>
+<h2>${escapeHtml(messagesFor(ctx.lang).trash.section)}</h2><ul><li><a href="${TRASH_PATH}">${escapeHtml(messagesFor(ctx.lang).trash.title)}</a></li><li><a href="${CLEANUP_PATH}">${escapeHtml(messagesFor(ctx.lang).trash.cleanupLink)}</a></li></ul>`;
 }
 
 /** A filter in words: `Type: Images · Review: Approved`. */

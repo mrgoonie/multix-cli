@@ -392,6 +392,13 @@ give them `data.url`, which is shown once. When `originals_public` is true, tell
 them the file is already public at its bucket address, so revoking the link does not
 take it back. Never put a password in an argument: use `--password-file`.
 
+`multix library trash add <ids...>` hides files and `trash restore` brings them back;
+run it with `--dry-run` first and tell the user which public links stop showing them.
+`library cleanup` and `trash purge` print a preview with a `plan`. Show the preview,
+and run the command again with `--plan` only when the user agrees to exactly that. A
+purge cannot be undone: never choose files for it, add `--skip-wait` or work around a
+blocker yourself. See [Trash and cleanup](/guides/media-library/#trash-and-cleanup).
+
 When several paid steps depend on each other, use a
 [workflow](/guides/workflows/) on the server instead of a chain of commands:
 `multix workflow plan <skill> --input name=value` shows every step and the whole

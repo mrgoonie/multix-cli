@@ -392,6 +392,13 @@ Chỉ làm khi người dùng yêu cầu chia sẻ file đó: nói rõ ai xem đ
 rằng file vốn đã công khai ở địa chỉ của bucket, nên thu hồi liên kết không lấy lại
 được. Không bao giờ đặt mật khẩu vào đối số: dùng `--password-file`.
 
+`multix library trash add <ids...>` ẩn file và `trash restore` đưa file trở lại; hãy
+chạy với `--dry-run` trước và báo cho người dùng những liên kết công khai nào sẽ ngừng
+hiển thị file. `library cleanup` và `trash purge` in bản xem trước kèm `plan`. Hãy cho
+người dùng xem, và chỉ chạy lại với `--plan` khi họ đồng ý đúng những gì đã xem. Xóa
+hẳn không hoàn tác được: đừng tự chọn file để xóa, tự thêm `--skip-wait` hay tìm cách
+vượt qua blocker. Xem [Thùng rác và dọn dẹp](/vi/guides/media-library/#thùng-rác-và-dọn-dẹp).
+
 Khi nhiều bước trả phí phụ thuộc nhau, hãy dùng
 [workflow](/vi/guides/workflows/) trên server thay vì một chuỗi lệnh:
 `multix workflow plan <skill> --input name=value` cho xem từng bước và giá của cả

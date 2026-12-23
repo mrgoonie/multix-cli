@@ -162,6 +162,25 @@ export class ShareStore {
     return row ? this.toShare(row) : null;
   }
 
+  /**
+   * Working links that show a file. One to a collection by filter that follows it counts from
+   * the first time somebody opened it.
+   */
+  showing(assetId: string): string[] {
+    return this.sql
+      .exec<{ id: string }>(
+        `SELECT s.id FROM shares s WHERE ${ACTIVE} AND (
+           s.id IN (SELECT share_id FROM share_items WHERE asset_id = ?)
+           OR (s.pinned = 0 AND s.collection_id IN
+             (SELECT collection_id FROM collection_assets WHERE asset_id = ?)))
+         ORDER BY s.created_at, s.id`,
+        this.index.now(),
+        assetId,
+        assetId,
+      )
+      .map((row) => row.id);
+  }
+
   /** Newest first, with those that stopped working in the last weeks. */
   list(): Share[] {
     this.prune();
