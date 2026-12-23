@@ -6,6 +6,8 @@
  * 3. OpenRouter's price for the same model, when neither of the above has one
  *    and exactly one OpenRouter id matches (src/catalog/openrouter-fallback.ts);
  * 4. none: the row links to the provider's own pricing page instead.
+ * Provider discovery (src/catalog/discovery) adds the models only its lists
+ * know and, for each row, whether the provider lists it and multix can run it.
  * A missing price is never shown as $0, and a first-party price is never replaced.
  */
 
@@ -18,6 +20,13 @@ import {
   withReleaseDates,
 } from "../../../src/catalog/catalog-build.js";
 import type { RateView } from "../../../src/catalog/catalog-types.js";
+import { discoveredRows } from "../../../src/catalog/discovery/discovery-query.js";
+import type { ProviderListing } from "../../../src/catalog/discovery/discovery-service.js";
+import {
+  DISCOVERY_SCHEMA,
+  type DiscoveredView,
+  type DiscoverySourceView,
+} from "../../../src/catalog/discovery/discovery-types.js";
 import {
   type FalPriceBook,
   type ListedPrice,
@@ -64,7 +73,15 @@ export interface ModelRow {
   openrouter_fallback?: OpenRouterFallback;
   /** Provider page to check the price on when none is known. */
   price_link?: string;
+  /** Present for the providers of `discovery.sources`; the same run states as multix_model_discovery. */
+  discovery?: RowDiscovery;
 }
+
+/** What the provider's own list says about a row (src/catalog/discovery). */
+export type RowDiscovery = Pick<
+  DiscoveredView,
+  "listed" | "status" | "retires_at" | "replacement" | "category" | "output_modalities" | "run"
+>;
 
 export interface ModelsData {
   schema: typeof MODELS_SCHEMA;
@@ -72,6 +89,8 @@ export interface ModelsData {
   live_fetched_at?: string;
   sources: LiveSource[];
   providers: Record<string, { name: string; homepage: string; pricing_url?: string }>;
+  /** How the provider model lists behind the rows' `discovery` were read. */
+  discovery: { schema: typeof DISCOVERY_SCHEMA; sources: DiscoverySourceView[] };
   rows: ModelRow[];
 }
 
@@ -128,8 +147,67 @@ function priceLink(provider: string): string | undefined {
   return info?.pricing_url ?? info?.homepage;
 }
 
-/** Merge shipped offerings, live listings and command routes into page rows. */
-export function buildModelsData(snap: LiveSnapshot | undefined, at: Date = new Date()): ModelsData {
+/** Add what provider discovery says to the rows, and a row for each model only it knows. */
+function addDiscovery(rows: ModelRow[], discovered: readonly DiscoveredView[]): ModelRow[] {
+  const known = new Map(rows.map((r) => [r.id, r]));
+  const added: ModelRow[] = [];
+  for (const m of discovered) {
+    const discovery: RowDiscovery = {
+      listed: m.listed,
+      status: m.status,
+      ...(m.retires_at ? { retires_at: m.retires_at } : {}),
+      ...(m.replacement ? { replacement: m.replacement } : {}),
+      ...(m.category ? { category: m.category } : {}),
+      output_modalities: m.output_modalities,
+      run: m.run,
+    };
+    const row = known.get(m.id);
+    if (row) {
+      row.discovery = discovery;
+      continue;
+    }
+    added.push({
+      id: m.id,
+      kind: "listed",
+      provider: m.provider,
+      model: m.model,
+      ...(m.name ? { name: m.name } : {}),
+      tasks: m.tasks,
+      ...(m.released_at ? { released_at: m.released_at } : {}),
+      rates: [],
+      listed: m.listed_prices,
+      ...(m.listed_prices.length ? {} : { price_link: priceLink(m.provider) }),
+      discovery,
+    });
+  }
+  return added;
+}
+
+/** Rows known from elsewhere that a provider's complete list does not contain. */
+function markUnlisted(rows: readonly ModelRow[], provided: readonly ProviderListing[]): void {
+  const complete = new Map(
+    provided
+      .filter((l) => l.snapshot && !l.source.partial)
+      .map((l) => [l.adapter.provider, new Set(l.snapshot?.unresolved)]),
+  );
+  for (const r of rows) {
+    const unresolved = complete.get(r.provider);
+    if (r.discovery || !unresolved || unresolved.has(r.id)) continue;
+    r.discovery = {
+      listed: false,
+      status: "unknown",
+      output_modalities: [],
+      run: { state: "discovery_only", reasons: ["not in the provider's current model list"] },
+    };
+  }
+}
+
+/** Merge shipped offerings, live and discovered listings and command routes into page rows. */
+export function buildModelsData(
+  snap: LiveSnapshot | undefined,
+  at: Date = new Date(),
+  provided: readonly ProviderListing[] = [],
+): ModelsData {
   const listings = snap?.listings ?? [];
   const live = new Map<string, (typeof listings)[number][]>();
   for (const l of listings) {
@@ -182,13 +260,16 @@ export function buildModelsData(snap: LiveSnapshot | undefined, at: Date = new D
       ...(prices.length ? {} : { price_link: priceLink(first.provider) }),
     });
   }
+  // Tasks a provider has rows for without discovery; the rest keep their command row.
+  const covered = new Set(rows.flatMap((r) => r.tasks.map((t) => `${r.provider}|${t}`)));
+  rows.push(...addDiscovery(rows, discoveredRows(provided, at.getTime())));
+  markUnlisted(rows, provided);
   const orIndex = openRouterIndex(listings);
   for (const r of rows) {
     if (!needsFallback(r)) continue;
     const fallback = openRouterFallback(orIndex, r.provider, r.model);
     if (fallback) r.openrouter_fallback = fallback;
   }
-  const covered = new Set(rows.flatMap((r) => r.tasks.map((t) => `${r.provider}|${t}`)));
   for (const [command, cap] of Object.entries(COMMAND_CAPABILITIES)) {
     const provider = command.split(" ")[0] ?? command;
     if (!PROVIDER_INFO[provider]) continue;
@@ -222,6 +303,7 @@ export function buildModelsData(snap: LiveSnapshot | undefined, at: Date = new D
     ...(snap ? { live_fetched_at: snap.fetched_at } : {}),
     sources: snap?.sources ?? [],
     providers,
+    discovery: { schema: DISCOVERY_SCHEMA, sources: provided.map((l) => l.source) },
     rows,
   };
 }

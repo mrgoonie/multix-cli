@@ -9,11 +9,12 @@ import path from "node:path";
 import type { Command } from "commander";
 import { PollTimeoutError } from "../../core/async-poll.js";
 import { resolveProviderBaseUrl, resolveRoutedKey } from "../../core/env-loader.js";
-import { ConfigError, HttpError, ValidationError } from "../../core/errors.js";
+import { HttpError, ValidationError } from "../../core/errors.js";
 import { downloadToFile } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
 import { getOutputDir } from "../../core/output-dir.js";
 import { redactUrl } from "../../core/redact.js";
+import { requireKey } from "../../core/required-key.js";
 import { detectThumbUrl, maybeDownloadThumb } from "../../core/video-thumb.js";
 import { HeygenClient } from "./client.js";
 import { HeygenJobFailedError } from "./heygen-errors.js";
@@ -36,13 +37,11 @@ import { checkBaseUrl, classifyMediaRef, isHttpsUrl } from "./request-builders.j
 import type { HeygenAssetInput } from "./types.js";
 
 export function requireHeygenKey(): string {
-  const key = resolveRoutedKey(HEYGEN_ROUTING);
-  if (!key) {
-    throw new ConfigError(
-      `HEYGEN_API_KEY is not set. Create an API key at ${HEYGEN_API_SETTINGS_URL} (API usage is billed separately from HeyGen web plans).`,
-    );
-  }
-  return key;
+  return requireKey(
+    "HEYGEN_API_KEY",
+    resolveRoutedKey(HEYGEN_ROUTING),
+    `HEYGEN_API_KEY is not set. Create an API key at ${HEYGEN_API_SETTINGS_URL} (API usage is billed separately from HeyGen web plans).`,
+  );
 }
 
 /**

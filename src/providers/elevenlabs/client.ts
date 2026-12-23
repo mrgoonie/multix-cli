@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveKey } from "../../core/env-loader.js";
-import { ConfigError, HttpError, ProviderError, ValidationError } from "../../core/errors.js";
+import { HttpError, ProviderError, ValidationError } from "../../core/errors.js";
 import { toFetchError } from "../../core/fetch-error.js";
 import { parseRetryAfter } from "../../core/fetch-json.js";
 import { httpJson } from "../../core/http-client.js";
@@ -14,18 +14,17 @@ import type { Logger } from "../../core/logger.js";
 import { getOutputDir } from "../../core/output-dir.js";
 import { outputStamp } from "../../core/output-name.js";
 import { fetchSameOrigin } from "../../core/redirect-fetch.js";
+import { requireKey } from "../../core/required-key.js";
 import { ELEVENLABS_BASE_URL } from "./models.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
 export function requireElevenLabsKey(): string {
-  const key = resolveKey("ELEVENLABS_API_KEY");
-  if (!key) {
-    throw new ConfigError(
-      "ELEVENLABS_API_KEY is not set. Get one at https://elevenlabs.io/app/settings/api-keys",
-    );
-  }
-  return key;
+  return requireKey(
+    "ELEVENLABS_API_KEY",
+    resolveKey("ELEVENLABS_API_KEY"),
+    "ELEVENLABS_API_KEY is not set. Get one at https://elevenlabs.io/app/settings/api-keys",
+  );
 }
 
 function authHeaders(apiKey: string, extra?: Record<string, string>): Record<string, string> {

@@ -69,3 +69,8 @@ storage, same pattern as `AccountEvents` and `AccountJobQuota`.
   is created and lowers it only after the last one is gone. When the ledger
   cannot answer, a job is refused if the flag is set or unreadable, and runs
   otherwise.
+- **Imported runs are the caller's word.** A `usage:import` key may only add. A
+  figure from an uploaded status read can raise the cost of an operation this
+  server submitted, but it never lowers it, frees its hold or moves the cost to
+  an uploaded run. The provider's answer to a job of this server, or an amount
+  the owner enters, settles it.

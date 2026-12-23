@@ -27,6 +27,11 @@ export const nonNegative = (n: unknown): number | null => {
   const f = finite(n);
   return f !== null && f >= 0 ? f : null;
 };
+/** Last instant of the year 9999: later ones do not print as plain dates, or are none at all. */
+const MAX_DATE_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+/** Whether `n` is epoch milliseconds of a date that can be shown and exported. */
+export const isDateMs = (n: unknown): n is number =>
+  Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_DATE_MS;
 export const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
 
 export function safeName(value: unknown): string | null {
@@ -111,7 +116,30 @@ export function debugText(text: string): string {
   return clean.length > MAX_DEBUG_TEXT ? clean.slice(-MAX_DEBUG_TEXT) : clean;
 }
 
-/** Queue, inputs, CLI and upload phases of a remote job, from its timings. */
+/**
+ * What a run did with its provider (submit, polls, file downloads), placed at
+ * `runStart` and kept inside [`from`, `to`]. Offsets are untrusted.
+ */
+export function phaseSpans(
+  phases: unknown,
+  runStart: number,
+  from: number,
+  to: number,
+): UsageSpan[] {
+  if (!phases || typeof phases !== "object") return [];
+  const inside = (at: number) => Math.min(Math.max(Math.round(at), from), to);
+  return PHASES.flatMap((name) => {
+    const phase = (phases as Record<string, unknown>)[name];
+    if (!Array.isArray(phase)) return [];
+    const start = nonNegative(phase[0]);
+    const end = nonNegative(phase[1]);
+    if (start === null || end === null || end < start) return [];
+    return [{ name, start: inside(runStart + start), end: inside(runStart + end) }];
+  });
+}
+const PHASES = ["submit", "poll", "download"] as const;
+
+/** Queue, inputs, CLI (with its provider phases) and upload of a remote job, from its timings. */
 export function spans(
   startedAt: number,
   runningAt: number | null,
@@ -132,6 +160,11 @@ export function spans(
       ["upload", t.uploadMs],
     ] as const) {
       out.push({ name, start: at, end: at + ms });
+      if (name === "cli" && input.run) {
+        // The run ends when its process does; what comes before it is start-up time.
+        const runStart = at + ms - input.run.durationMs;
+        out.push(...phaseSpans(input.run.http?.phases, runStart, at, at + ms));
+      }
       at += ms;
     }
   } else {
