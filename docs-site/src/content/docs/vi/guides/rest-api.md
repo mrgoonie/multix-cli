@@ -53,9 +53,9 @@ trong `security`.
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
-| `usage` | Đọc `/usage`, `/budgets`, `/activities` và `/balances`, và xuất dữ liệu. |
+| `usage` | Đọc `/usage` (kèm số dư nhà cung cấp), `/budgets` và `/activities`, và xuất dữ liệu. |
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
-| `usage:manage` | Mọi thay đổi khác dưới `/usage`, `/budgets` và `/balances`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
+| `usage:manage` | Mọi thay đổi khác dưới `/usage` và `/budgets`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 | `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. Cùng với `jobs` hoặc `workflows`: dùng file của thư viện trong lượt chạy. |
 | `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file và quét file cũ. |
 
@@ -107,7 +107,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `PUT` | `/storage` | Kiểm tra quyền truy cập bucket, rồi lưu cấu hình lưu trữ. |
 | `DELETE` | `/storage` | Xóa cấu hình lưu trữ. |
 | `GET` | `/catalog[?group=&task=&model=]` | Các lệnh CLI server chạy được; cùng payload và bộ lọc với `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=`), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=&provider=&since=`; cần scope `usage` để có dòng dữ liệu), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
 | `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Các model media mà fal, Atlas Cloud và WaveSpeedAI đang niêm yết, và multix có chạy được không; cùng payload với `multix_model_discovery`. `view` là `models` (mặc định), `schema` (kèm `model`), `changes` hoặc `sources`. `503` `unavailable` khi chưa từng đọc được danh sách nào. Xem [Khám phá model provider đang niêm yết](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết). |
 | `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: kiểm tra input theo schema của model. Miễn phí, không khởi chạy job; `valid: false` liệt kê các lỗi. |
 | `POST` | `/model-reviews` | Lưu [review team hoặc public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering (một review cho mỗi offering và use case); cùng các trường với `multix_model_review`. |
@@ -125,12 +125,13 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` | `/usage/events`, `/usage/events/{id}` | Các lượt chạy đã ghi, mới nhất trước, và một lượt chạy kèm thời gian từng bước và điều chỉnh. |
 | `POST` | `/usage/events/{id}/adjustments` | Ghi khoản hoàn tiền, chỉnh sửa hoặc số tiền trên hóa đơn của một lượt chạy. |
 | `GET` | `/usage/export` | Các lượt chạy theo bộ lọc dưới dạng CSV hoặc JSON (tối đa 10.000). |
+| `GET` | `/usage/runs` | Các lượt chạy ở dạng rút gọn mà `multix catalog usage --remote` đếm, mới nhất trước (`since`, `provider`, `limit` tối đa 1.000, `cursor`). |
 | `POST` | `/usage/import` | Nhập lịch sử CLI; đây là dữ liệu `multix history sync` gửi. |
 | `DELETE` | `/usage?confirm=delete-all-usage` | Xóa mọi bản ghi sử dụng. |
 | `GET` `POST` | `/budgets` | Các ngân sách kèm chi tiêu hiện tại và dự báo; tạo ngân sách. |
 | `PATCH` `DELETE` | `/budgets/{id}` | Thay đổi hoặc xóa một ngân sách. |
 | `GET` | `/activities`, `/activities/verify` | Nhật ký hoạt động của tài khoản, và bước kiểm tra chuỗi mã băm. |
-| `GET`, `POST` | `/balances`, `/balances/refresh` | Số dư nhà cung cấp đã lưu; đọc lại từ nhà cung cấp. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Số dư gần nhất của nhà cung cấp kèm đơn vị, thời điểm đọc và chi tiêu chưa rõ nguồn; đọc lại từ nhà cung cấp. Xem [Số dư nhà cung cấp](/vi/guides/usage-and-budgets/#số-dư-nhà-cung-cấp). |
 | `GET` | `/library` | Trạng thái [thư viện media](/vi/guides/media-library/): số file, job đang được thêm, file không tới được bucket. |
 | `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. [Mọi bộ lọc](/vi/guides/media-library/#tìm-và-mở-file), cùng `limit` và `cursor`. |
 | `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600; `version` để lấy phiên bản cũ). |

@@ -21,7 +21,6 @@ when set to block, reserve before a job starts.
 ## Non-goals
 - A generic telemetry stack (Cloudflare Observability stays as is).
 - Blocking spend made outside Multix (direct provider use, local CLI runs).
-- Scheduled balance snapshots and balance history (#312).
 
 ## Phases
 1. ADR + ledger core (`worker/src/usage/`): schema, idempotent ingest,
@@ -30,8 +29,8 @@ when set to block, reserve before a job starts.
 2. Capture: container returns `timings` and a redacted `run` summary from a
    job-local CLI history file; job DO relays a usage record through the
    generic completion outbox; JobRunner begins/reserves before start and releases on rejection.
-3. Surfaces: REST (`/api/v1/usage…`, `/budgets…`, `/activities`,
-   `/balances`), MCP `multix_usage` tool, dashboard tabs
+3. Surfaces: REST (`/api/v1/usage…`, `/budgets…`, `/usage/balances`,
+   `/activities`), MCP `multix_usage` tool, dashboard tabs
    (Overview, Usage & Costs, Budgets, Traces, Activities, Settings).
 4. CLI: `multix history sync` (opt-in import with dedup and redaction).
 5. Docs (README, docs-site EN+VI, skill), tests, review, PR.
