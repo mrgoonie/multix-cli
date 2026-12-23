@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.15](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.14...v1.37.0-beta.15) (2026-12-23)
+
+
+### Added
+
+* **library:** describe files with an AI model within a budget, off by default ([734a718](https://github.com/mrgoonie/multix-cli/commit/734a718a2827f8c44c26e617688eb4a83c1107d0))
+* **library:** find files by meaning and similar files, off by default ([71b7ced](https://github.com/mrgoonie/multix-cli/commit/71b7cedca182dc005dff0859ff4f3b334aabb8a5))
+
+
+### Fixed
+
+* **library:** do not pay again when a job is retried after another one took its files ([88a14e0](https://github.com/mrgoonie/multix-cli/commit/88a14e0be9a83e3009623d74f6df92633a48a3b4))
+* **library:** show the pictures on the pages for search by meaning and similar files ([bbc6300](https://github.com/mrgoonie/multix-cli/commit/bbc630002c42aff8b3f3d5eb78421c422f6b853e))
+
 ## [1.37.0-beta.14](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.13...v1.37.0-beta.14) (2026-12-23)
 
 
