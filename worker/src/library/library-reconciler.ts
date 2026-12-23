@@ -16,12 +16,15 @@ import type {
   ObjectRecord,
   ReportedFile,
   StorageBinding,
+  Upload,
 } from "./library-types.js";
 import { mimeOfName } from "./media-kind.js";
 import { accountFolder, parseOutputKey } from "./storage-binding.js";
+import type { UploadStore } from "./upload-store.js";
 
 /** Jobs scanned per run; more are picked up right after. */
 const JOBS_PER_RUN = 20;
+const UPLOADS_PER_RUN = 20;
 /** A job stores at most 50 files (container/job-outputs.mjs); a longer listing is cut off. */
 const MAX_JOB_OBJECTS = 1000;
 
@@ -37,6 +40,7 @@ export interface ReconcilerDeps {
   index: LibraryIndex;
   captures: CaptureQueue;
   backfills: BackfillStore;
+  uploads: UploadStore;
   /** Null when the account has no storage configured. */
   storage(): Promise<ConnectedStorage | null>;
   /** Key prefix of a job under the current settings, for a job whose registration was lost. */
@@ -51,16 +55,42 @@ function errorText(error: unknown): string {
 export class LibraryReconciler {
   constructor(private readonly deps: ReconcilerDeps) {}
 
-  /** Run what is due now: finished jobs first, then one page of a backfill. */
+  /** Run what is due now: finished jobs first, then abandoned uploads, then one page of a backfill. */
   async run(): Promise<void> {
-    const { captures, backfills } = this.deps;
+    const { captures, uploads, backfills } = this.deps;
     captures.prune();
+    uploads.prune();
     const jobs = captures.due(JOBS_PER_RUN);
+    const abandoned = uploads.due(UPLOADS_PER_RUN);
     const step = backfills.due();
-    if (jobs.length === 0 && !step) return;
+    if (jobs.length === 0 && abandoned.length === 0 && !step) return;
     const storage = await this.deps.storage();
     for (const job of jobs) await this.scanJob(job, storage);
+    for (const upload of abandoned) await this.settleUpload(upload, storage);
     if (step) await this.backfillPage(storage);
+  }
+
+  /** Nobody finished this upload: keep the file if all of it arrived, delete it otherwise. */
+  private async settleUpload(upload: Upload, storage: ConnectedStorage | null): Promise<void> {
+    const { uploads } = this.deps;
+    if (storage?.binding.id !== upload.bindingId) return uploads.retry(upload.id);
+    const { bucket } = storage.binding;
+    try {
+      let current: Upload | null = upload;
+      if (current.state === "pending") {
+        const object = await storage.client.headObject(bucket, upload.key);
+        current = object ? uploads.finish(upload.id, object) : uploads.refuse(upload.id, "expired");
+      }
+      if (current?.state !== "cleaning") return;
+      await storage.client.deleteObject(bucket, upload.key);
+      uploads.cleaned(current);
+    } catch (error) {
+      uploads.retry(upload.id);
+      logEvent("warn", "library_upload_cleanup_failed", {
+        upload: upload.id,
+        status: error instanceof R2RequestError ? error.status : 0,
+      });
+    }
   }
 
   private async scanJob(job: Capture, storage: ConnectedStorage | null): Promise<void> {

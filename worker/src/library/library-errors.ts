@@ -14,6 +14,16 @@ export const LIBRARY_ERRORS = {
   storage_disconnected: 409,
   /** The bucket no longer has the file. */
   file_missing: 410,
+  /** The file is larger than the library takes; nothing was stored. */
+  upload_too_large: 413,
+  /** The file has not arrived in the bucket yet: send it, then finish the upload. */
+  upload_incomplete: 409,
+  /** What arrived is not the announced file; it is deleted. Start again. */
+  content_mismatch: 422,
+  /** The upload was given up. Start again. */
+  upload_expired: 410,
+  /** Too many uploads under way: finish some first. */
+  busy: 429,
   /** The bucket did not answer, or refused the saved credentials. */
   storage_error: 502,
   /** This server has no library, or it is turned off. */

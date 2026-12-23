@@ -6,6 +6,7 @@
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE } from "../library/library-index.js";
 import { DOWNLOAD_LINK_SECONDS } from "../library/library-service.js";
 import { ASSET_SOURCES, BACKFILL_STATES, MEDIA_KINDS } from "../library/library-types.js";
+import { MAX_UPLOAD_BYTES, UPLOAD_SOURCES } from "../library/upload-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
 
 const nullable = (type: string): Json => ({ type: [type, "null"] });
@@ -31,6 +32,24 @@ const ASSET_ID: Json = {
   required: true,
   schema: { type: "string", pattern: "^med_[0-9a-f]{32}$" },
   description: "File id, as in `multix://media/<id>`; it never changes",
+};
+
+const UPLOAD_ID: Json = {
+  name: "id",
+  in: "path",
+  required: true,
+  schema: { type: "string", pattern: "^up_[0-9a-f]{32}$" },
+};
+const UPLOAD_NOT_FOUND: Json = {
+  "404": error("`not_found`: no such upload in this account"),
+};
+const UPLOAD_EXPIRED: Json = {
+  "410": error("`upload_expired`: the upload was given up; start it again"),
+};
+const UPLOAD_MISMATCH: Json = {
+  "422": error(
+    "`content_mismatch`: what arrived is not the announced file; it was not added. Start again",
+  ),
 };
 
 const param = (name: string, schema: Json, description: string): Json => ({
@@ -106,6 +125,91 @@ export const LIBRARY_PATHS: Record<string, Json> = {
         ...NOT_FOUND,
         ...STORAGE_ERRORS,
         "410": error("`file_missing`: the file was deleted from the bucket"),
+        ...UNAVAILABLE,
+      },
+    },
+  },
+  "/library/uploads": {
+    post: {
+      summary: "Start an upload",
+      description:
+        "Announces a file and answers a link to send it to, straight to the account's bucket: `PUT` the bytes to `send.url` with exactly the headers of `send.headers`, then finish the upload. With `sha256`, a file the library already has is returned instead (`state` is `done`), and an interrupted upload of the same file continues. The link expires after an hour; an upload nobody finishes is removed about a day later.",
+      operationId: "createLibraryUpload",
+      requestBody: jsonBody(
+        {
+          type: "object",
+          required: ["name", "bytes"],
+          properties: {
+            name: { type: "string", description: "File name; folders are ignored" },
+            bytes: { type: "integer", minimum: 1, maximum: MAX_UPLOAD_BYTES },
+            sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+            mime: { type: "string", description: "Taken from the name when left out" },
+            source: { type: "string", enum: [...UPLOAD_SOURCES], default: "uploaded" },
+            duration_s: { type: "number", minimum: 0 },
+            command: filterText,
+            provider: filterText,
+            model: filterText,
+            project: filterText,
+          },
+        },
+        { name: "logo.png", bytes: 48213 },
+      ),
+      responses: {
+        ...ok("Send the file next", ref("LibraryUpload"), "201"),
+        ...ok("The library already has this file", ref("LibraryUpload")),
+        ...ERRORS,
+        ...BODY_ERRORS,
+        "409": STORAGE_ERRORS["409"],
+        "413": error("`upload_too_large`: the file is over the size limit; nothing was stored"),
+        "502": STORAGE_ERRORS["502"],
+        ...UNAVAILABLE,
+      },
+    },
+  },
+  "/library/uploads/{id}": {
+    get: {
+      summary: "State of an upload",
+      operationId: "getLibraryUpload",
+      parameters: [UPLOAD_ID],
+      responses: {
+        ...ok("Upload", ref("LibraryUpload")),
+        ...ERRORS,
+        ...UPLOAD_NOT_FOUND,
+        ...UNAVAILABLE,
+      },
+    },
+    post: {
+      summary: "Get a new link for an upload",
+      operationId: "renewLibraryUpload",
+      parameters: [UPLOAD_ID],
+      responses: {
+        ...ok("Upload with a new link", ref("LibraryUpload")),
+        ...ERRORS,
+        ...UPLOAD_NOT_FOUND,
+        "409": STORAGE_ERRORS["409"],
+        ...UPLOAD_EXPIRED,
+        ...UPLOAD_MISMATCH,
+        ...UNAVAILABLE,
+      },
+    },
+  },
+  "/library/uploads/{id}/finish": {
+    post: {
+      summary: "Finish an upload",
+      description:
+        "Checks that the announced file arrived and adds it to the library. Repeating it answers the same file.",
+      operationId: "finishLibraryUpload",
+      parameters: [UPLOAD_ID],
+      responses: {
+        ...ok("File", ref("LibraryAsset")),
+        ...ERRORS,
+        ...UPLOAD_NOT_FOUND,
+        "409": error(
+          "`upload_incomplete`: the file has not arrived yet. `storage_not_configured`, `storage_disconnected`: the bucket is not connected",
+        ),
+        ...UPLOAD_EXPIRED,
+        ...UPLOAD_MISMATCH,
+        "502": STORAGE_ERRORS["502"],
         ...UNAVAILABLE,
       },
     },
@@ -225,6 +329,35 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
       expires_at: { type: "string", format: "date-time" },
     },
   },
+  LibraryUpload: {
+    type: "object",
+    required: ["id", "state", "error", "asset", "send"],
+    properties: {
+      id: nullable("string"),
+      state: { type: "string", enum: ["pending", "done", "failed"] },
+      error: {
+        type: ["string", "null"],
+        enum: ["content_mismatch", "expired", null],
+      },
+      asset: { anyOf: [ref("LibraryAsset"), { type: "null" }] },
+      send: {
+        description: "Where to send the file. The link lets anyone store it until it expires.",
+        anyOf: [
+          {
+            type: "object",
+            required: ["method", "url", "headers", "expires_at"],
+            properties: {
+              method: { type: "string", const: "PUT" },
+              url: { type: "string", format: "uri" },
+              headers: { type: "object", additionalProperties: { type: "string" } },
+              expires_at: { type: "string", format: "date-time" },
+            },
+          },
+          { type: "null" },
+        ],
+      },
+    },
+  },
   LibraryBackfill: {
     type: "object",
     properties: {
@@ -284,11 +417,14 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
           skipped_files: { type: "array", maxItems: 50, items: skippedFile },
         },
       },
+      uploads: { type: "object", properties: { pending: { type: "integer" } } },
       backfill: { anyOf: [ref("LibraryBackfill"), { type: "null" }] },
       limits: {
         type: "object",
         properties: {
           max_page: { type: "integer" },
+          max_upload_bytes: { type: "integer" },
+          upload_link_seconds: { type: "integer" },
           download_link_seconds: { type: "integer" },
         },
       },

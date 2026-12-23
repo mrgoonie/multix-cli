@@ -119,6 +119,35 @@ const MIGRATIONS: readonly string[][] = [
     )`,
     "CREATE INDEX backfills_started ON backfills (started_at)",
   ],
+  [
+    // Never holds a link: links are signed on request.
+    `CREATE TABLE uploads (
+      id TEXT PRIMARY KEY,
+      binding_id TEXT NOT NULL,
+      object_key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      name TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      mime TEXT NOT NULL,
+      sha256 TEXT,
+      duration_s REAL,
+      source TEXT NOT NULL,
+      command TEXT,
+      provider TEXT,
+      model TEXT,
+      project TEXT,
+      asset_id TEXT,
+      error TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at INTEGER NOT NULL,
+      due_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX uploads_state ON uploads (state, sha256)",
+    "CREATE INDEX uploads_due ON uploads (due_at) WHERE due_at IS NOT NULL",
+    "CREATE INDEX uploads_updated ON uploads (updated_at)",
+  ],
 ];
 
 export const LIBRARY_SCHEMA_VERSION = MIGRATIONS.length;

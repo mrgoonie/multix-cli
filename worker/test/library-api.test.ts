@@ -2,73 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { DEFAULT_API_KEY_SCOPES } from "../src/accounts/api-key-scopes.js";
-import { resolveAppContext } from "../src/app-context.js";
-import { accountFolder } from "../src/library/storage-binding.js";
-import { OTHER_BUCKET, S3_KEYS, SETTINGS, world } from "./library-helpers.js";
-import { githubFetch, hiddenField, newBrowser, oauthEnv, signIn } from "./oauth-harness.js";
-
-// biome-ignore lint/suspicious/noExplicitAny: JSON response bodies are untyped in tests
-type Json = any;
-type Scopes = readonly string[];
-
-const READ: Scopes = ["library:read"];
-const BOTH: Scopes = ["library:read", "library:write"];
-
-async function setup(overrides = {}) {
-  const w = world();
-  w.clock.set(Date.now());
-  const env = oauthEnv({
-    MULTIX_ALLOWED_USERS: "octocat,hubot",
-    MULTIX_LIBRARY: w.namespace,
-    ...overrides,
-  });
-  const account = async (user: { id: number; login: string }) => {
-    const github = githubFetch(user).fetch;
-    const browser = newBrowser(env, (async (input: string, init?: RequestInit) =>
-      new URL(input).host.endsWith(".r2.cloudflarestorage.com")
-        ? w.s3.fetch(input, init)
-        : github(input, init)) as never);
-    await signIn(browser);
-    const key = async (scopes: Scopes): Promise<string> => {
-      const page = await (await browser.request("/dashboard")).text();
-      const created = await browser.post("/dashboard/api-keys", [
-        ["csrf", hiddenField(page, "csrf")],
-        ["name", "ci"],
-        ["intent", "create"],
-        ...scopes.map((scope): [string, string] => ["scope", scope]),
-      ]);
-      const match = /readonly value="(mxk_[A-Za-z0-9_-]{43})"/.exec(await created.text());
-      if (!match?.[1]) throw new Error("no new key on the page");
-      return match[1];
-    };
-    const full = await key(BOTH);
-    const call = async (path: string, init: RequestInit = {}, as = full) => {
-      const headers: Record<string, string> = { authorization: `Bearer ${as}` };
-      if (init.body) headers["content-type"] = "application/json";
-      const response = await browser.request(`/api/v1${path}`, { ...init, headers });
-      return { status: response.status, body: (await response.json()) as Json };
-    };
-    const userId = `gh-${user.id}`;
-    const app = await resolveAppContext(env, {});
-    const connect = async (settings: typeof SETTINGS & { publicBaseUrl?: string }) => {
-      w.settings.set(userId, settings);
-      await app?.accounts.saveR2Settings(userId, settings);
-    };
-    /** Outputs of a job that ran before the library existed. */
-    const seed = async (jobId: string, name: string, body = name, bucket = SETTINGS.bucket) =>
-      w.s3.seed(`${bucket}/${await accountFolder(userId, "multix")}/${jobId}/${name}`, body);
-    const scan = async (dryRun = false) => {
-      const started = await call("/library/backfill", {
-        method: "POST",
-        body: JSON.stringify({ dry_run: dryRun }),
-      });
-      await w.settle(userId);
-      return started;
-    };
-    return { call, key, connect, seed, scan, userId };
-  };
-  return { ...w, env, account, a: await account({ id: 1, login: "octocat" }) };
-}
+import { OTHER_BUCKET, S3_KEYS, SETTINGS } from "./library-helpers.js";
+import { READ, librarySetup as setup } from "./library-rest.js";
 
 const JOB = "11111111-2222-4333-8444-555555555555";
 
@@ -228,7 +163,7 @@ describe("library files", () => {
   it("documents every route it serves", async () => {
     const { a } = await setup();
     const { paths } = (await a.call("/openapi.json")).body;
-    expect(Object.keys(paths).filter((p) => p.includes("/library"))).toHaveLength(5);
+    expect(Object.keys(paths).filter((p) => p.includes("/library"))).toHaveLength(8);
     expect((await a.call("/library/nope")).status).toBe(404);
     expect((await a.call("/library/assets", { method: "DELETE" })).status).toBe(405);
   });

@@ -20,7 +20,11 @@ import type {
   JobRegistration,
   LibraryStats,
   StorageBinding,
+  StoredUpload,
+  Upload,
+  UploadRequest,
 } from "./library-types.js";
+import { UploadStore } from "./upload-store.js";
 
 export interface LibraryCoreOptions {
   sql: SqlPort;
@@ -39,6 +43,14 @@ export interface LibraryApi {
   list(filter?: AssetFilter, cursor?: string | null, limit?: number): AssetPage;
   get(id: string): Asset | null;
   markMissing(id: string, missing: boolean): void;
+  /** See UploadStore.begin; `asset` is set when the file is in the library already. */
+  beginUpload(
+    binding: StorageBinding,
+    request: UploadRequest,
+  ): { upload: Upload | null; asset: Asset | null } | null;
+  getUpload(id: string): Upload | null;
+  extendUpload(id: string, expiresAt: number): Upload | null;
+  finishUpload(id: string, object: StoredUpload): Upload | null;
   stats(): LibraryStats;
 }
 
@@ -68,11 +80,13 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   const userId = rememberName(sql, options.name);
   const captures = new CaptureQueue(sql, now);
   const backfills = new BackfillStore(sql, now);
+  const uploads = new UploadStore(sql, now, index);
   const reconciler = new LibraryReconciler({
     userId,
     index,
     captures,
     backfills,
+    uploads,
     storage: () => options.storage(userId),
     jobPrefix: (settings, jobId) => options.jobPrefix(userId, settings, jobId),
   });
@@ -90,6 +104,15 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     list: (filter, cursor, limit) => index.list(filter, cursor, limit),
     get: (id) => index.get(id),
     markMissing: (id, missing) => index.markMissing(id, missing),
+    beginUpload(binding, request) {
+      index.saveBinding(binding);
+      const begun = uploads.begin(request);
+      if (!begun) return null;
+      return { upload: begun.upload, asset: begun.assetId ? index.get(begun.assetId) : null };
+    },
+    getUpload: (id) => uploads.get(id),
+    extendUpload: (id, expiresAt) => uploads.extend(id, expiresAt),
+    finishUpload: (id, object) => uploads.finish(id, object),
     stats() {
       const bySource = index.countBySource();
       const pending = captures.pending();
@@ -101,6 +124,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
         failingJobs: pending.failing,
         lastError: pending.lastError,
         skipped: captures.skipped(),
+        pendingUploads: uploads.pending(),
         backfill: backfills.latest(),
       };
     },
@@ -110,7 +134,9 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     api,
     index,
     nextDue() {
-      const times = [captures.nextDue(), backfills.nextDue()].filter((t) => t !== null);
+      const times = [captures.nextDue(), uploads.nextDue(), backfills.nextDue()].filter(
+        (t) => t !== null,
+      );
       return times.length > 0 ? Math.min(...times) : null;
     },
     reconcile: () => reconciler.run(),

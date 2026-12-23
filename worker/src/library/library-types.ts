@@ -169,6 +169,55 @@ export interface Backfill {
   updatedAt: number;
 }
 
+export type UploadState = "pending" | "cleaning" | "failed" | "done";
+/** Why an upload did not become a library file. */
+export type UploadError = "content_mismatch" | "expired";
+
+/** A file about to be uploaded, checked and with its place in the bucket chosen. */
+export interface UploadRequest extends Provenance {
+  bindingId: string;
+  /** Folder of the account's uploads in the bucket. */
+  folder: string;
+  name: string;
+  /** Last part of the object key; safe in a URL path. */
+  objectName: string;
+  bytes: number;
+  mime: string;
+  sha256: string | null;
+  durationS: number | null;
+  source: Exclude<AssetSource, "generated">;
+  /** When the link to be handed out stops working (epoch ms). */
+  expiresAt: number;
+}
+
+export interface Upload {
+  id: string;
+  bindingId: string;
+  key: string;
+  state: UploadState;
+  name: string;
+  bytes: number;
+  mime: string;
+  sha256: string | null;
+  durationS: number | null;
+  source: Exclude<AssetSource, "generated">;
+  command: string | null;
+  provider: string | null;
+  model: string | null;
+  project: string | null;
+  assetId: string | null;
+  error: UploadError | null;
+  expiresAt: number;
+}
+
+/** What the bucket says about an uploaded object. */
+export interface StoredUpload {
+  bytes: number;
+  sha256: string | null;
+  etag: string | null;
+  lastModified: number | null;
+}
+
 export interface LibraryStats {
   schemaVersion: number;
   assets: number;
@@ -179,5 +228,7 @@ export interface LibraryStats {
   failingJobs: number;
   lastError: string | null;
   skipped: SkippedFile[];
+  /** Uploads started and not finished yet. */
+  pendingUploads: number;
   backfill: Backfill | null;
 }
