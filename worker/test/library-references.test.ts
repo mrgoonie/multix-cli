@@ -1,7 +1,7 @@
 /** Library files as inputs of runs: references, aliases, pinned versions and refusals. */
 
 import { describe, expect, it } from "vitest";
-import { mediaKindsOf } from "../../src/media-library/media-input-kinds.js";
+import { mediaKindsOf, takesMediaLink } from "../../src/media-library/media-input-kinds.js";
 import { limitsFrom } from "../src/config.js";
 import { DEFAULT_JOB_CAPS } from "../src/jobs/account-job-quota.js";
 import { CLI_CATALOG } from "../src/jobs/cli-catalog.js";
@@ -416,6 +416,8 @@ describe("refusals", () => {
 describe("compatible commands", () => {
   it("knows what every media input takes", () => {
     const missing: string[] = [];
+    const links: string[] = [];
+    const cliLinks: string[] = [];
     for (const { command, positionals, options } of CLI_CATALOG.groups.flatMap((g) => g.commands)) {
       if (EXCLUDED_COMMANDS.has(command)) continue;
       const policy = policyFor(command);
@@ -430,9 +432,14 @@ describe("compatible commands", () => {
       ];
       for (const input of inputs) {
         if (known.has(input) && !mediaKindsOf(command, input)) missing.push(`${command} ${input}`);
+        if (!known.has(input)) continue;
+        // The CLI and the server agree on which inputs go to the provider as an address.
+        if (policy.urlOptions?.includes(input)) links.push(`${command} ${input}`);
+        if (takesMediaLink(command, input)) cliLinks.push(`${command} ${input}`);
       }
     }
     expect(missing).toEqual([]);
+    expect(cliLinks).toEqual(links);
   });
 
   it("offers a file only the commands that take it, ready ones first", async () => {

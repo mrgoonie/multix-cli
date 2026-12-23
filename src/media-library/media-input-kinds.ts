@@ -94,6 +94,15 @@ const BY_COMMAND: Readonly<Record<string, Readonly<Record<string, Kinds>>>> = {
   "doc convert": { input: ["document", "image", "other"] },
 };
 
+/**
+ * Media inputs that go to the provider as an address it fetches itself, so a
+ * local file does not do: `--image-url` and alike, and the ones listed here.
+ */
+export const takesMediaLink = (command: string, input: string): boolean =>
+  input.endsWith("-url") ||
+  command === "sume estimate" ||
+  (command === "minimax generate-video" && input === "first-frame");
+
 /** The kinds of file an input takes; undefined when it takes no media file. */
 export function mediaKindsOf(command: string, input: string): Kinds | undefined {
   return BY_COMMAND[command]?.[input] ?? BY_NAME.get(input);

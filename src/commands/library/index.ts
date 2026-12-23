@@ -16,7 +16,7 @@ import { downloadToFile, maxDownloadBytes } from "../../core/http-client.js";
 import { resolveOutputDir } from "../../core/output-dir.js";
 import { type LocalFile, describeFile, uploadLocalFile } from "../../media-library/file-upload.js";
 import { skipReason, syncCandidates, syncOutputs } from "../../media-library/output-sync.js";
-import type { LibraryAsset } from "../../media-library/remote-library.js";
+import type { LibraryAction, LibraryAsset } from "../../media-library/remote-library.js";
 import {
   type SyncProfile,
   readProfiles,
@@ -31,6 +31,11 @@ import { registerOrganiseCommands } from "./organise.js";
 const PROJECT_OPTION = [
   "--project <label>",
   "Project label stored with the files (1-64 of A-Z a-z 0-9 . _ -)",
+] as const;
+
+const VERSION_OPTION = [
+  "--file-version <n>",
+  "This version of the file instead of the current one",
 ] as const;
 
 const megabytes = (bytes: number): string =>
@@ -109,9 +114,21 @@ async function list(opts: ListOptions): Promise<void> {
   ]);
 }
 
-async function get(id: string, opts: ServerOptions): Promise<void> {
-  const asset = await connect(opts, "library:read").asset(id);
+async function get(id: string, opts: ServerOptions & { fileVersion?: string }): Promise<void> {
+  const asset = await connect(opts, "library:read").asset(id, opts.fileVersion);
   print(asset, [JSON.stringify(asset, null, 2)]);
+}
+
+async function resolve(ref: string, opts: ServerOptions): Promise<void> {
+  const answer = await connect(opts, "library:read").resolve(ref);
+  print(answer, [`${answer.pinned_ref}  ${answer.asset.kind}  ${answer.asset.name}`]);
+}
+
+async function actions(id: string, opts: ServerOptions & { task?: string }): Promise<void> {
+  const answer = await connect(opts, "library:read").actions(id, opts.task);
+  const line = (a: LibraryAction) =>
+    `${a.command}  ${a.input}${a.required ? " (required)" : ""}${a.has_keys ? "" : "  (no key saved)"}`;
+  print(answer, answer.actions.length ? answer.actions.map(line) : ["No command takes this file."]);
 }
 
 /** Its name in the output directory, with a part of its id when that name is taken. */
@@ -124,10 +141,15 @@ function freePath(asset: LibraryAsset): string {
 
 async function download(
   id: string,
-  opts: ServerOptions & { output?: string; link?: boolean; expires?: string },
+  opts: ServerOptions & {
+    output?: string;
+    link?: boolean;
+    expires?: string;
+    fileVersion?: string;
+  },
 ): Promise<void> {
   const library = connect(opts, "library:read");
-  const link = await library.link(id, opts.expires);
+  const link = await library.link(id, opts.expires, opts.fileVersion);
   if (opts.link) {
     print(link, [link.url]);
     return;
@@ -267,13 +289,28 @@ export function registerLibraryCommands(program: Command): void {
     .action(list);
   library
     .command("get <id>")
-    .description("Show one file by id (med_…) or reference (multix://media/med_…)")
+    .description("Show one file by id (med_…) or reference (multix://media/med_…, @project/alias)")
     .option(...URL_OPTION)
+    .option(...VERSION_OPTION)
     .action(get);
+  library
+    .command("resolve <ref>")
+    .description(
+      "Show which file and version a reference names now, and the reference that pins it",
+    )
+    .option(...URL_OPTION)
+    .action(resolve);
+  library
+    .command("actions <id>")
+    .description("List the commands that take this file as an input")
+    .option(...URL_OPTION)
+    .option("--task <task>", "Only commands for this task, e.g. image-to-video")
+    .action(actions);
   library
     .command("download <id>")
     .description("Save a file from the library, or print a fresh link to it")
     .option(...URL_OPTION)
+    .option(...VERSION_OPTION)
     .option("--output <path>", "Where to save it (default: its name in the output directory)")
     .option("--link", "Print a link instead; anyone who has it can open the file until it expires")
     .option("--expires <seconds>", "With --link: how long it works, 60-604800 (default 3600)")

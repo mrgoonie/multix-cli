@@ -19,6 +19,7 @@ interface EditOptions extends ServerOptions {
   addTags?: string;
   removeTags?: string;
   project?: string;
+  alias?: string;
   addTo?: string;
   removeFrom?: string;
 }
@@ -41,6 +42,7 @@ async function edit(ids: string[], opts: EditOptions): Promise<void> {
     add_tags: list(opts.addTags),
     remove_tags: list(opts.removeTags),
     project_id: opts.project,
+    alias: opts.alias,
     add_to_collections: list(opts.addTo),
     remove_from_collections: list(opts.removeFrom),
   };
@@ -113,6 +115,10 @@ export function registerOrganiseCommands(library: Command): void {
     .option("--add-tags <a,b>", "Add tags")
     .option("--remove-tags <a,b>", "Remove tags")
     .option("--project <id>", "Project they belong to; none: in no project")
+    .option(
+      "--alias <name>",
+      "Name for @project/alias references (one file in a project); none: remove it",
+    )
     .option("--add-to <ids>", "Collections to put them in, separated by commas")
     .option("--remove-from <ids>", "Collections to take them out of")
     .action(edit);

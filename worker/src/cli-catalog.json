@@ -18687,7 +18687,7 @@
         },
         {
           "command": "library get",
-          "description": "Show one file by id (med_…) or reference (multix://media/med_…)",
+          "description": "Show one file by id (med_…) or reference (multix://media/med_…, @project/alias)",
           "positionals": [
             {
               "name": "id",
@@ -18701,6 +18701,74 @@
               "long": "--url",
               "flags": "--url <origin>",
               "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "This version of the file instead of the current one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library resolve",
+          "description": "Show which file and version a reference names now, and the reference that pins it",
+          "positionals": [
+            {
+              "name": "ref",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library actions",
+          "description": "List the commands that take this file as an input",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--task",
+              "flags": "--task <task>",
+              "description": "Only commands for this task, e.g. image-to-video",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -18725,6 +18793,16 @@
               "long": "--url",
               "flags": "--url <origin>",
               "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "This version of the file instead of the current one",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -18933,6 +19011,16 @@
               "long": "--project",
               "flags": "--project <id>",
               "description": "Project they belong to; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--alias",
+              "flags": "--alias <name>",
+              "description": "Name for @project/alias references (one file in a project); none: remove it",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

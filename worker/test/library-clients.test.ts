@@ -201,6 +201,39 @@ describe("one library, every client", () => {
     expect(again.path).toBe(path.join(dir, `uploaded-${file.id}.pdf`));
   });
 
+  it("names, resolves and matches files alike", async () => {
+    const { a, mcp, cli } = await fixtures();
+    const [file] = (await a.call("/library/assets?q=generated")).body.assets;
+    const project = (await cli("projects", "create", "Summer Sale")).data;
+    const named = await cli("edit", file.id, "--project", project.id, "--alias", "Hero Shot");
+    expect(named.data.results[0].asset.alias_ref).toBe("@summer-sale/hero-shot");
+    for (const ref of [file.ref, `${file.ref}@1`, "@summer-sale/hero-shot"]) {
+      const found = (await a.call(`/library/resolve?${new URLSearchParams({ ref })}`)).body;
+      expect(found).toMatchObject({ pinned_ref: `${file.ref}@1`, asset: { id: file.id } });
+      expect((await mcp("multix_library", { action: "resolve", id: ref })).data).toEqual(found);
+      expect((await cli("resolve", ref)).data).toEqual(found);
+      expect((await cli("get", ref)).data).toEqual(found.asset);
+      expect((await cli("download", ref, "--link")).data.asset.id).toBe(file.id);
+    }
+    const task = "image-edit";
+    const actions = (await a.call(`/library/assets/${file.id}/actions?task=${task}`)).body;
+    expect(actions.actions.length).toBeGreaterThan(0);
+    expect((await mcp("multix_library", { action: "actions", id: file.ref, task })).data).toEqual(
+      actions,
+    );
+    expect((await cli("actions", "@summer-sale/hero-shot", "--task", task)).data).toEqual(actions);
+
+    expect((await a.call(`/library/assets/${file.id}?version=2`)).body.error.code).toBe(
+      "not_found",
+    );
+    expect((await cli("get", file.id, "--file-version", "2")).code).toBe("not_found");
+    expect((await cli("edit", "@summer-sale/hero-shot", "--alias", "none")).data.changed).toBe(1);
+    expect((await cli("resolve", "@summer-sale/hero-shot")).code).toBe("not_found");
+    expect((await mcp("multix_library", { action: "resolve", id: "hero" })).data.error.code).toBe(
+      "bad_request",
+    );
+  });
+
   it("reports the same error code for the same problem", async () => {
     const { a, mcp, cli, page, account, s3 } = await fixtures();
     const files = (await a.call("/library/assets")).body.assets;

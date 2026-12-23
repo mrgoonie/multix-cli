@@ -18,6 +18,18 @@ import { isolatedEnv } from "./child-env.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(here, "../../dist/cli.js");
 const FAKE_TTS = pathToFileURL(path.resolve(here, "fixtures/fake-elevenlabs-fetch.mjs")).href;
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+const HERO = {
+  id: `med_${"a1".repeat(16)}`,
+  name: "hero shot.png",
+  kind: "image",
+  bytes: PIXEL.length,
+  version: 3,
+};
+const MEDIA = `multix://media/${HERO.id}`;
 const KEY = "mxk_smoke_test_not_a_real_key";
 
 describe("library (smoke)", { timeout: 30_000 }, () => {
@@ -28,6 +40,7 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
 
   beforeEach(async () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multix-library-smoke-"));
+    fs.mkdirSync(path.join(tmp, "scratch"));
     requests = [];
     server = http.createServer(async (req, res) => {
       const chunks: Buffer[] = [];
@@ -48,6 +61,14 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
         reply({ id: "up_1", state: "pending", asset: null, send });
       } else if (req.url === "/api/v1/library/uploads/up_1/finish") {
         reply({ id: "med_1", ref: "multix://media/med_1", name: "x.mp3" });
+      } else if (req.url?.startsWith("/api/v1/library/resolve?")) {
+        const ref = new URL(req.url, origin).searchParams.get("ref") ?? "";
+        const kind = ref.endsWith("clip") ? "video" : "image";
+        reply({ ref, pinned_ref: `${MEDIA}@3`, asset: { ...HERO, kind } });
+      } else if (req.url === `/api/v1/library/assets/${HERO.id}/download?version=3`) {
+        reply({ asset: HERO, url: `${origin}/bucket/hero?X-Amz-Signature=secret`, expires_at: "" });
+      } else if (req.url?.startsWith("/bucket/hero")) {
+        res.writeHead(200).end(PIXEL);
       } else {
         res.writeHead(200).end();
       }
@@ -67,6 +88,8 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
       env: {
         ...isolatedEnv(tmp),
         ELEVENLABS_API_KEY: "test-not-a-key",
+        OPENROUTER_API_KEY: "test-not-a-key",
+        TMPDIR: path.join(tmp, "scratch"),
         MULTIX_API_KEY: KEY,
         MULTIX_REMOTE_URL: origin,
         MULTIX_HISTORY: "",
@@ -76,6 +99,19 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
       extendEnv: false,
       reject: false,
     });
+  const input = (ref: string) => ({
+    input: "ref",
+    ref,
+    pinned_ref: `${MEDIA}@3`,
+    asset_id: HERO.id,
+    version: 3,
+    name: HERO.name,
+  });
+  const edit = (ref: string, ...extra: string[]) =>
+    cli(
+      ...["openrouter", "image-to-image", "--prompt", `like ${ref}`, "--ref", ref],
+      ...["--dry-run", "--json", ...extra],
+    );
   const speak = (name: string) =>
     cli("elevenlabs", "tts", "--text", name, "--output", name, "--json");
 
@@ -129,5 +165,54 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
       ok: true,
       data: { files: [{ path: "a.png", sent: true, asset: { id: "med_1" } }] },
     });
+  });
+
+  it("gives a command the library file a reference names, and keeps the reference", async () => {
+    const run = await edit("@summer/hero");
+    expect(run.exitCode, run.stdout).toBe(0);
+    const { media_inputs, request } = JSON.parse(run.stdout);
+    expect(media_inputs).toEqual([input("@summer/hero")]);
+    // The provider would get the image itself; the prompt stays as it was written.
+    const body = JSON.stringify(request.body);
+    expect(body).toContain('"type":"image_url"');
+    expect(body).toContain("like @summer/hero");
+    const history = fs.readFileSync(path.join(tmp, "history.jsonl"), "utf8");
+    expect(JSON.parse(history)).toMatchObject({ media_inputs: [input("@summer/hero")] });
+    expect(JSON.parse(history).argv).toContain("@summer/hero");
+    for (const text of [run.stdout, history]) expect(text).not.toMatch(/X-Amz|multix-media-/);
+    // The key goes to the server only, never to the bucket.
+    const fetched = requests.find((r) => r.line.startsWith("GET /bucket/hero"));
+    expect(fetched?.headers.authorization).toBeUndefined();
+    expect(fs.readdirSync(path.join(tmp, "scratch"))).toEqual([]);
+  });
+
+  it("gives an option that takes a URL a link, also through generate", async () => {
+    const run = await cli(
+      ...["generate", "video", "waves", "--provider", "openrouter", "--image", MEDIA],
+      ...["--dry-run", "--json"],
+    );
+    expect(run.exitCode, run.stdout).toBe(0);
+    const { media_inputs, request } = JSON.parse(run.stdout);
+    expect(media_inputs).toMatchObject([{ ref: MEDIA, version: 3 }]);
+    expect(JSON.stringify(request.body)).toContain(`${origin}/bucket/hero`);
+    expect(run.stdout).not.toContain("secret");
+  });
+
+  it("refuses a file the input does not take before downloading or sending anything", async () => {
+    const wrong = await edit("@summer/clip");
+    expect(JSON.parse(wrong.stdout).error.message).toMatch(
+      /takes image, and hero shot.png is video/,
+    );
+    const broken = await edit("multix://media/nope");
+    expect(JSON.parse(broken.stdout).error.message).toMatch(/Not a media reference/);
+    expect(requests.filter((r) => !r.line.includes("/library/resolve"))).toEqual([]);
+  });
+
+  it("prefers a local file that is really there", async () => {
+    fs.mkdirSync(path.join(tmp, "@assets"));
+    fs.writeFileSync(path.join(tmp, "@assets/hero.png"), PIXEL);
+    const run = await edit("@assets/hero.png");
+    expect(run.exitCode, run.stdout).toBe(0);
+    expect(requests).toEqual([]);
   });
 });
