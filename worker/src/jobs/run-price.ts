@@ -10,9 +10,13 @@ import type { RunPrice } from "../usage/run-cost.js";
 import { GROUP_KEYS } from "./cli-command-policy.js";
 
 /** Commands whose first positional is the model id the estimate needs. */
-export const POSITIONAL_MODEL_COMMANDS: ReadonlySet<string> = new Set(["fal run", "atlas run"]);
+export const POSITIONAL_MODEL_COMMANDS: ReadonlySet<string> = new Set([
+  "fal run",
+  "atlas run",
+  "wavespeed run",
+]);
 
-/** The estimate defaults a run's positionals give: the model of `fal run` / `atlas run`. */
+/** The estimate defaults a run's positionals give: the model of `fal run`, `atlas run` or `wavespeed run`. */
 export function positionalModelDefaults(
   command: string,
   args: readonly string[] | undefined,

@@ -49,6 +49,7 @@ import {
   RUN_IDLE_EXPIRY_MS,
 } from "../skills/workflow-store.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+import { ROUTE_PATHS } from "./openapi-routes.js";
 import { USAGE_PATHS, USAGE_SCHEMAS } from "./openapi-usage.js";
 
 function queryParam(name: string, schema: Json, example?: string): Json {
@@ -1464,6 +1465,7 @@ function buildDocument(origin: string): Json {
           },
         },
       },
+      ...ROUTE_PATHS,
       ...USAGE_PATHS,
     },
     components: {

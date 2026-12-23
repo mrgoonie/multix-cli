@@ -450,7 +450,15 @@ export function finalizeRun(input: FinalizeInput): number {
       exit_code: exitCode,
       ...(dryRun ? { dry_run: true } : {}),
       ...(estimateOnly ? { estimate_only: true } : {}),
-      ...(info ? { error: { code: info.code, message: info.message.slice(0, 500) } } : {}),
+      ...(info
+        ? {
+            error: {
+              code: info.code,
+              message: info.message.slice(0, 500),
+              ...(info.http_status ? { http_status: info.http_status } : {}),
+            },
+          }
+        : {}),
       ...(outputs.length
         ? {
             outputs: outputs.map((o) => ({

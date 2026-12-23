@@ -8,7 +8,7 @@ import type { Command } from "commander";
 import { usd } from "../../agent/cost-preflight.js";
 import { run } from "../../agent/run-state.js";
 import { COST_POLICIES, parseCostPolicy, parseMaxCost } from "../../budget/command-cost.js";
-import { PROVIDER_CONFORMANCE } from "../../routing/provider-conformance.js";
+import { routeModelsView } from "../../routing/route-models-view.js";
 import { PORTABLE_MODELS } from "../../routing/route-models.js";
 import { parseProviders, planRoutes } from "../../routing/route-plan.js";
 import { ROUTE_POLICIES, type RoutePlan } from "../../routing/route-types.js";
@@ -80,27 +80,12 @@ export function registerRouteCommand(catalog: Command): void {
     .option("--cost-policy <policy>", `With a cap or --route price: ${COST_POLICIES.join(" or ")}`)
     .action(async (task: string | undefined, opts: RouteFlags) => {
       if (!task || !opts.model) {
-        const models = PORTABLE_MODELS.map((m) => ({
-          id: m.id,
-          name: m.name,
-          tasks: m.tasks,
-          providers: [...new Set(m.routes.map((r) => r.provider))],
-          ...(m.duration ? { duration_s: m.duration } : {}),
-          ...(m.resolutions ? { resolutions: m.resolutions.values } : {}),
-          ...(m.aspect_ratios ? { aspect_ratios: m.aspect_ratios.values } : {}),
-          audio: m.audio?.control === "switch",
-        }));
+        const view = routeModelsView();
         if (run.json) {
-          console.log(
-            JSON.stringify({
-              schema: "multix.route-models/v1",
-              models,
-              conformance: PROVIDER_CONFORMANCE,
-            }),
-          );
+          console.log(JSON.stringify(view));
           return;
         }
-        for (const m of models) {
+        for (const m of view.models) {
           console.log(`${m.id}  ${m.tasks.join(", ")}  ${m.providers.join(", ")}`);
         }
         console.log("\nCompare one: multix catalog route video --model kling-v3-pro --duration 5");

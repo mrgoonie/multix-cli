@@ -106,10 +106,11 @@ export function judgeAttempt(attempt: RouteAttempt): AttemptVerdict {
     const status = attempt.error?.http_status;
     const final =
       conformance.fallback_from &&
-      (status === undefined || conformance.refusal_statuses.includes(status));
+      status !== undefined &&
+      conformance.refusal_statuses.includes(status);
     if (!final) {
       return stop(
-        `${attempt.provider} does not document ${status ? `HTTP ${status}` : "a refusal"} as a final answer.`,
+        `${attempt.provider} does not document ${status ? `HTTP ${status}` : "a refusal without a status"} as a final answer.`,
       );
     }
   }

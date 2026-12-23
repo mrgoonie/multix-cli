@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { ROUTES_EN } from "./i18n-routes.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
 
@@ -421,6 +422,7 @@ export const EN = {
       `The GitHub account ${login} is not on this server's access list.`,
   },
   usage: USAGE_EN,
+  routes: ROUTES_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
     "balances-failed": "Balances could not be refreshed. Try again later.",

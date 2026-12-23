@@ -53,6 +53,7 @@ import {
   showSetup,
 } from "./local-sign-in-routes.js";
 import { handleR2SettingsPost } from "./r2-settings-routes.js";
+import { ROUTES_PATH, handleRoutesPage } from "./route-dashboard-routes.js";
 import { handleUsageDashboardPost, isUsageDashboardPost } from "./usage-dashboard-posts.js";
 import { handleUsageDashboardGet, isUsageDashboardGet } from "./usage-dashboard-routes.js";
 
@@ -273,6 +274,10 @@ export async function handleDashboard(
     if (pathname === SETUP_PATH && ctx.localAuth) return showSetup(ctx, request);
     if (pathname === SET_PASSWORD_PATH && ctx.localAuth) {
       return showSetPassword(ctx, request, url.searchParams.get("token") ?? "");
+    }
+    if (pathname === ROUTES_PATH) {
+      const signedIn = await signedInSession(ctx, request);
+      return signedIn ? handleRoutesPage(ctx, deps, request, signedIn) : redirect("/dashboard");
     }
     if (isUsageDashboardGet(pathname)) return showUsageTab(ctx, deps, request);
     return text(404, "Not Found");

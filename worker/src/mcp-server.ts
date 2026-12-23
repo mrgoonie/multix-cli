@@ -14,7 +14,9 @@
  * catalogue reviews and notes (reviews/review-tool.ts). multix_presets keeps
  * the caller's model presets, which multix_run applies when a run names no
  * model (presets/). multix_model_discovery reads what providers list now
- * (jobs/server-discovery.ts).
+ * (jobs/server-discovery.ts). multix_route compares the providers that can
+ * serve one exact request and multix_route_run uses one the caller approved
+ * (jobs/route-tools.ts).
  */
 
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
@@ -28,6 +30,7 @@ import { type EventsContext, registerEventMethods } from "./events/events-method
 import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
+import { registerRouteTools } from "./jobs/route-tools.js";
 import type { PresetStore } from "./presets/preset-store.js";
 import { registerPresetsTool } from "./presets/presets-tool.js";
 import { logEvent, sanitizeText } from "./redaction.js";
@@ -168,6 +171,12 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
     (tool, fields, body) => runTool(env, tool, fields, body),
     deps.presets,
     deps.priceFeed,
+  );
+  registerRouteTools(
+    server,
+    { keys: env, limits, usage: deps.jobs?.usage, reviews: deps.reviews },
+    deps.jobs,
+    (tool, fields, body) => runTool(env, tool, fields, body),
   );
   if (deps.discovery) {
     registerDiscoveryTool(server, deps.discovery, (tool, fields, body) =>

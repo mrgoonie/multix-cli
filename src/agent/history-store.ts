@@ -32,7 +32,7 @@ export interface HistoryEntry {
   exit_code: number;
   dry_run?: boolean;
   estimate_only?: boolean;
-  error?: { code: string; message: string };
+  error?: { code: string; message: string; http_status?: number };
   outputs?: Array<{
     path: string;
     bytes: number;

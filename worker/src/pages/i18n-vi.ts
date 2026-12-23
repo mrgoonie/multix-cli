@@ -2,6 +2,7 @@
 
 import { escapeHtml } from "../http-responses.js";
 import type { Messages } from "./i18n-en.js";
+import { ROUTES_VI } from "./i18n-routes.js";
 import { USAGE_VI } from "./i18n-usage-vi.js";
 
 /** Thời hạn link theo đơn vị nguyên lớn nhất, ví dụ "7 ngày" hoặc "90 phút". */
@@ -413,6 +414,7 @@ export const VI: Messages = {
       `Tài khoản GitHub ${login} không có trong danh sách truy cập của server này.`,
   },
   usage: USAGE_VI,
+  routes: ROUTES_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",

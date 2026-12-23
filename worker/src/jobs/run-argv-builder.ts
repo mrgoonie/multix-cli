@@ -31,7 +31,7 @@ import {
   uncappedReason,
 } from "./run-option-caps.js";
 import { runPrice } from "./run-price.js";
-import { type RunTarget, runTarget } from "./run-target.js";
+import { type RunTarget, positionalTarget, runTarget } from "./run-target.js";
 
 export type RunOptionValue = string | number | boolean | string[];
 
@@ -271,7 +271,7 @@ export function prepareRun(
   }
   if (positionals.length > 0) argv.push("--", ...positionals);
   const uncappedSpend = uncappedReason(policy, options, values, limits);
-  const target = runTarget(group, options, values);
+  const target = runTarget(group, options, values) ?? positionalTarget(path, group, positionals);
   return {
     command: path,
     group,
