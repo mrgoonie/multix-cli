@@ -57,7 +57,7 @@ trong `security`.
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
 | `usage:manage` | Mọi thay đổi khác dưới `/usage` và `/budgets`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 | `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. |
-| `library:write` | Các thay đổi dưới `/library`, như quét file cũ. |
+| `library:write` | Các thay đổi dưới `/library`: tải file lên và quét file cũ. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -133,8 +133,11 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` | `/activities`, `/activities/verify` | Nhật ký hoạt động của tài khoản, và bước kiểm tra chuỗi mã băm. |
 | `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Số dư gần nhất của nhà cung cấp kèm đơn vị, thời điểm đọc và chi tiêu chưa rõ nguồn; đọc lại từ nhà cung cấp. Xem [Số dư nhà cung cấp](/vi/guides/usage-and-budgets/#số-dư-nhà-cung-cấp). |
 | `GET` | `/library` | Trạng thái [thư viện media](/vi/guides/media-library/): số file, job đang được thêm, file không tới được bucket. |
-| `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. Bộ lọc: `q`, `kind`, `provider`, `project`, `job_id`, `limit`, `cursor`. |
+| `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. Bộ lọc: `q`, `kind`, `source`, `provider`, `project`, `job_id`, `limit`, `cursor`. |
 | `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600). |
+| `POST` | `/library/uploads` | Báo trước một file (`name`, `bytes`, và tùy chọn `sha256`, `mime`, `project`). Gửi file bằng liên kết `PUT` trong `send`; nếu thư viện đã có file với `sha256` đó, `state` là `done` ngay. |
+| `GET` `POST` | `/library/uploads/{id}` | Trạng thái của một lần tải lên; một liên kết mới để tiếp tục. |
+| `POST` | `/library/uploads/{id}/finish` | Kiểm tra file trong bucket rồi thêm vào thư viện. Lặp lại không sao. |
 | `GET` `POST` | `/library/backfill` | Tiến độ lần quét file cũ gần nhất; bắt đầu hoặc chạy tiếp (`{ "dry_run"?, "directories"? }`). |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
@@ -573,9 +576,13 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `409` | `storage_not_configured` | [Thư viện media](/vi/guides/media-library/) cần nơi lưu đầu ra nhưng chưa cấu hình. |
 | `409` | `storage_disconnected` | File trong thư viện nằm ở bucket không còn là bucket đang kết nối. |
 | `410` | `file_missing` | Bucket không còn file này. |
+| `409` | `upload_incomplete` | File chưa tới (hết) bucket; hãy gửi file rồi hoàn tất lại. |
+| `410` | `upload_expired` | Lần tải lên đã bị bỏ một ngày sau khi liên kết hết hạn; hãy báo lại file. |
+| `413` | `upload_too_large` | File lớn hơn 500 MB. Không có gì được lưu. |
+| `422` | `content_mismatch` | File trong bucket không phải file đã báo (dung lượng hoặc mã kiểm tra); nó không được thêm. |
 | `422` | `storage_check_failed` | Kiểm tra quyền truy cập bucket thất bại (hoặc endpoint không công khai); không có gì được lưu. |
 | `429` | `rate_limited` | Quá nhiều request; thử lại sau số giây trong `Retry-After`. |
-| `429` | `busy` | Đã chạm giới hạn job: số job đang chạy của tài khoản hoặc tổng số job của server, hoặc đã có 5 lần chạy workflow đang hoạt động. Chờ một job hay lần chạy kết thúc (hoặc hủy một cái) thay vì thử lại ngay. |
+| `429` | `busy` | Đã chạm giới hạn job: số job đang chạy của tài khoản hoặc tổng số job của server, hoặc đã có 5 lần chạy workflow đang hoạt động; hoặc 100 lần tải lên thư viện chưa xong. Chờ một job hay lần chạy kết thúc (hoặc hủy một cái) thay vì thử lại ngay. |
 | `502` | `storage_error` | Bucket không trả lời hoặc từ chối yêu cầu của thư viện media; hãy thử lại, sau đó kiểm tra cấu hình lưu trữ. |
 | `503` | `unavailable` | Thư viện media đang tắt; hoặc server không có job container, nên không chạy được job, hoặc không có binding sự kiện, nên các route sự kiện bị tắt, hoặc không có kho skill, nên các route skill và workflow bị tắt; hoặc không phân giải được host `callback_url` của subscription mới (thử lại sau `Retry-After`). |
 | `500` | `internal` | Lỗi server không lường trước. |

@@ -40,8 +40,11 @@ chạy, hay kéo theo credential trong các file `.claude` ở thư mục home.
 
 `MULTIX_API_KEY` (API key của tài khoản trên một multix server) và
 `MULTIX_REMOTE_URL` (origin của server, mặc định `https://multix.zuey.me`) chỉ
-được [`multix history sync`](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli)
-dùng và cũng bị từ chối.
+được [`multix history sync`](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli) và
+[`multix library`](/vi/guides/media-library/#tải-file-từ-máy-của-bạn-lên) dùng, và
+cũng bị từ chối. `MULTIX_LIBRARY_SYNC_FILE` cũng vậy: đó là file ghi nơi
+`multix library sync` gửi file tới (mặc định `~/.multix/library-sync.json`; không
+chứa key).
 
 `MULTIX_OPERATION_ID` cũng bị từ chối. Biến này đặt tên cho thao tác logic mà
 [biên nhận chi phí](/vi/reference/for-ai-agents/#biên-nhận-chi-phí) của lần chạy

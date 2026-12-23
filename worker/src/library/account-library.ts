@@ -106,6 +106,18 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async startBackfill(...a: Parameters<LibraryCore["api"]["startBackfill"]>) {
     return this.write(this.library().api.startBackfill(...a));
   }
+  async beginUpload(...a: Parameters<LibraryCore["api"]["beginUpload"]>) {
+    return this.write(this.library().api.beginUpload(...a));
+  }
+  async extendUpload(...a: Parameters<LibraryCore["api"]["extendUpload"]>) {
+    return this.write(this.library().api.extendUpload(...a));
+  }
+  async finishUpload(...a: Parameters<LibraryCore["api"]["finishUpload"]>) {
+    return this.write(this.library().api.finishUpload(...a));
+  }
+  async getUpload(...a: Parameters<LibraryCore["api"]["getUpload"]>) {
+    return this.library().api.getUpload(...a);
+  }
   async list(...a: Parameters<LibraryCore["api"]["list"]>) {
     return this.library().api.list(...a);
   }

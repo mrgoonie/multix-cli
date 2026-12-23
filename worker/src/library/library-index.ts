@@ -256,6 +256,20 @@ export class LibraryIndex {
     return row ? toAsset(row) : null;
   }
 
+  /** The file with this name and content that is already stored in this bucket, if any. */
+  findSame(bindingId: string, name: string, bytes: number, sha256: string): string | null {
+    const row = this.sql.exec<{ id: string }>(
+      `SELECT a.id FROM asset_versions v JOIN assets a ON a.id = v.asset_id AND a.current_version = v.version
+       WHERE v.sha256 = ? AND v.binding_id = ? AND v.bytes = ? AND v.missing_at IS NULL
+         AND a.name = ? AND a.trashed_at IS NULL ORDER BY a.created_at, a.id LIMIT 1`,
+      sha256,
+      bindingId,
+      bytes,
+      name,
+    )[0];
+    return row?.id ?? null;
+  }
+
   /** Note that the current object of an asset was found (or found gone). */
   markMissing(id: string, missing: boolean): void {
     this.sql.exec(

@@ -361,6 +361,12 @@ or `~/.multix/.env` only, not a project `.env`).
 [usage reports](/guides/usage-and-budgets/#add-runs-from-the-cli). It is opt-in and
 never sends arguments, paths or error text.
 
+`multix library upload <files...>` adds files to the
+[media library](/guides/media-library/) of a multix server, and
+`multix library sync on` sends the files of later runs there. Use either only when
+the user asks. When the server refuses a request, `error.remote_code` holds its own
+code, such as `storage_not_configured`.
+
 `multix catalog usage` groups the same ledger by offering, provider, model, task
 or command, and `multix catalog compare` prices one exact request across
 offerings before you run it; see [Catalogue](/commands/catalog/).

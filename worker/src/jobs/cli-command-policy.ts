@@ -144,6 +144,12 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "history show",
   "history stats",
   "history sync",
+  // Files on the caller's machine; a job's own files reach the library by themselves.
+  "library sync status",
+  "library sync on",
+  "library sync off",
+  "library sync run",
+  "library upload",
   "rerun",
   // Routes to a provider command chosen at run time, so its spend caps and file inputs cannot be
   // checked up front; remote callers run that provider command directly.

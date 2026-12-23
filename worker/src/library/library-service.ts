@@ -6,7 +6,7 @@
  * It is built for one authenticated account; no method takes an account id.
  */
 
-import { linkExpirySeconds, normaliseR2Prefix } from "../accounts/r2-settings.js";
+import { linkExpirySeconds, normaliseR2Prefix, r2Prefix } from "../accounts/r2-settings.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { libraryIndexFor } from "../app-context.js";
 import { outputLinkMaxSecondsFrom } from "../config.js";
@@ -24,11 +24,22 @@ import {
   LIBRARY_SNAPSHOT_FORMAT,
   MEDIA_KINDS,
   MEDIA_REF_PREFIX,
+  type Upload,
 } from "./library-types.js";
-import { outputDirectories, storageBindingOf } from "./storage-binding.js";
+import { accountFolder, outputDirectories, storageBindingOf } from "./storage-binding.js";
+import {
+  MAX_DIRECT_UPLOAD_BYTES,
+  MAX_UPLOAD_BYTES,
+  type UploadInput,
+  assertUploadSize,
+  parseUpload,
+} from "./upload-input.js";
 
 /** Lifetime of a download link unless the caller or the account's settings say less. */
 export const DOWNLOAD_LINK_SECONDS = 3_600;
+/** Lifetime of a link to send a file to; ask again for a new one. */
+export const UPLOAD_LINK_SECONDS = 3_600;
+const UPLOAD_ID_RE = /^up_[0-9a-f]{32}$/;
 const MIN_LINK_SECONDS = 60;
 const MAX_FILTER_CHARS = 128;
 const MAX_QUERY_CHARS = 200;
@@ -39,6 +50,8 @@ export interface LibraryServiceDeps {
   index: AccountLibraryStub;
   /** The account's storage as configured now; null without any. */
   storage(): Promise<ConnectedStorage | null>;
+  /** The account's own folder under a directory of the bucket. */
+  folder(directory: string): Promise<string>;
   /** Longest link lifetime this server allows. */
   linkMaxSeconds: number;
   now?: () => number;
@@ -190,8 +203,11 @@ export class LibraryService {
         last_error: stats.lastError,
         skipped_files: stats.skipped.map(({ jobId, ...file }) => ({ job_id: jobId, ...file })),
       },
+      uploads: { pending: stats.pendingUploads },
       backfill: stats.backfill ? backfillView(stats.backfill) : null,
       limits: {
+        max_upload_bytes: MAX_UPLOAD_BYTES,
+        upload_link_seconds: UPLOAD_LINK_SECONDS,
         max_page: MAX_ASSET_PAGE,
         download_link_seconds: this.linkSeconds(storage, DOWNLOAD_LINK_SECONDS),
       },
@@ -276,6 +292,149 @@ export class LibraryService {
     };
   }
 
+  private async uploadView(
+    upload: Upload | null,
+    asset: Asset | null,
+    storage: ConnectedStorage | null,
+    link: { url: string; headers: Record<string, string> } | null = null,
+  ) {
+    const failed = upload?.state === "failed" || upload?.state === "cleaning";
+    return {
+      id: upload?.id ?? null,
+      /** `pending`: send the file and finish it; `done`: it is in the library; `failed`: start again. */
+      state: asset ? "done" : failed ? "failed" : "pending",
+      error: failed ? upload.error : null,
+      asset: asset ? assetView(asset, storage) : null,
+      /** Where to send the file, with exactly these headers. Null unless a link was asked for. */
+      send: link && upload && { method: "PUT", ...link, expires_at: iso(upload.expiresAt) },
+    };
+  }
+
+  private async sendLink(upload: Upload, storage: ConnectedStorage) {
+    const { bytes, mime, sha256 } = upload;
+    const seconds = Math.max(1, Math.floor((upload.expiresAt - this.now()) / 1000));
+    return storage.client.presignPut(
+      storage.binding.bucket,
+      upload.key,
+      { bytes, mime, ...(sha256 ? { sha256 } : {}) },
+      Math.min(seconds, UPLOAD_LINK_SECONDS),
+    );
+  }
+
+  private async begin(input: UploadInput) {
+    const request = parseUpload(input);
+    const storage = await this.requireStorage();
+    const folder = `${await this.deps.folder(r2Prefix(storage.settings))}/library`;
+    for (;;) {
+      const begun = await this.deps.index.beginUpload(storage.binding, {
+        ...request,
+        bindingId: storage.binding.id,
+        folder,
+        expiresAt: this.now() + UPLOAD_LINK_SECONDS * 1000,
+      });
+      if (!begun) {
+        throw new LibraryError("busy", "Too many uploads are under way: finish some of them first");
+      }
+      const { asset, upload } = begun;
+      if (!asset) return { upload: upload as Upload, asset, storage };
+      // Trust the bucket, not the index: the file may have been deleted there.
+      const { bucket } = storage.binding;
+      const head = await storageCall(() => storage.client.headObject(bucket, asset.key));
+      if (head) return { upload, asset, storage };
+      await this.deps.index.markMissing(asset.id, true);
+    }
+  }
+
+  /**
+   * Announce a file and get a link to send it to the bucket with. A file the
+   * library already has (same name, size and SHA-256) is returned instead, and
+   * an upload of it that was interrupted is continued.
+   */
+  async createUpload(input: UploadInput) {
+    const { upload, asset, storage } = await this.begin(input);
+    const link = upload && !asset ? await this.sendLink(upload, storage) : null;
+    return this.uploadView(upload, asset, storage, link);
+  }
+
+  private async findUpload(id: unknown): Promise<Upload> {
+    const upload =
+      typeof id === "string" && UPLOAD_ID_RE.test(id) ? await this.deps.index.getUpload(id) : null;
+    if (!upload) throw new LibraryError("not_found", "Upload not found");
+    return upload;
+  }
+
+  async upload(id: unknown) {
+    const upload = await this.findUpload(id);
+    const [asset, storage] = await Promise.all([
+      upload.assetId ? this.deps.index.get(upload.assetId) : null,
+      this.storage(),
+    ]);
+    return this.uploadView(upload, asset, storage);
+  }
+
+  /** The upload and the bucket it goes to, if it can still be sent or finished. */
+  private async openUpload(id: unknown) {
+    const upload = await this.findUpload(id);
+    if (upload.state === "cleaning" || upload.state === "failed") {
+      throw upload.error === "content_mismatch" ? mismatch() : expired();
+    }
+    const storage = await this.requireStorage();
+    if (storage.binding.id !== upload.bindingId) {
+      throw new LibraryError(
+        "storage_disconnected",
+        "This upload was started for a bucket that is no longer connected: start it again",
+      );
+    }
+    return { upload, storage };
+  }
+
+  /** A new link for an upload whose link expired. */
+  async renewUpload(id: unknown) {
+    const { upload, storage } = await this.openUpload(id);
+    if (upload.state === "done") return this.upload(id);
+    const until = this.now() + UPLOAD_LINK_SECONDS * 1000;
+    const renewed = await this.deps.index.extendUpload(upload.id, until);
+    if (renewed?.state !== "pending") throw expired();
+    return this.uploadView(renewed, null, storage, await this.sendLink(renewed, storage));
+  }
+
+  /** Check that the file arrived and add it to the library. Safe to repeat. */
+  async finishUpload(id: unknown): Promise<AssetView> {
+    const { upload, storage } = await this.openUpload(id);
+    let done: Upload | null = upload;
+    if (upload.state === "pending") {
+      const { bucket } = storage.binding;
+      const head = await storageCall(() => storage.client.headObject(bucket, upload.key));
+      if (!head) {
+        throw new LibraryError(
+          "upload_incomplete",
+          "The file has not arrived yet: send it to the upload link, then finish the upload",
+        );
+      }
+      const { bytes, sha256, etag, lastModified } = head;
+      done = await this.deps.index.finishUpload(upload.id, { bytes, sha256, etag, lastModified });
+      if (done?.error === "content_mismatch") throw mismatch();
+      if (done?.state !== "done") throw expired();
+    }
+    return this.get(done.assetId);
+  }
+
+  /** Store a small file that was sent to the server itself. */
+  async uploadFile(input: Omit<UploadInput, "bytes" | "sha256">, content: Uint8Array) {
+    assertUploadSize(content.byteLength, MAX_DIRECT_UPLOAD_BYTES);
+    const digest = await crypto.subtle.digest("SHA-256", content as BufferSource);
+    const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const { upload, asset, storage } = await this.begin({
+      ...input,
+      bytes: content.byteLength,
+      sha256,
+    });
+    if (asset) return assetView(asset, storage);
+    const { id, key, mime } = upload as Upload;
+    await storageCall(() => storage.client.putObject(storage.binding.bucket, key, content, mime));
+    return this.finishUpload(id);
+  }
+
   /** Look for job outputs stored before the library existed; continues an unfinished scan. */
   async startBackfill(input: { dry_run?: unknown; directories?: unknown }) {
     if (input.dry_run !== undefined && typeof input.dry_run !== "boolean") {
@@ -305,6 +464,14 @@ export class LibraryService {
   }
 }
 
+const mismatch = () =>
+  new LibraryError(
+    "content_mismatch",
+    "What arrived is not the announced file, so it was not added: start the upload again",
+  );
+const expired = () =>
+  new LibraryError("upload_expired", "This upload was given up: start it again");
+
 async function storageCall<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
@@ -323,6 +490,7 @@ export function libraryServiceFor(app: AppContext, deps: AppDeps, userId: string
   return new LibraryService({
     index,
     linkMaxSeconds: outputLinkMaxSecondsFrom(app.env),
+    folder: (directory) => accountFolder(userId, directory),
     storage: async () => {
       const settings = await app.accounts.r2Settings(userId);
       if (!settings) return null;

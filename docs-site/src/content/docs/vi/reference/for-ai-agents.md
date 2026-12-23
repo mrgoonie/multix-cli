@@ -360,6 +360,12 @@ shell hoặc `~/.multix/.env`, không nhận từ `.env` của project).
 [báo cáo sử dụng](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli). Lệnh chỉ chạy
 khi bạn yêu cầu và không bao giờ gửi tham số, đường dẫn hay nội dung lỗi.
 
+`multix library upload <files...>` thêm file vào
+[thư viện media](/vi/guides/media-library/) của một multix server, còn
+`multix library sync on` gửi file của các lần chạy sau tới đó. Chỉ dùng khi người
+dùng yêu cầu. Khi server từ chối một request, `error.remote_code` giữ mã lỗi của
+chính server, như `storage_not_configured`.
+
 `multix catalog usage` nhóm cùng ledger này theo offering, provider, model, task
 hoặc lệnh, còn `multix catalog compare` báo giá đúng một request trên nhiều
 offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).

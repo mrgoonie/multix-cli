@@ -9,6 +9,10 @@
  *   GET  /library/assets/{id}/download  a fresh link to it
  *   GET  /library/backfill              progress of the last scan for older files
  *   POST /library/backfill              start or continue that scan
+ *   POST /library/uploads               announce a file; answers where to send it
+ *   GET  /library/uploads/{id}          state of an upload
+ *   POST /library/uploads/{id}          a new link for it
+ *   POST /library/uploads/{id}/finish   add the file that was sent to the library
  */
 
 import { json } from "../http-responses.js";
@@ -49,6 +53,24 @@ export async function routeLibrary(
     if (action === "download") {
       allow(request, "GET");
       return json(200, await library.download(id, query(url)));
+    }
+  }
+  if (collection === "uploads" && parts.length <= 3) {
+    if (!id) {
+      allow(request, "POST");
+      const upload = await library.createUpload(await readJsonObject(request));
+      return json(upload.asset ? 200 : 201, upload);
+    }
+    if (!action) {
+      allow(request, "GET", "POST");
+      const read = request.method === "GET";
+      return json(200, await (read ? library.upload(id) : library.renewUpload(id)));
+    }
+    if (action === "finish") {
+      allow(request, "POST");
+      const asset = await library.finishUpload(id);
+      await logActivity(caller, "library.uploaded", asset.id);
+      return json(200, asset);
     }
   }
   if (collection === "backfill" && !id) {
