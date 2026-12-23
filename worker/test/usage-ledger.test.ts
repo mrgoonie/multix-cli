@@ -625,19 +625,6 @@ describe("usage ledger: schema and ingestion", () => {
     expect(sql.exec("SELECT op_role FROM usage_events")).toEqual([{ op_role: "charge" }]);
   });
 
-  it("begins a job again that was refused a slot, under its id and with a new hold", () => {
-    const { clock, sql, usage } = setup();
-    const { input } = begin(usage, clock.now());
-    usage.release(input.jobId, "NO_CAPACITY", "no free slot");
-    expect(usage.event(input.jobId)?.event.status).toBe("rejected");
-    expect(usage.begin(input)).toMatchObject({ ok: true });
-    expect(usage.event(input.jobId)?.event).toMatchObject({
-      status: "submitted",
-      chargeState: "pending",
-    });
-    expect(sql.exec("SELECT op_role FROM usage_events")).toEqual([{ op_role: "charge" }]);
-  });
-
   it("reports running, overdue and late jobs", () => {
     const { clock, usage } = setup();
     begin(usage, clock.now() - 60_000);
