@@ -17,18 +17,20 @@ import { TASKS } from "../../../src/capabilities/capability-types.js";
 import { OFFERING_SORTS } from "../../../src/catalog/catalog-query.js";
 import { USAGE_GROUPS } from "../../../src/catalog/catalog-types.js";
 import { MIN_SHARED_RATINGS, SHARED_SCOPES } from "../../../src/catalog/shared-reviews.js";
-import { BudgetError } from "../../../src/core/errors.js";
+import { BudgetError, ValidationError } from "../../../src/core/errors.js";
 import type { Limits } from "../config.js";
 import { type PresetStore, presetSummary, withPresetModel } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import type { ReviewsContext } from "../reviews/shared-review-service.js";
 import { MAX_PAGE } from "../reviews/shared-review-service.js";
+import { FilterError, parseUsageFilter } from "../usage/usage-queries.js";
 import { MODEL_ID_RE, catalogPayload } from "./catalog-view.js";
 import {
   DEFAULT_WAIT_SECONDS,
   JobRunner,
   type JobToolsContext,
   MAX_WAIT_SECONDS,
+  PROJECT_RE,
 } from "./job-runner.js";
 import { MODEL_CATALOG_VIEWS, modelCatalogPayloadAsync } from "./model-catalog-view.js";
 import { prepareRun } from "./run-argv-builder.js";
@@ -236,7 +238,7 @@ export function registerJobTools(
     "multix_run",
     {
       title: "Run a multix CLI command",
-      description: `Run one multix CLI command in an isolated container with your saved keys. command: e.g. "gemini generate". options: by long name without dashes ({"prompt": "...", "num-images": 2, "no-webp": true}). args: positionals in order. inputs: https URLs for file options or positionals (downloaded for the CLI). A command that takes --model run without options.model uses your default model preset's model for its task (multix_presets; preset picks another or "none"); the result's preset field says which. Output files go to your R2 bucket (configure it in /dashboard) and come back as URLs. Waits up to wait_seconds (max ${MAX_WAIT_SECONDS}, container start included); if still running, poll multix_job_status. At most ${jobs.caps.perAccount} running jobs per account. Caps: ${limits.maxOutputs} outputs, ${limits.maxVideoSeconds} s video, ${limits.maxAudioSeconds} s audio, resolutions ${limits.allowedResolutions.join("/")}${limits.allowedImageModels.length ? `, image models ${limits.allowedImageModels.join(", ")}` : ""}${limits.allowedVideoModels.length ? `, video models ${limits.allowedVideoModels.join(", ")}` : ""}. ${UNCAPPED_SPEND_NOTE[limits.uncappedSpend]}`,
+      description: `Run one multix CLI command in an isolated container with your saved keys. command: e.g. "gemini generate". options: by long name without dashes ({"prompt": "...", "num-images": 2, "no-webp": true}). args: positionals in order. inputs: https URLs for file options or positionals (downloaded for the CLI). A command that takes --model run without options.model uses your default model preset's model for its task (multix_presets; preset picks another or "none"); the result's preset field says which. Output files go to your R2 bucket (configure it in /dashboard) and come back as URLs. Waits up to wait_seconds (max ${MAX_WAIT_SECONDS}, container start included); if still running, poll multix_job_status. At most ${jobs.caps.perAccount} running jobs per account. A blocking budget set in /dashboard can refuse the run before it starts. Caps: ${limits.maxOutputs} outputs, ${limits.maxVideoSeconds} s video, ${limits.maxAudioSeconds} s audio, resolutions ${limits.allowedResolutions.join("/")}${limits.allowedImageModels.length ? `, image models ${limits.allowedImageModels.join(", ")}` : ""}${limits.allowedVideoModels.length ? `, video models ${limits.allowedVideoModels.join(", ")}` : ""}. ${UNCAPPED_SPEND_NOTE[limits.uncappedSpend]}`,
       inputSchema: toolInput({
         command: z.string().min(1).max(100).describe("Command path from multix_catalog"),
         args: z.array(z.string()).max(20).optional(),
@@ -265,6 +267,11 @@ export function registerJobTools(
           .describe(
             'Model preset (multix_presets) to take the model from when options.model is not given; default: your default preset; "none": no preset',
           ),
+        project: z
+          .string()
+          .regex(PROJECT_RE)
+          .optional()
+          .describe("Label for usage reports and project budgets, e.g. website-redesign"),
       }),
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
@@ -286,7 +293,9 @@ export function registerJobTools(
         );
         if (preflight) return { ...preflight, ...presetSummary(preset) };
         return {
-          ...(await runner.run(prepared, args.wait_seconds ?? DEFAULT_WAIT_SECONDS)),
+          ...(await runner.run(prepared, args.wait_seconds ?? DEFAULT_WAIT_SECONDS, undefined, {
+            project: args.project,
+          })),
           ...presetSummary(preset),
         };
       });
@@ -315,5 +324,39 @@ export function registerJobTools(
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     async (args) => runTool("multix_job_cancel", {}, async () => runner.cancel(args.job_id)),
+  );
+
+  const usage = jobs.usage;
+  if (!usage) return;
+  server.registerTool(
+    "multix_usage",
+    {
+      title: "multix usage and budgets",
+      description:
+        "Summarize your multix_run usage: job count, success rate, known cost (provider-reported or estimated), runs of unknown cost, latency, top models and providers, and each budget's committed spend and forecast. Default range: the last 30 days. Costs are USD; null means unknown, never zero.",
+      inputSchema: toolInput({
+        from: z.string().max(40).optional().describe("Start, YYYY-MM-DD or ISO time"),
+        to: z.string().max(40).optional().describe("End, YYYY-MM-DD (inclusive) or ISO time"),
+        provider: z.string().max(64).optional().describe("Command group, e.g. gemini"),
+        project: z.string().max(64).optional(),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      runTool("multix_usage", { provider: args.provider }, async () => {
+        const params = new URLSearchParams();
+        for (const key of ["from", "to", "provider", "project"] as const) {
+          const value = args[key];
+          if (value) params.set(key, value);
+        }
+        let filter: ReturnType<typeof parseUsageFilter>;
+        try {
+          filter = parseUsageFilter(params, (jobs.now ?? Date.now)());
+        } catch (error) {
+          if (error instanceof FilterError) throw new ValidationError(error.message);
+          throw error;
+        }
+        return { ...(await usage.digest(filter)) };
+      }),
   );
 }
