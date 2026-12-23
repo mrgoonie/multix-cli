@@ -980,21 +980,24 @@ describe("download hardening", () => {
     expect(fs.readdirSync(tmp)).toEqual([path.basename(dest)]);
   });
 
-  it("keeps generated names on volumes without hard links and recognizes a JPEG from its bytes", async () => {
-    vi.spyOn(fs, "linkSync").mockImplementationOnce(() => {
-      throw Object.assign(new Error("hard links unsupported"), { code: "ENOTSUP" });
-    });
-    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
-    vi.stubGlobal(
-      "fetch",
-      async () => new Response(jpeg, { headers: { "content-type": "image/png" } }),
-    );
-    const res = await runCompleted("jpeg01", { outputs: ["https://m.test/download"] });
-    const dest = path.join(tmp, "atlas-jpeg01-01.jpg");
-    expect(res.files).toEqual([dest]);
-    expect(fs.readFileSync(dest)).toEqual(Buffer.from(jpeg));
-    expect(fs.readdirSync(tmp)).toEqual([path.basename(dest)]);
-  });
+  it.each(["EPERM", "ENOTSUP", "ENOSYS", "EISDIR", "EACCES", "EINVAL"])(
+    "keeps generated names on volumes without hard links (%s) and recognizes a JPEG from its bytes",
+    async (code) => {
+      vi.spyOn(fs, "linkSync").mockImplementationOnce(() => {
+        throw Object.assign(new Error("hard links unsupported"), { code });
+      });
+      const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+      vi.stubGlobal(
+        "fetch",
+        async () => new Response(jpeg, { headers: { "content-type": "image/png" } }),
+      );
+      const res = await runCompleted("jpeg01", { outputs: ["https://m.test/download"] });
+      const dest = path.join(tmp, "atlas-jpeg01-01.jpg");
+      expect(res.files).toEqual([dest]);
+      expect(fs.readFileSync(dest)).toEqual(Buffer.from(jpeg));
+      expect(fs.readdirSync(tmp)).toEqual([path.basename(dest)]);
+    },
+  );
 
   it("discards a preview that exceeds the cap after its signature without publishing either name", async () => {
     process.env.MULTIX_MAX_DOWNLOAD_MB = String(12 / (1024 * 1024));

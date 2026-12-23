@@ -320,10 +320,11 @@ function publishNew(part: string, dest: string, policy: NamingPolicy): void {
     // The output tracker observes renames and copies, but not hard links.
     run.written.add(path.resolve(dest));
   } catch (e) {
-    // FAT and some network mounts cannot create hard links. Reserve the name
-    // exclusively there too, then rename only over our own empty placeholder.
-    const code = (e as NodeJS.ErrnoException).code;
-    if (code !== "EPERM" && code !== "ENOTSUP" && code !== "ENOSYS") throw e;
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") throw e;
+    // FAT, FUSE and some network mounts cannot create hard links, and each
+    // reports it with its own code. Reserve the name exclusively there too, then
+    // rename only over our own empty placeholder; a real disk or permission
+    // error fails again here.
     fs.closeSync(fs.openSync(dest, "wx"));
     try {
       fs.renameSync(part, dest);
