@@ -7,20 +7,14 @@
 
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import {
-  API_BUDGET_FIELDS,
-  COST_POLICIES,
-  checkBudget,
-  estimateCommand,
-  parseCostPolicy,
-} from "../../../src/budget/command-cost.js";
+import { COST_POLICIES, type CostPolicy } from "../../../src/budget/command-cost.js";
 import { TASKS } from "../../../src/capabilities/capability-types.js";
 import { OFFERING_SORTS } from "../../../src/catalog/catalog-query.js";
 import { USAGE_GROUPS } from "../../../src/catalog/catalog-types.js";
 import { MIN_SHARED_RATINGS, SHARED_SCOPES } from "../../../src/catalog/shared-reviews.js";
-import { BudgetError, ValidationError } from "../../../src/core/errors.js";
+import { ValidationError } from "../../../src/core/errors.js";
 import type { Limits } from "../config.js";
-import { type PresetStore, presetSummary, withPresetModel } from "../presets/preset-store.js";
+import type { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import type { ReviewsContext } from "../reviews/shared-review-service.js";
 import { MAX_PAGE } from "../reviews/shared-review-service.js";
@@ -34,11 +28,8 @@ import {
   PROJECT_RE,
 } from "./job-runner.js";
 import { MODEL_CATALOG_VIEWS, modelCatalogPayloadAsync } from "./model-catalog-view.js";
-import { prepareRun } from "./run-argv-builder.js";
 import { MAX_INPUT_FILES } from "./run-input-files.js";
-import { withPinnedMedia } from "./run-media.js";
-import { assertSpendGuard } from "./run-option-caps.js";
-import { positionalModelDefaults, withInputNames } from "./run-price.js";
+import { IDEMPOTENCY_KEY_RE, submitRun } from "./submit-run.js";
 import { toolInput } from "./tool-input-schema.js";
 
 export type RunToolFn = (
@@ -47,57 +38,19 @@ export type RunToolFn = (
   body: () => Promise<Record<string, unknown>>,
 ) => Promise<CallToolResult>;
 
+export const idempotencyKeySchema = z
+  .string()
+  .regex(IDEMPOTENCY_KEY_RE)
+  .optional()
+  .describe(
+    "Your own unique id for this request. After a timeout or lost answer, send the same request with the same key: you get the job it started (replayed: true) instead of a second paid one",
+  );
 const jobIdSchema = z.string().max(64).describe("Job id returned by multix_run");
 const optionValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
 const urlListSchema = z.union([
   z.string().max(2048),
   z.array(z.string().max(2048)).max(MAX_INPUT_FILES),
 ]);
-
-/**
- * The CLI's --estimate / --max-cost for multix_run, from the same pricing
- * code: an estimate-only call returns the price and never starts a job; a
- * budget the run cannot be proven to fit throws (nothing is started).
- */
-export function costPreflight(
-  command: string,
-  args: {
-    options?: Record<string, unknown>;
-    /** Positionals: `fal run` / `atlas run` take the model id first. */
-    args?: readonly string[];
-    /** File options given as URLs; the container downloads them, so the price never reads them. */
-    inputs?: Record<string, unknown>;
-    estimate?: boolean;
-    max_cost_usd?: number;
-    cost_policy?: string;
-  },
-): Record<string, unknown> | undefined {
-  if (!args.estimate && args.max_cost_usd === undefined) return undefined;
-  const estimate = estimateCommand(
-    command,
-    withInputNames(args.options, args.inputs),
-    positionalModelDefaults(command, args.args),
-  );
-  let budget: Record<string, unknown> | undefined;
-  if (args.max_cost_usd !== undefined) {
-    const policy = parseCostPolicy(args.cost_policy);
-    try {
-      checkBudget(estimate, args.max_cost_usd, policy, API_BUDGET_FIELDS);
-      budget = { ok: true, max_cost_usd: args.max_cost_usd, policy };
-    } catch (error) {
-      if (!args.estimate || !(error instanceof BudgetError)) throw error;
-      budget = {
-        ok: false,
-        max_cost_usd: args.max_cost_usd,
-        policy,
-        code: error.code,
-        message: error.message,
-      };
-    }
-  }
-  if (!args.estimate) return undefined;
-  return { estimate_only: true, command, estimate, ...(budget ? { budget } : {}) };
-}
 
 /** How multix_run treats a run the caps cannot bound (multix_catalog marks them `uncapped_spend`). */
 export const UNCAPPED_SPEND_NOTE: Record<Limits["uncappedSpend"], string> = {
@@ -248,34 +201,36 @@ export function registerJobTools(
           .regex(PROJECT_RE)
           .optional()
           .describe("Label for usage reports and project budgets, e.g. website-redesign"),
+        reuse: z
+          .boolean()
+          .optional()
+          .describe(
+            "Hand out the stored result of an earlier run of exactly this request (same model, settings, seed and input files) instead of paying again; the answer's reuse field says whether it did, or why not. Leave it out to generate anew",
+          ),
+        idempotency_key: idempotencyKeySchema,
       }),
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
     async (args) => {
       const fields = { command: args.command.slice(0, 100) };
       return runTool("multix_run", fields, async () => {
-        // The preset's model goes through the same caps, guard and pre-flight as a given one.
-        const { request, preset } = await withPresetModel(args, presets, args.preset);
-        const pinned = await withPinnedMedia(request, jobs.media);
-        const run = { ...args, ...pinned };
-        const prepared = prepareRun(pinned, limits);
-        // An estimate-only call starts nothing, so the guard does not apply to it.
-        if (!args.estimate) {
-          assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, args.max_cost_usd);
-        }
-        // The estimate cannot see the uncapped part, so only a proven ceiling counts.
-        const preflight = costPreflight(prepared.command, {
-          ...run,
-          options: prepared.costOptions ?? run.options,
-          ...(prepared.uncappedSpend ? { cost_policy: "strict" } : {}),
-        });
-        if (preflight) return { ...preflight, ...presetSummary(preset) };
-        return {
-          ...(await runner.run(prepared, args.wait_seconds ?? DEFAULT_WAIT_SECONDS, undefined, {
+        const { command, args: positionals, options, inputs } = args;
+        return submitRun(
+          jobs,
+          limits,
+          {
+            request: { command, args: positionals, options, inputs },
+            waitSeconds: args.wait_seconds ?? DEFAULT_WAIT_SECONDS,
+            maxCostUsd: args.max_cost_usd,
+            costPolicy: args.cost_policy as CostPolicy | undefined,
+            preset: args.preset,
             project: args.project,
-          })),
-          ...presetSummary(preset),
-        };
+            estimate: args.estimate,
+            reuse: args.reuse,
+            idempotencyKey: args.idempotency_key,
+          },
+          presets,
+        );
       });
     },
   );

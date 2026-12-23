@@ -39,6 +39,14 @@ import type {
   UploadRequest,
   UseKind,
 } from "./library-types.js";
+import { LineageStore } from "./lineage-store.js";
+import type {
+  Lineage,
+  LineageProblem,
+  ReuseMatch,
+  RunDetails,
+  RunRegistration,
+} from "./lineage-types.js";
 import { NONE } from "./organise-input.js";
 import type { ProjectResult } from "./project-store.js";
 import { UploadStore } from "./upload-store.js";
@@ -54,7 +62,8 @@ export interface LibraryCoreOptions {
 
 /** What requests and other Durable Objects may call; keep arguments and results cloneable. */
 export interface LibraryApi {
-  registerJob(job: JobRegistration): void;
+  /** The outputs are looked for whatever the answer; a problem means that its run is not recorded. */
+  registerJob(job: JobRegistration): LineageProblem | null;
   completeJob(report: JobCompletionReport): void;
   startBackfill(binding: StorageBinding, directories: string[], dryRun: boolean): Backfill;
   /** Null when the collection to list does not exist. */
@@ -88,10 +97,21 @@ export interface LibraryApi {
   beginUpload(
     binding: StorageBinding,
     request: UploadRequest,
-  ): { upload: Upload | null; asset: Asset | null } | null;
+  ): { upload: Upload | null; asset: Asset | null } | { problem: LineageProblem } | null;
   getUpload(id: string): Upload | null;
   extendUpload(id: string, expiresAt: number): Upload | null;
   finishUpload(id: string, object: StoredUpload): Upload | null;
+  versions(id: string): Asset[];
+  /** Null when there is no such file or version; `version` null: the current one. */
+  lineage(id: string, version: number | null, depth?: number): Lineage | null;
+  uses(id: string, version: number | null, limit: number): RunDetails[];
+  run(id: string): RunDetails | null;
+  /** Runs of one chain (`traceId`), oldest first. */
+  trace(traceId: string): RunDetails[];
+  /** For runs that are not server jobs; see LineageStore. */
+  recordRun(run: RunRegistration): LineageProblem | null;
+  reusable(fingerprint: string, bindingId: string): ReuseMatch;
+  recordReuse(run: RunRegistration, from: string): LineageProblem | null;
   stats(): LibraryStats;
 }
 
@@ -129,13 +149,15 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   });
   const captures = new CaptureQueue(sql, now);
   const backfills = new BackfillStore(sql, now);
-  const uploads = new UploadStore(sql, now, index);
+  const lineage = new LineageStore(index);
+  const uploads = new UploadStore(sql, now, index, lineage);
   const reconciler = new LibraryReconciler({
     userId,
     index,
     captures,
     backfills,
     uploads,
+    lineage,
     storage: () => options.storage(userId),
     jobPrefix: (settings, jobId) => options.jobPrefix(userId, settings, jobId),
   });
@@ -156,8 +178,14 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     registerJob(job) {
       index.saveBinding(job.binding);
       captures.register(job);
+      if (!job.run) return null;
+      const { jobId: id, command = null, provider, model, project, traceId, run } = job;
+      return lineage.record({ id, command, provider, model, project, traceId, ...run });
     },
-    completeJob: (report) => captures.complete(report),
+    completeJob(report) {
+      captures.complete(report);
+      lineage.complete({ ...report, id: report.jobId, outputs: report.files });
+    },
     startBackfill(binding, directories, dryRun) {
       index.saveBinding(binding);
       return backfills.start(binding.id, directories, dryRun);
@@ -194,12 +222,20 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     beginUpload(binding, request) {
       index.saveBinding(binding);
       const begun = uploads.begin(request);
-      if (!begun) return null;
+      if (!begun || "problem" in begun) return begun;
       return { upload: begun.upload, asset: begun.assetId ? index.get(begun.assetId) : null };
     },
     getUpload: (id) => uploads.get(id),
     extendUpload: (id, expiresAt) => uploads.extend(id, expiresAt),
     finishUpload: (id, object) => uploads.finish(id, object),
+    versions: (id) => index.versions(id),
+    lineage: (id, version, depth) => lineage.graph(id, version, depth),
+    uses: (id, version, limit) => lineage.uses(id, version, limit),
+    run: (id) => lineage.run(id),
+    trace: (traceId) => lineage.trace(traceId),
+    recordRun: (run) => lineage.record(run),
+    reusable: (fingerprint, bindingId) => lineage.reusable(fingerprint, bindingId),
+    recordReuse: (run, from) => lineage.recordReuse(run, from),
     stats() {
       const bySource = index.countBySource();
       const pending = captures.pending();
@@ -212,6 +248,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
         lastError: pending.lastError,
         skipped: captures.skipped(),
         pendingUploads: uploads.pending(),
+        reuse: lineage.reuseStats(),
         backfill: backfills.latest(),
       };
     },

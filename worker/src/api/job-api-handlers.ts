@@ -4,27 +4,19 @@
  * input checks, ownership and output scrubbing are the same on both surfaces.
  */
 
-import { COST_POLICIES, type CostPolicy } from "../../../src/budget/command-cost.js";
 import type { Limits } from "../config.js";
 import { json } from "../http-responses.js";
 import { MODEL_ID_RE, catalogPayload } from "../jobs/catalog-view.js";
 import { type JobStatus, isTerminal } from "../jobs/job-protocol.js";
-import {
-  DEFAULT_WAIT_SECONDS,
-  JobRunner,
-  MAX_WAIT_SECONDS,
-  PROJECT_RE,
-} from "../jobs/job-runner.js";
+import { JobRunner } from "../jobs/job-runner.js";
 import type { JobToolsContext } from "../jobs/job-runner.js";
-import { costPreflight } from "../jobs/job-tools.js";
 import { modelCatalogPayloadAsync } from "../jobs/model-catalog-view.js";
-import { type RunRequest, prepareRun } from "../jobs/run-argv-builder.js";
-import { withPinnedMedia } from "../jobs/run-media.js";
-import { assertSpendGuard } from "../jobs/run-option-caps.js";
-import { type PresetStore, presetSummary, withPresetModel } from "../presets/preset-store.js";
+import { submitRun } from "../jobs/submit-run.js";
+import type { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { MAX_PAGE, type ReviewsContext } from "../reviews/shared-review-service.js";
 import { ApiError, readJsonObject } from "./api-http.js";
+import { runRequest, withIdempotencyHeader } from "./run-request.js";
 
 const GROUP_RE = /^[a-z0-9-]{1,40}$/;
 
@@ -117,97 +109,13 @@ export async function getModelCatalog(
   );
 }
 
-function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {
+export function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {
   if (!jobs) throw new ApiError(503, "unavailable", "Jobs are not available on this server");
   return jobs;
 }
 
-/** Same shape as multix_run's arguments; prepareRun validates the details. */
-interface RunBudget {
-  max_cost_usd?: number;
-  cost_policy?: CostPolicy;
-}
-
-function runRequest(body: Record<string, unknown>): {
-  request: RunRequest;
-  wait: number;
-  budget: RunBudget;
-  preset?: string;
-  project?: string;
-} {
-  const {
-    command,
-    args,
-    options,
-    inputs,
-    wait_seconds: wait,
-    max_cost_usd: maxCost,
-    cost_policy: costPolicy,
-    preset,
-    project,
-  } = body;
-  if (typeof command !== "string" || !command.trim() || command.length > 100) {
-    throw new ApiError(400, "bad_request", 'command is required, e.g. "gemini generate"');
-  }
-  if (
-    args !== undefined &&
-    (!Array.isArray(args) || args.length > 20 || args.some((a) => typeof a !== "string"))
-  ) {
-    throw new ApiError(400, "bad_request", "args must be an array of at most 20 strings");
-  }
-  for (const [name, value] of [
-    ["options", options],
-    ["inputs", inputs],
-  ] as const) {
-    if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value))) {
-      throw new ApiError(400, "bad_request", `${name} must be an object`);
-    }
-  }
-  if (
-    wait !== undefined &&
-    (typeof wait !== "number" || !Number.isInteger(wait) || wait < 0 || wait > MAX_WAIT_SECONDS)
-  ) {
-    throw new ApiError(
-      400,
-      "bad_request",
-      `wait_seconds must be an integer from 0 to ${MAX_WAIT_SECONDS}`,
-    );
-  }
-  if (
-    maxCost !== undefined &&
-    (typeof maxCost !== "number" || !Number.isFinite(maxCost) || maxCost < 0)
-  ) {
-    throw new ApiError(400, "bad_request", "max_cost_usd must be a number of USD, at least 0");
-  }
-  if (costPolicy !== undefined && !COST_POLICIES.includes(costPolicy as CostPolicy)) {
-    throw new ApiError(400, "bad_request", `cost_policy must be ${COST_POLICIES.join(" or ")}`);
-  }
-  if (preset !== undefined && (typeof preset !== "string" || preset.length > 64)) {
-    throw new ApiError(400, "bad_request", 'preset must be a preset name or "none"');
-  }
-  if (project !== undefined && (typeof project !== "string" || !PROJECT_RE.test(project))) {
-    throw new ApiError(
-      400,
-      "bad_request",
-      "project must be 1 to 64 letters, digits, '.', '_' or '-'",
-    );
-  }
-  return {
-    ...(preset !== undefined ? { preset: preset as string } : {}),
-    project: project as string | undefined,
-    request: {
-      command,
-      args: args as string[] | undefined,
-      options: options as RunRequest["options"],
-      inputs: inputs as RunRequest["inputs"],
-    },
-    wait: (wait as number | undefined) ?? DEFAULT_WAIT_SECONDS,
-    budget: { max_cost_usd: maxCost, cost_policy: costPolicy as CostPolicy | undefined },
-  };
-}
-
 /** 202 while the job runs, 200 once it reached a final state. */
-function jobResponse(payload: Record<string, unknown>): Response {
+export function jobResponse(payload: Record<string, unknown>): Response {
   const done = isTerminal(payload.status as JobStatus);
   const body = { ...payload };
   // The MCP payload points to the next tool; the REST client polls the job URL instead.
@@ -227,28 +135,7 @@ export async function startRun(
   estimate = false,
 ): Promise<Record<string, unknown>> {
   const ctx = requireJobs(jobs);
-  const { request: given, wait, budget, preset, project } = runRequest(body);
-  // The preset's model goes through the same caps, guard and pre-flight as a given one.
-  const { request: chosen, preset: choice } = await withPresetModel(given, presets, preset);
-  const run = await withPinnedMedia(chosen, ctx.media);
-  const prepared = prepareRun(run, limits);
-  // An estimate starts nothing, so the guard does not apply to it.
-  if (!estimate) {
-    assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, budget.max_cost_usd);
-  }
-  // The estimate cannot see the uncapped part, so only a proven ceiling counts.
-  const preflight = costPreflight(prepared.command, {
-    options: prepared.costOptions ?? run.options,
-    ...(run.args ? { args: run.args } : {}),
-    inputs: run.inputs,
-    estimate,
-    ...budget,
-    ...(prepared.uncappedSpend ? { cost_policy: "strict" } : {}),
-  });
-  return {
-    ...(preflight ?? (await new JobRunner(ctx).run(prepared, wait, undefined, { project }))),
-    ...presetSummary(choice),
-  };
+  return submitRun(ctx, limits, { ...runRequest(body), estimate }, presets);
 }
 
 export async function postJob(
@@ -257,7 +144,8 @@ export async function postJob(
   request: Request,
   presets?: PresetStore,
 ): Promise<Response> {
-  return jobResponse(await startRun(jobs, limits, await readJsonObject(request), presets));
+  const body = withIdempotencyHeader(request, await readJsonObject(request));
+  return jobResponse(await startRun(jobs, limits, body, presets));
 }
 
 export async function getJob(jobs: JobToolsContext | undefined, jobId: string): Promise<Response> {

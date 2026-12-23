@@ -13,6 +13,7 @@ import { type JobSpec, type JobView, SERVER_AT_CAPACITY_ERROR } from "../src/job
 import { type JobToolsContext, NO_STORAGE_NOTE, outputKeyPrefix } from "../src/jobs/job-runner.js";
 import { type JobBackend, JobStore } from "../src/jobs/job-store.js";
 import { PresetStore, withPresetModel } from "../src/presets/preset-store.js";
+import { memoryClaims } from "./fake-claims.js";
 import { fakeKv } from "./fake-kv.js";
 import legacySchemas from "./fixtures/legacy-tool-input-schemas.json";
 import { callTool, fullEnv, rpc } from "./helpers.js";
@@ -73,6 +74,9 @@ const succeeded = (spec: JobSpec): JobView => ({
 
 /** In-memory JobQuota with the real slot rules, keyed by account plus one server-wide set. */
 class FakeQuota implements JobQuota {
+  private readonly claims = memoryClaims();
+  claimed = this.claims.claimed;
+  claim = this.claims.claim;
   async blockingBudget(): Promise<boolean> {
     return false;
   }

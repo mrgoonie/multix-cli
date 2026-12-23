@@ -135,6 +135,8 @@ export function requiredScope(
   if (resource && USAGE_RESOURCES.has(resource) && method !== "GET" && method !== "HEAD") {
     return "usage:manage";
   }
+  // It takes a body, but only reads. A rerun itself also needs `jobs` and `library:read`.
+  if (resource === "library" && parts[3] === "rerun-preview") return "library:read";
   if (resource === "library" && method !== "GET" && method !== "HEAD") return "library:write";
   const scope =
     resource && Object.hasOwn(RESOURCE_SCOPES, resource) ? RESOURCE_SCOPES[resource] : undefined;

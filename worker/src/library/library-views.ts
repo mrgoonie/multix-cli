@@ -52,6 +52,8 @@ export function assetView(asset: Asset, storage: ConnectedStorage | null) {
     last_used_at: asset.lastUsedAt === null ? null : iso(asset.lastUsedAt),
     origin: {
       job_id: asset.jobId,
+      /** Pass it to `runs/{id}`; the job id for a server job. */
+      run_id: asset.runId,
       command: asset.command,
       provider: asset.provider,
       model: asset.model,

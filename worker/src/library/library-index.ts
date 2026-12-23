@@ -35,6 +35,7 @@ export type RecordOutcome = "added" | "existing" | "size_changed" | "content_cha
 export interface RecordResult {
   outcome: RecordOutcome;
   assetId: string;
+  version: number;
 }
 
 interface VersionRow extends SqlRow {
@@ -53,6 +54,7 @@ interface VersionRow extends SqlRow {
   trace_id: string | null;
   cost_usd: number | null;
   cost_estimated: number | null;
+  run_id: string | null;
 }
 
 interface AssetRow extends VersionRow {
@@ -118,6 +120,7 @@ function toAsset(row: AssetRow): Asset {
     durationS: row.duration_s,
     missingAt: row.missing_at,
     jobId: row.job_id,
+    runId: row.run_id ?? row.job_id,
     command: row.command,
     provider: row.provider,
     model: row.model,
@@ -142,6 +145,7 @@ const FILLABLE = [
   "trace_id",
   "cost_usd",
   "cost_estimated",
+  "run_id",
 ] as const;
 
 function fillValues(record: ObjectRecord): Record<(typeof FILLABLE)[number], SqlValue> {
@@ -158,6 +162,7 @@ function fillValues(record: ObjectRecord): Record<(typeof FILLABLE)[number], Sql
     trace_id: v(record.traceId),
     cost_usd: v(record.costUsd),
     cost_estimated: v(record.costEstimated),
+    run_id: v(record.runId),
   };
 }
 
@@ -217,13 +222,19 @@ export class LibraryIndex {
     return "existing";
   }
 
-  /** Index one stored object. A changed object under a known key is reported, never adopted. */
-  record(record: ObjectRecord): RecordResult {
+  /**
+   * Index one stored object. A changed object under a known key is reported, never adopted.
+   * A new object becomes a file of its own, or the next version of the file `versionOf`.
+   */
+  record(record: ObjectRecord, versionOf: string | null = null): RecordResult {
     const outcome = this.preview(record);
     const known = this.versionOf(record.bindingId, record.key);
-    if (!known) return { outcome, assetId: this.insert(record) };
+    if (!known) {
+      if (versionOf === null) return { outcome, assetId: this.insert(record), version: 1 };
+      return { outcome, assetId: versionOf, version: this.addVersion(versionOf, record) };
+    }
     if (outcome === "existing") this.fill(known, record);
-    return { outcome, assetId: known.asset_id };
+    return { outcome, assetId: known.asset_id, version: known.version };
   }
 
   private insert(record: ObjectRecord): string {
@@ -247,19 +258,69 @@ export class LibraryIndex {
         at,
         at,
       );
-      this.sql.exec(
-        `INSERT INTO asset_versions (asset_id, version, binding_id, object_key, bytes, stored_at,
-           ${FILLABLE.join(", ")})
-         VALUES (?, 1, ?, ?, ?, ?, ${FILLABLE.map(() => "?").join(", ")})`,
-        id,
-        record.bindingId,
-        record.key,
-        record.bytes,
-        record.storedAt,
-        ...FILLABLE.map((column) => values[column]),
-      );
+      this.insertVersion(id, 1, record);
     });
     return id;
+  }
+
+  private insertVersion(id: string, version: number, record: ObjectRecord): void {
+    const values = fillValues(record);
+    this.sql.exec(
+      `INSERT INTO asset_versions (asset_id, version, binding_id, object_key, bytes, stored_at,
+         ${FILLABLE.join(", ")})
+       VALUES (?, ?, ?, ?, ?, ?, ${FILLABLE.map(() => "?").join(", ")})`,
+      id,
+      version,
+      record.bindingId,
+      record.key,
+      record.bytes,
+      record.storedAt,
+      ...FILLABLE.map((column) => values[column]),
+    );
+  }
+
+  /** The new version is what the file shows from now on; pinned references keep theirs. */
+  private addVersion(id: string, record: ObjectRecord): number {
+    const last = this.sql.exec<{ n: number }>(
+      "SELECT max(version) AS n FROM asset_versions WHERE asset_id = ?",
+      id,
+    )[0];
+    const version = Number(last?.n ?? 0) + 1;
+    this.sql.transaction(() => {
+      this.insertVersion(id, version, record);
+      this.setCurrent(id, version);
+    });
+    return version;
+  }
+
+  /** Make a version the one the file shows; false when the file has no such version. */
+  setCurrent(id: string, version: number): boolean {
+    const row = this.sql.exec<{ provider: string | null }>(
+      "SELECT provider FROM asset_versions WHERE asset_id = ? AND version = ?",
+      id,
+      version,
+    )[0];
+    if (!row) return false;
+    this.sql.exec(
+      "UPDATE assets SET current_version = ?, provider = ?, updated_at = ? WHERE id = ?",
+      version,
+      row.provider,
+      this.now(),
+      id,
+    );
+    this.refreshSearch(id);
+    return true;
+  }
+
+  /** Every version of a file, newest first; what people say about it is the same in all. */
+  versions(id: string): Asset[] {
+    return this.sql
+      .exec<AssetRow>(
+        `SELECT ${ASSET_COLUMNS} FROM assets a JOIN asset_versions v ON v.asset_id = a.id
+         WHERE a.id = ? AND a.trashed_at IS NULL ORDER BY v.version DESC`,
+        id,
+      )
+      .map(toAsset);
   }
 
   private fill(known: VersionRow, record: ObjectRecord): void {

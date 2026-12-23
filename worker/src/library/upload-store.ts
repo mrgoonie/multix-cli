@@ -19,6 +19,8 @@ import type {
   UploadRequest,
   UploadState,
 } from "./library-types.js";
+import type { LineageStore } from "./lineage-store.js";
+import type { LineageProblem } from "./lineage-types.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -44,6 +46,7 @@ interface UploadRow extends SqlRow {
   provider: string | null;
   model: string | null;
   project: string | null;
+  run_id: string | null;
   asset_id: string | null;
   error: UploadError | null;
   attempts: number;
@@ -65,6 +68,7 @@ const toUpload = (row: UploadRow): Upload => ({
   provider: row.provider,
   model: row.model,
   project: row.project,
+  runId: row.run_id,
   assetId: row.asset_id,
   error: row.error,
   expiresAt: row.expires_at,
@@ -75,14 +79,18 @@ export class UploadStore {
     private readonly sql: SqlPort,
     private readonly now: () => number,
     private readonly index: LibraryIndex,
+    private readonly lineage: LineageStore,
   ) {}
 
   /**
    * Start an upload, or return the one already under way for the same file
    * (same name, size and SHA-256), or the library file it already became.
-   * Null when the account has too many uploads under way.
+   * Null when the account has too many uploads under way; a problem when the run it says it
+   * came from cannot be recorded.
    */
-  begin(request: UploadRequest): { upload: Upload | null; assetId: string | null } | null {
+  begin(
+    request: UploadRequest,
+  ): { upload: Upload | null; assetId: string | null } | { problem: LineageProblem } | null {
     const at = this.now();
     const { bindingId, name, bytes, sha256 } = request;
     if (sha256) {
@@ -102,11 +110,24 @@ export class UploadStore {
       "SELECT count(*) AS n FROM uploads WHERE state = 'pending'",
     )[0];
     if (Number(open?.n ?? 0) >= MAX_PENDING_UPLOADS) return null;
+    const { run } = request;
+    if (run) {
+      const { command = null, provider, model, project } = request;
+      const problem = this.lineage.record({
+        ...run,
+        command,
+        provider,
+        model,
+        project,
+        request: null,
+      });
+      if (problem) return { problem };
+    }
     const id = `up_${crypto.randomUUID().replace(/-/g, "")}`;
     this.sql.exec(
       `INSERT INTO uploads (id, binding_id, object_key, state, name, bytes, mime, sha256,
-         duration_s, source, command, provider, model, project, expires_at, due_at, created_at, updated_at)
-       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         duration_s, source, command, provider, model, project, run_id, expires_at, due_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       bindingId,
       `${request.folder}/${id}/${request.objectName}`,
@@ -120,6 +141,7 @@ export class UploadStore {
       v(request.provider),
       v(request.model),
       v(request.project),
+      run?.id ?? null,
       request.expiresAt,
       request.expiresAt + UPLOAD_GRACE_MS,
       at,

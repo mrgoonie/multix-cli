@@ -18,6 +18,7 @@ import type {
   StorageBinding,
   Upload,
 } from "./library-types.js";
+import type { LineageStore } from "./lineage-store.js";
 import { mimeOfName } from "./media-kind.js";
 import { accountFolder, parseOutputKey } from "./storage-binding.js";
 import type { UploadStore } from "./upload-store.js";
@@ -41,6 +42,7 @@ export interface ReconcilerDeps {
   captures: CaptureQueue;
   backfills: BackfillStore;
   uploads: UploadStore;
+  lineage: LineageStore;
   /** Null when the account has no storage configured; throws when its settings cannot be read. */
   storage(): Promise<ConnectedStorage | null>;
   /** Key prefix of a job under the current settings, for a job whose registration was lost. */
@@ -132,7 +134,11 @@ export class LibraryReconciler {
     prefix: string,
     objects: StoredObject[],
   ): void {
-    const { index, captures } = this.deps;
+    const { index, captures, lineage } = this.deps;
+    const names =
+      job.files.length > 0
+        ? job.files.map((file) => file.name)
+        : objects.map((object) => object.key.slice(prefix.length + 1));
     const reported = new Map(job.files.map((file) => [file.name, file]));
     const found = new Set<string>();
     index.sql.transaction(() => {
@@ -142,7 +148,7 @@ export class LibraryReconciler {
         if (name === "" || name.includes("/")) continue;
         found.add(name);
         captures.clearSkipped(job.jobId, name);
-        index.record({
+        const record = {
           ...outputRecord(binding.id, object, job.jobId, name, index.now()),
           ...matching(reported.get(name), object),
           command: job.command,
@@ -152,7 +158,12 @@ export class LibraryReconciler {
           traceId: job.traceId,
           costUsd: job.costUsd,
           costEstimated: job.costEstimated,
-        });
+        };
+        const { assetId, version } = index.record(
+          record,
+          lineage.rerunTarget(job.jobId, name, names),
+        );
+        lineage.outputIndexed(job.jobId, name, assetId, version);
       }
       for (const file of job.files) {
         if (found.has(file.name)) continue;

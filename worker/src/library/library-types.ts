@@ -8,6 +8,7 @@
  */
 
 import type { MediaKind } from "../../../src/media-library/media-input-kinds.js";
+import type { ReuseStats, RunInput, RunRegistration } from "./lineage-types.js";
 
 export { MEDIA_KINDS, type MediaKind } from "../../../src/media-library/media-input-kinds.js";
 export { MEDIA_REF_PREFIX } from "../../../src/media-library/media-reference.js";
@@ -66,6 +67,8 @@ export interface Provenance {
   costUsd?: number | null;
   /** The cost is a price calculation, not what the provider reported. */
   costEstimated?: boolean | null;
+  /** The recorded run that made it, when that is not a server job. */
+  runId?: string | null;
 }
 
 /** One stored object to index. */
@@ -119,6 +122,8 @@ export interface Asset {
   /** Set once the object was found gone from the bucket. */
   missingAt: number | null;
   jobId: string | null;
+  /** The run that made this version: its job, or a run of the CLI on somebody's machine. */
+  runId: string | null;
   command: string | null;
   provider: string | null;
   model: string | null;
@@ -175,9 +180,16 @@ export interface AssetChange {
   tags?: string[];
   addTags?: string[];
   removeTags?: string[];
+  /** Which version the file shows. */
+  version?: number;
 }
 
-export type EditProblem = "not_found" | "too_many_tags" | "alias_taken" | "alias_needs_project";
+export type EditProblem =
+  | "not_found"
+  | "version_not_found"
+  | "too_many_tags"
+  | "alias_taken"
+  | "alias_needs_project";
 
 export type ReferenceProblem = "not_found" | "ambiguous_reference";
 /** What a reference names, in the version it names. */
@@ -263,6 +275,8 @@ export interface JobRegistration extends Provenance {
   binding: StorageBinding;
   /** Object key prefix of the job's outputs, without a trailing slash. */
   keyPrefix: string;
+  /** What the job was asked for and read. */
+  run?: Omit<RunRegistration, "id" | "command" | "provider" | "model" | "project" | "traceId">;
 }
 
 export type FileState = "stored" | "too_large" | "failed" | "not_sent";
@@ -287,6 +301,8 @@ export interface JobCompletionReport {
   costUsd?: number | null;
   costEstimated?: boolean | null;
   files: ReportedFile[];
+  /** Ids the provider gave the run. */
+  receipts?: string[];
 }
 
 /** An output that is not in the bucket, so not in the library either. */
@@ -347,6 +363,8 @@ export interface UploadRequest extends Provenance {
   source: Exclude<AssetSource, "generated">;
   /** When the link to be handed out stops working (epoch ms). */
   expiresAt: number;
+  /** The local run it came from, with its inputs in order. */
+  run?: { id: string; inputs: RunInput[] } | null;
 }
 
 export interface Upload {
@@ -364,6 +382,7 @@ export interface Upload {
   provider: string | null;
   model: string | null;
   project: string | null;
+  runId: string | null;
   assetId: string | null;
   error: UploadError | null;
   expiresAt: number;
@@ -389,5 +408,6 @@ export interface LibraryStats {
   skipped: SkippedFile[];
   /** Uploads started and not finished yet. */
   pendingUploads: number;
+  reuse: ReuseStats;
   backfill: Backfill | null;
 }

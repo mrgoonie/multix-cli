@@ -38,6 +38,9 @@ export class AssetEditor {
     const { sql } = this.index;
     const asset = this.index.get(id);
     if (!asset) return "not_found";
+    if (wanted.version !== undefined && !this.index.getVersion(id, wanted.version)) {
+      return "version_not_found";
+    }
     const change =
       wanted.name === undefined
         ? { ...wanted }
@@ -99,7 +102,8 @@ export class AssetEditor {
         this.index.now(),
       );
     }
-    this.index.refreshSearch(id);
+    if (change.version !== undefined) this.index.setCurrent(id, change.version);
+    else this.index.refreshSearch(id);
     return null;
   }
 

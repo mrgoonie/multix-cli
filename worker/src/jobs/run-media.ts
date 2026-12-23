@@ -20,8 +20,8 @@ export interface RunMedia extends PinnedMedia {
   input: string;
 }
 
-const bare = (name: string): string => name.replace(/^-+/, "");
-const listed = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
+export const bare = (name: string): string => name.replace(/^-+/, "");
+export const listed = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
 
 /** The references of a request, with what their inputs take. */
 export function mediaUses(request: RunRequest): (MediaUse & { input: string })[] {

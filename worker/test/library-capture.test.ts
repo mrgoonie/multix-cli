@@ -298,6 +298,8 @@ describe("jobs and the library", () => {
     argv: ["gemini", "generate", "--model", "nano"],
     keyGroups: ["gemini"],
     inputs: [],
+    request: { command: "gemini generate", options: { model: "nano" } },
+    settings: {},
   };
 
   async function run(library: unknown, r2 = SETTINGS as typeof SETTINGS | null) {
@@ -326,7 +328,7 @@ describe("jobs and the library", () => {
 
   it("records where a job will store its files before it starts, without credentials", async () => {
     const registered: unknown[] = [];
-    const { specs } = await run({ registerJob: async (job: unknown) => registered.push(job) });
+    const { specs } = await run({ registerJob: async (job: unknown) => void registered.push(job) });
     expect(registered).toMatchObject([
       { jobId: JOB, keyPrefix: specs[0]?.upload?.keyPrefix, provider: "gemini", model: "nano" },
     ]);
@@ -342,7 +344,7 @@ describe("jobs and the library", () => {
     };
     expect((await run(broken)).payload.status).toBe("succeeded");
     let calls = 0;
-    const { payload } = await run({ registerJob: async () => calls++ }, null);
+    const { payload } = await run({ registerJob: async () => void calls++ }, null);
     expect(payload.note).toContain("Output storage is not configured");
     expect(calls).toBe(0);
   });

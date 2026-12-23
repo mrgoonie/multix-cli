@@ -11,6 +11,7 @@
 import { ValidationError } from "../../../src/core/errors.js";
 import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
 import type { Limits } from "../config.js";
+import type { OptionScalar } from "../library/lineage-types.js";
 import { assertPublicHttpsUrl } from "../url-guard.js";
 import type { RunPrice } from "../usage/run-cost.js";
 import type { CliOption } from "./cli-catalog-types.js";
@@ -61,6 +62,12 @@ export interface PreparedRun {
   costOptions?: Record<string, RunOptionValue>;
   /** Why the operator caps cannot bound this run (see assertSpendGuard); undefined when they do. */
   uncappedSpend?: string;
+  /** What the caller asked for, with library files pinned. */
+  request: RunRequest;
+  /** Every setting the command gets, server caps and declared defaults included, without input files. */
+  settings: Record<string, OptionScalar>;
+  /** The command picks a model that neither the request nor its catalog entry names. */
+  openModel?: boolean;
   /** Pre-flight price, checked against the account's budgets before the job starts. */
   price: RunPrice;
   /** Provider and model the request fixes (run-target.ts); recorded with the job. */
@@ -300,6 +307,9 @@ export function prepareRun(
     keyGroups,
     argv,
     inputs: resolved.files,
+    request: { ...request, command: path },
+    settings: settingsOf(policy, options, values, resolved.paths),
+    ...(options.has("model") && !target ? { openModel: true } : {}),
     price: runPrice({ ...request, command: path, keyGroups, uncappedSpend }),
     ...(request.media?.length ? { media: request.media } : {}),
     ...(mediaArgs.length > 0 ? { mediaArgs } : {}),
@@ -307,6 +317,31 @@ export function prepareRun(
     ...(uncappedSpend ? { uncappedSpend } : {}),
     ...(target ? { target } : {}),
   };
+}
+
+/** Values as the CLI gets them; file paths and what this server always sets are left out. */
+function settingsOf(
+  policy: CommandPolicy,
+  options: ReadonlyMap<string, CliOption>,
+  values: OptionValues,
+  files: ReadonlyMap<string, unknown>,
+): Record<string, OptionScalar> {
+  const settings: Record<string, OptionScalar> = {};
+  for (const [name, option] of [...options].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (name === OUTPUT_DIR_OPTION || files.has(name) || policy.forced?.[name] !== undefined) {
+      continue;
+    }
+    const value = values.get(name);
+    if (value === undefined) {
+      const { default: usual } = option;
+      if (usual === undefined || usual === false) continue;
+      settings[name] = usual === true || Array.isArray(usual) ? usual : String(usual);
+    } else if (value === true) settings[name] = true;
+    else if (name === OUTPUT_FILE_OPTION)
+      settings[name] = (value[0] ?? "").slice(OUTPUT_DIR.length + 1);
+    else settings[name] = value.length === 1 ? (value[0] as string) : value;
+  }
+  return settings;
 }
 
 interface PositionalFiles {

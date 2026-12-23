@@ -44,6 +44,7 @@ type Problem = EditProblem | FolderProblem | ProjectProblem | CollectionProblem 
 
 const PROBLEMS: Record<Problem, string> = {
   not_found: "File not found",
+  version_not_found: "This file has no such version",
   alias_taken: "Another file of this project has this alias: choose another one",
   alias_needs_project: "An alias needs a project: put the file in one first",
   too_many_tags: "This file would have too many tags: remove some first",
@@ -139,6 +140,7 @@ export class LibraryOrganiser {
     if (list.length > 1) {
       if (change.name !== undefined) bad("name can only be set for one file");
       if (change.alias) bad("alias can only be set for one file");
+      if (change.version !== undefined) bad("version can only be set for one file");
     }
     const known = list.filter((id) => ASSET_ID_RE.test(id));
     const [edited, storage] = await Promise.all([

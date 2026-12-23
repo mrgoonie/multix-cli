@@ -178,6 +178,30 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async folders() {
     return this.library().api.folders();
   }
+  async versions(...a: Parameters<LibraryCore["api"]["versions"]>) {
+    return this.library().api.versions(...a);
+  }
+  async lineage(...a: Parameters<LibraryCore["api"]["lineage"]>) {
+    return this.library().api.lineage(...a);
+  }
+  async uses(...a: Parameters<LibraryCore["api"]["uses"]>) {
+    return this.library().api.uses(...a);
+  }
+  async run(...a: Parameters<LibraryCore["api"]["run"]>) {
+    return this.library().api.run(...a);
+  }
+  async trace(...a: Parameters<LibraryCore["api"]["trace"]>) {
+    return this.library().api.trace(...a);
+  }
+  async recordRun(...a: Parameters<LibraryCore["api"]["recordRun"]>) {
+    return this.library().api.recordRun(...a);
+  }
+  async reusable(...a: Parameters<LibraryCore["api"]["reusable"]>) {
+    return this.library().api.reusable(...a);
+  }
+  async recordReuse(...a: Parameters<LibraryCore["api"]["recordReuse"]>) {
+    return this.library().api.recordReuse(...a);
+  }
   async stats() {
     return this.library().api.stats();
   }

@@ -224,6 +224,12 @@ export const LIBRARY_VI: LibraryMessages = {
     project_not_found: "Dự án này không còn nữa.",
     collection_not_found: "Bộ sưu tập này không còn nữa.",
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
+    version_not_found: "File này không có phiên bản đó.",
+    run_not_found: "Lần chạy này không có trong thư viện của bạn.",
+    lineage_cycle: "Làm vậy thì file sẽ là nguồn của chính nó.",
+    lineage_conflict: "Lần chạy này đã được ghi lại với các file đầu vào khác.",
+    rerun_blocked: "Còn thiếu thứ mà lần chạy này cần. Hãy điền các mục được đánh dấu bên dưới.",
+    idempotency_conflict: "Yêu cầu này đã dùng cho một lần chạy khác. Hãy bắt đầu lại.",
     insufficient_scope: "API key này không được đọc thư viện của bạn.",
     ambiguous_reference:
       "Hai dự án của bạn có cách viết giống nhau nên bí danh này có thể là nhiều file. Hãy chọn trực tiếp file.",

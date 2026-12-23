@@ -653,7 +653,10 @@ export class WorkflowManager {
       if (!ready) return this.reload(run);
       current = ready;
       started = true;
-      const payload = await runner.run(prepared, 0, lease.jobId, { traceId: run.id });
+      const payload = await runner.run(prepared, 0, lease.jobId, {
+        traceId: run.id,
+        step: current.steps[current.step]?.id,
+      });
       const state = current.steps[current.step] as StepState;
       state.jobId = payload.job_id as string;
       state.status = payload.status as StepStatus;

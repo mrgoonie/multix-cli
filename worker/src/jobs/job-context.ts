@@ -18,6 +18,7 @@ import type { UsageSource } from "../usage/usage-types.js";
 import { durableJobQuota } from "./account-job-quota.js";
 import type { JobToolsContext } from "./job-runner.js";
 import { JobStore, durableJobBackend } from "./job-store.js";
+import { serverDiscovery } from "./server-discovery.js";
 
 /** Who is starting jobs, as the usage ledger records it. */
 export interface JobCaller {
@@ -62,6 +63,7 @@ export function jobsContextFor(
       storage: () => accountStorage(app, userId),
       mayRead: caller?.scopes?.includes("library:read") ?? true,
     }),
+    discovery: serverDiscovery(env, app.fetch as typeof fetch),
     source: caller?.source,
     clientId: caller?.clientId,
   };
