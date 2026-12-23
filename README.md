@@ -72,14 +72,14 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | [OpenAI](https://multix.zuey.me/commands/openai/) | Image and image edits, TTS, STT, optional Codex image driver | `OPENAI_API_KEY` |
 | [Gemini](https://multix.zuey.me/commands/gemini/) | Analyze, transcribe, extract, image, Omni Flash video generation and editing, Flash TTS, Lyria music | `GEMINI_API_KEY` |
 | [MiniMax](https://multix.zuey.me/commands/minimax/) | Image, video, speech, music | `MINIMAX_API_KEY` |
-| [OpenRouter](https://multix.zuey.me/commands/openrouter/) | Image, image-to-video, TTS, STT | `OPENROUTER_API_KEY` |
+| [OpenRouter](https://multix.zuey.me/commands/openrouter/) | Image, video from frames or reference images, TTS, STT | `OPENROUTER_API_KEY` |
 | [Leonardo.Ai](https://multix.zuey.me/commands/leonardo/) | Image, video, upscale | `LEONARDO_API_KEY` |
 | [BytePlus](https://multix.zuey.me/commands/byteplus/) | Seedream image, Seedance video, Hyper3D and Hitem3d 3D | `BYTEPLUS_API_KEY` |
 | [Cloudflare](https://multix.zuey.me/commands/cloudflare/) | Workers AI image and speech, AI Gateway-routed Replicate video | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
 | [ElevenLabs](https://multix.zuey.me/commands/elevenlabs/) | TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment | `ELEVENLABS_API_KEY` |
 | [Fish Audio](https://multix.zuey.me/commands/fish/) | Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design and cloning | `FISH_API_KEY` |
 | [VieNeu](https://multix.zuey.me/commands/vieneu/) | Vietnamese TTS on the hosted Cloud API v4: sync, pcm/ulaw streaming, resumable async jobs, v4 voices; or your own v3 Turbo server with `--mode local` | `VIENEU_API_KEY` (not for `--mode local`) |
-| [fal.ai](https://multix.zuey.me/commands/fal/) | Any fal model, plus image, video, TTS and 3D shortcuts | `FAL_KEY` |
+| [fal.ai](https://multix.zuey.me/commands/fal/) | Any fal model, plus image, video, TTS and 3D shortcuts | `FAL_KEY` or `FALAI_KEY` |
 | [Atlas Cloud](https://multix.zuey.me/commands/atlascloud/) | Any model: image, image edit, video, audio, 3D, with resumable predictions | `ATLASCLOUD_API_KEY` |
 | [Replicate](https://multix.zuey.me/commands/replicate/) | Any Replicate model, plus image and video, with prediction status and cancel | `REPLICATE_API_TOKEN` |
 | [Runway](https://multix.zuey.me/commands/runway/) | Gen-4.5 and Gen-4 Turbo video, Gen-4 images, resumable tasks | `RUNWAYML_API_SECRET` |

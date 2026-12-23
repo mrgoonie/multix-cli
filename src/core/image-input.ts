@@ -9,6 +9,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { sniffImageKind } from "./image-header.js";
 import type { Logger } from "./logger.js";
 
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
@@ -47,6 +48,8 @@ export interface ResolveOptions {
   softLimitBytes?: number;
   /** Hard error threshold in bytes. Default 25MB. */
   hardLimitBytes?: number;
+  /** Accept downloaded images without a recognizable extension by checking their headers. */
+  sniffImageType?: boolean;
 }
 
 export function isHttpUrl(input: string): boolean {
@@ -60,19 +63,34 @@ async function readAsDataUrl(
   opts: ResolveOptions = {},
 ): Promise<{ dataUrl: string; mime: string; bytes: number }> {
   const ext = path.extname(filePath).toLowerCase();
-  const mime = mimeTable[ext];
-  if (!mime) {
-    throw new Error(
+  let mime = mimeTable[ext];
+  const sniff = opts.sniffImageType && kindLabel === "image";
+  const unsupported = () =>
+    new Error(
       `Unsupported ${kindLabel} extension '${ext}'. Allowed: ${Object.keys(mimeTable).join(", ")}`,
     );
-  }
+  if (!mime && !sniff) throw unsupported();
   const hard = opts.hardLimitBytes ?? DEFAULT_HARD_LIMIT_BYTES;
   const soft = opts.softLimitBytes ?? DEFAULT_SOFT_LIMIT_BYTES;
+  const checkSize = (size: number) => {
+    if (size > hard) {
+      throw new Error(
+        `${kindLabel} file ${filePath} is ${(size / 1024 / 1024).toFixed(1)}MB — exceeds ${(hard / 1024 / 1024).toFixed(0)}MB limit. Upload to a URL instead.`,
+      );
+    }
+  };
+  if (sniff) {
+    const stat = await fs.stat(filePath);
+    if (!stat.isFile() || !stat.size) throw new Error("Expected a non-empty image file.");
+    checkSize(stat.size);
+  }
   const buf = await fs.readFile(filePath);
-  if (buf.byteLength > hard) {
-    throw new Error(
-      `${kindLabel} file ${filePath} is ${(buf.byteLength / 1024 / 1024).toFixed(1)}MB — exceeds ${(hard / 1024 / 1024).toFixed(0)}MB limit. Upload to a URL instead.`,
-    );
+  checkSize(buf.byteLength);
+  if (!mime) {
+    const kind =
+      sniffImageKind(buf) ?? (buf.toString("ascii", 0, 4) === "GIF8" ? "gif" : undefined);
+    if (!kind) throw unsupported();
+    mime = `image/${kind}`;
   }
   if (buf.byteLength > soft) {
     opts.logger?.warn(

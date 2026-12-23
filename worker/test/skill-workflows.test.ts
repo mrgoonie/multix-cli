@@ -617,6 +617,35 @@ describe("workflow runs", () => {
     expect(b2.started).toEqual([]);
   });
 
+  it("prices the server duration for an OpenRouter reference step at the exact cap", async () => {
+    const { registries, backend, jobs, manager } = setup();
+    Object.assign(jobs.keys, { OPENROUTER_API_KEY: "openrouter-test-value" });
+    await publishWorkflow(registries, {
+      version: 1,
+      inputs: { image: { type: "url", required: true } },
+      steps: [
+        {
+          id: "clip",
+          command: "openrouter image-to-video",
+          options: { model: "meta/muse-video-2", prompt: "waves", resolution: "720p" },
+          inputs: { "ref-image": "{{inputs.image}}" },
+        },
+      ],
+    });
+    const inputs = { image: "https://media.example.com/wave.jpg" };
+    await authorize(manager(), URI, { max_cost_usd: 0.39 });
+    const over = await manager().start(URI, inputs);
+    expect(over.error).toMatch(/exceeds/);
+    expect(over.status).toBe("failed");
+    expect(backend.started).toHaveLength(0);
+
+    await authorize(manager(), URI, { max_cost_usd: 0.4 });
+    const run = await manager().start(URI, inputs);
+    expect(run.steps[0]).toMatchObject({ status: "running", estimate_usd: 0.4 });
+    expect(backend.started).toHaveLength(1);
+    expect([...backend.specs.values()][0]?.argv).toContain("--duration=5");
+  });
+
   it("prices a fal run step from its positional model id under max_cost_usd", async () => {
     const kling = {
       version: 1,

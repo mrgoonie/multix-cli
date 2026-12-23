@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ValidationError } from "../../src/core/errors.js";
 import { limitsFrom } from "../src/config.js";
+import { catalogPayload } from "../src/jobs/catalog-view.js";
 import { jobEnv } from "../src/jobs/job-runner.js";
 import { type RunRequest, prepareRun } from "../src/jobs/run-argv-builder.js";
 import { safeFileName } from "../src/jobs/run-input-files.js";
@@ -77,6 +78,96 @@ describe("prepareRun: argv", () => {
     const parsed = await parseWithCli(prepared.argv, "gemini analyze");
     expect(parsed.opts.files).toEqual(["in/0-My_Clip.mp4", "in/1-b.png"]);
   }, 120_000);
+
+  it("maps hosted OpenRouter video references to ordered sandbox files and preserves explicit silence", async () => {
+    const command = "openrouter image-to-video";
+    const view = catalogPayload({}, "openrouter") as {
+      commands: { command: string; options: unknown[] }[];
+    };
+    expect(view.commands.find((c) => c.command === command)?.options).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "ref-image",
+          multiple: true,
+          input: "file",
+          required: false,
+        }),
+        expect.objectContaining({ name: "image-url", https_url: true, required: false }),
+      ]),
+    );
+    const urls = ["https://cdn.example.com/a/download?sig=secret", "https://cdn.example.com/b.png"];
+    const prepared = run({
+      command,
+      options: { prompt: "waves", "no-generate-audio": true, resolution: "720p", duration: 8 },
+      inputs: { "ref-image": urls },
+    });
+    expect(prepared.inputs).toEqual([
+      { url: urls[0], path: "in/0-download" },
+      { url: urls[1], path: "in/1-b.png" },
+    ]);
+    expect(prepared.argv.join(" ")).not.toContain("secret");
+    const parsed = await parseWithCli(prepared.argv, command);
+    expect(parsed.opts).toMatchObject({
+      refImage: ["in/0-download", "in/1-b.png"],
+      generateAudio: false,
+      resolution: "720p",
+      duration: "8",
+    });
+    expect(parsed.opts.imageUrl).toBeUndefined();
+    expect(prepared.uncappedSpend).toBeUndefined();
+  }, 120_000);
+
+  it("preserves OpenRouter frame URLs and only emits enabled named flags", async () => {
+    const command = "openrouter image-to-video";
+    const first = "https://cdn.example.com/a.jpg";
+    const last = "https://cdn.example.com/b.jpg";
+    for (const enabled of [true, false]) {
+      const prepared = run({
+        command,
+        options: {
+          prompt: "waves",
+          "image-url": first,
+          "last-frame-url": last,
+          "generate-audio": enabled,
+        },
+      });
+      const { opts } = await parseWithCli(prepared.argv, command);
+      expect(opts).toMatchObject({ imageUrl: first, lastFrameUrl: last, refImage: [] });
+      expect(opts.generateAudio).toBe(enabled ? true : undefined);
+    }
+  }, 120_000);
+
+  it("rejects unsafe, mixed and over-cap OpenRouter references before dispatch", () => {
+    const command = "openrouter image-to-video";
+    const options = { prompt: "waves" };
+    const url = "https://cdn.example.com/wave.jpg";
+    const inputs = { "ref-image": url };
+    for (const bad of [
+      "/etc/passwd",
+      "data:image/png;base64,AA==",
+      "http://cdn.example.com/a.png",
+      "https://127.0.0.1/a.jpg",
+    ]) {
+      rejects({ command, options, inputs: { "ref-image": [url, bad] } }, /inputs.ref-image/);
+    }
+    rejects({ command, options: { ...options, "ref-image": "/etc/passwd" } }, /inputs.ref-image/);
+    rejects({ command, options }, /--image-url or at least one --ref-image/);
+    rejects({ command, options: { ...options, "last-frame-url": url } }, /requires --image-url/);
+    rejects({ command, options: { ...options, "image-url": url }, inputs }, /without --image-url/);
+    rejects(
+      {
+        command,
+        options: { ...options, "generate-audio": true, "no-generate-audio": true },
+        inputs,
+      },
+      /Choose either/,
+    );
+    rejects(
+      { command, options: { ...options, duration: limits.maxVideoSeconds + 1 }, inputs },
+      /--duration/,
+    );
+    rejects({ command, options: { ...options, resolution: "4k" }, inputs }, /--resolution/);
+  });
 
   it("downloads the openrouter transcribe input and keeps its extension for the audio format", async () => {
     const prepared = run({

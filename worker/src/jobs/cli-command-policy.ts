@@ -17,6 +17,7 @@
  */
 
 import { BYTEPLUS_3D_MODELS } from "../../../src/providers/byteplus/models.js";
+import { FAL_ROUTING } from "../../../src/providers/fal/models.js";
 import { FAL_3D_PRESETS } from "../../../src/providers/fal/three-d-models.js";
 import { WAVESPEED_3D_MODELS } from "../../../src/providers/wavespeed/models.js";
 import type { ProviderSecretName } from "../provider-secret-names.js";
@@ -284,6 +285,7 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "openrouter generate": { caps: IMAGE_COUNT, priceOptions: ["image-size"] },
   "openrouter image-to-image": { fileOptions: { ref: "file" } },
   "openrouter image-to-video": {
+    fileOptions: { "ref-image": "file" },
     urlOptions: ["image-url", "last-frame-url"],
     caps: MODEL_VIDEO_CAPS,
   },
@@ -646,7 +648,7 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
   byteplus: ["BYTEPLUS_API_KEY", "ARK_API_KEY"],
   cloudflare: ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_AI_GATEWAY_ID"],
   elevenlabs: ["ELEVENLABS_API_KEY"],
-  fal: ["FAL_KEY"],
+  fal: FAL_ROUTING.keyEnvs,
   wavespeed: ["WAVESPEED_API_KEY"],
   atlas: ["ATLASCLOUD_API_KEY"],
   fish: ["FISH_API_KEY"],
@@ -668,7 +670,7 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
     "ATLASCLOUD_API_KEY",
     "FISH_API_KEY",
     "OPENROUTER_API_KEY",
-    "FAL_KEY",
+    ...FAL_ROUTING.keyEnvs,
   ],
 };
 
@@ -678,6 +680,7 @@ export const GROUP_REQUIRED_KEYS: Readonly<
 > = {
   // Any one of a row satisfies it.
   byteplus: [["BYTEPLUS_API_KEY", "ARK_API_KEY"]],
+  fal: [FAL_ROUTING.keyEnvs],
   replicate: [["REPLICATE_API_TOKEN", "REPLICATE_API_KEY"]],
   cloudflare: [["CLOUDFLARE_ACCOUNT_ID"], ["CLOUDFLARE_API_TOKEN"]],
   // Legacy commands need TOPVIEW_API_KEY and TOPVIEW_UID; platform commands need the platform key.
@@ -691,7 +694,7 @@ export const GROUP_REQUIRED_KEYS: Readonly<
       "ATLASCLOUD_API_KEY",
       "FISH_API_KEY",
       "OPENROUTER_API_KEY",
-      "FAL_KEY",
+      ...FAL_ROUTING.keyEnvs,
     ],
   ],
 };

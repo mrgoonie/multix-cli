@@ -85,7 +85,7 @@ not filtered. On Windows the check ignores case, as the OS does.
 | `ELEVENLABS_API_KEY` | ElevenLabs |
 | `FISH_API_KEY` | Fish Audio (native API) |
 | `VIENEU_API_KEY` | VieNeu Cloud API v4 (`VIENEU_CLOUD_BASE_URL` overrides the API root) |
-| `FAL_KEY` | fal.ai |
+| `FAL_KEY`, `FALAI_KEY` | fal.ai uses the first non-blank value, starting with `FAL_KEY`. |
 | `ATLASCLOUD_API_KEY` | Atlas Cloud |
 | `REPLICATE_API_TOKEN` or `REPLICATE_API_KEY` | Replicate (direct API) |
 | `RUNWAYML_API_SECRET` | Runway |
@@ -159,7 +159,7 @@ file that sets a variable wins:
 Project folders are read first, then the same files under your home directory.
 Only credential names are taken from these files: names ending in `_API_KEY`
 (optionally numbered, such as `GEMINI_API_KEY_2`), `_API_TOKEN`, `_ACCOUNT_ID`
-or `_GATEWAY_ID`, plus `FAL_KEY` and `ARK_API_KEY`. Endpoint, proxy and runtime
+or `_GATEWAY_ID`, plus `FAL_KEY`, `FALAI_KEY` and `ARK_API_KEY`. Endpoint, proxy and runtime
 settings such as `*_BASE_URL` are ignored. Files under the current directory
 are also limited to the names `multix` reads (see
 [What a project `.env` may set](#what-a-project-env-may-set)); other names in
