@@ -28,7 +28,11 @@ export function registerSumeVideoCommand(parent: Command): void {
     .option("--aspect-ratio <ratio>", "Aspect ratio the model lists, e.g. 16:9")
     .option("--generate-audio", "Make a soundtrack (models with audio)")
     .option("--no-generate-audio", "Make no soundtrack (models with audio)")
-    .option("--param <key=value>", "Another request field the model lists (repeatable)", collect)
+    .option(
+      "--param <key=value>",
+      "Model field (repeatable). For topaz-video use upscale.factor, upscale.fps or upscale.model",
+      collect,
+    )
     .option("--idempotency-key <key>", "Reuse a key to get back a job an interrupted run created")
     .option("--wait", "Wait for the job to finish, then download the video");
   addOutputOptions(cmd, 900_000).action(

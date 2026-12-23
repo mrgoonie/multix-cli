@@ -24,6 +24,7 @@ import { ValidationError } from "../../core/errors.js";
 import { isGenerateTask } from "../generate/generate-adapters.js";
 import { type ProviderModels, generateProviderModels } from "../generate/generate-models.js";
 import { atlas3dCatalog } from "./atlas-3d-prices.js";
+import { discoveredCatalogs } from "./discovery-cache.js";
 import { discoverGeminiCatalog, geminiDiscoveryTasks } from "./gemini-model-discovery.js";
 import { META_DISCOVERY_TASKS, discoverMetaCatalog } from "./meta-model-discovery.js";
 import { discoverCatalog } from "./model-discovery-cache.js";
@@ -208,7 +209,7 @@ async function liveModels(
 }> {
   const providers = DISCOVERY_PROVIDERS.filter((p) => !opts.provider || p === opts.provider);
   const refresh = opts.refresh ?? false;
-  const catalogs = await Promise.all([
+  const reads = await Promise.all([
     ...providers.map((p) => discoverCatalog(p, task, { refresh })),
     // Gemini lists models per key (GEMINI_API_KEY); only documented media families count.
     ...((!opts.provider || opts.provider === "gemini") && geminiDiscoveryTasks().includes(task)
@@ -222,7 +223,10 @@ async function liveModels(
     ...(task === "3d" && (!opts.provider || opts.provider === "atlas")
       ? [atlas3dCatalog({ refresh })]
       : []),
+    // Atlas Cloud, WaveSpeedAI, and the fal categories the reader above does not map.
+    discoveredCatalogs(task, { refresh, ...(opts.provider ? { provider: opts.provider } : {}) }),
   ]);
+  const catalogs = reads.flat();
   const merged = mergeModelViews(task, catalogs, opts.provider).map((m) =>
     m.command ? { ...m, ready: groupReady(m.provider), ...keyFields(m.provider) } : m,
   );

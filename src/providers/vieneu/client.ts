@@ -6,7 +6,7 @@
  */
 
 import { resolveProviderBaseUrl, resolveRoutedKey } from "../../core/env-loader.js";
-import { ConfigError } from "../../core/errors.js";
+import { requireKey } from "../../core/required-key.js";
 import { checkBaseUrl } from "../../core/url-safety.js";
 import type { VieneuClientOptions } from "./cloud-client.js";
 import type { VieneuLocalClientOptions } from "./local-client.js";
@@ -21,12 +21,11 @@ export function vieneuBaseUrl(): string {
 
 /** Options for a route that needs the key; throws ConfigError before anything is sent. */
 export function requireVieneuClient(): VieneuClientOptions {
-  const apiKey = resolveRoutedKey(VIENEU_ROUTING);
-  if (!apiKey) {
-    throw new ConfigError(
-      `${VIENEU_API_KEY_ENV} is not set. Create a key (Developer page of the VieNeu web app): ${VIENEU_API_KEY_LINK}`,
-    );
-  }
+  const apiKey = requireKey(
+    VIENEU_API_KEY_ENV,
+    resolveRoutedKey(VIENEU_ROUTING),
+    `${VIENEU_API_KEY_ENV} is not set. Create a key (Developer page of the VieNeu web app): ${VIENEU_API_KEY_LINK}`,
+  );
   return { apiKey, baseUrl: vieneuBaseUrl() };
 }
 
