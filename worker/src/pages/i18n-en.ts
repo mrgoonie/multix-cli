@@ -245,6 +245,8 @@ export const EN = {
         "image-to-video": "Image to video",
         "video-edit": "Video editing and dubbing",
         "avatar-video": "Avatar video",
+        lipsync: "Lip-sync",
+        upscale: "Upscaling",
         speech: "Speech (TTS)",
         transcription: "Transcription (STT)",
         music: "Music",
