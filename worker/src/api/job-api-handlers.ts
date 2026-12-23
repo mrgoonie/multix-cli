@@ -123,7 +123,7 @@ export async function getModelCatalog(
   return json(200, await modelCatalogPayloadAsync(keys, defined as typeof query, sources));
 }
 
-function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {
+export function requireJobs(jobs: JobToolsContext | undefined): JobToolsContext {
   if (!jobs) throw new ApiError(503, "unavailable", "Jobs are not available on this server");
   return jobs;
 }
@@ -213,7 +213,7 @@ function runRequest(body: Record<string, unknown>): {
 }
 
 /** 202 while the job runs, 200 once it reached a final state. */
-function jobResponse(payload: Record<string, unknown>): Response {
+export function jobResponse(payload: Record<string, unknown>): Response {
   const done = isTerminal(payload.status as JobStatus);
   const body = { ...payload };
   // The MCP payload points to the next tool; the REST client polls the job URL instead.

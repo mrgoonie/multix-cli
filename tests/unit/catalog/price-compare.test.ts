@@ -182,7 +182,7 @@ describe("price math", () => {
     expect(row).toMatchObject({
       status: "priced",
       basis: "estimated",
-      total_usd: 3.00456,
+      total_usd: 2.816775,
       units: { output_video_seconds: 10 },
     });
   });
@@ -372,7 +372,7 @@ describe("compare: only list prices the source confirms are ranked", () => {
   it("prices an estimate but does not rank it against a list price", () => {
     const rows = compareOfferings(offerings, { ...SEEDANCE_720P, aspect_ratio: "16:9" }).rows;
     const atlas = rowOf(rows, ATLAS_SEEDANCE);
-    expect(atlas).toMatchObject({ status: "priced", basis: "estimated", total_usd: 1.50228 });
+    expect(atlas).toMatchObject({ status: "priced", basis: "estimated", total_usd: 1.408388 });
     expect(atlas.price_rank).toBeUndefined();
     expect(atlas.reasons).toContain(
       "the provider shows this price as an estimate and bills the final amount from the usage it measures",

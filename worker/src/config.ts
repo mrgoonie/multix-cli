@@ -10,6 +10,7 @@
  */
 
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { fallbackEnabled } from "../../src/routing/route-gate.js";
 import type { AccountEventsNamespace } from "./events/account-events.js";
 import {
   type JobCaps,
@@ -62,6 +63,11 @@ export interface ServerSettings {
    * max_cost_usd its price estimate proves, `deny` refuses it, `allow` runs it.
    */
   MULTIX_MCP_UNCAPPED_SPEND?: string;
+  /**
+   * "true" lets multix_route_run try the next approved provider after a
+   * refusal that proves nothing was bought. Any other value keeps it off.
+   */
+  MULTIX_ROUTE_FALLBACK?: string;
 }
 
 export {
@@ -179,6 +185,7 @@ export function serverSettings(env: ServerSettings): ServerSettings {
     MULTIX_MCP_ALLOWED_VIDEO_MODELS: env.MULTIX_MCP_ALLOWED_VIDEO_MODELS,
     MULTIX_MCP_ALLOWED_ORIGINS: env.MULTIX_MCP_ALLOWED_ORIGINS,
     MULTIX_MCP_UNCAPPED_SPEND: env.MULTIX_MCP_UNCAPPED_SPEND,
+    MULTIX_ROUTE_FALLBACK: env.MULTIX_ROUTE_FALLBACK,
   };
 }
 
@@ -229,6 +236,8 @@ export interface Limits {
   allowedVideoModels: string[];
   /** What a run the caps cannot bound needs (see MULTIX_MCP_UNCAPPED_SPEND). */
   uncappedSpend: UncappedSpendMode;
+  /** The operator allows opted-in routed runs to fall back (MULTIX_ROUTE_FALLBACK). */
+  routeFallback: boolean;
 }
 
 export type UncappedSpendMode = "budget" | "deny" | "allow";
@@ -260,6 +269,7 @@ export function limitsFrom(env: Env): Limits {
     allowedImageModels: csv(env.MULTIX_MCP_ALLOWED_IMAGE_MODELS),
     allowedVideoModels: csv(env.MULTIX_MCP_ALLOWED_VIDEO_MODELS),
     uncappedSpend: uncappedSpendMode(env.MULTIX_MCP_UNCAPPED_SPEND),
+    routeFallback: fallbackEnabled(env.MULTIX_ROUTE_FALLBACK),
   };
 }
 

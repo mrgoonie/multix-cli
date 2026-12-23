@@ -422,6 +422,14 @@ nhiêu phần trọng số có bằng chứng, và mỗi yếu tố hiển thị
 Offering chỉ có báo giá có giá nhưng không được xếp hạng thì không có yếu tố giá;
 nó hiển thị `quote not ranked` kèm giá và lý do (`unranked_quote` trong JSON).
 
+## Route cho một request
+
+`multix catalog route <task> --model <model portable>` so sánh các provider phục
+vụ được cùng model với đúng cùng thiết lập, kèm giá, lượt chạy của chính bạn trên
+từng route và lý do của mỗi trường hợp bị loại. Lệnh này không gửi gì.
+[Định tuyến provider](/vi/guides/provider-routing/) giải thích kế hoạch, các chính
+sách của `multix generate --route` và quy tắc fallback.
+
 ## Truy cập từ xa
 
 Tool `multix_model_catalog` của [MCP server từ xa](/vi/guides/mcp-server/) và

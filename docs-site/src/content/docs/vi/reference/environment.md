@@ -47,6 +47,11 @@ cũng bị từ chối. `MULTIX_LIBRARY_SYNC_FILE` cũng vậy: đó là file gh
 `multix library sync` gửi file tới (mặc định `~/.multix/library-sync.json`; không
 chứa key).
 
+`MULTIX_ROUTE_PROVIDERS` (giá trị mặc định của `--route-providers`, như
+`fal,atlas`) và `MULTIX_ROUTE_FALLBACK` (`true` cho phép `--route-fallback`) thuộc
+về [định tuyến provider](/vi/guides/provider-routing/). Chúng quyết định provider
+nào được tính phí bạn, nên `.env` của project không đặt được hai biến này.
+
 `MULTIX_OPERATION_ID` cũng bị từ chối. Biến này đặt tên cho thao tác logic mà
 [biên nhận chi phí](/vi/reference/for-ai-agents/#biên-nhận-chi-phí) của lần chạy
 thuộc về, để nhiều lần chạy (submit, poll trạng thái, tải file, webhook gửi lại)

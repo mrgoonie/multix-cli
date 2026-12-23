@@ -17116,6 +17116,56 @@
               "negatable": false
             },
             {
+              "long": "--route",
+              "flags": "--route <policy>",
+              "description": "Pick the provider of a portable --model (seedance-2.5|kling-v4.5-preview|kling-v3-pro|kling-v3-standard|kling-v3-4k|tripo-h3.1) among --route-providers: priority|price|latency|reliability. An explicit provider or preset always wins",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-providers",
+              "flags": "--route-providers <list>",
+              "description": "Providers a routed run may use, in order of preference, e.g. fal,atlas (default: MULTIX_ROUTE_PROVIDERS)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-region",
+              "flags": "--route-region <region>",
+              "description": "Use only routes that state this processing region",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-fallback",
+              "flags": "--route-fallback",
+              "description": "Try the next approved provider when one provably refused the request (needs --max-cost and MULTIX_ROUTE_FALLBACK=true)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-attempts",
+              "flags": "--route-attempts <n>",
+              "description": "Most providers to try with --route-fallback, 1 to 3 (default: 2)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
               "long": "--verbose",
               "flags": "-v, --verbose",
               "description": "Verbose logging",
@@ -21097,6 +21147,141 @@
               "description": "Read the feed again instead of using today's copy on disk",
               "required": false,
               "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog route",
+          "description": "Compare the providers that can serve one exact request of a portable model, with price, your own runs and the reason for each exclusion; sends nothing",
+          "positionals": [
+            {
+              "name": "task",
+              "description": "Task: video|3d",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "--model <id>",
+              "description": "Portable model: seedance-2.5, kling-v4.5-preview, kling-v3-pro, kling-v3-standard, kling-v3-4k, tripo-h3.1",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route",
+              "flags": "--route <policy>",
+              "description": "Order by: priority, price, latency, reliability",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "price"
+            },
+            {
+              "long": "--route-providers",
+              "flags": "--route-providers <list>",
+              "description": "Providers you accept, in order (default: MULTIX_ROUTE_PROVIDERS)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-region",
+              "flags": "--route-region <region>",
+              "description": "Only routes that state this processing region",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--image",
+              "flags": "--image <path|url>",
+              "description": "First frame, or the subject of a 3D model",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--duration",
+              "flags": "--duration <s>",
+              "description": "Video length in seconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <res>",
+              "description": "Resolution, e.g. 1080p",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--aspect-ratio",
+              "flags": "--aspect-ratio <ratio>",
+              "description": "Aspect ratio, e.g. 16:9",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--generate-audio",
+              "flags": "--generate-audio",
+              "description": "With sound",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-generate-audio",
+              "flags": "--no-generate-audio",
+              "description": "Without sound",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--budget",
+              "flags": "--budget <usd>",
+              "description": "Show which routes fit this cap",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost-policy",
+              "flags": "--cost-policy <policy>",
+              "description": "With a cap or --route price: strict or estimate",
+              "required": false,
+              "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false

@@ -123,6 +123,7 @@ multix elevenlabs tts --text "Hi" --estimate  # price range, units, rate and sou
 multix elevenlabs tts --text "Hi" --max-cost 0.01  # refuse before sending unless the cost fits
 multix history stats --by model               # runs, success rate, p50/p90 time, cost, credits, tokens
 multix catalog compare -t video --resolution 720p --duration 10 --audio on --aspect-ratio 16:9  # rank prices for one exact request
+multix catalog route video --model kling-v3-pro --duration 5  # providers that serve the same model and settings, and why others cannot
 multix rerun last                             # repeat a recorded run
 ```
 
@@ -130,6 +131,7 @@ multix rerun last                             # repeat a recorded run
 - **Exit codes with `--json`:** `2` usage or input (including a refused `--max-cost`), `3` key or setup, `4` temporary (retry), `5` rejected (quota, safety, model), `6` timed out (the job may still run), `129`/`130`/`143` cancelled, `1` unknown.
 - **Run history** in `~/.multix/history.jsonl`, without keys or signed URLs (`MULTIX_HISTORY=0` turns it off).
 - **Model presets:** `multix presets set fast --model image=fal:fal-ai/flux/schnell --default` saves preferred models per task; a command run without `--model` then uses them (`MULTIX_PRESET=<name|none>` picks another or none for one run), and an explicit `--model` always wins. The MCP server and REST API keep presets per account (`multix_presets`, `/api/v1/model-presets`). [Model presets](https://multix.zuey.me/guides/model-presets/).
+- **Provider routing:** `multix generate video "waves" --model kling-v3-pro --route price --route-providers fal,atlas` lets your policy pick among the providers you approve; it never changes the model, tier or settings. Trying a second provider is off by default and happens only after a refusal that proves nothing was bought. [Provider routing](https://multix.zuey.me/guides/provider-routing/).
 - **Verified models only:** `multix models --model` inspects models checked against the provider's own schema; generic runners (`fal run`, `replicate run`, OpenRouter, Atlas) pass other model ids through, marked unverified.
 
 Details: [For AI agents](https://multix.zuey.me/reference/for-ai-agents/) and [Catalogue](https://multix.zuey.me/commands/catalog/).
@@ -142,7 +144,7 @@ Details: [For AI agents](https://multix.zuey.me/reference/for-ai-agents/) and [C
 claude mcp add --transport http multix https://multix.zuey.me/mcp
 ```
 
-- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, `multix_library`, `multix_library_manage`, `multix_library_organize`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
+- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_route`, `multix_run`, `multix_route_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, `multix_library`, `multix_library_manage`, `multix_library_organize`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
 - **REST API** at `/api/v1`, authenticated with an account API key (`mxk_…`) from `/dashboard`, with signed [Standard Webhooks](https://www.standardwebhooks.com) for job events. [REST API guide](https://multix.zuey.me/guides/rest-api/), reference at [`/api/docs`](https://multix.zuey.me/api/docs).
 - **Usage and budgets:** every remote job is recorded per account with its cost (unknown stays unknown, never zero); budgets warn or block new jobs, and `multix history sync` adds CLI runs when you ask. Dashboard, `multix_usage` and `/api/v1/usage`. [Usage guide](https://multix.zuey.me/guides/usage-and-budgets/).
 - **Media library:** the files of every remote job in one library per account, with folders, projects, collections that can fill themselves, tags, ratings and reviews, over your own bucket, with full-screen previews of pictures, video, audio, 3D, PDF and text (Dashboard, `multix library list|download`, `multix_library`, `/api/v1/library`); commands take a library file by reference (`--ref multix://media/<id>` or `@project/alias`); `multix library upload` adds local files and `multix library sync on` (off by default) sends the files of later CLI runs. [Media library guide](https://multix.zuey.me/guides/media-library/).

@@ -6,6 +6,7 @@
 
 import { escapeHtml } from "../http-responses.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
+import { ROUTES_EN } from "./i18n-routes.js";
 import { RUN_EN } from "./i18n-run-en.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
@@ -427,6 +428,7 @@ export const EN = {
       `The GitHub account ${login} is not on this server's access list.`,
   },
   usage: USAGE_EN,
+  routes: ROUTES_EN,
   library: LIBRARY_EN,
   run: RUN_EN,
   notices: {

@@ -143,7 +143,7 @@ describe("multix catalog (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     const line = text.stdout.split("\n").find((l) => l.includes("atlas:bytedance/seedance-2.5"));
     if (atlas.status === "priced") {
       expect(line).toMatch(
-        /^\s+-\s+\$1\.5023 .* priced: not ranked: the provider shows this price as an estimate/,
+        /^\s+-\s+\$1\.4084 .* priced: not ranked: the provider shows this price as an estimate/,
       );
       expect(line?.match(/not ranked:/g)).toHaveLength(1);
     } else {

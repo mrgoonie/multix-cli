@@ -247,7 +247,7 @@ describe("estimateCommand routing", () => {
       estimateCommand(
         "fal run",
         { input: '{"prompt":"fox"}' },
-        { model: "fal-ai/kling-video/v3/pro/text-to-video", at: AT },
+        { model: "fal-ai/kling-video/v2.6/pro/text-to-video", at: AT },
       ),
     ).toMatchObject({ status: "unknown", reason: "no_price" });
   });
@@ -300,7 +300,7 @@ describe("catalogue agreement", () => {
   });
 
   it("keeps the Kling v3 rate cards unchanged", () => {
-    const v3 = RATE_CARDS.filter((c) => c.family.startsWith("kling-v3"));
+    const v3 = RATE_CARDS.filter((c) => c.provider === "fal" && c.family.startsWith("kling-v3"));
     expect(v3).toHaveLength(14);
     expect(v3.every((c) => c.last_checked === "2026-10-28")).toBe(true);
     expect(KLING_PREVIEW_RATE_CARDS.every((c) => c.last_checked === "2026-12-16")).toBe(true);

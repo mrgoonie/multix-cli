@@ -8,7 +8,8 @@
  *   multix generate 3d --provider wavespeed --image chair.png --output chair.glb
  *
  * The provider comes from --provider or a `<provider>:<model>` --model; there
- * is no automatic fallback. The provider's adapter maps the request onto the
+ * is no automatic fallback unless `--route` and `--route-fallback` ask for one
+ * (route-run.ts). The provider's adapter maps the request onto the
  * provider command that serves it and refuses anything that command cannot
  * take before any request. That command then runs in this process, so its
  * validation, `--estimate` / `--max-cost` pre-flight, polling, downloads,
@@ -34,12 +35,22 @@ import {
   resolveRoute,
 } from "./generate-adapters.js";
 
+import { DEFAULT_ATTEMPTS, FALLBACK_FLAG, MAX_ATTEMPTS } from "../../routing/route-gate.js";
+import { PORTABLE_MODELS } from "../../routing/route-models.js";
+import { ROUTE_POLICIES } from "../../routing/route-types.js";
+import { ROUTE_PROVIDERS_ENV, runRouted } from "./route-run.js";
+
 /** Default for --wait-timeout (milliseconds) on every provider command that has one. */
 export const WAIT_TIMEOUT_ENV = "MULTIX_WAIT_TIMEOUT";
 
-interface GenerateOpts {
+export interface GenerateOpts {
   provider?: string;
   model?: string;
+  route?: string;
+  routeProviders?: string;
+  routeRegion?: string;
+  routeFallback?: boolean;
+  routeAttempts?: string;
   image: string[];
   endImage?: string;
   video?: string;
@@ -134,7 +145,7 @@ export function planGenerate(
   return { provider: route.provider, ...(route.model ? { model: route.model } : {}), plan };
 }
 
-function findCommand(root: Command, names: string[]): Command {
+export function findCommand(root: Command, names: string[]): Command {
   let cmd: Command | undefined = root;
   for (const name of names) cmd = cmd?.commands.find((c) => c.name() === name);
   if (!cmd || cmd.commands.length > 0) {
@@ -144,7 +155,7 @@ function findCommand(root: Command, names: string[]): Command {
 }
 
 /** Global flags passed on to the provider command, which prices, guards and dry-runs itself. */
-function forwarded(opts: GenerateOpts, target: Command): string[] {
+export function forwarded(opts: GenerateOpts, target: Command): string[] {
   const has = (flag: string) => target.options.some((o) => o.long === flag);
   const out: string[] = [];
   if (opts.json && has("--json")) out.push("--json");
@@ -225,14 +236,32 @@ export function registerGenerateCommand(program: Command): void {
       "--wait-timeout <ms>",
       `How long to wait for the result (default: ${WAIT_TIMEOUT_ENV}, else the provider command's)`,
     )
+    .option(
+      "--route <policy>",
+      `Pick the provider of a portable --model (${PORTABLE_MODELS.map((m) => m.id).join("|")}) among --route-providers: ${ROUTE_POLICIES.join("|")}. An explicit provider or preset always wins`,
+    )
+    .option(
+      "--route-providers <list>",
+      `Providers a routed run may use, in order of preference, e.g. fal,atlas (default: ${ROUTE_PROVIDERS_ENV})`,
+    )
+    .option("--route-region <region>", "Use only routes that state this processing region")
+    .option(
+      "--route-fallback",
+      `Try the next approved provider when one provably refused the request (needs --max-cost and ${FALLBACK_FLAG}=true)`,
+    )
+    .option(
+      "--route-attempts <n>",
+      `Most providers to try with --route-fallback, 1 to ${MAX_ATTEMPTS} (default: ${DEFAULT_ATTEMPTS})`,
+    )
     .option("-v, --verbose", "Verbose logging")
     .action(async (task: string, words: string[], opts: GenerateOpts, cmd: Command) => {
       const logger = createLogger({ verbose: opts.verbose ?? false, stderr: true });
       // Not a provider itself: a refused request names none; the provider command sets its own.
       run.group = "";
-      const { provider, model, plan } = planGenerate(task, words, opts);
       const root = cmd.parent;
       if (!root) throw new Error("multix generate: no parent program");
+      if (await runRouted(task, words, opts, root)) return;
+      const { provider, model, plan } = planGenerate(task, words, opts);
       const target = findCommand(root, plan.command.split(" "));
       const args = [...plan.args, ...forwarded(opts, target)];
       run.route = {
