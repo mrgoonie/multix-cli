@@ -41,7 +41,10 @@ export async function librarySetup(overrides = {}) {
     };
     const full = await key(BOTH);
     const call = async (path: string, init: RequestInit = {}, as = full) => {
-      const headers: Record<string, string> = { authorization: `Bearer ${as}` };
+      const headers: Record<string, string> = {
+        ...(init.headers as Record<string, string>),
+        authorization: `Bearer ${as}`,
+      };
       if (init.body) headers["content-type"] = "application/json";
       const response = await browser.request(`/api/v1${path}`, { ...init, headers });
       return { status: response.status, body: (await response.json()) as Json };

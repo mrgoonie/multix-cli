@@ -9,6 +9,7 @@ import { SETTINGS, connect } from "./library-helpers.js";
 import { librarySetup } from "./library-rest.js";
 
 export const RUNS = ["account", "jobs", "library:read", "library:write"];
+export const BUDGETS = ["usage", "usage:manage"];
 export const send = (method: string, body: object) => ({ method, body: JSON.stringify(body) });
 
 export async function runsSetup(overrides = {}) {

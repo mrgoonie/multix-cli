@@ -19024,6 +19024,16 @@
               "negatable": false
             },
             {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "Make this version the current one (one file only)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
               "long": "--add-to",
               "flags": "--add-to <ids>",
               "description": "Collections to put them in, separated by commas",
@@ -19808,6 +19818,327 @@
               "valueOptional": false,
               "variadic": false,
               "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library versions",
+          "description": "List the versions of a file, newest first",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library lineage",
+          "description": "Show the runs a file was made by and used in, with their inputs and settings",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "This version of the file instead of the current one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--depth",
+              "flags": "--depth <n>",
+              "description": "Runs to follow in each direction, 1-10 (default 5)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library uses",
+          "description": "List the runs that read a file",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "Only runs that read this version",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Runs to show, 1-100 (default 50)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library compare",
+          "description": "Show what differs between two files or versions and how they were made",
+          "positionals": [
+            {
+              "name": "a",
+              "description": "",
+              "required": true,
+              "variadic": false
+            },
+            {
+              "name": "b",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library provenance",
+          "description": "Show the prompt, settings, inputs and cost of a run, by run id or by its file",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library rerun",
+          "description": "Make a file again on the server, as a new version of it: a new paid run with your changes",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "Repeat the run of this version",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--preview",
+              "flags": "--preview",
+              "description": "Only show the request, its price and what is missing",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--set",
+              "flags": "--set <name=value>",
+              "description": "Change an option, e.g. seed=8 (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--unset",
+              "flags": "--unset <name>",
+              "description": "Leave an option out (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--input",
+              "flags": "--input <name=file>",
+              "description": "Use another file: a library reference or https URL (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--arg",
+              "flags": "--arg <value>",
+              "description": "Replace the positionals, in order (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Refuse to start unless the cost is at most this many USD",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost-policy",
+              "flags": "--cost-policy <policy>",
+              "description": "With --max-cost: strict or estimate",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--label",
+              "flags": "--label <project>",
+              "description": "Project label for usage reports and budgets",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--reuse",
+              "flags": "--reuse",
+              "description": "Hand out an equal earlier result instead of paying for a new one",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--idempotency-key",
+              "flags": "--idempotency-key <key>",
+              "description": "Repeating the command with this key starts no second run",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-wait",
+              "flags": "--no-wait",
+              "description": "Return once the job is started",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <seconds>",
+              "description": "How long to wait for the job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "900"
             }
           ]
         },

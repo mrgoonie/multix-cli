@@ -52,6 +52,8 @@ export function syncCandidates(
     if (entry.dry_run || entry.estimate_only || !Array.isArray(entry.outputs)) continue;
     if (!(Date.parse(entry.ts) >= since) || typeof entry.cwd !== "string") continue;
     const { outputs } = entry;
+    // Only library files count as inputs: paths and prompts of this machine stay here.
+    const inputs = (entry.media_inputs ?? []).map((m) => ({ input: m.input, ref: m.pinned_ref }));
     outputs.forEach((output, i) => {
       if (typeof output?.path !== "string" || !Number.isSafeInteger(output.bytes)) return;
       // `--output` keeps a copy under the user's name: that one is sent, not both.
@@ -72,6 +74,8 @@ export function syncCandidates(
           provider: clip(entry.provider),
           model: clip(entry.model_resolved ?? entry.model),
           project: clip(profile.project),
+          run_id: entry.id,
+          ...(inputs.length ? { inputs } : {}),
         },
       });
     });
@@ -110,6 +114,25 @@ export interface SyncOptions {
   fetch?: FetchLike;
   delayMs?: number;
   onFile?(file: string): void;
+}
+
+/** The server does not have the run's inputs (it read files of another account), or knows it otherwise. */
+const ORIGIN_REFUSED = new Set(["not_found", "lineage_conflict", "lineage_cycle"]);
+
+/** Send a file with the run that made it; without that when the server cannot place the run. */
+async function uploadWithOrigin(
+  library: RemoteLibrary,
+  file: Awaited<ReturnType<typeof describeFile>>,
+  { run_id, inputs, ...details }: SyncCandidate["details"],
+  options: SyncOptions,
+): ReturnType<typeof uploadLocalFile> {
+  try {
+    return await uploadLocalFile(library, file, { ...details, run_id, inputs }, options);
+  } catch (error) {
+    if (!(error instanceof RemoteLibraryError) || !ORIGIN_REFUSED.has(error.remoteCode))
+      throw error;
+    return uploadLocalFile(library, file, details, options);
+  }
 }
 
 /** Send what is waiting for the profile that is on for this server. */
@@ -162,7 +185,7 @@ export async function syncOutputs(server: string, options: SyncOptions = {}): Pr
           reason = "changed";
         } else {
           options.onFile?.(file);
-          const done = await uploadLocalFile(library, local, candidate.details, options);
+          const done = await uploadWithOrigin(library, local, candidate.details, options);
           settled = done.asset.id;
           report.files.push({ path: file, bytes, asset_id: settled, sent: done.sent });
         }

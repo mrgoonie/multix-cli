@@ -9,6 +9,7 @@ import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
 import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
+import { RemoteLineage } from "./remote-lineage.js";
 
 export interface LibraryAsset {
   id: string;
@@ -74,6 +75,9 @@ export interface UploadAnnouncement {
   provider?: string;
   model?: string;
   project?: string;
+  /** The run on this machine that made the file, and the library files it read, in order. */
+  run_id?: string;
+  inputs?: { input: string; ref: string }[];
 }
 
 export interface RemoteUpload {
@@ -120,6 +124,8 @@ export interface AssetChanges {
   remove_tags?: string[];
   project_id?: string;
   alias?: string;
+  /** Make this version the current one. */
+  version?: number;
   add_to_collections?: string[];
   remove_from_collections?: string[];
 }
@@ -189,6 +195,12 @@ function toLibraryError(error: unknown): unknown {
 }
 
 export class RemoteLibrary {
+  /** How files were made, and making one again. */
+  readonly lineage = new RemoteLineage(
+    (path, options) => this.call(path, options),
+    (id, version) => this.filePath(id, version),
+  );
+
   constructor(
     readonly url: string,
     private readonly apiKey: string,

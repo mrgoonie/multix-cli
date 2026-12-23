@@ -1,8 +1,9 @@
 /**
  * `multix library`: files in the media library of an account on a multix
  * server. `status`, `list`, `get` and `download` answer with the server's own
- * ids, cursors and error codes; organise.ts has the commands that label and sort. `upload` sends files you name; `sync` (off unless turned on) sends
- * the outputs of local runs.
+ * ids, cursors and error codes; organise.ts has the commands that
+ * label and sort, lineage.ts those about how files were made. `upload` sends
+ * files you name; `sync` (off unless turned on) sends the outputs of local runs.
  */
 
 import { existsSync } from "node:fs";
@@ -26,6 +27,7 @@ import { resolveRemoteUrl, validateProject } from "../agent/history-sync.js";
 import { type FilterOptions, addFilterOptions, filterFields } from "./filter-options.js";
 import { registerGroupCommands } from "./groups.js";
 import { type ServerOptions, URL_OPTION, connect, print } from "./library-client.js";
+import { registerLineageCommands } from "./lineage.js";
 import { registerOrganiseCommands } from "./organise.js";
 
 const PROJECT_OPTION = [
@@ -326,6 +328,7 @@ export function registerLibraryCommands(program: Command): void {
 
   registerOrganiseCommands(library);
   registerGroupCommands(library);
+  registerLineageCommands(library);
 
   const sync = library
     .command("sync")

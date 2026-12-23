@@ -211,6 +211,41 @@ describe("syncing outputs", () => {
     expect(calls).toEqual([`GET ${SERVER}/api/v1/me`]);
   });
 
+  it("sends the run and the library files it read, and only the file when those are elsewhere", async () => {
+    const w = await setup();
+    w.turnOn();
+    write("ref.png", "ref");
+    const local = await describeFile(path.join(dir, "ref.png"));
+    const ref = await uploadLocalFile(w.library, local, {}, w.options);
+    const input = (id: string) => ({
+      input: "ref",
+      ref: "@summer/hero",
+      pinned_ref: `multix://media/${id}@1`,
+      asset_id: id,
+      version: 1,
+      name: "ref.png",
+    });
+    write("a.png", "a");
+    recordRun({ "a.png": "a" }, { media_inputs: [input(ref.asset.id)] });
+    write("b.png", "b");
+    recordRun({ "b.png": "b" }, { media_inputs: [input(`med_${"0".repeat(32)}`)] });
+    const { files } = await syncOutputs(SERVER, w.options);
+    const [a, b] = await Promise.all(files.map((f) => w.library.asset(f.asset_id ?? "")));
+    const { run_id: made } = a?.origin as { run_id: string };
+    expect(made).toMatch(/^cli_h_/);
+    const run = await w.library.lineage.run(made);
+    expect(run).toMatchObject({
+      command: "fal image",
+      parameters_known: false,
+      prompt: null,
+      inputs: [{ input: "ref", file: { asset_id: ref.asset.id, version: 1 } }],
+    });
+    expect(JSON.stringify(run)).not.toContain("secret prompt");
+    expect(b?.origin).toMatchObject({ run_id: null, command: "fal image" });
+    const { runs } = await w.library.lineage.graph(`multix://media/${ref.asset.id}@1`);
+    expect(runs.map((r) => [r.distance, r.id])).toEqual([[1, made]]);
+  });
+
   it("never sends a large file that was replaced, or one recorded without a checksum", async () => {
     const { options, turnOn, assets, calls } = await setup();
     const big = write("big.wav", "RIFF");

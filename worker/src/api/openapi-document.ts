@@ -47,6 +47,7 @@ import {
   RUN_IDLE_EXPIRY_MS,
 } from "../skills/workflow-store.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+import { REPEAT_ANSWERS, REPEAT_FIELDS, RUN_CONFLICTS } from "./openapi-library-lineage.js";
 import { REFERENCE_ERRORS } from "./openapi-library-references.js";
 import { LIBRARY_PATHS, LIBRARY_SCHEMAS } from "./openapi-library.js";
 import { USAGE_PATHS, USAGE_SCHEMAS } from "./openapi-usage.js";
@@ -761,6 +762,7 @@ function buildDocument(origin: string): Json {
             ...ERRORS,
             ...BODY_ERRORS,
             ...REFERENCE_ERRORS,
+            ...RUN_CONFLICTS,
           },
         },
       },
@@ -1737,6 +1739,7 @@ function buildDocument(origin: string): Json {
               description:
                 'Model preset (GET /model-presets) to take the model from when options.model is not given; default: your default preset; "none": no preset. An unknown name is refused.',
             },
+            ...REPEAT_FIELDS,
           },
         },
         ModelPreset: {
@@ -1785,6 +1788,7 @@ function buildDocument(origin: string): Json {
               },
             },
             media_inputs: ref("MediaInputs"),
+            ...REPEAT_ANSWERS,
             stdout: { type: "string" },
             stderr_tail: { type: "string" },
             exit_code: { type: ["integer", "null"] },
