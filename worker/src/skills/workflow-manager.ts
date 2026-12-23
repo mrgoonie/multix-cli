@@ -14,6 +14,7 @@
  */
 
 import {
+  API_BUDGET_FIELDS,
   type CostPolicy,
   checkBudget,
   estimateCommand,
@@ -593,7 +594,7 @@ export class WorkflowManager {
         if (!(error instanceof MultixError)) throw error;
         throw new WorkflowError(
           error.message.replace(
-            "Pass max_cost_usd:",
+            "Pass max_cost_usd (USD, next to command):",
             "Authorize the workflow again with max_cost_usd:",
           ),
           "invalid",
@@ -608,7 +609,12 @@ export class WorkflowManager {
           withInputNames(prepared.costOptions ?? request.options, request.inputs),
           positionalModelDefaults(prepared.command, request.args),
         );
-        checkBudget(estimate, remaining, prepared.uncappedSpend ? "strict" : current.costPolicy);
+        checkBudget(
+          estimate,
+          remaining,
+          prepared.uncappedSpend ? "strict" : current.costPolicy,
+          API_BUDGET_FIELDS,
+        );
         lease.estimateUsd = estimate.high_usd;
       }
       // Record the estimate, and stop here if the run was canceled meanwhile.

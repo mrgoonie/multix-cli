@@ -1549,7 +1549,16 @@ function buildDocument(origin: string): Json {
           properties: {
             error: {
               type: "object",
-              properties: { code: { type: "string" }, message: { type: "string" } },
+              properties: {
+                code: { type: "string" },
+                message: { type: "string" },
+                reason: {
+                  type: "string",
+                  enum: ["BUDGET_REQUIRED", "BUDGET_UNPROVEN", "BUDGET_EXCEEDED", "INVALID_INPUT"],
+                  description:
+                    "Only on a budget refusal (code bad_request): max_cost_usd is missing, the price is unknown or not a proven ceiling, or the price is over max_cost_usd",
+                },
+              },
             },
           },
         },

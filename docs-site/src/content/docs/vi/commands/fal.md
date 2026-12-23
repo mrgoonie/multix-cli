@@ -268,6 +268,29 @@ multix fal 3d --ref ./front.png --ref ./side.png --model meshy/v7.5/multi-image-
 multix fal 3d "a wooden chest" --model meshy/v7.5/text-to-3d
 ```
 
+`--estimate` và `--max-cost` tính giá Meshy v7.5 từ `--input` trước khi tải tệp
+lên, cho cả `fal 3d` và `fal run` với cùng ID model. Giá niêm yết của fal (kiểm
+tra ngày 2026-12-23, giống nhau ở cả ba endpoint):
+
+| Thành phần | Giá |
+| --- | --- |
+| Model cơ bản, không texture (`should_texture: false`, hoặc `mode: "preview"` với text) | $0.80 |
+| Texture: `2k` (mặc định) hoặc `4k` / `8k` | +$0.40 / +$0.60 |
+| `geometry_resolution` `2k` hoặc `4k` (Ultra) | +$0.20 |
+| `add_low_poly` (không tính phí nếu Meshy không tạo được) | +$0.40 |
+| `enable_rigging` (fal yêu cầu kèm `should_remesh: true`) | +$0.20 |
+| `enable_animation` (cần `enable_rigging`) | +$0.12 |
+
+```bash
+# $0.80 + $0.40 + $0.20 = $1.40
+multix fal run meshy/v7.5/image-to-3d --max-cost 1.5 --input '{"image_url":"https://example.com/a.png","should_remesh":true,"texture_resolution":"4k","enable_rigging":true}'
+```
+
+Tùy chọn mà endpoint không liệt kê, hoặc `texture_model` khác `meshy-7` (fal không
+công bố giá), khiến giá là `unknown`: khi đó `--max-cost` từ chối chạy với
+`BUDGET_UNPROVEN` và nêu tên tùy chọn. Các model `fal 3d` khác chưa có giá trước
+khi chạy.
+
 Với [`multix generate 3d`](/vi/commands/generate/), chọn `--provider fal` và giữ nguyên ID của model. Dùng `--image` cho từng ảnh và `--output chest.glb` để lưu mô hình chính.
 
 Tham khảo [hướng dẫn tạo 3D qua các provider](/vi/commands/wavespeed/) và cách tiếp tục truy vấn job.

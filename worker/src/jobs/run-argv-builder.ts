@@ -62,6 +62,8 @@ export const MAX_VALUE_CHARS = 16_000;
 export const OUTPUT_DIR = "out";
 
 const OPTION_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/i;
+/** Spend fields a caller may put in `options` by mistake (`max-cost`, `max_cost_usd`, `cost-policy`). */
+const BUDGET_FIELD_RE = /^(max[-_]cost([-_]usd)?|cost[-_]policy)$/;
 const OUTPUT_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const ASSET_REF_RE = /^asset:[A-Za-z0-9_-]{1,128}$/;
 /** Values the CLI turns into part of a file name (see CommandPolicy.nameOptions). */
@@ -170,6 +172,11 @@ export function prepareRun(
   for (const [rawName, raw] of Object.entries(request.options ?? {})) {
     const name = rawName.replace(/^-+/, "");
     const option = OPTION_NAME_RE.test(name) ? options.get(name) : undefined;
+    if (!option && BUDGET_FIELD_RE.test(name)) {
+      throw new ValidationError(
+        "Set the budget with max_cost_usd (and cost_policy) next to command, not in options",
+      );
+    }
     if (!option) throw new ValidationError(`Unknown option --${name} for "${path}"`);
     if (unsupported.has(name) || name === OUTPUT_DIR_OPTION) {
       throw new ValidationError(`--${name} is not available on this server`);

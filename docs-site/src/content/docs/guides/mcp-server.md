@@ -124,6 +124,15 @@ lost. When the server already runs `MULTIX_MAX_JOBS_TOTAL` jobs (default 10)
 across all accounts, the call fails with `server at capacity` instead; retry
 after a few minutes.
 
+**Budget errors.** Set `max_cost_usd` next to `command`, not inside `options`.
+Nothing is started when the call fails with one of these codes:
+
+- `BUDGET_REQUIRED`: the run needs `max_cost_usd` and the call has none.
+- `BUDGET_UNPROVEN`: the price is unknown, or is not a proven ceiling. The
+  message says why and names an option that has no price. A higher budget does
+  not help.
+- `BUDGET_EXCEEDED`: the price in the message is over `max_cost_usd`.
+
 **Error codes.** A failed tool call keeps its message as text and adds
 `structuredContent.error` with `code`, `retryable` and `hint`, the same codes as
 the CLI's `--json` envelope (see [For AI agents](/reference/for-ai-agents/#exit-codes-and-error-codes)).
@@ -207,9 +216,11 @@ The operator decides what such a run needs with `MULTIX_MCP_UNCAPPED_SPEND`.
 In `budget` mode (the default) the call must give `max_cost_usd`, and the job
 starts only when the price estimate proves the run fits (`cost_policy` is
 treated as `strict` for these runs, since the estimate cannot see the uncapped
-part). Of these, only `openrouter tts` (for a model whose price is known) and
-`gemini generate-music` (a flat price per song for each model) have a price
-estimate, so in practice `budget` refuses the rest, closed rather than open. `deny` always refuses them; `allow` runs them as before, on
+part). Of these, `openrouter tts` (for a model whose price is known),
+`gemini generate-music` (a flat price per song for each model), and `fal run` or
+`fal 3d` with a [priced model](/reference/for-ai-agents/#priced-commands) (Meshy
+7.5; Kling 4.5 Preview through `fal run`) have a proven price; `budget` refuses a
+run without one, closed rather than open. `deny` always refuses them; `allow` runs them as before, on
 the caller's own keys. An `estimate: true` call is answered in every mode, since it
 starts nothing. The REST API (`POST /api/v1/jobs`) takes the same
 `max_cost_usd` and `cost_policy` fields and applies the same rule.
