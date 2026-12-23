@@ -370,6 +370,15 @@ các lệnh nhận một file, còn `multix library resolve <ref>` cho biết th
 đang chỉ đến phiên bản nào. Xem
 [Dùng file của bạn trong lệnh](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh).
 
+Trước khi trả tiền cho một kết quả mà người dùng có thể đã có, hãy tìm nó:
+`library list -q`, rồi `library provenance <id>` để xem prompt và cài đặt. Nếu có nhiều
+file phù hợp, hãy hỏi người dùng muốn file nào. `library lineage`, `uses`, `versions` và
+`compare` cho thấy các file liên quan với nhau ra sao. `library rerun <id> --preview` cho
+biết giá và những gì còn thiếu để tạo lại file; không có `--preview` thì đó là một lần
+chạy mới có tính phí. Đừng tự điền giá trị còn thiếu hay model đã ngừng: hãy hỏi.
+`--reuse` trả lại một kết quả giống hệt đã có mà không tốn thêm tiền. Xem
+[File được tạo thế nào](/vi/guides/media-library/#file-được-tạo-thế-nào).
+
 `multix library edit`, `tags`, `folders`, `projects` và `collections` gắn nhãn và sắp
 xếp file,
 `multix library upload <files...>` thêm file, còn

@@ -135,8 +135,15 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. [Mọi bộ lọc](/vi/guides/media-library/#tìm-và-mở-file), cùng `limit` và `cursor`. |
 | `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600; `version` để lấy phiên bản cũ). |
 | `GET` | `/library/assets/{id}/actions` | Các lệnh nhận file này, và nhận ở input nào (`task` để thu hẹp). |
+| `GET` | `/library/assets/{id}/versions` | Các phiên bản, mới nhất trước. `PATCH` file với `version` để chọn bản hiện tại. |
+| `GET` | `/library/assets/{id}/lineage` | Các lần chạy [đã tạo ra và đã dùng file](/vi/guides/media-library/#file-được-tạo-thế-nào), kèm các file của chúng (`version`, `depth` từ 1 đến 10). |
+| `GET` | `/library/assets/{id}/uses` | Các lần chạy đã đọc file (`version`, `limit`). |
+| `GET` | `/library/compare?a=&b=` | Điểm khác nhau giữa hai file hoặc phiên bản và cách chúng được tạo. |
+| `GET` | `/library/runs/{id}` | Một lần chạy: prompt, cài đặt, input, output, chi phí và id của nhà cung cấp. |
+| `POST` | `/library/assets/{id}/rerun-preview` | [Tạo lại file](/vi/guides/media-library/#tạo-lại-một-file) sẽ gửi gì, tốn bao nhiêu, và `problems`. Không chạy gì cả. |
+| `POST` | `/library/assets/{id}/rerun` | Tạo lại thành phiên bản mới, đổi `options`, `args` hoặc `inputs`. Nhận các giới hạn như `POST /jobs`; cần `library:write`, `library:read` và `jobs`. |
 | `GET` | `/library/resolve?ref=` | File và phiên bản mà một [tham chiếu](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh) đang chỉ đến, kèm `pinned_ref`. |
-| `PATCH` | `/library/assets/{id}` | Sửa một file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` xóa giá trị. |
+| `PATCH` | `/library/assets/{id}` | Sửa một file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `version`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` xóa giá trị. |
 | `POST` | `/library/assets/edit` | Cùng `changes` cho tối đa 100 `ids`, mỗi file một kết quả. |
 | `GET` | `/library/tags` | Các thẻ đang dùng và số file của mỗi thẻ. |
 | `GET` `POST` | `/library/folders` | Các thư mục của bạn; tạo thư mục (`name`, `parent_id`). |
@@ -325,6 +332,12 @@ task, và `GET /catalog?model=<id>` để xem input của một model đã xác 
 Input cũng có thể là một file trong [thư viện media](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh)
 của bạn, như `multix://media/med_…` hoặc `@project/alias`; khi đó phản hồi liệt kê
 các file đã dùng trong `media_inputs`.
+
+`"reuse": true` trả lại [kết quả đã lưu của một lần chạy trước giống hệt](/vi/guides/media-library/#dùng-lại-kết-quả-thay-vì-trả-tiền-lần-nữa)
+thay vì trả tiền lần nữa, nếu có. Để gửi lại một yêu cầu an toàn sau khi mất kết nối,
+gửi header `Idempotency-Key` (hoặc `idempotency_key`, tối đa 200 ký tự ASCII nhìn thấy
+được): lần gửi lại nhận về job mà yêu cầu đầu đã khởi chạy, kèm `replayed: true`. Key
+được giữ ít nhất 7 ngày.
 
 ```bash
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \
@@ -594,6 +607,10 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `409` | `limit_reached`, `too_many_tags` | Thư viện media đã có 500 thư mục, dự án hoặc bộ sưu tập, hoặc file sẽ có quá 30 thẻ. |
 | `409` | `storage_not_configured` | [Thư viện media](/vi/guides/media-library/) cần nơi lưu đầu ra nhưng chưa cấu hình. |
 | `409` | `storage_disconnected` | File trong thư viện nằm ở bucket không còn là bucket đang kết nối. |
+| `409` | `rerun_blocked` | Còn [vấn đề trong bản xem trước](/vi/guides/media-library/#tạo-lại-một-file) chưa xử lý. Không có gì được chạy. |
+| `409` | `idempotency_conflict` | Idempotency key đã dùng cho một yêu cầu khác. Hãy dùng key mới. |
+| `409` | `lineage_conflict`, `lineage_cycle` | File tải lên nêu một lần chạy đã được ghi khác đi, hoặc lần chạy đó đã dùng chính kết quả của nó. |
+| `404` | `version_not_found` | File không có phiên bản này. |
 | `410` | `file_missing` | Bucket không còn file này. |
 | `409` | `upload_incomplete` | File chưa tới (hết) bucket; hãy gửi file rồi hoàn tất lại. |
 | `410` | `upload_expired` | Lần tải lên đã bị bỏ một ngày sau khi liên kết hết hạn; hãy báo lại file. |

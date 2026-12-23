@@ -371,6 +371,14 @@ the commands that take a file and `multix library resolve <ref>` shows which
 version a reference names. See
 [Use your files in commands](/guides/media-library/#use-your-files-in-commands).
 
+Before you pay for a result the user may already have, look for it: `library list -q`,
+then `library provenance <id>` for its prompt and settings. If more than one file
+fits, ask which one. `library lineage`, `uses`, `versions` and `compare` show how files
+belong together. `library rerun <id> --preview` shows the price and what is missing for
+making a file again; without `--preview` it is a new paid run. Do not fill in a missing
+or retired value yourself: ask. `--reuse` hands out an equal earlier result at no new
+cost. See [How a file was made](/guides/media-library/#how-a-file-was-made).
+
 `multix library edit`, `tags`, `folders`, `projects` and `collections` label and sort
 them,
 `multix library upload <files...>` adds files, and

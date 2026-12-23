@@ -1,6 +1,6 @@
 ---
 title: Thư viện media
-description: Duyệt, tìm và sắp xếp mọi file mà tài khoản trên multix server đã tạo, mở bằng liên kết mới, gọi tên file trong lệnh mới, và thêm file từ máy của bạn hoặc từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
+description: Duyệt, tìm và sắp xếp mọi file mà tài khoản trên multix server đã tạo, mở bằng liên kết mới, gọi tên file trong lệnh mới, xem file được tạo thế nào và tạo lại, và thêm file từ máy của bạn hoặc từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
 ---
 
 Multix server ([bản hosted](/vi/guides/mcp-server/) hoặc
@@ -10,7 +10,9 @@ hay liên kết cũ. File vẫn nằm trong bucket của bạn. Thư viện ch�
 về file: tên, loại, dung lượng, thời điểm tạo, và được tạo bởi lệnh, nhà cung
 cấp và model nào.
 
-Thư viện không bao giờ lưu key của bucket, liên kết hay prompt.
+Thư viện cũng giữ yêu cầu của từng job, gồm prompt và cài đặt, để bạn xem
+[file được tạo thế nào](#file-được-tạo-thế-nào) và tạo lại. Key của bạn và liên kết có
+chữ ký không bao giờ nằm trong đó.
 
 ## Những gì được thêm vào
 
@@ -90,7 +92,8 @@ Thiết lập áp dụng cho máy này và cho tài khoản của key trong `MUL
   phiên bản multix cũ tạo không có mã này (`no_checksum`) nên cũng bị bỏ qua: hãy
   gửi chúng bằng `multix library upload`.
 - Server biết tên, dung lượng, mã kiểm tra và loại của file, cùng lệnh, nhà cung
-  cấp và model đã tạo ra nó. Prompt và tên thư mục không được gửi.
+  cấp và model đã tạo ra nó, kèm id lần chạy và các file thư viện mà
+  lần chạy đã dùng. Prompt và tên thư mục không được gửi.
 - Làm việc offline vẫn ổn: lệnh vẫn thành công, một cảnh báo cho biết file đang
   chờ, và lệnh tạo file tiếp theo sẽ gửi chúng. `multix library sync run` gửi
   ngay; thêm `--dry-run` để chỉ xem danh sách.
@@ -379,12 +382,97 @@ Tham chiếu không dùng được sẽ dừng lượt chạy trước khi tốn
 | `insufficient_scope` | API key không có scope `library:read`. |
 | `alias_taken`, `alias_needs_project` | Khi đặt bí danh: file khác trong dự án đã dùng, hoặc file chưa thuộc dự án nào. |
 
+## File được tạo thế nào
+
+Mở một file trong Dashboard và chọn **File này được tạo thế nào**. Trang này cho thấy
+các phiên bản, những lần chạy tạo ra file kèm prompt, cài đặt, model, chi phí và các
+file đã dùng, cùng những lần chạy đã dùng file đó về sau.
+
+```bash
+multix library lineage med_…       # các lần chạy trước và sau một file
+multix library provenance med_…    # prompt, cài đặt, input và chi phí của lần chạy
+multix library uses med_…          # mọi lần chạy đã đọc file
+multix library versions med_…      # các phiên bản, mới nhất trước
+multix library compare med_…@1 med_…@2
+```
+
+Mỗi input được giữ kèm thứ tự và đúng phiên bản, nên bản ghi vẫn đúng khi file có
+phiên bản mới. `lineage` đi theo 5 lần chạy về mỗi phía; `--depth` nhận từ 1 đến 10,
+và `truncated` cho biết khi còn nữa.
+
+Giá trị chứa một key bạn đã lưu hoặc một liên kết có chữ ký sẽ không được giữ, và văn
+bản rất dài bị cắt bớt. `redacted` nêu tên chúng. File được tạo trước khi có bản ghi
+này, và file gửi bằng [đồng bộ](#giữ-kết-quả-trên-máy-trong-thư-viện), có
+`parameters_known: false`: multix nói rõ điều gì chưa biết thay vì đoán. Chi phí chưa
+biết là `null`, không phải 0.
+
+### Tạo lại một file
+
+**Tạo lại** mở biểu mẫu với cài đặt của lần chạy đầu. Đổi những gì bạn muốn, xem giá
+rồi chạy. Kết quả là một phiên bản mới của chính file đó; các phiên bản trước vẫn còn,
+và **Dùng phiên bản này** đưa một phiên bản bất kỳ thành bản hiện tại. Nếu lần chạy có
+nhiều kết quả, chỉ kết quả ở cùng vị trí và cùng loại file thành phiên bản mới. Các
+kết quả khác là file mới.
+
+```bash
+multix library rerun med_… --preview                 # sẽ chạy gì, giá, còn thiếu gì
+multix library rerun med_… --set seed=8 --max-cost 0.10
+multix library edit med_… --file-version 1           # phiên bản 1 lại là bản hiện tại
+```
+
+Tạo lại là một lần chạy mới: tốn chi phí như thường và qua cùng các bước kiểm tra giá
+và [ngân sách](/vi/guides/usage-and-budgets/#ngân-sách). Nó dùng đúng phiên bản input
+mà lần chạy đầu đã dùng, không phải bản mới hơn.
+
+Không giá trị nào được tự điền thay bạn. Bản xem trước liệt kê điều đang vướng, và
+không có gì chạy cho đến khi bạn xử lý xong:
+
+| Vấn đề | Cách xử lý |
+|---|---|
+| `origin_unknown` | File được tải lên nên không có lần chạy nào để lặp lại. |
+| `parameters_unknown` | Tự cung cấp các option. |
+| `parameter_redacted` | Cung cấp lại giá trị này. |
+| `input_unavailable` | Chọn file khác bằng `--input <tên>=<file>`. |
+| `model_retired`, `model_unknown` | Nêu model cần dùng: `--set model=…`. |
+| `key_missing` | Lưu key của nhà cung cấp. |
+| `budget_required` | Đặt `--max-cost`. |
+| `command_unavailable`, `request_refused` | Server không còn chạy được yêu cầu này; thông báo nêu lý do. |
+
+`setting_kept`, `setting_added` và `model_deprecated` không chặn lần chạy. Chúng cho
+biết điều gì khác lần đầu, như một giá trị mặc định đã đổi.
+
+### Dùng lại kết quả thay vì trả tiền lần nữa
+
+Mỗi lần chạy đều tạo ra kết quả mới, kể cả khi bạn yêu cầu cùng một thứ hai lần. Muốn
+nhận lại kết quả cũ, hãy yêu cầu rõ: tick ô trong biểu mẫu ở Dashboard, thêm `--reuse`
+vào `library rerun`, hoặc gửi `"reuse": true` cùng job qua REST hay MCP.
+
+Kết quả đã lưu chỉ được trả lại khi lệnh, nhà cung cấp, model, mọi cài đặt và nội dung
+các file input đều giống hệt, và file kết quả vẫn còn trong bucket. Khi đó không có gì
+được gửi tới nhà cung cấp. Câu trả lời có `reuse.hit: true`, `job_id` của lần chạy gốc
+và `new_cost_usd: 0`; chi phí gốc chỉ được tính một lần trong thống kê của bạn.
+
+Nếu không, job vẫn chạy và tốn chi phí như thường, và `reuse.reason` nêu lý do:
+
+| Lý do | Ý nghĩa |
+|---|---|
+| `no_match` | Bạn chưa có lần chạy nào hoàn tất với đúng yêu cầu này. |
+| `output_missing`, `storage_disconnected` | Hiện không đọc được kết quả hoặc bucket của bạn. |
+| `input_hash_unknown` | Input là liên kết web hoặc file không có mã kiểm tra nên không so sánh được nội dung. |
+| `model_not_fixed` | Lệnh tự chọn model. Hãy nêu rõ một model. |
+| `not_reusable` | Kết quả của lệnh này không được dùng lại, như của các lệnh `media`. |
+
+Kết quả không bao giờ được dùng chung giữa các tài khoản. Để gửi lại một yêu cầu an
+toàn sau khi mất kết nối, hãy dùng [idempotency key](/vi/guides/rest-api/#chạy-job-và-theo-dõi):
+nó tìm job mà yêu cầu đó đã khởi chạy, đang chạy hay đã xong, và không xét các lần
+chạy khác.
+
 ## Quyền truy cập
 
 API key cần [scope](/vi/guides/rest-api/#scope) `library:read` để liệt kê và mở
 file, và `library:write` để tải lên, gắn
 nhãn, sắp xếp file hoặc bắt đầu quét. Dùng file của thư viện trong một lượt chạy cần
-`jobs` và `library:read`. Cả hai không được tick sẵn, và key tạo
+`jobs` và `library:read`. Tạo lại một file cần cả ba. Các scope này không được tick sẵn, và key tạo
 trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ thấy file của mình.
 
 ## Tắt thư viện
