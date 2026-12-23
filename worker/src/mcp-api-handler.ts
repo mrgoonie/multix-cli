@@ -19,6 +19,7 @@ import {
   isLegacyRequest,
 } from "@modelcontextprotocol/server";
 import { version } from "../../package.json";
+import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
 import { type Env, MAX_BODY_BYTES, csv } from "./config.js";
 import type { EventsContext } from "./events/events-methods.js";
 import { BodyTooLargeError, originAllowed, readBodyLimited } from "./http-guards.js";
@@ -43,6 +44,8 @@ export interface McpDeps {
   reviews?: ReviewsContext;
   /** The caller's model presets (absent = no multix_presets tool, runs use no preset). */
   presets?: PresetStore;
+  /** Provider discovery (absent = no multix_model_discovery tool). */
+  discovery?: DiscoveryDeps;
 }
 
 /**
@@ -124,6 +127,7 @@ export async function handleMcpRequest(
     authoring: deps.authoring,
     reviews: deps.reviews,
     presets: deps.presets,
+    discovery: deps.discovery,
     era: "legacy",
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -172,6 +176,7 @@ async function handleModern(
         authoring: deps.authoring,
         reviews: deps.reviews,
         presets: deps.presets,
+        discovery: deps.discovery,
         era: "modern",
       }),
     { legacy: "reject", responseMode: "json", maxRequestBodySize: MAX_BODY_BYTES },

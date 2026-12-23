@@ -147,11 +147,16 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   // Routes to a provider command chosen at run time, so its spend caps and file inputs cannot be
   // checked up front; remote callers run that provider command directly.
   "generate",
-  // The catalogue reads local usage and reviews; remote callers use multix_model_catalog.
+  // The catalogue reads local usage and reviews; remote callers use multix_model_catalog
+  // and multix_model_discovery.
   "catalog providers",
   "catalog models",
   "catalog show",
   "catalog compare",
+  "catalog discover",
+  "catalog schema",
+  "catalog validate",
+  "catalog changes",
   "catalog usage",
   "catalog recommend",
   "catalog rate",

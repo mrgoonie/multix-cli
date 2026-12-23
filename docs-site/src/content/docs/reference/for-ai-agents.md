@@ -34,8 +34,9 @@ https://multix.zuey.me/llms.txt
    TTS models use `fal tts` (typed flags, checked before sending; other fal TTS
    ids need `--text-field`), and MiniMax uses a `fal run` row naming only that
    verified model.
-   `multix models --task <task> --live` also lists what the fal and OpenRouter
-   catalogs serve now, and, with `GEMINI_API_KEY`, the Gemini media models
+   `multix models --task <task> --live` also lists what the fal, OpenRouter
+   and Atlas Cloud catalogs serve now (and WaveSpeedAI's, with
+   `WAVESPEED_API_KEY`), and, with `GEMINI_API_KEY`, the Gemini media models
    (image, video, speech, music and other audio) that key's Models API list
    names. Gemini reports no output modality, so a model counts as media only
    when it belongs to a family Google documents as producing media; text-only
@@ -59,6 +60,10 @@ https://multix.zuey.me/llms.txt
    the directory and TTL in seconds, up to 7 days). Offline, a stale copy up to 7 days
    old is used; with no such copy the catalog is `unavailable` and nothing is
    claimed available.
+   For a listed model multix has not verified,
+   [`multix catalog schema`](/commands/catalog/#discover-what-providers-list-now)
+   shows its input fields and whether multix can run it, and `catalog validate`
+   checks your input for free.
    For `image`, `video`, `lipsync`, `upscale` and `3d`, `--live` also adds
    `providers`: every provider that [`multix generate`](/commands/generate/)
    can route the task to, with its models (live where the provider has a

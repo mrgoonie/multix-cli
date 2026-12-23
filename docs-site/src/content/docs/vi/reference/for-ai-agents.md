@@ -35,7 +35,8 @@ https://multix.zuey.me/llms.txt
    tra trước khi gửi; id TTS khác của fal cần `--text-field`), còn MiniMax dùng
    một dòng `fal run` chỉ nêu model đã xác minh đó.
    `multix models --task <task> --live` liệt kê thêm những model mà catalog
-   của fal và OpenRouter đang phục vụ, và khi có `GEMINI_API_KEY`, các model
+   của fal, OpenRouter và Atlas Cloud đang phục vụ (và của WaveSpeedAI, khi có
+   `WAVESPEED_API_KEY`), và khi có `GEMINI_API_KEY`, các model
    Gemini tạo media (ảnh, video, giọng nói, nhạc và âm thanh khác) mà danh sách
    Models API của key đó nêu. Gemini không báo modality đầu ra, nên một model
    chỉ được tính là media khi thuộc một họ model mà Google ghi rõ là tạo media;
@@ -60,6 +61,10 @@ https://multix.zuey.me/llms.txt
    `MULTIX_MODELS_TTL` đổi thư mục và TTL tính bằng giây, tối đa 7 ngày). Khi offline, bản
    cache cũ (tối đa 7 ngày) được dùng; không có bản nào như vậy thì catalog là
    `unavailable` và không model nào được coi là có sẵn.
+   Với model có niêm yết mà multix chưa xác minh,
+   [`multix catalog schema`](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết)
+   cho biết các trường input và multix có chạy được không, còn `catalog validate`
+   kiểm tra input của bạn miễn phí.
    Với `image`, `video`, `lipsync`, `upscale` và `3d`, `--live` còn thêm
    `providers`: mọi provider mà [`multix generate`](/vi/commands/generate/)
    có thể route task tới, kèm model của nó (live khi provider có catalog, nếu
