@@ -356,8 +356,7 @@ describe("a backup that cannot be trusted", () => {
     const salt = Uint8Array.from(atob(header.salt), (c) => c.charCodeAt(0));
     /** The same backup with one value in every row of a table, sealed as its owner would. */
     const change = async (table: string, column: string, value: unknown) => {
-      const at = manifest.parts.findIndex((part) => part.table === table);
-      const part = manifest.parts[at] as (typeof manifest.parts)[number];
+      const part = manifest.parts.find((p) => p.table === table) as (typeof manifest.parts)[number];
       const key = headerKey(to).replace("backup.json", part.name);
       const kept = to.s3.objects.get(key);
       const { columns, rows } = JSON.parse(
@@ -367,11 +366,10 @@ describe("a backup that cannot be trusted", () => {
       const changed = rows.map((row) => row.map((old, i) => (i === index ? value : old)));
       const body = await seal.seal(part.name, JSON.stringify({ table, columns, rows: changed }));
       to.s3.objects.set(key, { body, mime: null, storedAt: 1 });
-      const parts = manifest.parts.with(at, {
-        ...part,
-        bytes: body.byteLength,
-        sha256: await sha256Of(body),
-      });
+      const sha256 = await sha256Of(body);
+      const parts = manifest.parts.map((old) =>
+        old === part ? { ...old, bytes: body.byteLength, sha256 } : old,
+      );
       const again = await sealHeader(cipher, seal, backup.id, salt, { ...manifest, parts });
       to.s3.seed(headerKey(to), JSON.stringify(again));
       return () => {
