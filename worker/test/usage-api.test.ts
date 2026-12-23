@@ -290,7 +290,7 @@ describe("usage reads", () => {
 
   it("answers 503 when the server keeps no usage ledger", async () => {
     const { a } = await setup({ MULTIX_USAGE: undefined });
-    for (const path of ["/usage/summary", "/budgets", "/activities", "/balances"]) {
+    for (const path of ["/usage/summary", "/budgets", "/activities", "/usage/balances"]) {
       const response = await api(a.browser, a.key, path);
       expect(response.status, path).toBe(503);
       expect(await body(response)).toMatchObject({ error: { code: "unavailable" } });
@@ -442,8 +442,8 @@ describe("balances", () => {
       },
       "PATCH",
     );
-    expect(await body(await api(a.browser, a.key, "/balances"))).toEqual({ balances: [] });
-    const refreshed = await api(a.browser, a.key, "/balances/refresh", { method: "POST" });
+    expect(await body(await api(a.browser, a.key, "/usage/balances"))).toEqual({ balances: [] });
+    const refreshed = await api(a.browser, a.key, "/usage/balances/refresh", { method: "POST" });
     expect(refreshed.status).toBe(200);
     const text = await refreshed.clone().text();
     const { balances } = await body(refreshed);
@@ -452,8 +452,18 @@ describe("balances", () => {
       ["gemini", "unsupported"],
       ["openrouter", "ok"],
     ]);
-    expect(balances[2]).toMatchObject({ kind: "cash", unit: "USD", remaining: 15, used: 5 });
-    const stored = await api(a.browser, a.key, "/balances");
+    expect(balances[2]).toMatchObject({
+      kind: "cash",
+      unit: "USD",
+      remaining: 15,
+      used: 5,
+      observedAt: balances[2].checkedAt,
+      source: "openrouter.ai/api/v1/credits",
+      reconciliation: null,
+    });
+    // A provider that never answered has no amount, not a zero.
+    expect(balances[0]).toMatchObject({ remaining: null, unit: null, observedAt: null });
+    const stored = await api(a.browser, a.key, "/usage/balances");
     expect((await body(stored)).balances).toEqual(balances);
 
     const activities = JSON.stringify(await usage.service("gh-1").activities({ limit: 100 }));
@@ -478,7 +488,7 @@ describe("API key scopes", () => {
     const budget = { name: "b", scope: "account", period: "day", limitUsd: 1 };
 
     const plain = await createApiKey(a.browser, "plain", DEFAULT_API_KEY_SCOPES);
-    for (const path of ["/usage/summary", "/budgets", "/activities", "/balances"]) {
+    for (const path of ["/usage/summary", "/budgets", "/activities", "/usage/balances"]) {
       expect(await status(plain, path), path).toBe(403);
     }
     expect(await status(plain, "/usage/import", "POST", { entries: [] })).toBe(403);
@@ -496,6 +506,58 @@ describe("API key scopes", () => {
     const manager = await createApiKey(a.browser, "manager", ["usage:manage"]);
     expect(await status(manager, "/budgets", "POST", budget)).toBe(201);
     expect(await status(manager, "/budgets")).toBe(403);
+  });
+});
+
+describe("runs and the catalogue's usage view", () => {
+  it("serve the account's own runs, only to a key that may read usage", async () => {
+    const { a, account } = await setup();
+    const run = entry({ model_resolved: "gemini-3-pro-image", provider_ids: ["resp-1"] });
+    await post(a.browser, a.key, "/usage/import", { entries: [run] });
+
+    const page = await body(await api(a.browser, a.key, "/usage/runs"));
+    expect(page).toMatchObject({ schema: "multix.usage-runs/v1", next: null });
+    expect(page.runs).toEqual([
+      expect.objectContaining({ id: run.id, model: "gemini-3-pro-image", cost_usd: 0.04 }),
+    ]);
+    const catalog = "/model-catalog?view=usage&by=offering&since=7d";
+    expect(await body(await api(a.browser, a.key, catalog))).toMatchObject({
+      schema: "multix.catalog/v1",
+      by: "offering",
+      usage: [{ key: "gemini:gemini-3-pro-image", requests: 1, cost: { known_usd: 0.04 } }],
+      ledger: { available: true, runs: 1, truncated: false },
+    });
+    expect((await api(a.browser, a.key, "/model-catalog?view=usage&since=soon")).status).toBe(400);
+    expect((await api(a.browser, a.key, "/usage/runs?cursor=x")).status).toBe(400);
+    expect((await post(a.browser, a.key, "/usage/runs", {})).status).toBe(405);
+
+    const plain = await createApiKey(a.browser, "plain", DEFAULT_API_KEY_SCOPES);
+    expect((await api(a.browser, plain, "/usage/runs")).status).toBe(403);
+    expect(await body(await api(a.browser, plain, catalog))).toMatchObject({
+      usage: [],
+      ledger: { available: false },
+    });
+
+    const b = await account(HUBOT);
+    expect((await body(await api(b.browser, b.key, "/usage/runs"))).runs).toEqual([]);
+    expect((await body(await api(b.browser, b.key, catalog))).usage).toEqual([]);
+  });
+
+  it("keep no URL, key or prompt an import carries", async () => {
+    const { a } = await setup();
+    const dirty = {
+      ...entry({
+        model_resolved: "https://cdn.example.com/x?sig=SIGNED",
+        provider_ids: ["https://cdn.example.com/y?sig=SIGNED"],
+      }),
+      argv: ["PROMPT"],
+      prompt: "PROMPT",
+      error: { code: "X", message: "PROMPT" },
+    };
+    await post(a.browser, a.key, "/usage/import", { entries: [dirty] });
+    const text = await (await api(a.browser, a.key, "/usage/runs")).text();
+    expect(JSON.parse(text).runs).toHaveLength(1);
+    expect(text).not.toMatch(/SIGNED|PROMPT|https/);
   });
 });
 

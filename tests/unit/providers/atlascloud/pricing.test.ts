@@ -420,6 +420,7 @@ describe("CLI wiring (cached price list)", () => {
   beforeEach(() => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "multix-atlas-3d-"));
     vi.stubEnv("MULTIX_CACHE_DIR", tmp);
+    vi.stubEnv("ATLASCLOUD_API_KEY", "test-key-not-real");
     stdout = [];
     vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => {
       stdout.push(a.map(String).join(" "));
@@ -493,6 +494,22 @@ describe("CLI wiring (cached price list)", () => {
     }
     expect(atlas.calls).toEqual([]);
     expect(run.estimate).toMatchObject({ status: "unknown", reason: "no_price" });
+  });
+
+  it("does not read the list for a run without a key, unless a price is asked", async () => {
+    vi.stubEnv("ATLASCLOUD_API_KEY", "");
+    const atlas = stubAtlas();
+    vi.stubGlobal("fetch", atlas.fn);
+    run.command = "atlas 3d";
+    run.options = { ref: ["a.png"], model: MESHY };
+    await preflightCost();
+    run.command = "atlas run";
+    await preflightCost([MESHY]);
+    expect(atlas.calls).toEqual([]);
+    run.command = "atlas 3d";
+    run.options = { ref: ["a.png"], model: MESHY, estimate: true };
+    await preflightCost();
+    expect(run.estimate).toMatchObject({ model: MESHY, high_usd: 0.66 });
   });
 
   it("never reads the price list for an atlas run that is not 3D unless a price is asked", async () => {

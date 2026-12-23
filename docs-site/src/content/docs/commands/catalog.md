@@ -21,6 +21,7 @@ multix catalog models -t video --priced          # offerings with a current pric
 multix catalog show fal:bytedance/seedance-2.5/text-to-video
 multix catalog compare -t video --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 multix catalog usage --by provider --since 7d    # what went through multix on this machine
+multix catalog usage --by offering --remote      # plus the runs on your multix server
 multix catalog recommend -t video -u product-ugc --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 ```
 
@@ -234,6 +235,8 @@ quoted price only and says nothing about output quality.
 run ledger (`~/.multix/history.jsonl`, see
 [Run history](/reference/for-ai-agents/#run-history)); it is not your provider
 account's usage. Group with `--by provider|model|offering|task|command`.
+`--remote` also counts the runs your account has on a multix server, see
+[Runs on a server](#runs-on-a-server).
 
 - A **request** is one recorded run that sent something; dry runs,
   estimate-only runs and runs that never reached the provider (a missing key, a
@@ -355,7 +358,7 @@ views `providers`, `models`, `show` and `compare`. For `providers`, `models` and
 `compare` the payload is the same as the `data` of `multix catalog <view> --json`;
 `show` there returns the offering alone, without the local usage, ratings, reviews
 and notes that the CLI adds. Readiness there reflects the keys you
-saved on the server. Your local usage and your `private` and `project` reviews
+saved on the server. Your local ledger and your `private` and `project` reviews
 and notes stay on your machine and are not served.
 
 They also serve three server views:
@@ -365,13 +368,42 @@ They also serve three server views:
   (`team` or `public`) and `mine`, paged with `limit` (at most 100) and
   `offset`, with a rating summary per offering (`summaries`).
 - `recommend`: the ranking above for `task` (and `use_case`), from the quoted
-  price and the team and public rating. The server has no run ledger and no
-  private reviews, so reliability, your own ratings and your notes are absent
+  price and the team and public rating. This view does not use your runs, and the
+  server has no private reviews, so reliability, your own ratings and your notes are absent
   there (`evidence` in the payload says so).
-- `usage`: the server does not count usage per offering yet, so `usage` is an
-  empty list with `ledger.available: false` and the reason. What your account
-  used and spent there is in [Usage, costs and budgets](/guides/usage-and-budgets/);
-  usage per offering is counted on your machine (`multix catalog usage`).
+- `usage`: your account's own runs on that server (its jobs, and the CLI runs
+  you synced), counted by the same rules as [Usage](#usage). Set `by`
+  (`offering` by default), `provider` and `since` (`12h`, `7d` or an ISO date).
+  `ledger` gives the number of `runs` counted and `truncated: true` when only
+  the newest 10,000 were. A REST key needs the `usage` scope; without it, or on
+  a server without a usage ledger, `usage` is empty with
+  `ledger.available: false` and the reason. Totals, refunds and budgets are in
+  [Usage, costs and budgets](/guides/usage-and-budgets/).
+
+## Runs on a server
+
+`multix catalog usage --remote` adds the runs your account has on a multix
+server to the ones in your local ledger, then counts them together:
+
+```bash
+export MULTIX_API_KEY=mxk_…                      # a key with the usage scope
+multix catalog usage --by offering --remote --since 7d
+multix catalog usage --remote --url https://multix.example.com
+```
+
+- A run you [synced](/guides/usage-and-budgets/#add-runs-from-the-cli) from this
+  machine is recognized by its history id and taken once.
+- A job submitted on one side and polled on the other shares one operation id,
+  so it counts as one operation with one cost.
+- The server is `--url`, else `MULTIX_REMOTE_URL`, else the hosted one. The key
+  is read from `MULTIX_API_KEY` only.
+- The JSON `data.remote` lists `url`, `runs` read, `added`, `duplicates` and
+  `truncated`: at most the newest 10,000 runs are read, so narrow with `--since`.
+- The command only reads. It sends the server your key, `--since` and
+  `--provider`, never your local runs. The runs it gets back carry no prompts,
+  arguments, paths or URLs.
+- Refunds and billed amounts you entered on the server are not in these rows;
+  they show what the providers reported.
 
 ## Team and public reviews
 

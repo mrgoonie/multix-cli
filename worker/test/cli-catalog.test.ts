@@ -69,8 +69,8 @@ describe("CLI catalog", () => {
   it("covers every option that may name a local path or a file name", () => {
     // Any value option whose placeholder or description talks about files,
     // paths, directories or file names must be a file input, the server-owned
-    // output, a checked file-name part, or unsupported. Exceptions are listed
-    // by placeholder, with the reason.
+    // output, a checked file-name part, forced to one value, or unsupported.
+    // Exceptions are listed by placeholder, with the reason.
     const fileish = /\b(?:file|files|path|paths|dir|directory|folder|filename|prefix|local)\b/i;
     const notPaths = new Set([
       "<json>", // inline JSON; a leading @ (read a file) is rejected for every value
@@ -96,6 +96,7 @@ describe("CLI catalog", () => {
             policy.fileOptions?.[name] !== undefined ||
             policy.nameOptions?.includes(name) ||
             policy.unsupported?.includes(name) ||
+            policy.forced?.[name] !== undefined ||
             notPaths.has(placeholder);
           if (!covered) missing.push(`${command.command} ${option.flags}`);
         }
