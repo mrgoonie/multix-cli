@@ -341,11 +341,12 @@ type Copy = Pick<GraphNode, "id" | "step" | "matrix">;
 /** One copy of a step, with its matrix values filled in and its references naming other copies. */
 function layOut(step: GraphStep, copy: Copy, copies: ReadonlyMap<string, Copy[]>): GraphNode {
   const needs = new Set<string>();
+  const own = copy.matrix ?? {};
   /** The copies of a step this one is joined with: those with equal values on the axes both have. */
   const joined = (id: string): Copy[] => {
     const found = (copies.get(id) ?? []).filter((c) =>
       Object.entries(c.matrix ?? {}).every(
-        ([axis, value]) => copy.matrix?.[axis] === undefined || copy.matrix[axis] === value,
+        ([axis, value]) => !Object.hasOwn(own, axis) || own[axis] === value,
       ),
     );
     for (const c of found) needs.add(c.id);

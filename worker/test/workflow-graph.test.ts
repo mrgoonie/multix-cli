@@ -123,6 +123,17 @@ describe("workflow graph manifest", () => {
     expect(() => parse(manifest)).toThrow(message);
   });
 
+  it("tells an axis from a name every object has", () => {
+    const matrix = { constructor: ["a", "b"], other: ["c"] };
+    const first = local("first", { matrix: ["constructor"] });
+    const needs = local("then", { matrix: ["other"], needs: ["first"] });
+    expect(layout(graph([first, needs], { matrix }))).toMatchObject({
+      "then.1": ["first.1", "first.2"],
+    });
+    const reads = { ...needs, needs: undefined, inputs: { file: "{{steps.first.image[0]}}" } };
+    expect(() => parse(graph([first, reads], { matrix }))).toThrow(/runs 2 times here/);
+  });
+
   it("keeps lists as they were: no kinds, matrix or needs", () => {
     const list = (step: object) => ({ version: 1, steps: [image, { ...local("b"), ...step }] });
     expect(() => parse(list({ needs: ["i"] }))).toThrow(/unknown field "needs"/);
