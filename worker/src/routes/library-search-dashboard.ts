@@ -30,6 +30,9 @@ export async function searchResponse(
 ): Promise<Response> {
   const { page, resolved } = await usagePageContext(ctx, request, signedIn);
   const cookies = withPreferenceCookies(resolved);
+  // The small pictures of the files come from this server.
+  const show = (status: number, body: string) =>
+    html(status, body, cookies, { "img-src": "'self'" });
   const library = libraryServiceFor(ctx, deps, signedIn.account.id);
   const { problems } = messagesFor(page.prefs.lang).library;
   const choice: SearchChoice = Object.fromEntries(
@@ -45,19 +48,18 @@ export async function searchResponse(
     return { status, projects, choice };
   };
   const failed = (code: LibraryErrorCode, view: SearchPageView | null) =>
-    html(
+    show(
       new LibraryError(code, "").status,
       searchPage({ ...page, notice: { warning: problems[code] } }, view),
-      cookies,
     );
   try {
     const file = form ? null : new URL(request.url).searchParams.get("file");
     if (file) {
       const [asset, similar] = await Promise.all([library.get(file), library.search.similar(file)]);
-      return html(200, similarPage(page, asset.name, similar), cookies);
+      return show(200, similarPage(page, asset.name, similar));
     }
     const answer = form ? await library.search.files({ ...choice }, "dashboard") : undefined;
-    return html(200, searchPage(page, { ...(await viewOf()), answer }), cookies);
+    return show(200, searchPage(page, { ...(await viewOf()), answer }));
   } catch (error) {
     if (!(error instanceof LibraryError)) throw error;
     return failed(error.code, await viewOf().catch(() => null));

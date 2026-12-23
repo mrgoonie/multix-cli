@@ -211,6 +211,23 @@ describe("dashboard", () => {
     expect(w.sent).toHaveLength(sent);
   });
 
+  it("lets the browser load the small pictures of the files it lists", async () => {
+    const w = await searchClients(false);
+    const { browser } = w.a;
+    const opened = await browser.request(PAGE);
+    const csrf = hiddenField(await opened.clone().text(), "csrf");
+    const searched = await browser.post(PAGE, [
+      ["csrf", csrf],
+      ["q", "fox"],
+    ]);
+    expect(await searched.clone().text()).toContain(`src="/dashboard/library/${w.fox}/preview`);
+    const similar = await browser.request(`${PAGE}?file=${w.fox}`);
+    const missing = await browser.request(`${PAGE}?file=med_${"0".repeat(32)}`);
+    for (const answer of [opened, searched, similar, missing]) {
+      expect(answer.headers.get("content-security-policy")).toMatch(/img-src [^;]*'self'/);
+    }
+  });
+
   it("speaks Vietnamese", async () => {
     const w = await searchClients(false);
     const page = await (await w.a.browser.request(`${PAGE}?lang=vi`)).text();
