@@ -4,10 +4,11 @@ import { escapeHtml } from "../http-responses.js";
 import type { LibraryLineage } from "../library/library-lineage.js";
 import type { AssetView } from "../library/library-views.js";
 import type { RunView } from "../library/lineage-views.js";
+import { MAX_THUMBNAIL_BYTES, previewOf } from "../library/preview-types.js";
 import type { HistoryMessages } from "./i18n-history-en.js";
 import { type Messages, messagesFor } from "./i18n.js";
-import { thumbnail } from "./library-items.js";
-import { LIBRARY_PATH } from "./library-query.js";
+import { typeLabel } from "./library-items.js";
+import { LIBRARY_PATH, previewPath } from "./library-query.js";
 import { LIBRARY_STYLES } from "./library-styles.js";
 import { RUN_STYLES } from "./run-styles.js";
 import { money, timeText } from "./usage-format.js";
@@ -33,8 +34,10 @@ const STYLES = `
 .hist-run blockquote{margin:var(--mx-space-2) 0;padding-left:var(--mx-space-3);border-left:2px solid var(--mx-line-strong);white-space:pre-wrap;overflow-wrap:anywhere}
 .hist-run ul{margin:var(--mx-space-1) 0 var(--mx-space-3);padding-left:var(--mx-space-5)}
 .hist-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--mx-space-4);margin-bottom:var(--mx-space-5)}
-.hist-pair .lib-thumb{max-height:50vh;width:100%}
-.hist-pair .lib-thumb img{object-fit:contain}
+.hist-page h2{margin-top:var(--mx-space-6)}
+.hist-media{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:var(--mx-radius-sm);background:var(--mx-surface);overflow:hidden}
+.hist-media img,.hist-media video{width:100%;height:100%;object-fit:contain}
+.hist-media audio{width:100%}
 .hist-compare{display:grid;gap:var(--mx-space-2);max-width:460px}
 .hist-compare input{width:100%;min-height:40px;background:var(--mx-bg-deep);color:var(--mx-text);border:1px solid var(--mx-line-strong);border-radius:var(--mx-radius-md);padding:var(--mx-space-2) var(--mx-space-3);font:inherit;font-size:var(--mx-text-md)}
 .hist-table{overflow-x:auto}
@@ -52,6 +55,22 @@ const costOf = (usd: number | null, estimated: boolean | null, t: HistoryMessage
 type FileOfRun = RunView["inputs"][number]["file"];
 const fileLink = (file: NonNullable<FileOfRun>, t: HistoryMessages) =>
   `<a href="${historyHref(file.asset_id, file.version)}">${e(file.name)}</a>${file.current ? "" : ` <span class="muted">(${e(t.version(file.version))})</span>`}`;
+
+/** The file itself where the browser can show it; `controls` to play it here. */
+function media(asset: AssetView, m: Messages, controls: boolean): string {
+  const family = previewOf(asset)?.family;
+  const source = e(previewPath(asset));
+  const name = e(asset.name);
+  const shown =
+    family === "image" && (controls || asset.bytes <= MAX_THUMBNAIL_BYTES)
+      ? `<img src="${source}" alt="${name}" loading="lazy" decoding="async">`
+      : family === "video"
+        ? `<video src="${source}#t=0.001" preload="metadata" playsinline${controls ? " controls" : " muted"} aria-label="${name}"></video>`
+        : family === "audio" && controls
+          ? `<audio src="${source}" preload="metadata" controls aria-label="${name}"></audio>`
+          : typeLabel(asset, m.library);
+  return `<div class="hist-media">${shown}</div>`;
+}
 
 /** One run: what it was asked for, used and made. Nothing unknown is filled in. */
 function runCard(run: RunView, t: HistoryMessages): string {
@@ -98,7 +117,7 @@ const shell = (ctx: UsagePageContext, title: string, back: string, body: string)
     ctx,
     "library",
     { title, before: back },
-    `<style>${LIBRARY_STYLES}${RUN_STYLES}${STYLES}</style>${body}`,
+    `<style>${LIBRARY_STYLES}${RUN_STYLES}${STYLES}</style><div class="hist-page">${body}</div>`,
   );
 const backTo = (id: string, m: Messages) =>
   `<p><a href="${LIBRARY_PATH}?file=${id}">\u2190 ${e(m.run.backToFile)}</a></p>`;
@@ -120,7 +139,7 @@ export function historyPage(ctx: UsagePageContext, { graph, versions }: HistoryV
       ? `<p><strong>${e(t.current)}</strong></p>`
       : `<a href="${e(compareHref(`${pin}@${asset.version}`, `${pin}@${now}`))}">${e(t.compareCurrent)}</a>
 <form method="post" action="${VERSION_PATH}">${hidden("csrf", ctx.csrf)}${hidden("id", asset.id)}${hidden("version", String(asset.version))}<button class="btn secondary small">${e(t.makeCurrent)}</button></form>`;
-    return `<li${asset.version === file.version ? ' aria-current="true"' : ""}>${thumbnail(asset, m.library)}
+    return `<li${asset.version === file.version ? ' aria-current="true"' : ""}>${media(asset, m, false)}
 <a href="${historyHref(asset.id, asset.version)}">${e(t.version(asset.version))}</a>
 <p class="muted">${e([asset.origin.model, when(asset.created_at)].filter(Boolean).join(" · "))}</p>${actions}</li>`;
   };
@@ -149,7 +168,7 @@ export function comparePage(
   const m = messagesFor(ctx.prefs.lang);
   const t = m.history;
   const side = ({ asset }: typeof view.a) =>
-    `<div class="hist-side">${thumbnail(asset, m.library)}<a href="${historyHref(asset.id, asset.version)}">${e(asset.name)}</a><p class="muted">${e(t.version(asset.version))}</p></div>`;
+    `<div class="hist-side">${media(asset, m, true)}<a href="${historyHref(asset.id, asset.version)}">${e(asset.name)}</a><p class="muted">${e(t.version(asset.version))}</p></div>`;
   const cell = (value: unknown) => {
     const shown =
       value && typeof value === "object" && "name" in value ? String(value.name) : plain(value);

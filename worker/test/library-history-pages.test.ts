@@ -187,6 +187,18 @@ describe("reuse", () => {
 
     const plain = await send(RUN, { ...values, intent: "run" });
     expect(plain.response.status).toBe(303);
+    expect(plain.to).not.toContain("notice=");
     expect(specs.size).toBe(2);
+
+    // Nothing equal to hand out: it runs, and says so.
+    const other = await send(RUN, { ...values, "o.seed": "8", reuse: "1", intent: "run" });
+    expect((await get(other.to)).html).toContain("no equal earlier result");
+    expect(specs.size).toBe(3);
+  });
+
+  it("is not offered for a command whose results are not kept apart", async () => {
+    const { get } = await setup();
+    expect((await get(`${RUN}?use=media+optimize`)).html).not.toContain('name="reuse"');
+    expect((await get(`${RUN}?use=atlas+image-to-image`)).html).toContain('name="reuse"');
   });
 });

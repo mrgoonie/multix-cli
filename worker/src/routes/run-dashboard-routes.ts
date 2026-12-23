@@ -16,6 +16,7 @@
  * session, Origin and CSRF checks of dashboard-routes.ts.
  */
 
+import { commandCapability } from "../../../src/capabilities/command-capabilities.js";
 import type { MediaKind } from "../../../src/media-library/media-input-kinds.js";
 import { startRun } from "../api/job-api-handlers.js";
 import type { AppContext, AppDeps, SignedIn } from "../app-context.js";
@@ -127,6 +128,7 @@ async function formFor(r: RunPage, { target, values, maxCost, reuse }: Given) {
     fields: command.fields,
     priced: true,
     reuse,
+    reusable: commandCapability(command.command) !== undefined,
     hasKeys: command.hasKeys,
     available: jobsOf(r) !== undefined,
   };

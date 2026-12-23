@@ -184,7 +184,10 @@ async function historyResponse(
       const [a, b] = [params.get("a")?.trim(), params.get("b")?.trim()];
       body = comparePage(page, await lineage.compare({ a, b }));
     }
-    return html(200, body, withPreferenceCookies(resolved), { "img-src": "'self'" });
+    return html(200, body, withPreferenceCookies(resolved), {
+      "img-src": "'self'",
+      "media-src": "'self'",
+    });
   } catch (error) {
     if (!(error instanceof LibraryError)) throw error;
     const m = messagesFor(page.prefs.lang).library;

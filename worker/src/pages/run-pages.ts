@@ -114,6 +114,8 @@ export interface FormView {
   price?: { low: number | null; high: number | null };
   /** Whether an equal earlier result will do; undefined where that cannot be asked for. */
   reuse?: boolean;
+  /** Whether results of the command can be handed out again at all. */
+  reusable?: boolean;
   /** What stands in the way of making a file again, and what differs from the first run. */
   problems?: RerunProblem[];
 }
@@ -188,7 +190,7 @@ export function runFormPage(ctx: UsagePageContext, view: FormView): string {
         .join("")}</ul></div>`
     : "";
   const reuse =
-    view.reuse === undefined
+    view.reuse === undefined || !view.reusable
       ? ""
       : `<div class="run-field"><label class="lib-check"><input type="checkbox" name="reuse" value="1"${view.reuse ? " checked" : ""} aria-describedby="f-reuse-help"> ${escapeHtml(h.reuse)}</label><small id="f-reuse-help">${escapeHtml(h.reuseHelp)}</small></div>`;
   const texts = {

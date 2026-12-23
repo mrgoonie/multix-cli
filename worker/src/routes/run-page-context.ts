@@ -142,7 +142,9 @@ export async function startedResponse(
   const reuse = answer.reuse as Record<string, unknown> | undefined;
   if (!reuse?.hit) {
     await logRun(r, "library.run_started", String(answer.job_id));
-    return redirect(`${RUN_PATH}/${String(answer.job_id)}`);
+    return redirect(
+      `${RUN_PATH}/${String(answer.job_id)}${reuse ? "?notice=library-not-reused" : ""}`,
+    );
   }
   await logRun(r, "library.result_reused", String(answer.job_id));
   const { history: t } = messagesFor(r.page.prefs.lang);

@@ -5,6 +5,7 @@
  * previewRerun and startRerun as a client's changes.
  */
 
+import { commandCapability } from "../../../src/capabilities/command-capabilities.js";
 import { ValidationError } from "../../../src/core/errors.js";
 import type { JobToolsContext } from "../jobs/job-runner.js";
 import { type RerunPreview, previewRerun, startRerun } from "../jobs/rerun.js";
@@ -76,6 +77,7 @@ async function page(
     names: await namesOf(r, values),
     maxCost,
     reuse,
+    reusable: commandCapability(command.command) !== undefined,
     priced: true,
     hasKeys: command.hasKeys,
     available: true,

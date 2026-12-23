@@ -33,7 +33,7 @@ export const fileData = (asset: AssetView, m: LibraryMessages): string =>
     }),
   );
 
-const typeLabel = (asset: AssetView, m: LibraryMessages): string =>
+export const typeLabel = (asset: AssetView, m: LibraryMessages): string =>
   `<span class="lib-type">${escapeHtml((extension(asset.name) || m.kinds[asset.kind]).toUpperCase())}</span>`;
 
 /**

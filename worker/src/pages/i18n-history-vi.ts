@@ -45,7 +45,8 @@ export const HISTORY_VI: HistoryMessages = {
   againLede: (name, version) =>
     `Đây là cài đặt của phiên bản ${version} của ${name}. Kết quả sẽ là một phiên bản mới; phiên bản này vẫn còn.`,
   reuse: "Nếu không khác gì một lần chạy trước, hãy đưa tôi kết quả đó thay vì trả tiền lần nữa",
-  reuseHelp: "Không chọn: mỗi lần chạy đều tạo ra kết quả mới.",
+  reuseHelp:
+    "Nếu không có kết quả như vậy thì vẫn chạy bình thường. Không chọn: mỗi lần chạy đều tạo ra kết quả mới.",
   reuseHit: (cost) =>
     `Không tạo mới và không tốn thêm tiền. Đây là kết quả của một lần chạy trước giống hệt (${cost}).`,
   problems: {

@@ -426,6 +426,7 @@ export const EN = {
     adjusted: "Adjustment added.",
     "library-added": "File added to your library.",
     "library-saved": "Saved.",
+    "library-not-reused": "There was no equal earlier result to give you, so this is a new run.",
     "folder-saved": "Folder saved.",
     "folder-deleted": "Folder removed. What was in it moved one level up.",
     "project-saved": "Project saved.",

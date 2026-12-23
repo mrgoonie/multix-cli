@@ -418,6 +418,8 @@ export const VI: Messages = {
     adjusted: "Đã thêm điều chỉnh.",
     "library-added": "Đã thêm file vào thư viện.",
     "library-saved": "Đã lưu.",
+    "library-not-reused":
+      "Không có kết quả giống hệt nào từ trước để trả lại, nên đây là một lần chạy mới.",
     "folder-saved": "Đã lưu thư mục.",
     "folder-deleted": "Đã bỏ thư mục. Những gì bên trong được chuyển lên một cấp.",
     "project-saved": "Đã lưu dự án.",

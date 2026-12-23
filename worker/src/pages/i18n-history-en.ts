@@ -45,7 +45,7 @@ export const HISTORY_EN = {
   againLede: (name: string, version: number) =>
     `These are the settings of version ${version} of ${name}. The result becomes a new version; this one stays.`,
   reuse: "If nothing differs from an earlier run, give me that result instead of paying again",
-  reuseHelp: "Off: every run makes something new.",
+  reuseHelp: "If there is no such result, it runs as usual. Off: every run makes something new.",
   reuseHit: (cost: string) =>
     `Nothing new was made or paid. This is the result of an equal earlier run (${cost}).`,
   /** Titles of what stands in the way of making a file again. */
