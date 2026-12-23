@@ -13,6 +13,7 @@ export const RUN_VI: RunMessages = {
   workflows: "Quy trình",
   workflowsHelp: "Các quy trình bạn đã cho phép chạy và có chỗ dùng file này.",
   noKey: "Cần khóa của nhà cung cấp",
+  withKey: "Thêm lựa chọn khi bạn có khóa của nhà cung cấp",
   addKey: "Thêm khóa trong Cài đặt",
   none: "Máy chủ này chưa có mục nào dùng được loại file này.",
   tasks: {
@@ -38,6 +39,7 @@ export const RUN_VI: RunMessages = {
   required: "bắt buộc",
   onePerLine: "Mỗi dòng một mục.",
   fileHelp: "Một file trong thư viện, hoặc một địa chỉ web (https://).",
+  outputHelp: "Tên cho file mới, ví dụ result.png.",
   choose: "Chọn file",
   chosen: "Đang dùng",
   more: "Cài đặt khác",

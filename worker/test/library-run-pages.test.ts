@@ -36,8 +36,9 @@ describe("what can be made with a file", () => {
     expect(html).toContain("hero.png");
     expect(html).toContain(`use=gemini+image-to-image%3Aref&#38;file=${id}`);
     expect(html).not.toContain("elevenlabs+transcribe");
-    const edits = html.slice(html.indexOf("Edit images"));
-    expect(edits.indexOf("gemini image-to-image")).toBeLessThan(edits.indexOf("Needs a provider"));
+    // Commands that need another key are there, after the ones that can run.
+    expect(html.indexOf("gemini image-to-image")).toBeLessThan(html.indexOf("once you add"));
+    expect(html.indexOf("openai image-to-image")).toBeGreaterThan(html.indexOf("once you add"));
     expect((await get(`${RUN}?file=med_${"0".repeat(32)}`)).response.status).toBe(404);
   });
 

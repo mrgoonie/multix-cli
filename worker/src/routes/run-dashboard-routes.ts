@@ -249,7 +249,10 @@ const jobState = (payload: Record<string, unknown>): StateView => ({
   status: payload.status as JobStatus,
   outputs: payload.outputs as JobOutput[],
   stdout: String(payload.stdout ?? ""),
-  ...(payload.error ? { error: String(payload.error) } : {}),
+  ...(payload.error || payload.status === "failed"
+    ? // A command that ended by itself says why on its last lines.
+      { error: String(payload.error || payload.stderr_tail) }
+    : {}),
   ...(payload.note ? { note: String(payload.note) } : {}),
 });
 

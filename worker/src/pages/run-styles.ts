@@ -33,6 +33,7 @@ html:not(.js) .run-files{display:none}
 .run-tasks ul{list-style:none;margin:0;padding:0}
 .run-tasks a.run-go{display:grid;gap:2px;padding:var(--mx-space-2);margin-inline:calc(-1*var(--mx-space-2));min-height:44px;border-radius:var(--mx-radius-sm);text-decoration:none}
 .run-tasks a.run-go:hover{background:var(--mx-glow-soft)}
+.run-more>summary{min-height:44px;cursor:pointer}
 .run-go small{color:var(--mx-text-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .run-state pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
 .run-outputs{list-style:none;padding:0;margin:0 0 var(--mx-space-3);display:grid;gap:var(--mx-space-2)}

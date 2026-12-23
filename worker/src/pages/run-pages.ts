@@ -6,6 +6,7 @@
 
 import { TASKS } from "../../../src/capabilities/capability-types.js";
 import { escapeHtml } from "../http-responses.js";
+import { CLI_CATALOG } from "../jobs/cli-catalog.js";
 import type { JobOutput, JobStatus } from "../jobs/job-protocol.js";
 import type { AssetView } from "../library/library-views.js";
 import type { MediaAction } from "../library/media-actions.js";
@@ -42,6 +43,11 @@ const backLink = (href: string, label: string) =>
   `<p><a href="${escapeHtml(href)}">\u2190 ${escapeHtml(label)}</a></p>`;
 const fileHref = (id: string) => `${LIBRARY_PATH}?file=${encodeURIComponent(id)}`;
 
+/** What each command does; an action only says what its input is. */
+const ABOUT = new Map(
+  CLI_CATALOG.groups.flatMap(({ commands }) => commands.map((c) => [c.command, c.description])),
+);
+
 export interface ChooserView {
   asset: AssetView;
   actions: MediaAction[];
@@ -54,23 +60,27 @@ export function chooserPage(ctx: UsagePageContext, view: ChooserView): string {
   const { asset, actions, workflows } = view;
   const link = (action: MediaAction) => {
     const href = runHref({ use: `${action.command}:${action.input}`, file: asset.id });
-    const key = action.has_keys ? "" : ` <span class="unknown">${escapeHtml(t.noKey)}</span>`;
-    return `<li><a class="run-go" href="${escapeHtml(href)}"><span><strong>${escapeHtml(action.command)}</strong> <span class="muted">${escapeHtml(action.input)}</span>${key}</span><small>${escapeHtml(action.description)}</small></a></li>`;
+    return `<li><a class="run-go" href="${escapeHtml(href)}"><span><strong>${escapeHtml(action.command)}</strong> <span class="muted">${escapeHtml(action.input)}</span></span><small>${escapeHtml(ABOUT.get(action.command) ?? action.description)}</small></a></li>`;
   };
   const card = (title: string, items: string) =>
     `<section class="card"><h2>${escapeHtml(title)}</h2><ul>${items}</ul></section>`;
-  const groups = [...TASKS, undefined].map((task) => {
-    const mine = actions.filter(({ tasks }) => tasks[0] === task);
-    return mine.length ? card(task ? t.tasks[task] : t.otherTask, mine.map(link).join("")) : "";
-  });
+  const cards = (some: MediaAction[]) =>
+    `<div class="run-tasks">${[...TASKS, undefined]
+      .map((task) => {
+        const mine = some.filter(({ tasks }) => tasks[0] === task);
+        return mine.length ? card(task ? t.tasks[task] : t.otherTask, mine.map(link).join("")) : "";
+      })
+      .join("")}</div>`;
+  const ready = actions.filter(({ has_keys: usable }) => usable);
+  const locked = actions.filter(({ has_keys: usable }) => !usable);
   const flows = workflows
     .map(
       ({ uri, name, description }) =>
         `<li><a class="run-go" href="${escapeHtml(runHref({ workflow: uri, file: asset.id }))}"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(description)}</small></a></li>`,
     )
     .join("");
-  const missing = actions.some(({ has_keys: ready }) => !ready)
-    ? `<p><a href="/dashboard">${escapeHtml(t.addKey)}</a></p>`
+  const more = locked.length
+    ? `<details class="run-more"${ready.length ? "" : " open"}><summary>${escapeHtml(t.withKey)}</summary><p><a href="/dashboard">${escapeHtml(t.addKey)}</a></p>${cards(locked)}</details>`
     : "";
   const problem =
     asset.status === "ready"
@@ -81,7 +91,7 @@ export function chooserPage(ctx: UsagePageContext, view: ChooserView): string {
     t.chooseTitle,
     t.chooseLede(asset.name),
     backLink(fileHref(asset.id), t.backToFile),
-    `${problem}${flows ? `<div class="run-tasks">${card(t.workflows, flows)}</div>` : ""}<div class="run-tasks">${groups.join("")}</div>${missing}${actions.length || flows ? "" : `<p>${escapeHtml(t.none)}</p>`}`,
+    `${problem}${flows ? `<div class="run-tasks">${card(t.workflows, flows)}</div>` : ""}${ready.length ? cards(ready) : ""}${more}${actions.length || flows ? "" : `<p>${escapeHtml(t.none)}</p>`}`,
   );
 }
 
@@ -120,7 +130,11 @@ function fieldHtml(field: RunField, view: FormView, t: RunMessages, m: LibraryMe
   const value = view.values[field.key] ?? "";
   const id = `f-${escapeHtml(field.key)}`;
   const label = `<label for="${id}">${escapeHtml(field.label)}${field.required ? ` <small>(${escapeHtml(t.required)})</small>` : ""}</label>`;
-  const help = [field.help.replace(/[^.]$/, "$&."), field.multiple ? t.onePerLine : "", field.kinds ? t.fileHelp : ""]
+  const help = [
+    field.output ? t.outputHelp : field.help.replace(/[^.]$/, "$&."),
+    field.multiple ? t.onePerLine : "",
+    field.kinds ? t.fileHelp : "",
+  ]
     .filter(Boolean)
     .join(" ");
   const about = `<small id="${id}-help">${escapeHtml(help)}</small>`;
@@ -244,7 +258,7 @@ export function stateHtml(view: StateView, ctx: UsagePageContext): string {
     ? `<details${files ? "" : " open"}><summary>${escapeHtml(t.saidTitle)}</summary><pre>${escapeHtml(view.stdout)}</pre></details>`
     : "";
   return `<p role="status"><strong>${escapeHtml(word(view.status))}</strong></p>
-${view.error ? `<h2>${escapeHtml(t.whatWentWrong)}</h2><p>${escapeHtml(view.error)}</p>` : ""}${view.note ? `<p>${escapeHtml(view.note)}</p>` : ""}
+${view.error ? `<h2>${escapeHtml(t.whatWentWrong)}</h2><pre>${escapeHtml(view.error)}</pre>` : ""}${view.note ? `<p>${escapeHtml(view.note)}</p>` : ""}
 ${over ? "" : waiting}${steps}
 ${files ? `<h2>${escapeHtml(t.results)}</h2><ul class="run-outputs">${files}</ul><p class="muted">${escapeHtml(t.resultsHelp)}</p>` : view.status === "succeeded" && !answer ? `<p>${escapeHtml(t.noOutputs)}</p>` : ""}${answer}`;
 }

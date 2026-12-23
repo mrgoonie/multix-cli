@@ -27,6 +27,8 @@ export interface RunField {
   choices?: readonly string[];
   /** The kinds of file it takes. */
   kinds?: readonly MediaKind[];
+  /** The name of the file the run makes. */
+  output?: boolean;
   /** Worth showing before the other settings. */
   main: boolean;
 }
@@ -41,6 +43,7 @@ interface CatalogOption {
   multiple: boolean;
   default?: unknown;
   input?: string;
+  output?: string;
   forced?: unknown;
   allowed_values?: readonly string[];
 }
@@ -113,6 +116,7 @@ export function commandFields(
       ...(preset !== undefined ? { preset } : {}),
       ...(option.allowed_values ? { choices: option.allowed_values } : {}),
       ...(file ? { kinds: file.kinds } : {}),
+      ...(option.output ? { output: true } : {}),
       main: required || name === use || name === "prompt",
     });
   }

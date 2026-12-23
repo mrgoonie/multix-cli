@@ -14,6 +14,7 @@ export const RUN_EN = {
   workflows: "Workflows",
   workflowsHelp: "Workflows you allowed to run, with an input this file fits.",
   noKey: "Needs a provider key",
+  withKey: "More, once you add a provider key",
   addKey: "Add keys in Settings",
   none: "Nothing on this server takes this kind of file yet.",
   tasks: {
@@ -39,6 +40,7 @@ export const RUN_EN = {
   required: "needed",
   onePerLine: "One per line.",
   fileHelp: "A file from your library, or a web address (https://).",
+  outputHelp: "A name for the new file, such as result.png.",
   choose: "Choose a file",
   chosen: "Now",
   more: "More settings",
