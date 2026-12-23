@@ -122,6 +122,9 @@ multix library download med_…            # save the file here
 multix library download med_… --link     # or print a link to share
 ```
 
+An option without a value is refused before anything is sent, for example when a
+shell variable in `--title "$TITLE"` or `--url $SERVER` is empty.
+
 **From an AI assistant** connected to the
 [MCP server](/guides/mcp-server/), just ask, for example "find the logo I made
 last week". It uses the `multix_library` tool, and `multix_library_manage` to add
@@ -440,8 +443,10 @@ starts until you settle it:
 | `budget_required` | Set `--max-cost`. |
 | `command_unavailable`, `request_refused` | The server cannot run this request any more; the message says why. |
 
-`setting_kept`, `setting_added` and `model_deprecated` do not stop the run. They say
-what differs from the first run, such as a default that changed since.
+`setting_kept`, `setting_added`, `settings_unknown` and `model_deprecated` do not stop
+the run. They say what differs from the first run, such as a default that changed
+since. `settings_unknown` appears for files from before runs were recorded: only the
+options and inputs you give are sent, and you always name the model yourself.
 
 ### Reuse a result instead of paying again
 
@@ -461,7 +466,7 @@ Otherwise the job runs and costs as usual, and `reuse.reason` says why:
 |---|---|
 | `no_match` | You have no finished run with exactly this request. |
 | `output_missing`, `storage_disconnected` | The result, or your bucket, cannot be read now. |
-| `input_hash_unknown` | An input is a web link or a file without a checksum, so its content cannot be compared. |
+| `input_hash_unknown` | An input is a web link or a file without a checksum, or a web address stands in an argument, a prompt or the JSON of `--input`, so the content behind it cannot be compared. |
 | `model_not_fixed` | The command picks a model itself. Name one. |
 | `not_reusable` | Results of this command are not reused, such as those of `media` commands. |
 

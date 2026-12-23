@@ -107,6 +107,27 @@ describe("reuse", () => {
     expect(later.body.reuse.reason).toBe("model_not_fixed");
   });
 
+  it("does not match a request body that names a file somewhere else", async () => {
+    const w = await setup({ MULTIX_MCP_UNCAPPED_SPEND: "allow" });
+    const ask = async (input: string) => {
+      const run = { command: "atlas run", args: ["x/y"], options: { input }, inputs: undefined };
+      const { body } = await w.send(run);
+      if (!body.reuse.hit) await w.finish(body.job_id, ["y.png"]);
+      return body.reuse;
+    };
+    const unknown = { hit: false, reason: "input_hash_unknown" };
+    for (const input of [
+      '{"image_url":"https://cdn.example.com/a.png"}',
+      String.raw`{"image_url":"https:\/\/cdn.example.com\/a.png"}`,
+      '{"images":[{"url":"HTTPS://cdn.example.com/a.png"}]}',
+    ]) {
+      expect(await ask(input)).toEqual(unknown);
+      expect(await ask(input)).toEqual(unknown);
+    }
+    expect(await ask('{"prompt":"a fox"}')).toEqual({ hit: false, reason: "no_match" });
+    expect(await ask('{"prompt":"a fox"}')).toMatchObject({ hit: true });
+  });
+
   it("does not hand out a file that is gone or in a bucket that is not connected", async () => {
     const w = await finished();
     await w.a.connect({ ...SETTINGS, bucket: "other" });

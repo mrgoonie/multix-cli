@@ -61,6 +61,8 @@ export const HISTORY_VI: HistoryMessages = {
     budget_required: "Hãy điền chi phí tối đa cho lần chạy này.",
     request_refused: "Không thể dùng các cài đặt này như hiện tại.",
     model_deprecated: "Nhà cung cấp sẽ ngừng model này.",
+    settings_unknown:
+      "Các cài đặt khác và file đầu vào không được ghi lại. Chỉ những gì bạn điền mới được dùng.",
     setting_kept: "Một giá trị mặc định đã đổi. Lần chạy này dùng giá trị cũ.",
     setting_added: "Có một cài đặt mới với giá trị mặc định.",
   },

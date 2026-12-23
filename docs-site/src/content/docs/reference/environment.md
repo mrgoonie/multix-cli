@@ -252,6 +252,11 @@ IteraCompute accepts `ITERACOMPUTE_BASE_URL` (default
 `https://api.iteracompute.com/v1`) and `ITERACOMPUTE_IMAGE_MODEL` (default
 `openai/gpt-image-2.6-sunburst`); see [IteraCompute](/commands/iteracompute/).
 
+VieNeu's `--mode local` uses your own VieNeu-TTS server at
+`VIENEU_LOCAL_BASE_URL` (default `http://127.0.0.1:8000/v1`), with
+`VIENEU_LOCAL_API_KEY` when that server requires a key. `VIENEU_API_KEY` is
+never sent to it; see [VieNeu](/commands/vieneu/#your-own-server---mode-local).
+
 Meta accepts `META_BASE_URL` (default `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (default `muse-image-2.0`) and `META_VIDEO_MODEL` (default
 `muse-video-2.0`); see [Meta](/commands/meta/).

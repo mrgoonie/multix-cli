@@ -222,11 +222,44 @@ describe("what cannot be repeated as it was", () => {
     expect(refused.body.error.message).toContain("not recorded");
     // The model of the file is no parameter either: the command would pick today's.
     expect(codes(await w.preview(old, { options: { prompt: "a cat" } }))).toEqual([
+      ["settings_unknown", undefined, false],
       ["model_unknown", "options.model", true],
     ]);
     const given = { options: { prompt: "a cat", model: "gemini-2.5-flash-image" } };
     expect((await w.preview(old, given)).ready).toBe(true);
     expect((await w.rerun(old, given)).status).toBe(200);
+  });
+
+  it("is an unrecorded model that the command would now replace with its default", async () => {
+    const w = await setup();
+    await w.call(
+      "/provider-keys",
+      send("PATCH", { keys: { OPENAI_API_KEY: "openai-test-value" } }),
+    );
+    const old = w.add("old.png", {
+      source: "generated",
+      jobId: crypto.randomUUID(),
+      command: "openai generate",
+      model: "gpt-image-1",
+    });
+    const prompt = { options: { prompt: "a cat" } };
+    const shown = await w.preview(old, prompt);
+    expect(shown).toMatchObject({ ready: false });
+    expect(codes(shown)).toEqual([
+      ["settings_unknown", undefined, false],
+      ["model_unknown", "options.model", true],
+    ]);
+    expect(shown.problems[1].message).toContain("gpt-image-1");
+    const before = w.specs.size;
+    expect((await w.rerun(old, prompt)).body.error.code).toBe("rerun_blocked");
+    expect(w.specs.size).toBe(before);
+
+    const named = { options: { prompt: "a cat", model: "gpt-image-1" } };
+    expect(codes(await w.preview(old, named)).filter(([, , blocking]: Json) => blocking)).toEqual(
+      [],
+    );
+    const { body } = await w.rerun(old, named);
+    expect(w.specs.get(body.job_id)?.argv).toContain("--model=gpt-image-1");
   });
 
   it("is a model the provider retired or will retire, never another one instead", async () => {

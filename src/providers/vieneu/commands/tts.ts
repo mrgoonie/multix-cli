@@ -1,6 +1,7 @@
 /**
- * multix vieneu tts — Vietnamese text-to-speech on the hosted VieNeu Cloud API
- * v4. Three routes:
+ * multix vieneu tts — Vietnamese text-to-speech. `--mode local` runs on the
+ * user's own server (local-tts.ts); the rest of this file is the hosted VieNeu
+ * Cloud API v4, which has three routes:
  * - default: POST /v1/audio/speech, the whole file in one response (never retried);
  * - --stream [sse|audio]: the same route streaming pcm/ulaw to a .part file
  *   that is kept only once the stream is complete (SSE: speech.audio.done);
@@ -13,7 +14,6 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
 import type { Command } from "commander";
 import { run } from "../../../agent/run-state.js";
 import { ProviderError, ValidationError } from "../../../core/errors.js";
@@ -31,6 +31,8 @@ import {
 } from "../cloud-client.js";
 import {
   VIENEU_FORMATS,
+  VIENEU_LOCAL_DEFAULT_SAMPLE_RATE,
+  VIENEU_LOCAL_SAMPLE_RATES,
   VIENEU_MAX_CHARS,
   VIENEU_SAMPLE_RATES,
   VIENEU_SPEED_MAX,
@@ -46,11 +48,19 @@ import {
   checkOutputExtension,
   checkVieneuAudio,
   copyToOutput,
+  discardOnSignal,
   durationOf,
   newOutputPath,
   sha256File,
 } from "./audio-output.js";
 import { DEFAULT_JOB_WAIT_MS, type VieneuJobResult, settleJob, waitForJob } from "./job.js";
+import {
+  type VieneuLocalTtsOptions,
+  localOnlyOptions,
+  planVieneuLocalTts,
+  printVieneuLocalTts,
+  runVieneuLocalTts,
+} from "./local-tts.js";
 import {
   checkStreamFormat,
   parseSampleRate,
@@ -59,16 +69,13 @@ import {
   parseVieneuEngine,
   parseVieneuFormat,
   parseVieneuMode,
+  refuseOptions,
   unsupportedCueTags,
 } from "./options.js";
+import { type SpeechTextOptions, readSpeechText } from "./text-input.js";
 
-const MAX_TEXT_FILE_BYTES = 1024 * 1024;
-
-export interface VieneuTtsOptions {
+export interface VieneuTtsOptions extends VieneuLocalTtsOptions, SpeechTextOptions {
   mode?: string;
-  text?: string;
-  prompt?: string;
-  textFile?: string;
   voice?: string;
   format?: string;
   sampleRate?: string;
@@ -104,32 +111,13 @@ export interface VieneuTtsPlan {
   warnings: string[];
 }
 
-function readText(file: string): string {
-  const resolved = path.resolve(file);
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-    throw new ValidationError(`--text-file file not found: ${file}`);
-  }
-  if (fs.statSync(resolved).size > MAX_TEXT_FILE_BYTES) {
-    throw new ValidationError(`--text-file is larger than ${MAX_TEXT_FILE_BYTES} bytes`);
-  }
-  return fs.readFileSync(resolved, "utf8").replace(/^\uFEFF/, "");
-}
-
 /** Validate every option and pick the route; nothing is sent. */
 export function planVieneuTts(opts: VieneuTtsOptions): VieneuTtsPlan {
-  parseVieneuMode(opts.mode);
-  if (opts.text !== undefined && opts.prompt !== undefined) {
-    throw new ValidationError("--text and --prompt are the same flag: give only one");
+  if (parseVieneuMode(opts.mode) !== "cloud") {
+    throw new ValidationError("This plan is for --mode cloud only");
   }
-  const inline = opts.text ?? opts.prompt;
-  if (inline !== undefined && opts.textFile !== undefined) {
-    throw new ValidationError("--text and --text-file cannot be combined");
-  }
-  if (inline === undefined && opts.textFile === undefined) {
-    throw new ValidationError("Provide the text with --text, --prompt or --text-file");
-  }
-  const text = opts.textFile !== undefined ? readText(opts.textFile) : (inline as string);
-  if (text.trim() === "") throw new ValidationError("The text to speak is empty");
+  refuseOptions(localOnlyOptions(opts), "cloud", " (they tune a self-hosted server)");
+  const text = readSpeechText(opts);
   if (text.length > VIENEU_MAX_CHARS) {
     throw new ValidationError(
       `The text is ${text.length} characters; VieNeu takes at most ${VIENEU_MAX_CHARS} per request`,
@@ -318,12 +306,14 @@ async function runStream(
   const file = new PartFile(newOutputPath(format));
   let streamed: Awaited<ReturnType<typeof streamVieneuSpeech>>;
   try {
-    streamed = await streamVieneuSpeech({
-      ...client,
-      body: { ...speechBody(plan, format), stream_format: mode },
-      onChunk: (chunk) => file.write(chunk),
-      maxBytes: maxDownloadBytes(),
-    });
+    streamed = await discardOnSignal(file, () =>
+      streamVieneuSpeech({
+        ...client,
+        body: { ...speechBody(plan, format), stream_format: mode },
+        onChunk: (chunk) => file.write(chunk),
+        maxBytes: maxDownloadBytes(),
+      }),
+    );
   } catch (error) {
     file.discard();
     throw error;
@@ -437,23 +427,27 @@ export function registerVieneuTtsCommand(parent: Command): void {
   parent
     .command("tts")
     .description(
-      "Vietnamese text-to-speech on the VieNeu Cloud API v4: one file, a pcm/ulaw stream, or an async job for long text",
+      "Vietnamese text-to-speech on the VieNeu Cloud API v4 (one file, a pcm/ulaw stream, or an async job for long text) or, with --mode local, on your own VieNeu-TTS v3 Turbo server",
     )
-    .option("--mode <mode>", "Only cloud (hosted VieNeu Cloud API v4); never falls back", "cloud")
+    .option(
+      "--mode <mode>",
+      "cloud (hosted VieNeu Cloud API v4) or local (your server at VIENEU_LOCAL_BASE_URL); never falls back to the other",
+      "cloud",
+    )
     .option("--text <str>", "Text to speak (v4 cue tags such as [cười] are sent as written)")
     .option("--prompt <str>", "Alias for --text")
     .option("--text-file <path>", "Read the text to speak from a UTF-8 file")
     .option(
       "--voice <id>",
-      "v4 voice id or display name (multix vieneu voices list), or your clone_… voice",
+      "v4 voice id or display name (multix vieneu voices list), or your clone_… voice; with --mode local, a voice of that server",
     )
     .option(
       "--format <fmt>",
-      `Output ${VIENEU_FORMATS.join("|")} (default mp3; pcm with --stream; not with --async)`,
+      `Output ${VIENEU_FORMATS.join("|")} (default mp3; pcm with --stream; not with --async). Self-hosted: wav (default) or pcm`,
     )
     .option(
       "--sample-rate <hz>",
-      `${VIENEU_SAMPLE_RATES.join("|")} (opus is always 48000, ulaw 8000, pcm defaults to 24000)`,
+      `${VIENEU_SAMPLE_RATES.join("|")} (opus is always 48000, ulaw 8000, pcm defaults to 24000). Self-hosted: ${VIENEU_LOCAL_SAMPLE_RATES.join("|")} (default ${VIENEU_LOCAL_DEFAULT_SAMPLE_RATE})`,
     )
     .option("--speed <n>", `Speaking rate, ${VIENEU_SPEED_MIN} to ${VIENEU_SPEED_MAX}`)
     .option("--engine <engine>", "Engine; only v4 (v3 was retired on 2026-09-24)")
@@ -461,19 +455,42 @@ export function registerVieneuTtsCommand(parent: Command): void {
     .option("--no-pronunciation", "Read the text as sent, without your saved pronunciation rules")
     .option(
       "--stream [mode]",
-      "Stream pcm/ulaw while it is generated: sse (default; proves the audio is whole) or audio",
+      "Stream pcm/ulaw while it is generated: sse (default; proves the audio is whole) or audio. A self-hosted server always streams, over sse unless you ask for audio",
     )
     .option("--async", "Long text: submit a job (POST /v1/tts) instead of waiting on one response")
     .option("--wait", "With --async: poll until the job finishes and download the audio")
-    .option("--wait-timeout <ms>", "Polling timeout in milliseconds", String(DEFAULT_JOB_WAIT_MS))
+    .option(
+      "--wait-timeout <ms>",
+      "Polling timeout in milliseconds; on a self-hosted server, the limit for the whole run",
+      String(DEFAULT_JOB_WAIT_MS),
+    )
     .option(
       "--idempotency-key <key>",
       "With --async: resubmit an earlier request (same text and options) without paying twice",
     )
+    .option(
+      "--temperature <n>",
+      "Self-hosted only: sampling temperature, 0 to 2 (server default 0.8)",
+    )
+    .option("--top-k <n>", "Self-hosted only: 1 to 1024 (server default 25)")
+    .option("--top-p <n>", "Self-hosted only: above 0, up to 1 (server default 0.95)")
+    .option("--repetition-penalty <n>", "Self-hosted only: 1 to 2 (server default 1.2)")
+    .option(
+      "--max-chars <n>",
+      "Self-hosted only: longest text chunk, 64 to 512 (server default 256)",
+    )
     .option("--output <path>", "Copy the generated audio to this path")
     .option("-v, --verbose", "Verbose logging")
     .action(async (opts: VieneuTtsOptions) => {
-      const logger = createLogger({ verbose: opts.verbose ?? false });
+      const logger = createLogger({ verbose: opts.verbose ?? false, stderr: run.json });
+      if (parseVieneuMode(opts.mode) === "local") {
+        const local = await runVieneuLocalTts(planVieneuLocalTts(opts), {
+          output: opts.output,
+          logger,
+        });
+        printVieneuLocalTts(local, logger);
+        return;
+      }
       const plan = planVieneuTts(opts);
       run.requestModel = plan.engine;
       const result = await runVieneuTts(plan, { output: opts.output, logger });

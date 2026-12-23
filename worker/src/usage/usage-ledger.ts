@@ -134,7 +134,7 @@ export class UsageLedger {
           error_reason: null,
           finished_at: null,
           duration_ms: null,
-          op_role: null,
+          op_role: "charge",
           charge_state: "pending",
           settled: 0,
         });
