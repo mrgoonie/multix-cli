@@ -6700,7 +6700,7 @@
         },
         {
           "command": "fal 3d",
-          "description": "3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1",
+          "description": "3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1/v7.5",
           "positionals": [
             {
               "name": "prompt",

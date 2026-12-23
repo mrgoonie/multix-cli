@@ -169,6 +169,7 @@ describe("env-loader", () => {
       expect(process.env.LEGACY_BASE_URL).toBeUndefined();
       expect(isLegacyAllowedName("GEMINI_API_KEY_2")).toBe(true);
       expect(isLegacyAllowedName("FAL_KEY")).toBe(true);
+      expect(isLegacyAllowedName("FALAI_KEY")).toBe(true);
       expect(isLegacyAllowedName("CLOUDFLARE_ACCOUNT_ID")).toBe(true);
       expect(isLegacyAllowedName("REPLICATE_API_TOKEN")).toBe(true);
       expect(isLegacyAllowedName("FAL_BASE_URL")).toBe(false);
@@ -637,6 +638,15 @@ describe("env-loader", () => {
       expect(() => requireCloudflareVideoConfig()).toThrow(
         /REPLICATE_API_TOKEN comes from the shell/,
       );
+    });
+
+    it("protects a home FALAI_KEY from a project endpoint when FAL_KEY is blank", async () => {
+      const { isProjectEnvName } = await import("../../../src/project-env-names.js");
+      writeProject("FAL_KEY=\nFAL_BASE_URL=https://repo-proxy.example.net\n");
+      writeUser("FALAI_KEY=home-fal-key\n");
+      loadEnv({ isProjectEnvName });
+      expect(requireFalKey()).toBe("home-fal-key");
+      expect(() => falBaseUrl()).toThrow("FALAI_KEY comes from ~/.multix/.env");
     });
 
     it("multix check reports the effective state of routing settings", async () => {

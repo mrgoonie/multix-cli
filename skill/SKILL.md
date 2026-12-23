@@ -100,7 +100,8 @@ BYTEPLUS_API_KEY      # BytePlus / Volcengine ARK (Seedream/Seedance/Hyper3D)
 ELEVENLABS_API_KEY    # ElevenLabs (TTS, cloning, STT, music, dubbing)
 FISH_API_KEY          # Fish Audio native API (Drama 3 TTS, voice models); https://fish.audio/app/api-keys/
 VIENEU_API_KEY        # VieNeu Cloud API v4 (Vietnamese TTS, streaming, async jobs); https://docs.vieneu.io/docs/cloud-api/quickstart/
-FAL_KEY                # fal.ai (generic queue-API model runner, image/video/TTS, local media upload)
+FAL_KEY                # fal.ai (queue, image, video, TTS, 3D, uploads)
+FALAI_KEY              # fal.ai fallback if FAL_KEY is missing or blank
 ATLASCLOUD_API_KEY    # Atlas Cloud (any model: image, edit, video, audio, 3D)
 REPLICATE_API_TOKEN   # Replicate direct API (REPLICATE_API_KEY accepted as fallback)
 RUNWAYML_API_SECRET   # Runway API (Gen-4.5 / Gen-4 Turbo video, Gen-4 images)
@@ -139,7 +140,7 @@ Cloudflare image and speech use the [Workers AI REST API](https://developers.clo
 
 ## fal.ai
 
-Auth is `Authorization: Key $FAL_KEY`; base URL is `https://queue.fal.run`. All fal jobs are async (submit → poll status → fetch result); `run`/`image`/`video` handle this automatically and download any media URL found in the result. Typed commands: `fal image` (image-generation), `fal video` (video-production), `fal tts` / `fal voices` (speech-production).
+Use `FAL_KEY` or, if it is missing or blank, `FALAI_KEY`. The client sends `Authorization: Key <key>` to `https://queue.fal.run` by default. All fal jobs are async (submit → poll status → fetch result); `run`/`image`/`video` handle this automatically and download any media URL found in the result. Typed commands: `fal image` (image-generation), `fal video` (video-production), `fal tts` / `fal voices` (speech-production).
 
 ```bash
 # Generic runner — works with any fal model id
