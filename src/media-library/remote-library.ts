@@ -6,7 +6,7 @@
  */
 
 import { HttpError, ProviderError } from "../core/errors.js";
-import { type FetchLike, fetchJson } from "../core/fetch-json.js";
+import { type FetchLike, SNIPPET_MAX, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
 import { RemoteAi, type SimilarFiles } from "./remote-ai.js";
@@ -201,7 +201,12 @@ function toLibraryError(error: unknown): unknown {
   } catch {
     // Not an answer of the library (a proxy page, a cut-off body).
   }
-  return error;
+  return new HttpError(
+    error.status,
+    error.snippet.slice(0, SNIPPET_MAX),
+    error.rawUrl,
+    error.retryAfterMs,
+  );
 }
 
 export class RemoteLibrary {

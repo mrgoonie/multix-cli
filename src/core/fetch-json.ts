@@ -10,7 +10,8 @@ import { type FetchLike, fetchFollowingRedirects } from "./redirect-fetch.js";
 export type { FetchLike };
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
-const SNIPPET_MAX = 500;
+/** Characters of a failed answer that an error message shows. */
+export const SNIPPET_MAX = 500;
 
 export interface FetchJsonOptions {
   url: string;

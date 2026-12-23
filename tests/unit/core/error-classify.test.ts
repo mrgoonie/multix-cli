@@ -331,6 +331,18 @@ describe("refusals of a multix server", () => {
     expect(info).toMatchObject({ code: "INVALID_INPUT", remote_code: "purge_blocked", message });
   });
 
+  it("cuts a long error page that is not the server's own answer", async () => {
+    const library = new RemoteLibrary(
+      "https://multix.example",
+      "test-key",
+      async () => new Response(`<html>${"x".repeat(60_000)}`, { status: 502 }),
+    );
+    const info = classifyError(await library.status().catch((error: unknown) => error));
+    expect(info).toMatchObject({ code: "PROVIDER_UNAVAILABLE", http_status: 502 });
+    expect(info.remote_code).toBeUndefined();
+    expect(info.message.length).toBeLessThan(700);
+  });
+
   it("tells the budget refusals of a run apart, without advice for the CLI's own limit", async () => {
     for (const reason of ["BUDGET_EXCEEDED", "BUDGET_UNPROVEN", "BUDGET_REQUIRED"]) {
       const info = await refusal(400, "bad_request", { reason });
