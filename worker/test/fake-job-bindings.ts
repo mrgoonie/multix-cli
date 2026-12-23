@@ -33,7 +33,7 @@ export function fakeNamespace() {
           return done();
         },
         jobStatus: async () => (specs.has(name) ? done() : null),
-        cancelJob: async () => null,
+        cancelJob: async () => (specs.has(name) ? done() : null),
       };
     },
   };

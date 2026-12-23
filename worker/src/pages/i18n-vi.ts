@@ -2,7 +2,9 @@
 
 import { escapeHtml } from "../http-responses.js";
 import type { Messages } from "./i18n-en.js";
+import { LIBRARY_VI } from "./i18n-library-vi.js";
 import { ROUTES_VI } from "./i18n-routes.js";
+import { RUN_VI } from "./i18n-run-vi.js";
 import { USAGE_VI } from "./i18n-usage-vi.js";
 
 /** Thời hạn link theo đơn vị nguyên lớn nhất, ví dụ "7 ngày" hoặc "90 phút". */
@@ -176,6 +178,8 @@ export const VI: Messages = {
       "usage:import": "thêm lượt chạy CLI trên máy (multix history sync), ngoài ra không gì khác",
       "usage:manage":
         "sửa ngân sách, chỉnh chi phí, làm mới số dư và xóa bản ghi sử dụng; đừng cấp cho khóa của agent",
+      "library:read": "xem danh sách và mở tệp trong thư viện media",
+      "library:write": "thêm, gắn nhãn và sắp xếp tệp trong thư viện media",
     },
   },
   clients: {
@@ -417,6 +421,8 @@ export const VI: Messages = {
   },
   usage: USAGE_VI,
   routes: ROUTES_VI,
+  library: LIBRARY_VI,
+  run: RUN_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
@@ -427,6 +433,14 @@ export const VI: Messages = {
     "debug-on": "Đã bật ghi log gỡ lỗi trong 7 ngày.",
     "debug-off": "Đã tắt ghi log gỡ lỗi và xóa các log đã giữ.",
     adjusted: "Đã thêm điều chỉnh.",
+    "library-added": "Đã thêm file vào thư viện.",
+    "library-saved": "Đã lưu.",
+    "folder-saved": "Đã lưu thư mục.",
+    "folder-deleted": "Đã bỏ thư mục. Những gì bên trong được chuyển lên một cấp.",
+    "project-saved": "Đã lưu dự án.",
+    "project-deleted": "Đã bỏ dự án. Các file vẫn ở trong thư viện.",
+    "collection-saved": "Đã lưu bộ sưu tập.",
+    "collection-deleted": "Đã bỏ bộ sưu tập. Các file vẫn ở trong thư viện.",
     "usage-deleted": "Đã xóa dữ liệu sử dụng.",
     "usage-not-confirmed": "Chưa xóa gì: hãy đánh dấu ô xác nhận trước.",
     saved: "Đã lưu khóa.",

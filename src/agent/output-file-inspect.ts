@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { readImageHeaderFromFile } from "../core/image-header.js";
+import { MAX_UPLOAD_BYTES } from "../media-library/file-upload.js";
 
 export interface OutputFile {
   path: string;
@@ -61,8 +62,9 @@ const MIME: Record<string, string> = {
   zip: "application/zip",
 };
 
-// Hashing runs at exit; larger files (long videos) skip it to keep the exit fast.
-const HASH_LIMIT = 64 * 1024 * 1024;
+// Library sync only sends a file whose recorded checksum still matches, so every
+// file it may send has one. Larger files skip it to keep the exit fast.
+const HASH_LIMIT = MAX_UPLOAD_BYTES;
 let ffprobeAvailable: boolean | undefined;
 
 function hasFfprobe(): boolean {

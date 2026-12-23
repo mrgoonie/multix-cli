@@ -49,11 +49,21 @@ import {
   RUN_IDLE_EXPIRY_MS,
 } from "../skills/workflow-store.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+import { REFERENCE_ERRORS } from "./openapi-library-references.js";
+import { LIBRARY_PATHS, LIBRARY_SCHEMAS } from "./openapi-library.js";
 import { ROUTE_PATHS } from "./openapi-routes.js";
 import { USAGE_PATHS, USAGE_SCHEMAS } from "./openapi-usage.js";
 
 function queryParam(name: string, schema: Json, example?: string): Json {
   return { name, in: "query", required: false, schema, ...(example ? { example } : {}) };
+}
+
+/** The one form of `since` in the catalogue views; src/core/parse-since.ts reads it. */
+function sinceParam(views: string): Json {
+  return {
+    ...queryParam("since", { type: "string", maxLength: 40 }, "7d"),
+    description: `${views}: only entries newer than an age (12h, 7d) or an ISO date`,
+  };
 }
 
 /** validate takes a body, so it has its own POST route. */
@@ -249,7 +259,7 @@ function buildDocument(origin: string): Json {
     info: {
       title: "multix REST API",
       version: "1",
-      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow, and only keys created with a usage scope can use the usage, budget, activity and balance operations. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
+      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow, and only keys created with a usage scope can use the usage, budget, activity and balance operations; the library operations need a library scope. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
     },
     servers: [{ url: `${origin}/api/v1` }],
     security: [{ apiKey: [] }],
@@ -508,15 +518,7 @@ function buildDocument(origin: string): Json {
             queryParam("feed_model", { type: "string", maxLength: 120 }, "seedance-2-0"),
             queryParam("mode", { type: "string", maxLength: 40 }, "generate"),
             queryParam("quality", { type: "string", maxLength: 40 }, "high"),
-            {
-              name: "since",
-              in: "query",
-              required: false,
-              description:
-                "usage: only runs newer than an age (12h, 7d) or an ISO date; quote_changes: from this ISO date",
-              schema: { type: "string" },
-              example: "7d",
-            },
+            sinceParam("usage, quote_changes"),
           ],
           responses: {
             ...ok("Catalogue view", { type: "object" }),
@@ -542,7 +544,7 @@ function buildDocument(origin: string): Json {
             queryParam("sort", { type: "string", enum: [...DISCOVERY_SORTS] }),
             queryParam("model", { type: "string", maxLength: 250 }, "fal:fal-ai/flux/schnell"),
             queryParam("kind", { type: "string", enum: [...CHANGE_KINDS] }),
-            queryParam("since", { type: "string", format: "date" }),
+            sinceParam("changes"),
             queryParam("limit", {
               type: "integer",
               minimum: 1,
@@ -774,6 +776,7 @@ function buildDocument(origin: string): Json {
             ...JOB_ERRORS,
             ...ERRORS,
             ...BODY_ERRORS,
+            ...REFERENCE_ERRORS,
           },
         },
       },
@@ -1428,7 +1431,7 @@ function buildDocument(origin: string): Json {
         },
         post: {
           summary: "Run an authorized workflow",
-          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active. Starting a run, or listing runs, first fails every running run that has not advanced for ${RUN_IDLE_EXPIRY_MS / 3_600_000} hours (error \`expired: …\`) and cancels its job, freeing its slot.`,
+          description: `Starts the run and its first step. 403 when your account has not authorized the served revision and digest. Each step is one job with the same command policy, caps, URL guard and cost checks as POST /jobs. Inputs that take a URL also take a library file as \`multix://media/med_…\` or \`@project/alias\`; every step reads the version the file had when the run started. A run advances when it is read: poll GET /workflow-runs/{id}. 429 \`busy\` with ${MAX_ACTIVE_RUNS} runs active. Starting a run, or listing runs, first fails every running run that has not advanced for ${RUN_IDLE_EXPIRY_MS / 3_600_000} hours (error \`expired: …\`) and cancels its job, freeing its slot.`,
           operationId: "startWorkflowRun",
           requestBody: jsonBody(
             {
@@ -1443,6 +1446,7 @@ function buildDocument(origin: string): Json {
             ...ERRORS,
             ...BODY_ERRORS,
             ...SKILL_ERRORS,
+            "422": REFERENCE_ERRORS["422"],
           },
         },
       },
@@ -1475,6 +1479,7 @@ function buildDocument(origin: string): Json {
       },
       ...ROUTE_PATHS,
       ...USAGE_PATHS,
+      ...LIBRARY_PATHS,
     },
     components: {
       securitySchemes: {
@@ -1538,6 +1543,7 @@ function buildDocument(origin: string): Json {
       },
       schemas: {
         ...USAGE_SCHEMAS,
+        ...LIBRARY_SCHEMAS,
         Error: {
           type: "object",
           properties: {
@@ -1710,7 +1716,8 @@ function buildDocument(origin: string): Json {
             },
             options: {
               type: "object",
-              description: "Options by long name without dashes",
+              description:
+                "Options by long name without dashes. Options that take a media URL also take a library file as `multix://media/med_…` or `@project/alias`",
               additionalProperties: {
                 oneOf: [
                   { type: "string" },
@@ -1722,7 +1729,8 @@ function buildDocument(origin: string): Json {
             },
             inputs: {
               type: "object",
-              description: "https URLs for file options or positionals; downloaded for the CLI",
+              description:
+                "Files for file options or positionals: https URLs, or library files as `multix://media/med_…` or `@project/alias` (needs the `library:read` scope). A library file is pinned to the version it has when the job is submitted, checked again right before the job starts, and never sent to the command as a reference. References in prompts stay text",
               additionalProperties: {
                 oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
               },
@@ -1793,6 +1801,7 @@ function buildDocument(origin: string): Json {
                 },
               },
             },
+            media_inputs: ref("MediaInputs"),
             stdout: { type: "string" },
             stderr_tail: { type: "string" },
             exit_code: { type: ["integer", "null"] },
@@ -2106,6 +2115,12 @@ function buildDocument(origin: string): Json {
             revision: { type: "integer" },
             digest: { type: "string" },
             inputs: { type: "object" },
+            media: {
+              type: "object",
+              additionalProperties: { type: "string" },
+              description:
+                "Library files named in the inputs, by reference, with the version every step reads (`multix://media/med_…@2`)",
+            },
             current_step: { type: ["string", "null"] },
             steps: {
               type: "array",

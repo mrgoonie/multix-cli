@@ -38,6 +38,7 @@ import {
 import { MODEL_CATALOG_VIEWS, modelCatalogPayloadAsync } from "./model-catalog-view.js";
 import { prepareRun } from "./run-argv-builder.js";
 import { MAX_INPUT_FILES } from "./run-input-files.js";
+import { withPinnedMedia } from "./run-media.js";
 import { assertSpendGuard } from "./run-option-caps.js";
 import { positionalModelDefaults, withInputNames } from "./run-price.js";
 import { toolInput } from "./tool-input-schema.js";
@@ -222,7 +223,7 @@ export function registerJobTools(
           .max(40)
           .optional()
           .describe(
-            "usage: only runs newer than 12h, 7d or an ISO date; quote_changes: from this ISO date",
+            "usage, quote_changes: only entries newer than an age (12h, 7d) or an ISO date",
           ),
         sort: z
           .enum(OFFERING_SORTS as [string, ...string[]])
@@ -237,7 +238,7 @@ export function registerJobTools(
       runTool(
         "multix_model_catalog",
         { view: args.view, task: args.task, provider: args.provider, offering: args.offering },
-        async () => modelCatalogPayloadAsync(keys, args, undefined, reviews, feed, jobs?.usage),
+        async () => modelCatalogPayloadAsync(keys, args, { reviews, feed, usage: jobs?.usage }),
       ),
   );
 
@@ -248,7 +249,7 @@ export function registerJobTools(
     "multix_run",
     {
       title: "Run a multix CLI command",
-      description: `Run one multix CLI command in an isolated container with your saved keys. command: e.g. "gemini generate". options: by long name without dashes ({"prompt": "...", "num-images": 2, "no-webp": true}). args: positionals in order. inputs: https URLs for file options or positionals (downloaded for the CLI). A command that takes --model run without options.model uses your default model preset's model for its task (multix_presets; preset picks another or "none"); the result's preset field says which. Output files go to your R2 bucket (configure it in /dashboard) and come back as URLs. Waits up to wait_seconds (max ${MAX_WAIT_SECONDS}, container start included); if still running, poll multix_job_status. At most ${jobs.caps.perAccount} running jobs per account. A blocking budget set in /dashboard can refuse the run before it starts. Caps: ${limits.maxOutputs} outputs, ${limits.maxVideoSeconds} s video, ${limits.maxAudioSeconds} s audio, resolutions ${limits.allowedResolutions.join("/")}${limits.allowedImageModels.length ? `, image models ${limits.allowedImageModels.join(", ")}` : ""}${limits.allowedVideoModels.length ? `, video models ${limits.allowedVideoModels.join(", ")}` : ""}. ${UNCAPPED_SPEND_NOTE[limits.uncappedSpend]}`,
+      description: `Run one multix CLI command in an isolated container with your saved keys. command: e.g. "gemini generate". options: by long name without dashes ({"prompt": "...", "num-images": 2, "no-webp": true}). args: positionals in order. inputs: https URLs for file options or positionals (downloaded for the CLI), or library files: multix://media/<id>[@<version>] or @project/alias. A reference is read only in inputs and in options that take a media URL, never in a prompt; it keeps the version it names when you submit. A command that takes --model run without options.model uses your default model preset's model for its task (multix_presets; preset picks another or "none"); the result's preset field says which. Output files go to your R2 bucket (configure it in /dashboard) and come back as URLs. Waits up to wait_seconds (max ${MAX_WAIT_SECONDS}, container start included); if still running, poll multix_job_status. At most ${jobs.caps.perAccount} running jobs per account. A blocking budget set in /dashboard can refuse the run before it starts. Caps: ${limits.maxOutputs} outputs, ${limits.maxVideoSeconds} s video, ${limits.maxAudioSeconds} s audio, resolutions ${limits.allowedResolutions.join("/")}${limits.allowedImageModels.length ? `, image models ${limits.allowedImageModels.join(", ")}` : ""}${limits.allowedVideoModels.length ? `, video models ${limits.allowedVideoModels.join(", ")}` : ""}. ${UNCAPPED_SPEND_NOTE[limits.uncappedSpend]}`,
       inputSchema: toolInput({
         command: z.string().min(1).max(100).describe("Command path from multix_catalog"),
         args: z.array(z.string()).max(20).optional(),
@@ -292,8 +293,9 @@ export function registerJobTools(
       return runTool("multix_run", fields, async () => {
         // The preset's model goes through the same caps, guard and pre-flight as a given one.
         const { request, preset } = await withPresetModel(args, presets, args.preset);
-        const run = { ...args, ...request };
-        const prepared = prepareRun(run, limits);
+        const pinned = await withPinnedMedia(request, jobs.media);
+        const run = { ...args, ...pinned };
+        const prepared = prepareRun(pinned, limits);
         // An estimate-only call starts nothing, so the guard does not apply to it.
         if (!args.estimate) {
           assertSpendGuard(prepared.command, prepared.uncappedSpend, limits, args.max_cost_usd);

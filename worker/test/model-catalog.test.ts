@@ -84,7 +84,7 @@ describe("sort=released", () => {
     const payload = (await modelCatalogPayloadAsync(
       {},
       { view: "models", sort: "released" },
-      fetchFn,
+      { fetchFn },
     )) as { offerings: Array<{ model: string; released_at?: string; released_source?: string }> };
     expect(payload.offerings[0]?.model).toBe(target?.model);
     expect(payload.offerings[0]?.released_at).toBe("2026-10-01T00:00:00.000Z");
@@ -133,7 +133,7 @@ describe("OpenRouter price fallback", () => {
     const payload = (await modelCatalogPayloadAsync(
       {},
       { view: "models", provider: "meta" },
-      orFetch(calls),
+      { fetchFn: orFetch(calls) },
     )) as Json;
     expect(payload.price_fallback).toMatchObject({ provider: "openrouter", state: "fresh" });
     const byModel = (m: string) => payload.offerings.find((o: Json) => o.model === m);
@@ -151,7 +151,11 @@ describe("OpenRouter price fallback", () => {
     expect(byModel("sam-3.1")?.openrouter_fallback).toBeUndefined();
 
     // A priced offering never gets a fallback, and the listings are read once per hour.
-    const all = (await modelCatalogPayloadAsync({}, { view: "models" }, orFetch(calls))) as Json;
+    const all = (await modelCatalogPayloadAsync(
+      {},
+      { view: "models" },
+      { fetchFn: orFetch(calls) },
+    )) as Json;
     expect(payload.price_fallback.state).toBe("fresh");
     expect(all.price_fallback.state).toBe("cached");
     for (const o of all.offerings as Json[]) {
@@ -162,13 +166,13 @@ describe("OpenRouter price fallback", () => {
     const show = (await modelCatalogPayloadAsync(
       {},
       { view: "show", offering: "meta:muse-image-2.0" },
-      orFetch(calls),
+      { fetchFn: orFetch(calls) },
     )) as Json;
     expect(show.offering.openrouter_fallback?.model).toBe("meta/muse-image-2");
     const compare = (await modelCatalogPayloadAsync(
       {},
       { view: "compare", task: "image" },
-      orFetch(calls),
+      { fetchFn: orFetch(calls) },
     )) as Json;
     expect(compare.price_fallback).toBeUndefined();
     expect(JSON.stringify(compare)).not.toContain("openrouter_fallback");
@@ -181,11 +185,15 @@ describe("OpenRouter price fallback", () => {
     const priced = (await modelCatalogPayloadAsync(
       {},
       { view: "models", task: "video", priced: true },
-      orFetch(calls),
+      { fetchFn: orFetch(calls) },
     )) as Json;
     expect(priced.price_fallback).toBeUndefined();
     await expect(
-      modelCatalogPayloadAsync({}, { view: "show", offering: "fal:no/such-model" }, orFetch(calls)),
+      modelCatalogPayloadAsync(
+        {},
+        { view: "show", offering: "fal:no/such-model" },
+        { fetchFn: orFetch(calls) },
+      ),
     ).rejects.toThrow(/No offering/);
     expect(calls).toEqual([]);
   });

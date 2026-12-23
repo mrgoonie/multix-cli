@@ -36,7 +36,7 @@ export function registerBytePlusReferenceToVideoCommand(parent: Command): void {
     .command("reference-to-video")
     .alias("r2v")
     .description(
-      "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Say in the prompt what each one is for (Image 1, Video 1, ...). Escape a literal colon as \\:.",
+      "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Say in the prompt what each one is for (Image 1, Video 1, ...). Escape a colon in a file path as \\:.",
     )
     .requiredOption("--prompt <text>", "Text prompt")
     .option(

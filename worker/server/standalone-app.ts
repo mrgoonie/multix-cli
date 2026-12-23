@@ -22,6 +22,7 @@ import { type WorkerEnv, jobCapsFrom } from "../src/config.js";
 import { AccountEvents } from "../src/events/account-events.js";
 import { json } from "../src/http-responses.js";
 import { createWorker } from "../src/index.js";
+import { AccountLibrary } from "../src/library/account-library.js";
 import { logEvent } from "../src/redaction.js";
 import { CatalogReviews } from "../src/reviews/catalog-reviews.js";
 import { AccountSkills } from "../src/skills/account-skills.js";
@@ -98,6 +99,7 @@ export async function createStandaloneApp(options: StandaloneOptions): Promise<S
   mutableEnv.MULTIX_SKILLS = host.namespace("MULTIX_SKILLS", AccountSkills as never);
   mutableEnv.MULTIX_REVIEWS = host.namespace("MULTIX_REVIEWS", CatalogReviews as never);
   mutableEnv.MULTIX_USAGE = host.namespace("MULTIX_USAGE", AccountUsage as never);
+  mutableEnv.MULTIX_LIBRARY = host.namespace("MULTIX_LIBRARY", AccountLibrary as never);
   let jobs: LocalJobs | undefined;
   if (options.jobs) {
     mutableEnv.MULTIX_JOB_QUOTA = host.namespace("MULTIX_JOB_QUOTA", LocalAccountJobQuota as never);

@@ -176,7 +176,7 @@ export function registerQuoteCommands(catalog: Command): void {
     .option("-d, --duration <seconds>", "Video length in seconds")
     .option("--images <n>", "Images to return")
     .option("--changes", "Price changes, additions and removals since multix first read the feed")
-    .option("--since <date>", "With --changes: observed at or after this ISO date")
+    .option("--since <age>", "With --changes: only those newer than 30m, 12h, 7d or an ISO date")
     .option("--limit <n>", `Rows to return (max ${QUOTES_MAX_LIMIT})`, String(QUOTES_DEFAULT_LIMIT))
     .option("--offset <n>", "Rows to skip", "0")
     .option("--refresh", "Read the feed again instead of using today's copy on disk")

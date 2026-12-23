@@ -48,6 +48,18 @@ describe("API key scopes per resource", () => {
     expect(requiredScope(["budgets", "b1"], "PATCH")).toBe("usage:manage");
   });
 
+  it("gives keys no library scope unless it was chosen, and separates reading from changing", () => {
+    for (const scope of ["library:read", "library:write"]) {
+      expect(API_KEY_SCOPES).toContain(scope);
+      expect(LEGACY_API_KEY_SCOPES).not.toContain(scope);
+      expect(DEFAULT_API_KEY_SCOPES).not.toContain(scope);
+      expect(effectiveScopes(undefined)).not.toContain(scope);
+    }
+    expect(requiredScope(["library", "assets"], "GET")).toBe("library:read");
+    expect(requiredScope(["library", "backfill"], "POST")).toBe("library:write");
+    expect(requiredScope(["library", "assets", "a"], "DELETE")).toBe("library:write");
+  });
+
   it("requires a scope no key can hold for resources without a mapping", () => {
     for (const parts of [[], ["nope"], ["toString"], ["__proto__"], ["constructor", "x"]]) {
       expect(requiredScope(parts, "GET"), parts.join("/")).toBe(UNMAPPED_RESOURCE_SCOPE);

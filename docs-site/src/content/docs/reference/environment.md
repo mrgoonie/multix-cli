@@ -42,8 +42,11 @@ the `.claude` credentials from your home folder.
 
 `MULTIX_API_KEY` (an account API key of a multix server) and `MULTIX_REMOTE_URL`
 (the server's origin, default `https://multix.zuey.me`) are used only by
-[`multix history sync`](/guides/usage-and-budgets/#add-runs-from-the-cli) and are
-refused as well.
+[`multix history sync`](/guides/usage-and-budgets/#add-runs-from-the-cli) and
+[`multix library`](/guides/media-library/#upload-files-from-your-machine), and are
+refused as well. So is `MULTIX_LIBRARY_SYNC_FILE`, the file that records where
+`multix library sync` sends files (default `~/.multix/library-sync.json`; it holds
+no key).
 
 `MULTIX_ROUTE_PROVIDERS` (default of `--route-providers`, such as `fal,atlas`) and
 `MULTIX_ROUTE_FALLBACK` (`true` allows `--route-fallback`) belong to
@@ -254,6 +257,11 @@ ToAPIs accepts `TOAPIS_BASE_URL` (default `https://toapis.com`),
 IteraCompute accepts `ITERACOMPUTE_BASE_URL` (default
 `https://api.iteracompute.com/v1`) and `ITERACOMPUTE_IMAGE_MODEL` (default
 `openai/gpt-image-2.6-sunburst`); see [IteraCompute](/commands/iteracompute/).
+
+VieNeu's `--mode local` uses your own VieNeu-TTS server at
+`VIENEU_LOCAL_BASE_URL` (default `http://127.0.0.1:8000/v1`), with
+`VIENEU_LOCAL_API_KEY` when that server requires a key. `VIENEU_API_KEY` is
+never sent to it; see [VieNeu](/commands/vieneu/#your-own-server---mode-local).
 
 Meta accepts `META_BASE_URL` (default `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (default `muse-image-2.0`) and `META_VIDEO_MODEL` (default

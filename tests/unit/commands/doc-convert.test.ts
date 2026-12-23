@@ -152,20 +152,19 @@ describe("convertDocuments with piped stdin", () => {
       vi.stubGlobal("fetch", fetchSpy);
       const logger = makeLogger();
 
-      await convertDocuments({
-        inputs: ["-"],
-        output: path.join(dir, "no-key.md"),
-        stdin: piped("notes"),
-        logger,
-      });
+      await expect(
+        convertDocuments({
+          inputs: ["-"],
+          output: path.join(dir, "no-key.md"),
+          stdin: piped("notes"),
+          logger,
+        }),
+      ).rejects.toThrow("GEMINI_API_KEY is not set");
 
       expect(fetchSpy).not.toHaveBeenCalled();
-      expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith(
-        expect.stringContaining("GEMINI_API_KEY is not set"),
-      );
       expect(logger.debug).not.toHaveBeenCalledWith(expect.stringMatching(/^Retry /));
-      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(fs.readdirSync(dir)).toEqual(["tmp"]);
+      expect(fs.readdirSync(tmp), "the piped copy is removed").toEqual([]);
     });
 
     for (const status of [400, 401, 403, 404, 501, 505]) {

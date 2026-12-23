@@ -29,6 +29,9 @@ does not change how `multix` behaves on your machine.
 | `multix_job_cancel` | Stop a running job and its container. |
 | `multix_presets` | Your [model presets](/guides/model-presets/) on this server: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` uses the default preset's model when a command takes `--model` and you pass none. |
 | `multix_usage` | Read-only summary of your [usage, costs and budgets](/guides/usage-and-budgets/): run counts, known and unknown cost, durations, top models and providers, budget spend and forecast. Listed with the job tools. |
+| `multix_library` | Your [media library](/guides/media-library/), read-only: `status`, `list` (with filters and pages), `get`, `download` (a fresh link), `resolve` (what a reference names), `actions` (commands that take a file), `folders`, `projects`, `collections`, `collection`, `tags` and `upload_status`. A refusal has the same `error.code` as the REST API. |
+| `multix_library_manage` | Add files to the library: `start_upload`, `renew_upload`, `finish_upload`, and `add_older_files` for jobs that ran before the library existed. It never deletes. |
+| `multix_library_organize` | Label and sort library files: `edit` up to 100 files at once (name, favorite, rating, color, review, tags, folder, project, collections), and create, rename or delete folders, projects and collections (`create_folder`, `move_folder`, `create_project`, `create_collection` and so on). Deleting one keeps its files. The stored files never change. |
 | `multix_skills` | Read-only access to the [skills catalogue](#skills): `search` for a skill, `get` its entry, `read` one of its text files. |
 | `multix_skills_manage` | [Author your own skills](#author-your-own-skills): drafts, publishing, revisions, settings and team sharing. It never runs a skill. |
 | `multix_workflow` | [Skill workflows](#skill-workflows): `describe`, `run`, `status`, `cancel` and `list` runs of a skill's `multix.workflow.json`. It cannot authorize a workflow. |
@@ -37,7 +40,8 @@ does not change how `multix` behaves on your machine.
 `multix_route_run`, `multix_job_status` and `multix_job_cancel` appear only when the Worker has its job bindings
 (`MULTIX_JOBS` and `MULTIX_JOB_QUOTA`, see [Deploy](#deploy)). `multix_skills_manage` and
 `multix_workflow` appear only when the Worker has the `MULTIX_SKILLS` binding; a workflow run also
-needs the job bindings. `multix_model_review` appears only with the `MULTIX_REVIEWS` binding.
+needs the job bindings. `multix_model_review` appears only with the `MULTIX_REVIEWS` binding, and the library tools
+only while the server has a media library.
 
 ## Running CLI commands
 
@@ -56,14 +60,17 @@ JSON:
   rejected. Where a provider accepts its own asset ID, `asset:<id>` can be
   given as the value instead. For `openrouter image-to-video` reference mode,
   pass an ordered public HTTPS array as `inputs["ref-image"]`; do not put paths
-  in `options`. Frame mode still uses `options["image-url"]` and optional
+  in `options`. A file of your [media library](/guides/media-library/#use-your-files-in-commands)
+  goes here as its reference, `multix://media/med_…` or `@project/alias`, never
+  as a link; the result lists it in `media_inputs`. Frame mode still uses `options["image-url"]` and optional
   `options["last-frame-url"]`. Use `true` for an explicit
   `options["generate-audio"]` or `options["no-generate-audio"]` only when the
   selected model supports it.
 - `wait_seconds`: how long the call waits for the job, counted from the
   call, so starting the container is included (0–40, default 25).
 - `estimate`: `true` prices the run like the CLI's `--estimate` and returns
-  `{ estimate_only, command, estimate, budget? }` without starting a job.
+  `{ estimate_only, command, estimate, budget? }` without starting a job. A
+  duration, length or resolution the server fills in is part of the price.
 - `max_cost_usd`: a number ≥ 0. The job does not start unless the cost fits,
   under the same rules as the CLI's `--max-cost`; a refusal comes back as a
   tool error. A run the caps cannot bound needs it when the server runs such
@@ -839,7 +846,8 @@ for your account. Built-in skills have no workflow.
   `boolean` or `url`) and optional `description`, `required`, `default`,
   `enum` (string, integer and number), `min` and `max` (integer and number),
   and `max_length` (string and url). A `url` input must be a public
-  `https://` URL.
+  `https://` URL or, when you start a run, a file of your
+  [media library](/guides/media-library/#use-your-files-in-commands).
 - `steps` (1 to 10) are `{ id, command, args?, options?, inputs? }`, in the
   form `multix_run` takes. `command` must be one the server runs.
 - Values may hold `{{inputs.<name>}}` and `{{steps.<id>.outputs[<n>]}}` (an
@@ -923,6 +931,7 @@ Set these as `vars` in `worker/wrangler.jsonc`:
 | `MULTIX_ROUTE_FALLBACK` | `false` | `true` lets a caller of `multix_route_run` ask for `fallback`. Needs the usage ledger. Read [Enable fallback on a server](/guides/provider-routing/#enable-fallback-on-a-server) first. |
 | `MULTIX_MCP_ALLOWED_ORIGINS` | none | Exact browser origins (for example `https://app.example.com`) allowed to call `/mcp`. `*` and other wildcards are not supported: `*` only matches a literal `*` origin, which browsers never send. After the access token is checked, requests with any other `Origin` header get `403`; requests without an `Origin` (server-side clients) are allowed. Listed origins get CORS headers. `OPTIONS` preflights are answered for any origin by the OAuth layer. |
 | `MULTIX_OUTPUT_LINK_MAX_SECONDS` | `604800` (7 days; floor 60) | Longest lifetime of the presigned links for job output files. An account's own [link lifetime](#link-lifetime-and-retention) is cut to it. It never deletes files. |
+| `MULTIX_LIBRARY_ENABLED` | on | `false` turns the [media library](/guides/media-library/#turn-it-off) off for every account. Jobs and stored files are not affected. |
 | `MULTIX_MAX_JOBS_PER_ACCOUNT` | `2` (ceiling 50) | `multix_run` jobs one account may run at the same time. |
 | `MULTIX_MAX_JOBS_TOTAL` | `10` (ceiling 1000) | `multix_run` jobs the server may run at the same time across all accounts. Keep it at or below the container `max_instances` in `wrangler.jsonc`, which is the platform ceiling. |
 

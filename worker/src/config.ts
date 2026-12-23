@@ -19,6 +19,7 @@ import {
   MAX_ACTIVE_JOBS_TOTAL,
 } from "./jobs/account-job-quota.js";
 import type { JobNamespace } from "./jobs/job-store.js";
+import type { AccountLibraryNamespace } from "./library/account-library.js";
 import {
   NON_SECRET_NAMES,
   PROVIDER_SECRET_NAMES,
@@ -78,8 +79,20 @@ export {
 /** Per-request tool configuration: operator limits plus the caller's own provider keys. */
 export interface Env extends ServerSettings, ProviderKeys {}
 
+export interface LibrarySettings {
+  /**
+   * "false" turns the media library off: no indexing, no library routes or tools. The index
+   * and every stored object stay, and jobs run as before. Any other value (or unset) keeps it on.
+   */
+  MULTIX_LIBRARY_ENABLED?: string;
+}
+
+export function libraryEnabled(env: LibrarySettings): boolean {
+  return env.MULTIX_LIBRARY_ENABLED?.trim().toLowerCase() !== "false";
+}
+
 /** Cloudflare bindings, Worker secrets and vars. */
-export interface WorkerEnv extends ServerSettings {
+export interface WorkerEnv extends ServerSettings, LibrarySettings {
   /** OAuth grants, tokens and registered clients (managed by workers-oauth-provider). */
   OAUTH_KV: KVNamespace;
   /** Accounts, their encrypted provider keys and R2 settings. */
@@ -147,6 +160,8 @@ export interface WorkerEnv extends ServerSettings {
   MULTIX_REVIEW_MODERATORS?: string;
   /** Durable Object namespace of AccountUsage (usage ledger, budgets and activities per account). */
   MULTIX_USAGE?: AccountUsageNamespace;
+  /** Durable Object namespace of AccountLibrary (media library index per account). */
+  MULTIX_LIBRARY?: AccountLibraryNamespace;
   /** Jobs one account may run at the same time (default 2, at most 50). */
   MULTIX_MAX_JOBS_PER_ACCOUNT?: string;
   /** Jobs the server may run at the same time (default 10, at most 1000; keep <= containers max_instances). */

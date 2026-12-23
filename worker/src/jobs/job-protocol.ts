@@ -9,6 +9,9 @@ import type { HttpPhases } from "../../../src/agent/run-state.js";
 import type { R2Settings } from "../accounts/r2-settings.js";
 import type { RunCost } from "../usage/run-cost.js";
 
+/** Largest input file a job downloads (MAX_INPUT_BYTES in container/job-inputs.mjs). */
+export const MAX_JOB_INPUT_BYTES = 200 * 1024 * 1024;
+
 export interface JobInputFile {
   /** Public https URL to download. */
   url: string;
@@ -90,6 +93,17 @@ export interface JobRunSummary {
   cost?: RunCost;
 }
 
+/** What became of one output file. `not_sent`: the job ended, or has no storage, before its upload. */
+export interface JobFile {
+  name: string;
+  bytes: number;
+  state: "stored" | "too_large" | "failed" | "not_sent";
+  mime?: string;
+  /** Of the bytes that were uploaded. */
+  sha256?: string;
+  durationS?: number;
+}
+
 /** Final report from the job server. stdout/stderr are truncated and redacted. */
 export interface JobResult {
   status: JobTerminalStatus;
@@ -103,6 +117,8 @@ export interface JobResult {
   /** Absent from containers older than the usage ledger. */
   timings?: JobTimings;
   run?: JobRunSummary;
+  /** Upload report for the media library; absent from containers older than it, and without storage. */
+  files?: JobFile[];
 }
 
 /** What the Durable Object reports about its job. */

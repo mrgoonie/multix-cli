@@ -5,7 +5,9 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { LIBRARY_EN } from "./i18n-library-en.js";
 import { ROUTES_EN } from "./i18n-routes.js";
+import { RUN_EN } from "./i18n-run-en.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
 
@@ -184,6 +186,8 @@ export const EN = {
       "usage:import": "add local CLI runs (multix history sync), nothing else",
       "usage:manage":
         "change budgets, correct costs, refresh balances and delete usage records; not for an agent's key",
+      "library:read": "list your media library and open its files",
+      "library:write": "add, label and sort files in your media library",
     },
   },
   clients: {
@@ -425,6 +429,8 @@ export const EN = {
   },
   usage: USAGE_EN,
   routes: ROUTES_EN,
+  library: LIBRARY_EN,
+  run: RUN_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
     "balances-failed": "Balances could not be refreshed. Try again later.",
@@ -435,6 +441,14 @@ export const EN = {
     "debug-on": "Debug capture is on for 7 days.",
     "debug-off": "Debug capture is off and kept logs were deleted.",
     adjusted: "Adjustment added.",
+    "library-added": "File added to your library.",
+    "library-saved": "Saved.",
+    "folder-saved": "Folder saved.",
+    "folder-deleted": "Folder removed. What was in it moved one level up.",
+    "project-saved": "Project saved.",
+    "project-deleted": "Project removed. Its files are still in your library.",
+    "collection-saved": "Collection saved.",
+    "collection-deleted": "Collection removed. Its files are still in your library.",
     "usage-deleted": "Usage records deleted.",
     "usage-not-confirmed": "Nothing was deleted: tick the confirmation first.",
     saved: "Key saved.",

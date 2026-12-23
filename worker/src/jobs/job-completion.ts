@@ -11,7 +11,9 @@
  * never delays another.
  */
 
+import type { LibrarySettings } from "../config.js";
 import { RELAY_ATTEMPTS, relayDelaySeconds } from "../events/event-outbox.js";
+import { libraryCompletion } from "../library/library-completion.js";
 import { logEvent } from "../redaction.js";
 import { usageCompletion } from "../usage/usage-completion.js";
 import type { JobView } from "./job-protocol.js";
@@ -35,14 +37,15 @@ export interface CompletionConsumer<Env, Data> {
   deliver(env: Env, userId: string, data: Data): Promise<unknown>;
 }
 
-export interface CompletionEnv {
+export interface CompletionEnv extends LibrarySettings {
   MULTIX_USAGE?: Parameters<typeof usageCompletion.deliver>[0]["MULTIX_USAGE"];
+  MULTIX_LIBRARY?: Parameters<typeof libraryCompletion.deliver>[0]["MULTIX_LIBRARY"];
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: each consumer owns the type of its record.
 type AnyConsumer = CompletionConsumer<CompletionEnv, any>;
 
-export const COMPLETION_CONSUMERS: readonly AnyConsumer[] = [usageCompletion];
+export const COMPLETION_CONSUMERS: readonly AnyConsumer[] = [usageCompletion, libraryCompletion];
 
 export interface CompletionRecord {
   userId: string;

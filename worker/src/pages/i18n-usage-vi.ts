@@ -6,6 +6,7 @@ export const USAGE_VI: UsageMessages = {
   nav: {
     label: "Mức sử dụng",
     overview: "Tổng quan",
+    library: "Thư viện media",
     usage: "Sử dụng & chi phí",
     budgets: "Ngân sách",
     traces: "Lượt chạy",
@@ -40,7 +41,13 @@ export const USAGE_VI: UsageMessages = {
     canceled: "đã hủy",
     rejected: "bị từ chối",
   },
-  sources: { mcp: "MCP", rest: "REST API", cli: "nhập từ CLI", unknown: "chưa rõ" },
+  sources: {
+    mcp: "MCP",
+    rest: "REST API",
+    dashboard: "Bảng điều khiển",
+    cli: "nhập từ CLI",
+    unknown: "chưa rõ",
+  },
   kpi: {
     known: "Chi phí đã biết",
     knownSplit: (actual) => `${actual} nhà cung cấp báo`,
@@ -421,6 +428,7 @@ export const USAGE_VI: UsageMessages = {
       "provider_key.": "Khóa nhà cung cấp",
       "api_key.": "Khóa API",
       "storage.": "Lưu trữ",
+      "library.": "Thư viện media",
       "job.": "Job",
       "upload.": "Tải file lên",
       "budget.": "Ngân sách",

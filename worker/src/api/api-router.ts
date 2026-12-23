@@ -72,11 +72,12 @@
  *   GET    /api/v1/activities/verify           check the activity log's hash chain
  *   GET    /api/v1/usage/balances              last known provider balances
  *   POST   /api/v1/usage/balances/refresh      read live balances with the saved keys
+ *   *      /api/v1/library[/…]                 media library (library-api-handlers.ts)
  *
  * Every authenticated request checks the key, the per-account rate limit
  * shared with /mcp, the sign-in allowlist and then the key's scopes
  * (accounts/api-key-scopes.ts): POST /workflow-authorizations needs
- * `workflows:authorize` and the usage ledger its own scopes, which no key
+ * `workflows:authorize`, the usage ledger and the library their own scopes, which no key
  * holds unless they were chosen at creation. Failed authentication is rate
  * limited per IP.
  */
@@ -95,6 +96,7 @@ import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
 import { serverDiscovery } from "../jobs/server-discovery.js";
 import { serverPriceFeed } from "../jobs/server-price-feed.js";
+import { libraryServiceFor } from "../library/library-service.js";
 import { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { type ReviewsContext, reviewsContextFor } from "../reviews/shared-review-service.js";
@@ -125,6 +127,7 @@ import {
   listSubscriptions,
 } from "./event-api-handlers.js";
 import { cancelJob, getCatalog, getJob, getModelCatalog, postJob } from "./job-api-handlers.js";
+import { routeLibrary } from "./library-api-handlers.js";
 import { openApiDocument } from "./openapi-document.js";
 import { routeModelPresets } from "./preset-api-handlers.js";
 import { routeModelNotes, routeModelReviews } from "./review-api-handlers.js";
@@ -273,13 +276,11 @@ async function route(
     if (method !== "GET") methodNotAllowed("GET");
     // Reading usage takes its own scope; the rest of the catalogue does not.
     const usage = caller.scopes.includes("usage") ? caller.usage : undefined;
-    return getModelCatalog(
-      keys,
-      url,
-      reviewsFor(app, deps, caller, keys),
-      serverPriceFeed(app.env, app.fetch as typeof fetch),
+    return getModelCatalog(keys, url, {
+      reviews: reviewsFor(app, deps, caller, keys),
+      feed: serverPriceFeed(app.env, app.fetch as typeof fetch),
       usage,
-    );
+    });
   }
 
   if (resource === "model-discovery") {
@@ -304,6 +305,7 @@ async function route(
     const jobs = jobsContextFor(app.env, app, userId, keys, deps, {
       source: "rest",
       clientId: `api_key:${caller.keyId}`,
+      scopes: caller.scopes,
     });
     if (!id) {
       if (method !== "POST") methodNotAllowed("POST");
@@ -324,6 +326,7 @@ async function route(
     const jobs = jobsContextFor(app.env, app, userId, keys, deps, {
       source: "rest",
       clientId: `api_key:${caller.keyId}`,
+      scopes: caller.scopes,
     });
     const routeDeps = {
       keys,
@@ -362,7 +365,21 @@ async function route(
   }
 
   if (resource === "workflow-runs") {
-    return routeWorkflowRuns(workflowManager(app, deps, userId, keys), request, parts.slice(1));
+    const manager = workflowManager(app, deps, userId, keys, {
+      source: "unknown",
+      scopes: caller.scopes,
+    });
+    return routeWorkflowRuns(manager, request, parts.slice(1));
+  }
+
+  if (resource === "library") {
+    return routeLibrary(
+      libraryServiceFor(app, deps, userId, keys),
+      caller,
+      request,
+      parts.slice(1),
+      url,
+    );
   }
 
   if (resource && USAGE_RESOURCES.has(resource)) {
@@ -514,14 +531,16 @@ export async function handleApi(
         "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${scope}"`,
       });
     }
-    // Only the catalogs, jobs, routes and workflow runs use the decrypted keys; the other routes
+    // Only the catalogs, jobs, routes, workflow runs and file actions use the decrypted keys; the other routes
     // must keep working (e.g. to revoke an API key) even if a stored key cannot be decrypted.
     const needsKeys =
       routeName === "catalog" ||
       routeName === "model-catalog" ||
       routeName === "jobs" ||
       routeName === "routes" ||
-      routeName === "workflow-runs";
+      routeName === "workflow-runs" ||
+      // Which commands can take a file now depends on the keys that are saved.
+      (routeName === "library" && parts[3] === "actions");
     const keys: ProviderKeys = needsKeys ? await app.accounts.providerKeys(caller.account.id) : {};
     // Scrub the caller's own key values from any error message that echoes CLI output.
     secrets = secretValues(keys);

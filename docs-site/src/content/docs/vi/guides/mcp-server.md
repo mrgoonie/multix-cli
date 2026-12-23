@@ -30,6 +30,9 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_job_cancel` | Dừng job đang chạy cùng container của nó. |
 | `multix_presets` | Các [preset model](/vi/guides/model-presets/) của bạn trên server này: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` dùng model của preset mặc định khi lệnh nhận `--model` mà bạn không truyền. |
 | `multix_usage` | Tóm tắt chỉ đọc về [sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/) của bạn: số lượt chạy, chi phí đã biết và chưa rõ, thời gian chạy, model và nhà cung cấp dùng nhiều nhất, chi tiêu và dự báo của ngân sách. Được liệt kê cùng các công cụ job. |
+| `multix_library` | [Thư viện media](/vi/guides/media-library/) của bạn, chỉ đọc: `status`, `list` (có bộ lọc và phân trang), `get`, `download` (liên kết mới), `resolve` (tham chiếu chỉ đến file nào), `actions` (các lệnh nhận một file), `folders`, `projects`, `collections`, `collection`, `tags` và `upload_status`. Khi từ chối, `error.code` giống hệt REST API. |
+| `multix_library_manage` | Thêm file vào thư viện: `start_upload`, `renew_upload`, `finish_upload`, và `add_older_files` cho các job chạy trước khi có thư viện. Không bao giờ xóa. |
+| `multix_library_organize` | Gắn nhãn và sắp xếp file trong thư viện: `edit` tối đa 100 file một lần (tên, yêu thích, điểm, màu, duyệt, tag, thư mục, dự án, bộ sưu tập), và tạo, đổi tên hoặc xóa thư mục, dự án và bộ sưu tập (`create_folder`, `move_folder`, `create_project`, `create_collection`...). Xóa các mục này vẫn giữ lại file. File đã lưu không bao giờ thay đổi. |
 | `multix_skills` | Đọc (chỉ đọc) [danh mục skill](#skill): `search` để tìm skill, `get` để lấy mục của một skill, `read` để đọc một file văn bản của skill. |
 | `multix_skills_manage` | [Tự tạo skill của bạn](#tự-tạo-skill-của-bạn): bản nháp, xuất bản, revision, cài đặt và chia sẻ trong nhóm. Tool này không bao giờ chạy skill. |
 | `multix_workflow` | [Workflow của skill](#workflow-của-skill): `describe`, `run`, `status`, `cancel` và `list` các lần chạy `multix.workflow.json` của một skill. Tool này không thể cấp quyền cho workflow. |
@@ -38,7 +41,8 @@ thay đổi cách `multix` chạy trên máy bạn.
 `multix_route_run`, `multix_job_status` và `multix_job_cancel` chỉ xuất hiện khi Worker có các binding chạy job
 (`MULTIX_JOBS` và `MULTIX_JOB_QUOTA`, xem [Triển khai](#triển-khai)). `multix_skills_manage` và
 `multix_workflow` chỉ xuất hiện khi Worker có binding `MULTIX_SKILLS`; chạy workflow còn cần các
-binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `MULTIX_REVIEWS`.
+binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `MULTIX_REVIEWS`,
+còn các tool thư viện chỉ có khi server có thư viện media.
 
 ## Chạy lệnh CLI
 
@@ -55,14 +59,18 @@ binding chạy job. `multix_model_review` chỉ xuất hiện khi có binding `M
   chối. Ở chỗ provider nhận asset ID của chính nó, có thể truyền `asset:<id>`
   làm giá trị. Với mode reference của `openrouter image-to-video`, truyền mảng
   HTTPS public có thứ tự ở `inputs["ref-image"]`; không đặt path vào
-  `options`. Mode frame vẫn dùng `options["image-url"]` và tùy chọn
+  `options`. File trong [thư viện media](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh)
+  của bạn được truyền ở đây bằng tham chiếu, `multix://media/med_…` hoặc
+  `@project/alias`, không bằng liên kết; kết quả liệt kê file đó trong
+  `media_inputs`. Mode frame vẫn dùng `options["image-url"]` và tùy chọn
   `options["last-frame-url"]`. Chỉ truyền `true` cho
   `options["generate-audio"]` hoặc `options["no-generate-audio"]` khi model
   được chọn hỗ trợ điều khiển đó.
 - `wait_seconds`: thời gian lệnh gọi chờ job, tính từ lúc gọi nên đã gồm cả
   thời gian khởi động container (0–40, mặc định 25).
 - `estimate`: `true` ước tính chi phí như `--estimate` của CLI và trả về
-  `{ estimate_only, command, estimate, budget? }` mà không khởi động job.
+  `{ estimate_only, command, estimate, budget? }` mà không khởi động job. Giá
+  tính cả thời lượng, độ dài hoặc độ phân giải do server tự điền.
 - `max_cost_usd`: số ≥ 0. Job không khởi động trừ khi chi phí nằm trong giới
   hạn, theo cùng quy tắc với `--max-cost` của CLI; khi bị từ chối, lệnh gọi trả
   về lỗi của tool. Lần chạy mà giới hạn không chặn được cần trường này khi
@@ -846,7 +854,9 @@ bạn. Skill dựng sẵn không có workflow.
 - `inputs` (tối đa 20) có `type` (`string`, `integer`, `number`, `boolean`
   hoặc `url`) và các trường tùy chọn `description`, `required`, `default`,
   `enum` (string, integer và number), `min` và `max` (integer và number), và
-  `max_length` (string và url). Input `url` phải là URL `https://` công khai.
+  `max_length` (string và url). Input `url` phải là URL `https://` công khai
+  hoặc, khi bạn bắt đầu một lần chạy, một file trong
+  [thư viện media](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh).
 - `steps` (1 đến 10 bước) có dạng `{ id, command, args?, options?, inputs? }`,
   giống dạng `multix_run` nhận. `command` phải là lệnh server chạy được.
 - Giá trị có thể chứa `{{inputs.<name>}}` và `{{steps.<id>.outputs[<n>]}}`
@@ -931,6 +941,7 @@ closed). `http://localhost` được chấp nhận khi phát triển cục bộ.
 | `MULTIX_ROUTE_FALLBACK` | `false` | `true` cho phép người gọi `multix_route_run` yêu cầu `fallback`. Cần usage ledger. Hãy đọc [Bật fallback trên server](/vi/guides/provider-routing/#bật-fallback-trên-server) trước. |
 | `MULTIX_MCP_ALLOWED_ORIGINS` | không có | Origin trình duyệt chính xác (ví dụ `https://app.example.com`) được phép gọi `/mcp`. Không hỗ trợ `*` hay wildcard khác: `*` chỉ khớp origin `*` theo nghĩa đen, thứ trình duyệt không bao giờ gửi. Sau khi access token được kiểm tra, request có header `Origin` khác nhận `403`; request không có `Origin` (client phía server) được chấp nhận. Origin trong danh sách nhận header CORS. Preflight `OPTIONS` được lớp OAuth trả lời cho mọi origin. |
 | `MULTIX_OUTPUT_LINK_MAX_SECONDS` | `604800` (7 ngày; tối thiểu 60) | Thời hạn dài nhất của liên kết presigned cho file đầu ra của job. [Thời hạn liên kết](#thời-hạn-liên-kết-và-lưu-giữ) của từng tài khoản bị cắt xuống mức này. Biến này không bao giờ xóa file. |
+| `MULTIX_LIBRARY_ENABLED` | bật | `false` tắt [thư viện media](/vi/guides/media-library/#tắt-thư-viện) cho mọi tài khoản. Job và file đã lưu không bị ảnh hưởng. |
 | `MULTIX_MAX_JOBS_PER_ACCOUNT` | `2` (tối đa 50) | Số job `multix_run` một tài khoản được chạy cùng lúc. |
 | `MULTIX_MAX_JOBS_TOTAL` | `10` (tối đa 1000) | Số job `multix_run` server được chạy cùng lúc trên mọi tài khoản. Giữ giá trị này không vượt `max_instances` của container trong `wrangler.jsonc`, là trần của nền tảng. |
 

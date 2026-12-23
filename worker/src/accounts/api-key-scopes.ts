@@ -11,7 +11,10 @@
  * The usage scopes are opt-in too: `usage` reads costs, budgets, activities
  * and balances, `usage:import` only adds CLI history (all `multix history
  * sync` needs), and `usage:manage` changes budgets and records: an agent's
- * key must not be able to lift the budget that limits it. Keys created before
+ * key must not be able to lift the budget that limits it.
+ *
+ * `library:read` lists the account's files and opens them, `library:write`
+ * adds to the library; both are opt-in, so no earlier key gains access. Keys created before
  * scopes existed hold LEGACY_API_KEY_SCOPES and gain none of these.
  */
 
@@ -24,11 +27,13 @@ export const API_KEY_SCOPES = [
   "usage",
   "usage:import",
   "usage:manage",
+  "library:read",
+  "library:write",
 ] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
-/** Scopes of a key stored before keys had scopes: no workflow authorization, no usage access. */
+/** Scopes of a key stored before keys had scopes: no workflow authorization, no usage or library access. */
 export const LEGACY_API_KEY_SCOPES: readonly ApiKeyScope[] = [
   "account",
   "jobs",
@@ -96,6 +101,7 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   usage: "usage",
   budgets: "usage",
   activities: "usage",
+  library: "library:read",
 };
 
 /** Resources of the usage ledger: reads need `usage`, every change `usage:manage`. */
@@ -124,6 +130,7 @@ export function requiredScope(
   if (resource && USAGE_RESOURCES.has(resource) && method !== "GET" && method !== "HEAD") {
     return "usage:manage";
   }
+  if (resource === "library" && method !== "GET" && method !== "HEAD") return "library:write";
   const scope =
     resource && Object.hasOwn(RESOURCE_SCOPES, resource) ? RESOURCE_SCOPES[resource] : undefined;
   return scope ?? UNMAPPED_RESOURCE_SCOPE;

@@ -7,6 +7,9 @@
 
 import { ValidationError } from "../../../src/core/errors.js";
 import { DEFAULT_R2_PREFIX, type R2Settings, r2Prefix } from "../accounts/r2-settings.js";
+import type { AccountLibraryStub } from "../library/account-library.js";
+import type { MediaResolver } from "../library/media-resolver.js";
+import { storageBindingOf } from "../library/storage-binding.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { NON_SECRET_NAMES } from "../provider-secret-names.js";
 import { logEvent } from "../redaction.js";
@@ -28,6 +31,7 @@ import {
 } from "./job-protocol.js";
 import type { JobBackend, JobStore } from "./job-store.js";
 import type { PreparedRun } from "./run-argv-builder.js";
+import { mediaView, withSignedMedia } from "./run-media.js";
 
 /**
  * `wait_seconds` bounds the whole multix_run call, container start included,
@@ -37,6 +41,8 @@ import type { PreparedRun } from "./run-argv-builder.js";
 export const MAX_WAIT_SECONDS = 40;
 export const DEFAULT_WAIT_SECONDS = 25;
 const POLL_INTERVAL_MS = 2_000;
+/** A slow library delays the start of a job by at most this long. */
+const LIBRARY_REGISTER_TIMEOUT_MS = 2_000;
 
 export const NO_STORAGE_NOTE =
   "Output storage is not configured: configure an R2 or S3-compatible bucket in /dashboard to receive output files. Provider URLs printed by the CLI are returned unchanged.";
@@ -57,6 +63,10 @@ export interface JobToolsContext {
    * against blocking budgets before it starts.
    */
   usage?: AccountUsageStub;
+  /** The account's media library; when set, it is told where each job will store its outputs. */
+  library?: AccountLibraryStub;
+  /** Turns references to library files in media inputs into files the job can read. */
+  media?: MediaResolver;
   /** Where jobs come from (`mcp`, `rest`) and which client sent them, for the ledger. */
   source?: UsageSource;
   clientId?: string;
@@ -193,11 +203,13 @@ export class JobRunner {
     meta: RunMeta = {},
   ): Promise<Record<string, unknown>> {
     const r2 = await this.ctx.r2Settings();
+    // Files may have been deleted since they were pinned, so nothing is recorded or started yet.
+    const { argv, inputs } = await withSignedMedia(prepared, this.ctx.media);
     const spec: JobSpec = {
       jobId,
-      argv: prepared.argv,
+      argv,
       env: jobEnv(prepared.keyGroups, this.ctx.keys),
-      inputs: prepared.inputs,
+      inputs,
       timeoutMs: JOB_TIMEOUT_MS,
     };
     if (r2)
@@ -217,6 +229,7 @@ export class JobRunner {
       await this.releaseUsage(jobId, "NO_CAPACITY", message);
       throw new JobCapacityError(message);
     }
+    await this.registerOutputs(spec, prepared, meta);
     let view: JobView;
     let handedOver = false;
     try {
@@ -251,6 +264,7 @@ export class JobRunner {
     }
     const payload = jobPayload(jobId, view, scrubList(this.ctx.keys, r2));
     if (!r2 && payload.note === undefined) payload.note = NO_STORAGE_NOTE;
+    if (prepared.media) payload.media_inputs = mediaView(prepared.media);
     return payload;
   }
 
@@ -306,6 +320,44 @@ export class JobRunner {
       );
     }
     if (!result.ok) throw new BudgetBlockedError(result.message);
+  }
+
+  /**
+   * Tell the library where the outputs will be, so it looks for them even if
+   * the job crashes. The library never holds up or fails a job: without this
+   * record it still finds the files from the job's final report.
+   */
+  private async registerOutputs(
+    { jobId, upload }: JobSpec,
+    prepared: PreparedRun,
+    meta: RunMeta,
+  ): Promise<void> {
+    const library = this.ctx.library;
+    if (!library || !upload) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const registered = library.registerJob({
+        jobId,
+        binding: await storageBindingOf(upload.r2),
+        keyPrefix: upload.keyPrefix,
+        command: prepared.command,
+        provider: prepared.target?.provider ?? prepared.group,
+        model: prepared.target?.model ?? requestedModel(prepared.argv) ?? null,
+        project: meta.project ?? null,
+        traceId: meta.traceId ?? null,
+      });
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), LIBRARY_REGISTER_TIMEOUT_MS);
+      });
+      await Promise.race([registered, late]);
+    } catch (error) {
+      logEvent("warn", "library_register_failed", {
+        job: jobId,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   private async releaseUsage(jobId: string, code: string, reason: string): Promise<void> {

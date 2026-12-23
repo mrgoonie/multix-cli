@@ -102,6 +102,18 @@ export function toFetchRequest(
   } as RequestInit);
 }
 
+/** The body did not have the length its `content-length` header announced. */
+export class BodyLengthError extends Error {
+  override name = "BodyLengthError";
+}
+
+/**
+ * Sends a Response. A body never goes past its declared `content-length`: the
+ * client would read the rest as the next answer on the connection. After a
+ * body that is too long, too short or breaks off, the connection is closed,
+ * so the client neither waits for bytes that never come nor takes a part for
+ * the whole.
+ */
 export async function writeFetchResponse(
   response: Response,
   res: ServerResponse,
@@ -115,7 +127,11 @@ export async function writeFetchResponse(
   });
   if (cookies.length > 0) headers["set-cookie"] = cookies;
   res.writeHead(response.status, response.statusText || undefined, headers);
-  if (method === "HEAD" || !response.body) {
+  const bodiless = method === "HEAD" || response.status === 204 || response.status === 304;
+  const declared = response.headers.get("content-length");
+  const length = declared === null || bodiless ? null : Number(declared);
+  if (bodiless || !response.body) {
+    if (length !== null && length !== 0) return void res.destroy();
     res.end();
     return;
   }
@@ -124,10 +140,13 @@ export async function writeFetchResponse(
     reader.cancel().catch(() => undefined);
   };
   res.once("close", onClose);
+  let sent = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      sent += value.byteLength;
+      if (length !== null && !(sent <= length)) break;
       if (!res.write(value)) {
         await new Promise<void>((resolve) => {
           const done = () => {
@@ -141,8 +160,15 @@ export async function writeFetchResponse(
       }
       if (res.destroyed) break;
     }
+    if (length !== null && sent !== length && !res.destroyed) {
+      throw new BodyLengthError("the body does not have its declared length");
+    }
+    res.end();
+  } catch (error) {
+    reader.cancel().catch(() => undefined);
+    res.destroy();
+    throw error;
   } finally {
     res.off("close", onClose);
-    res.end();
   }
 }

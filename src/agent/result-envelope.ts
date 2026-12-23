@@ -9,7 +9,14 @@ import type { CostReceipt } from "../budget/cost-receipt.js";
 import type { ErrorInfo } from "../core/error-classify.js";
 import type { DryRunRequest } from "./fetch-telemetry.js";
 import type { OutputFile, OutputWarning } from "./output-file-inspect.js";
-import type { JobIdentity, RoutingView, RunPreset, RunRoute, UsageSummary } from "./run-state.js";
+import type {
+  JobIdentity,
+  RoutingView,
+  RunMediaInput,
+  RunPreset,
+  RunRoute,
+  UsageSummary,
+} from "./run-state.js";
 
 export const ENVELOPE_SCHEMA = "multix.result/v1";
 
@@ -42,6 +49,8 @@ export interface ResultEnvelope {
   estimate_only?: boolean;
   duration_ms: number;
   outputs: OutputFile[];
+  /** Library files the run read, with the version each reference named. */
+  media_inputs?: RunMediaInput[];
   warnings?: ResultWarning[];
   /** Parsed stdout when the command printed JSON. */
   data?: unknown;

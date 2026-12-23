@@ -35,6 +35,7 @@ import {
   durableJobQuota,
 } from "../../src/jobs/account-job-quota.js";
 import { type JobSpec, SERVER_AT_CAPACITY_ERROR } from "../../src/jobs/job-protocol.js";
+import { mockS3 } from "../../test/mock-s3.js";
 import { type MultixHttpServer, createHttpServer } from "../http-server.js";
 import { type LocalQuotaStub, cliRunner, resolveExecutable } from "../local-jobs.js";
 import { shutdownServer } from "../server-shutdown.js";
@@ -86,6 +87,9 @@ const seen: string[] = [];
 /** R2 object URLs the runner uploaded to. */
 const uploads: string[] = [];
 
+/** The R2 bucket: jobs upload to it and the media library reads it. */
+const bucket = mockS3(R2);
+
 /** Accepts a PUT to the fake R2 bucket; anything else fails, so no request leaves the process. */
 async function uploadFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : input);
@@ -93,6 +97,7 @@ async function uploadFetch(input: string | URL | Request, init?: RequestInit): P
     throw new Error("unexpected request in a test");
   }
   uploads.push(url.pathname);
+  await bucket.fetch(url, init);
   return new Response(null, { status: 200 });
 }
 
@@ -102,6 +107,8 @@ async function start(): Promise<Running> {
     database: db,
     sqlDir: join(dir, "accounts"),
     vars,
+    // Tests poll faster than a client may.
+    mcpRateLimit: 10_000,
     jobs: {
       stateDir,
       maxConcurrent: 1,
@@ -214,7 +221,14 @@ const runArgs = (prompt: string, wait = 0) => ({
   wait_seconds: wait,
 });
 
+const realFetch = globalThis.fetch;
+
 beforeAll(async () => {
+  // The library reads the bucket with the server's own fetch.
+  globalThis.fetch = (input, init) =>
+    new URL(input instanceof Request ? input.url : input).host.endsWith(".r2.cloudflarestorage.com")
+      ? bucket.fetch(input, init)
+      : realFetch(input, init);
   dir = mkdtempSync(join(tmpdir(), "multix-jobs-"));
   stateDir = join(dir, "jobs");
   port = await freePort();
@@ -235,6 +249,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (current) await stop(current);
+  globalThis.fetch = realFetch;
   vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -283,6 +298,8 @@ describe("standalone multix-server job execution", () => {
         ["scope", "account"],
         ["scope", "jobs"],
         ["scope", "usage"],
+        ["scope", "library:read"],
+        ["scope", "library:write"],
       ]),
     });
     apiKey = /mxk_[A-Za-z0-9_-]+/.exec(await created.text())?.[0] ?? "";
@@ -482,6 +499,45 @@ describe("standalone multix-server job execution", () => {
     expect(outputs[0]?.url).toMatch(new RegExp(`^${R2.publicBaseUrl}/multix/`));
   });
 
+  it("puts a finished job's files in the media library, which a restart keeps", async () => {
+    type Files = { id: string; name: string; sha256: string }[];
+    const files = async () => (await api("GET", "/library/assets")).body.assets as Files;
+    await until(async () => (await files()).length === 1, "the uploaded file in the library");
+    const [file] = await files();
+    expect(file).toMatchObject({
+      name: "image.png",
+      kind: "image",
+      bytes: 3,
+      source: "generated",
+      status: "ready",
+      public: true,
+      origin: { command: "gemini generate" },
+    });
+    expect(file?.sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    // A finished job nobody polls is there too, also after the server restarted.
+    const quiet = await api("POST", "/jobs", runArgs("quick"));
+    expect(quiet.status).toBeLessThan(300);
+    await until(async () => (await files()).length === 2, "the second job's file");
+    expect((await api("GET", "/library")).body.indexing).toMatchObject({ pending_jobs: 0 });
+    await stop(current as Running);
+    await start();
+    expect(await files()).toHaveLength(2);
+    const link = await api("GET", `/library/assets/${file?.id}/download`);
+    // A signed link names the access key id by design; it must not show up anywhere else.
+    expect(seen.pop()).toContain(String(link.body.url));
+    expect(await (await bucket.fetch(String(link.body.url))).text()).toBe("png");
+    const overMcp = await mcpTool("multix_library", { action: "list" });
+    expect(overMcp.structuredContent).toEqual((await api("GET", "/library/assets")).body);
+    const scan = await api("POST", "/library/backfill", {});
+    expect(scan.status).toBe(202);
+    await until(
+      async () => (await api("GET", "/library/backfill")).body.state === "done",
+      "the scan for older files",
+    );
+    expect((await api("GET", "/library/backfill")).body).toMatchObject({ added: 0, existing: 2 });
+  }, 30_000);
+
   it("records every job once in the usage ledger, restarts and refusals included", async () => {
     await until(async () => {
       const { body } = await api("GET", "/usage/summary");
@@ -505,7 +561,7 @@ describe("standalone multix-server job execution", () => {
 
   it("never writes or returns a provider key or an R2 credential", async () => {
     const secrets = [GEMINI_KEY, R2.secretAccessKey, R2.accessKeyId];
-    const ledgers = join(dir, "accounts", "MULTIX_USAGE");
+    const objects = ["MULTIX_USAGE", "MULTIX_LIBRARY"].map((name) => join(dir, "accounts", name));
     const files = jobFiles();
     expect(files.length).toBeGreaterThan(3);
     const db = (current as Running).db.db;
@@ -517,7 +573,9 @@ describe("standalone multix-server job execution", () => {
     const stored = [
       ...files.map((name) => readFileSync(join(stateDir, name), "utf8")),
       ...rows.map((row) => row.v ?? ""),
-      ...readdirSync(ledgers).map((name) => readFileSync(join(ledgers, name), "latin1")),
+      ...objects.flatMap((at) =>
+        readdirSync(at).map((name) => readFileSync(join(at, name), "latin1")),
+      ),
       ...seen,
     ];
     for (const secret of secrets) {

@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CostReceipt } from "../budget/cost-receipt.js";
-import type { HttpPhases, JobIdentity, UsageSummary } from "./run-state.js";
+import type { HttpPhases, JobIdentity, RunMediaInput, UsageSummary } from "./run-state.js";
 
 export interface HistoryEntry {
   v: 1;
@@ -47,6 +47,8 @@ export interface HistoryEntry {
   provider_ids?: string[];
   /** Set on the runs of `multix generate --route`: runs of one request share the id. */
   routed?: { id: string; attempt: number };
+  /** Library files the run read, with the version each reference named. */
+  media_inputs?: RunMediaInput[];
   /** Reconciled cost receipt (multix.cost/v1); absent on entries before it existed. */
   cost?: CostReceipt;
 }

@@ -71,6 +71,8 @@ export interface ErrorInfo {
   exit_code: number;
   /** HTTP status of the failed provider call, when known. */
   http_status?: number;
+  /** Code a multix server answered with, such as `storage_disconnected`. */
+  remote_code?: string;
   /** Env variable the message names (e.g. GEMINI_API_KEY), when any. */
   env?: string;
 }
@@ -282,6 +284,8 @@ export function classifyError(error: unknown): ErrorInfo {
     const extra: Partial<ErrorInfo> = { http_status: error.status || undefined };
     if (error.retryAfterMs !== undefined)
       extra.retry_after_s = Math.ceil(error.retryAfterMs / 1000);
+    const { remoteCode } = error as { remoteCode?: unknown };
+    if (typeof remoteCode === "string") extra.remote_code = remoteCode;
     return build(code, error.message, extra);
   }
   if (error instanceof ResponseTooLargeError) return build("RESPONSE_TOO_LARGE", error.message);

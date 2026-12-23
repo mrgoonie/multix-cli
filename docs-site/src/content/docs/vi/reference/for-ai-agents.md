@@ -239,7 +239,7 @@ Không được tính giá, và lý do (`--estimate` báo `unknown` kèm lý do 
 | `cloudflare generate` | Workers AI tính flux-1-schnell theo ô 512x512 ($0.0000528) và theo step ($0.0001056), và Cloudflare không ghi kích thước ảnh đầu ra, nên không biết số ô. |
 | `heygen model-video`, `heygen lipsync` | Bảng giá API của HeyGen chỉ mở sau khi đăng nhập, bài viết giá công khai không có giá dạng văn bản, và endpoint báo giá trả lời theo từng tài khoản. |
 | `topview run` trên route Seedance | Tính theo completion token, mà TopView chỉ đếm sau khi chạy. Qua MCP, `topview run` không được tính giá. |
-| `vieneu tts` | VieNeu tính token của gói theo ký tự (nhân hệ số engine và hệ số chung) và không công bố giá USD; lệnh ghi lại `tokens_charged` của VieNeu. |
+| `vieneu tts` | VieNeu tính token của gói theo ký tự (nhân hệ số engine và hệ số chung) và không công bố giá USD; lệnh ghi lại `tokens_charged` của VieNeu. Lần chạy `--mode local` dùng server của bạn, multix không thể biết chi phí. |
 
 Biên nhận: khi provider báo khoản phí, biên nhận `cost` của lần chạy là `settled` với `actual_source: "provider_reported"`: `charged_usd` của TopView, và `usage.cost` của video OpenRouter ở lần đọc trạng thái (`openrouter video-status`), chốt operation mà lần submit đã bắt đầu.
 
@@ -360,6 +360,23 @@ shell hoặc `~/.multix/.env`, không nhận từ `.env` của project).
 [báo cáo sử dụng](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli). Lệnh chỉ chạy
 khi bạn yêu cầu và không bao giờ gửi tham số, đường dẫn hay nội dung lỗi.
 
+`multix library list`, `get` và `download` tìm lại file cũ trong
+[thư viện media](/vi/guides/media-library/) của một multix server. Hãy giữ `ref`
+của file (`multix://media/med_…`): liên kết hết hạn, tham chiếu thì không.
+Truyền `ref` đó, hoặc `@project/alias`, ở bất cứ chỗ nào lệnh nhận file media
+(`--ref multix://media/med_…`); lệnh tải file về trước và liệt kê nó trong
+`media_inputs`. Trong prompt, nó chỉ là chữ. `multix library actions <id>` liệt kê
+các lệnh nhận một file, còn `multix library resolve <ref>` cho biết tham chiếu
+đang chỉ đến phiên bản nào. Xem
+[Dùng file của bạn trong lệnh](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh).
+
+`multix library edit`, `tags`, `folders`, `projects` và `collections` gắn nhãn và sắp
+xếp file,
+`multix library upload <files...>` thêm file, còn
+`multix library sync on` gửi file của các lần chạy sau tới đó. Chỉ dùng khi người
+dùng yêu cầu. Khi server từ chối một request, `error.remote_code` giữ mã lỗi của
+chính server, như `storage_not_configured`.
+
 `multix catalog usage` nhóm cùng ledger này theo offering, provider, model, task
 hoặc lệnh, còn `multix catalog compare` báo giá đúng một request trên nhiều
 offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
@@ -385,7 +402,7 @@ offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
 | Workers AI image/speech hoặc AI Gateway video | [Cloudflare](/vi/commands/cloudflare/) |
 | Voice workflow, dubbing hoặc audio generation | [ElevenLabs](/vi/commands/elevenlabs/) |
 | Speech qua API gốc của Fish Audio: Drama 3, hội thoại nhiều giọng, từ điển phát âm | [Fish Audio](/vi/commands/fish/) |
-| Giọng nói tiếng Việt trên VieNeu Cloud API v4 (hosted), streaming hoặc job văn bản dài tiếp tục được | [VieNeu](/vi/commands/vieneu/) |
+| Giọng nói tiếng Việt trên VieNeu Cloud API v4 (hosted), streaming hoặc job văn bản dài tiếp tục được; hoặc trên server VieNeu-TTS của bạn | [VieNeu](/vi/commands/vieneu/) |
 | Bất kỳ model queue fal.ai, ảnh hoặc video | [fal.ai](/vi/commands/fal/) |
 | Tạo 3D bằng WaveSpeedAI Seed3D, Tripo, Hunyuan Rapid hoặc Meshy; hỗ trợ job bất đồng bộ | [WaveSpeedAI](/vi/commands/wavespeed/) |
 | Bất kỳ model Atlas Cloud nào, hoặc job ảnh/video/âm thanh/3D bất đồng bộ cần tiếp tục sau | [Atlas Cloud](/vi/commands/atlascloud/) |

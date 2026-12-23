@@ -41,7 +41,8 @@ import { RUNWAY_ROUTING } from "../providers/runway/models.js";
 import { SUME_ROUTING } from "../providers/sume/models.js";
 import { TOAPIS_ROUTING } from "../providers/toapis/models.js";
 import { TOPVIEW_PLATFORM_ROUTING, TOPVIEW_ROUTING } from "../providers/topview/models.js";
-import { VIENEU_ROUTING } from "../providers/vieneu/models.js";
+import { vieneuLocalReport } from "../providers/vieneu/local-check.js";
+import { VIENEU_LOCAL_ROUTING, VIENEU_ROUTING } from "../providers/vieneu/models.js";
 import { WAVESPEED_ROUTING } from "../providers/wavespeed/models.js";
 import { checkBinary } from "./check-helpers/binary-check.js";
 import { pingGemini } from "./check-helpers/gemini-ping.js";
@@ -98,6 +99,7 @@ const BASE_URL_ROUTING: readonly BaseUrlRouting[] = [
   ITERACOMPUTE_ROUTING,
   META_ROUTING,
   VIENEU_ROUTING,
+  VIENEU_LOCAL_ROUTING,
 ];
 
 export type ReportLine = { level: "info" | "warn"; message: string };
@@ -282,6 +284,17 @@ export function registerCheckCommand(program: Command): void {
         for (const line of routing) {
           if (line.level === "warn") logger.warn(line.message);
           else logger.info(line.message);
+        }
+      }
+
+      const vieneuLocal = await vieneuLocalReport();
+      if (vieneuLocal) {
+        logger.header("VieNeu Local Server");
+        if (vieneuLocal.ready) {
+          anyKey = true;
+          logger.success(vieneuLocal.message);
+        } else {
+          logger.warn(vieneuLocal.message);
         }
       }
 
