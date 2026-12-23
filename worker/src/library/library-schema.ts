@@ -1,0 +1,294 @@
+/**
+ * Library schema, applied in order on first use of an account's database.
+ * Migrations are forward-only and additive, so a server rolled back to an
+ * older version still reads the tables it knows. `library_meta` records how
+ * many have run (Durable Object SQLite has no `PRAGMA user_version`).
+ *
+ * An asset is the thing people name and organise; each of its versions is one
+ * immutable stored object. Later features add to these tables by asset id:
+ * `trashed_at` is reserved for the trash, new versions are rows of
+ * `asset_versions`, and tags and lineage edges have their own tables keyed by
+ * asset id (and version). None of them moves an object.
+ */
+
+import type { SqlPort } from "../usage/sql-port.js";
+import { LIBRARY_SNAPSHOT_FORMAT } from "./library-types.js";
+import { searchable } from "./media-kind.js";
+import { nameKey, newId } from "./names.js";
+
+/** A statement, or a step that has to look at the rows. */
+type Step = string | ((sql: SqlPort) => void);
+
+const MIGRATIONS: readonly Step[][] = [
+  [
+    `CREATE TABLE bindings (
+      id TEXT PRIMARY KEY,
+      endpoint TEXT NOT NULL,
+      region TEXT NOT NULL,
+      addressing TEXT NOT NULL,
+      bucket TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE assets (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      source TEXT NOT NULL,
+      provider TEXT,
+      project TEXT,
+      current_version INTEGER NOT NULL,
+      search_text TEXT NOT NULL,
+      folder_id TEXT,
+      created_at INTEGER NOT NULL,
+      indexed_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      trashed_at INTEGER
+    )`,
+    "CREATE INDEX assets_created ON assets (created_at, id) WHERE trashed_at IS NULL",
+    "CREATE INDEX assets_kind ON assets (kind, created_at, id) WHERE trashed_at IS NULL",
+    "CREATE INDEX assets_source ON assets (source, created_at, id) WHERE trashed_at IS NULL",
+    "CREATE INDEX assets_provider ON assets (provider, created_at, id) WHERE trashed_at IS NULL",
+    "CREATE INDEX assets_project ON assets (project, created_at, id) WHERE trashed_at IS NULL",
+    `CREATE TABLE asset_versions (
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      binding_id TEXT NOT NULL,
+      object_key TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      mime TEXT,
+      etag TEXT,
+      sha256 TEXT,
+      duration_s REAL,
+      job_id TEXT,
+      command TEXT,
+      provider TEXT,
+      model TEXT,
+      project TEXT,
+      trace_id TEXT,
+      stored_at INTEGER NOT NULL,
+      missing_at INTEGER,
+      PRIMARY KEY (asset_id, version)
+    )`,
+    "CREATE UNIQUE INDEX asset_versions_object ON asset_versions (binding_id, object_key)",
+    "CREATE INDEX asset_versions_job ON asset_versions (job_id)",
+    "CREATE INDEX asset_versions_sha256 ON asset_versions (sha256)",
+    // One row per job with outputs to look for: what the scan needs, and nothing secret.
+    `CREATE TABLE captures (
+      job_id TEXT PRIMARY KEY,
+      binding_id TEXT,
+      key_prefix TEXT,
+      state TEXT NOT NULL,
+      due_at INTEGER,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      job_status TEXT,
+      command TEXT,
+      provider TEXT,
+      model TEXT,
+      project TEXT,
+      trace_id TEXT,
+      files_json TEXT,
+      last_error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX captures_due ON captures (due_at) WHERE due_at IS NOT NULL",
+    "CREATE INDEX captures_updated ON captures (updated_at)",
+    `CREATE TABLE skipped_files (
+      job_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (job_id, name)
+    )`,
+    "CREATE INDEX skipped_files_created ON skipped_files (created_at)",
+    `CREATE TABLE backfills (
+      id TEXT PRIMARY KEY,
+      binding_id TEXT NOT NULL,
+      dry_run INTEGER NOT NULL,
+      state TEXT NOT NULL,
+      prefixes_json TEXT NOT NULL,
+      prefix_index INTEGER NOT NULL DEFAULT 0,
+      last_key TEXT,
+      scanned INTEGER NOT NULL DEFAULT 0,
+      added INTEGER NOT NULL DEFAULT 0,
+      existing INTEGER NOT NULL DEFAULT 0,
+      excluded INTEGER NOT NULL DEFAULT 0,
+      conflicts INTEGER NOT NULL DEFAULT 0,
+      conflicts_json TEXT NOT NULL DEFAULT '[]',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      due_at INTEGER,
+      error TEXT,
+      started_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX backfills_started ON backfills (started_at)",
+  ],
+  [
+    // Never holds a link: links are signed on request.
+    `CREATE TABLE uploads (
+      id TEXT PRIMARY KEY,
+      binding_id TEXT NOT NULL,
+      object_key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      name TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      mime TEXT NOT NULL,
+      sha256 TEXT,
+      duration_s REAL,
+      source TEXT NOT NULL,
+      command TEXT,
+      provider TEXT,
+      model TEXT,
+      project TEXT,
+      asset_id TEXT,
+      error TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at INTEGER NOT NULL,
+      due_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX uploads_state ON uploads (state, sha256)",
+    "CREATE INDEX uploads_due ON uploads (due_at) WHERE due_at IS NOT NULL",
+    "CREATE INDEX uploads_updated ON uploads (updated_at)",
+  ],
+  [
+    // What people say about a file. `name` is what they call it; the object keeps its key.
+    "ALTER TABLE assets ADD COLUMN original_name TEXT",
+    "ALTER TABLE assets ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE assets ADD COLUMN rating INTEGER",
+    "ALTER TABLE assets ADD COLUMN color TEXT",
+    "ALTER TABLE assets ADD COLUMN review TEXT",
+    "CREATE INDEX assets_folder ON assets (folder_id, created_at, id) WHERE trashed_at IS NULL",
+    "CREATE INDEX assets_favorite ON assets (created_at, id) WHERE trashed_at IS NULL AND favorite = 1",
+    "CREATE INDEX assets_review ON assets (review, created_at, id) WHERE trashed_at IS NULL",
+    `CREATE TABLE asset_tags (
+      asset_id TEXT NOT NULL,
+      tag TEXT NOT NULL,
+      PRIMARY KEY (asset_id, tag)
+    )`,
+    "CREATE INDEX asset_tags_tag ON asset_tags (tag, asset_id)",
+    // Folders exist only here: moving a file between them moves no object.
+    `CREATE TABLE folders (
+      id TEXT PRIMARY KEY,
+      parent_id TEXT,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    "CREATE UNIQUE INDEX folders_name ON folders (ifnull(parent_id, ''), name_key)",
+  ],
+  [
+    // A project keeps its id when it is renamed. `project_labels` says which project a label
+    // that a job or an upload carries belongs to, so later files still find it.
+    `CREATE TABLE projects (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL UNIQUE,
+      search_text TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE project_labels (
+      label_key TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL
+    )`,
+    "CREATE INDEX project_labels_project ON project_labels (project_id)",
+    // `assets.project` and `asset_versions.project` stay the label that was recorded.
+    "ALTER TABLE assets ADD COLUMN project_id TEXT",
+    "CREATE INDEX assets_project_id ON assets (project_id, created_at, id) WHERE trashed_at IS NULL",
+    projectsOfLabels,
+    // `smart` collections have filters and no rows in `collection_assets`.
+    `CREATE TABLE collections (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL UNIQUE,
+      smart INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    `CREATE TABLE collection_assets (
+      collection_id TEXT NOT NULL,
+      asset_id TEXT NOT NULL,
+      added_at INTEGER NOT NULL,
+      PRIMARY KEY (collection_id, asset_id)
+    )`,
+    "CREATE INDEX collection_assets_asset ON collection_assets (asset_id)",
+    // Never SQL: `filter_json` is what a client sent, in the format named beside it.
+    `CREATE TABLE collection_filters (
+      collection_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      format INTEGER NOT NULL,
+      filter_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (collection_id, version)
+    )`,
+    // Cost of the run that made the file, shared by all files of that run. Null: unknown.
+    "ALTER TABLE asset_versions ADD COLUMN cost_usd REAL",
+    "ALTER TABLE asset_versions ADD COLUMN cost_estimated INTEGER",
+    "ALTER TABLE captures ADD COLUMN cost_usd REAL",
+    "ALTER TABLE captures ADD COLUMN cost_estimated INTEGER",
+    // Uses somebody saw. No row means none is known, not that there was none.
+    `CREATE TABLE asset_uses (
+      asset_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      used_at INTEGER NOT NULL,
+      PRIMARY KEY (asset_id, kind)
+    )`,
+  ],
+  [
+    // Part of `@project/alias`, so a file without a project has none.
+    "ALTER TABLE assets ADD COLUMN alias TEXT",
+    "CREATE UNIQUE INDEX assets_alias ON assets (project_id, alias) WHERE alias IS NOT NULL AND trashed_at IS NULL",
+  ],
+];
+
+/** One project for each label files carry already. */
+function projectsOfLabels(sql: SqlPort): void {
+  const labels = sql.exec<{ label: string; at: number }>(
+    "SELECT project AS label, min(indexed_at) AS at FROM assets WHERE project IS NOT NULL GROUP BY project ORDER BY at, label",
+  );
+  const known = new Map<string, string>();
+  for (const { label, at } of labels) {
+    const key = nameKey(label);
+    let id = known.get(key);
+    if (!id) {
+      id = newId("prj");
+      known.set(key, id);
+      sql.exec(
+        "INSERT INTO projects (id, name, name_key, search_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        id,
+        label,
+        key,
+        searchable(label),
+        at,
+        at,
+      );
+      sql.exec("INSERT INTO project_labels (label_key, project_id) VALUES (?, ?)", key, id);
+    }
+    sql.exec("UPDATE assets SET project_id = ? WHERE project = ?", id, label);
+  }
+}
+
+export const LIBRARY_SCHEMA_VERSION = MIGRATIONS.length;
+
+/** Bring the database up to the latest schema, or to `target`; a no-op once it is there. */
+export function migrateLibrary(sql: SqlPort, target = MIGRATIONS.length): void {
+  sql.exec("CREATE TABLE IF NOT EXISTS library_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  const row = sql.exec<{ value: string }>(
+    "SELECT value FROM library_meta WHERE key = 'schema_version'",
+  )[0];
+  const current = Number(row?.value ?? 0);
+  if (current >= target) return;
+  sql.transaction(() => {
+    for (const step of MIGRATIONS.slice(current, target).flat()) {
+      if (typeof step === "string") sql.exec(step);
+      else step(sql);
+    }
+    const set = "INSERT OR REPLACE INTO library_meta (key, value) VALUES (?, ?)";
+    sql.exec(set, "schema_version", String(target));
+    sql.exec(set, "snapshot_format", LIBRARY_SNAPSHOT_FORMAT);
+  });
+}

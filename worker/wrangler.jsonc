@@ -64,6 +64,10 @@
   // (worker/src/jobs/account-job-quota.ts), so the per-account cap is strongly consistent.
   // MULTIX_EVENTS: one Durable Object per account holding its job event subscriptions and
   // webhook deliveries (worker/src/events/account-events.ts).
+  // MULTIX_USAGE: one Durable Object per account holding its usage ledger, budgets and
+  // activity log (worker/src/usage/account-usage.ts).
+  // MULTIX_LIBRARY: one Durable Object per account holding its media library index
+  // (worker/src/library/account-library.ts); the files stay in the account's own bucket.
   // MULTIX_REVIEWS: one Durable Object for the server's team and public catalogue reviews
   // and notes (worker/src/reviews/catalog-reviews.ts).
   "durable_objects": {
@@ -72,7 +76,9 @@
       { "name": "MULTIX_JOB_QUOTA", "class_name": "AccountJobQuota" },
       { "name": "MULTIX_EVENTS", "class_name": "AccountEvents" },
       { "name": "MULTIX_SKILLS", "class_name": "AccountSkills" },
-      { "name": "MULTIX_REVIEWS", "class_name": "CatalogReviews" }
+      { "name": "MULTIX_REVIEWS", "class_name": "CatalogReviews" },
+      { "name": "MULTIX_USAGE", "class_name": "AccountUsage" },
+      { "name": "MULTIX_LIBRARY", "class_name": "AccountLibrary" }
     ]
   },
   // Declarative Durable Object config (wrangler 4.149+); replaces `migrations`.
@@ -81,7 +87,9 @@
     "AccountJobQuota": { "type": "durable-object", "storage": "sqlite" },
     "AccountEvents": { "type": "durable-object", "storage": "sqlite" },
     "AccountSkills": { "type": "durable-object", "storage": "sqlite" },
-    "CatalogReviews": { "type": "durable-object", "storage": "sqlite" }
+    "CatalogReviews": { "type": "durable-object", "storage": "sqlite" },
+    "AccountUsage": { "type": "durable-object", "storage": "sqlite" },
+    "AccountLibrary": { "type": "durable-object", "storage": "sqlite" }
   },
   "vars": {
     "MULTIX_PUBLIC_URL": "https://multix.zuey.me",

@@ -14,3 +14,6 @@ docs-site/.astro/
 # Generated from skill/ by `npm run skills --prefix worker`
 worker/src/skills/builtin-skills.json
 worker/dist-server/
+# Bundled from worker/client/ by `npm run client --prefix worker`
+worker/src/pages/client-assets.json
+worker/src/pages/client-viewers.json

@@ -31,7 +31,7 @@ COPY src ./src
 COPY skill ./skill
 COPY worker ./worker
 ARG MULTIX_VERSION=dev
-RUN cd worker && npm run skills && node scripts/build-server.mjs --version "${MULTIX_VERSION}"
+RUN cd worker && npm run generate && node scripts/build-server.mjs --version "${MULTIX_VERSION}"
 # The multix CLI for jobs: built last, then only its runtime dependencies are kept.
 RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
 

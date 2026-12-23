@@ -36,6 +36,7 @@ import { registerSkillsCommand } from "./agent/skills-command.js";
 import { registerCheckCommand } from "./check.js";
 import { registerDocCommands } from "./doc/index.js";
 import { registerGenerateCommand } from "./generate/index.js";
+import { registerLibraryCommands } from "./library/index.js";
 import { registerMediaCommands } from "./media/index.js";
 import { registerSceneCommands } from "./scene/index.js";
 import { registerSpeechCommands } from "./speech/index.js";
@@ -77,6 +78,7 @@ export function registerCommands(program: Command): void {
   registerPresetsCommand(program);
   registerGuideCommand(program);
   registerSkillsCommand(program);
+  registerLibraryCommands(program);
   registerHistoryCommands(program);
   registerCatalogCommands(program);
 }

@@ -24,14 +24,18 @@ import { MultixError } from "../../../src/core/errors.js";
 import { type Limits, secretValues } from "../config.js";
 import { isTerminal } from "../jobs/job-protocol.js";
 import {
+  BudgetBlockedError,
   JobCapacityError,
   JobNotFoundError,
   JobRunner,
   type JobToolsContext,
+  LedgerUnavailableError,
 } from "../jobs/job-runner.js";
-import { positionalModelDefaults, withInputNames } from "../jobs/job-tools.js";
 import { prepareRun } from "../jobs/run-argv-builder.js";
+import { mediaUses, withPinnedMedia } from "../jobs/run-media.js";
 import { assertSpendGuard } from "../jobs/run-option-caps.js";
+import { positionalModelDefaults, withInputNames } from "../jobs/run-price.js";
+import { LibraryError } from "../library/library-errors.js";
 import { sanitizeText } from "../redaction.js";
 import type { SkillAuthoringStub } from "./account-skills.js";
 import { locate } from "./skill-catalog.js";
@@ -42,6 +46,7 @@ import {
   WORKFLOW_FILE,
   type WorkflowManifest,
   WorkflowManifestError,
+  knownBeforeRun,
   parseWorkflowManifest,
   renderStep,
   validateRunInputs,
@@ -159,6 +164,7 @@ export function runView(run: WorkflowRun) {
     revision: run.revision,
     digest: run.digest,
     inputs: run.inputs,
+    ...(run.media ? { media: run.media } : {}),
     current_step: run.status === "running" ? (run.steps[run.step]?.id ?? null) : null,
     steps: run.steps.map(stepView),
     max_cost_usd: run.maxCostUsd ?? null,
@@ -346,6 +352,7 @@ export class WorkflowManager {
       );
     }
     const values = validateRunInputs(loaded.manifest, inputs);
+    const media = await this.pinMedia(loaded.manifest, values);
     await this.expireIdleRuns();
     const at = this.now();
     const run: WorkflowRun = {
@@ -362,6 +369,7 @@ export class WorkflowManager {
       costPolicy: auth.costPolicy,
       manifest: loaded.manifest,
       inputs: values,
+      ...(media ? { media } : {}),
       status: "running",
       step: 0,
       steps: loaded.manifest.steps.map((s) => ({
@@ -381,6 +389,25 @@ export class WorkflowManager {
       );
     }
     return runView(await this.advance(run));
+  }
+
+  /**
+   * Every library file any step will read, pinned before the first step can
+   * cost anything. Files a step gets from an earlier one are not known yet.
+   */
+  private async pinMedia(
+    { steps }: WorkflowManifest,
+    inputs: WorkflowRun["inputs"],
+  ): Promise<Record<string, string> | undefined> {
+    const uses = steps.flatMap((step) =>
+      mediaUses(renderStep(knownBeforeRun(step), inputs, {})).map((use) => ({
+        ...use,
+        where: `step "${step.id}", ${use.where}`,
+      })),
+    );
+    if (uses.length === 0) return undefined;
+    const pinned = (await this.ctx.jobs?.media?.resolve(uses)) ?? [];
+    return Object.fromEntries(pinned.map((file) => [file.ref, file.pinned]));
   }
 
   private async getRun(runId: string): Promise<WorkflowRun> {
@@ -581,7 +608,11 @@ export class WorkflowManager {
           .slice(0, current.step)
           .map((s) => [s.id, (s.outputs ?? []).map((o) => o.url)]),
       );
-      const request = renderStep(definition, current.inputs, outputs);
+      const request = await withPinnedMedia(
+        renderStep(definition, current.inputs, outputs),
+        this.ctx.jobs?.media,
+        current.media,
+      );
       const prepared = prepareRun(request, this.ctx.limits);
       const remaining =
         current.maxCostUsd === undefined
@@ -622,7 +653,7 @@ export class WorkflowManager {
       if (!ready) return this.reload(run);
       current = ready;
       started = true;
-      const payload = await runner.run(prepared, 0, lease.jobId);
+      const payload = await runner.run(prepared, 0, lease.jobId, { traceId: run.id });
       const state = current.steps[current.step] as StepState;
       state.jobId = payload.job_id as string;
       state.status = payload.status as StepStatus;
@@ -633,7 +664,19 @@ export class WorkflowManager {
       if (error instanceof JobCapacityError) {
         state.status = "pending";
         state.note = `waiting for a free job slot (${error.message}); read the run again later`;
-      } else if (error instanceof MultixError && !started) {
+      } else if (error instanceof LedgerUnavailableError) {
+        state.status = "pending";
+        state.note = `${error.message} by reading the run again`;
+      } else if (error instanceof LibraryError && error.code === "storage_error") {
+        state.status = "pending";
+        state.note = `a library file could not be read (${sanitizeText(error.message, [])}); read the run again later`;
+      } else if (error instanceof LibraryError) {
+        // Raised before the job is recorded, so nothing was started.
+        this.fail(current, state, "failed", sanitizeText(error.message, []));
+      } else if (
+        error instanceof MultixError &&
+        (!started || error instanceof BudgetBlockedError)
+      ) {
         const secrets = this.ctx.jobs ? secretValues(this.ctx.jobs.keys) : [];
         this.fail(current, state, "failed", sanitizeText(error.message, secrets));
       } else {

@@ -7,9 +7,20 @@
 
 import { ValidationError } from "../../../src/core/errors.js";
 import { DEFAULT_R2_PREFIX, type R2Settings, r2Prefix } from "../accounts/r2-settings.js";
+import type { AccountLibraryStub } from "../library/account-library.js";
+import type { MediaResolver } from "../library/media-resolver.js";
+import { storageBindingOf } from "../library/storage-binding.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import { NON_SECRET_NAMES } from "../provider-secret-names.js";
-import { type JobCaps, type JobQuota, quotaError } from "./account-job-quota.js";
+import { logEvent } from "../redaction.js";
+import type { AccountUsageStub } from "../usage/account-usage.js";
+import type { UsageSource } from "../usage/usage-types.js";
+import {
+  type AcquireResult,
+  type JobCaps,
+  type JobQuota,
+  quotaError,
+} from "./account-job-quota.js";
 import { GROUP_KEYS } from "./cli-command-policy.js";
 import {
   JOB_TIMEOUT_MS,
@@ -20,6 +31,7 @@ import {
 } from "./job-protocol.js";
 import type { JobBackend, JobStore } from "./job-store.js";
 import type { PreparedRun } from "./run-argv-builder.js";
+import { mediaView, withSignedMedia } from "./run-media.js";
 
 /**
  * `wait_seconds` bounds the whole multix_run call, container start included,
@@ -29,6 +41,8 @@ import type { PreparedRun } from "./run-argv-builder.js";
 export const MAX_WAIT_SECONDS = 40;
 export const DEFAULT_WAIT_SECONDS = 25;
 const POLL_INTERVAL_MS = 2_000;
+/** A slow library delays the start of a job by at most this long. */
+const LIBRARY_REGISTER_TIMEOUT_MS = 2_000;
 
 export const NO_STORAGE_NOTE =
   "Output storage is not configured: configure an R2 or S3-compatible bucket in /dashboard to receive output files. Provider URLs printed by the CLI are returned unchanged.";
@@ -44,6 +58,18 @@ export interface JobToolsContext {
   /** The caps `quota` enforces, for messages and tool descriptions. */
   caps: JobCaps;
   r2Settings(): Promise<R2Settings | null>;
+  /**
+   * The account's usage ledger; when set, every job is recorded and checked
+   * against blocking budgets before it starts.
+   */
+  usage?: AccountUsageStub;
+  /** The account's media library; when set, it is told where each job will store its outputs. */
+  library?: AccountLibraryStub;
+  /** Turns references to library files in media inputs into files the job can read. */
+  media?: MediaResolver;
+  /** Where jobs come from (`mcp`, `rest`) and which client sent them, for the ledger. */
+  source?: UsageSource;
+  clientId?: string;
   /** Injected for tests. */
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -51,6 +77,31 @@ export interface JobToolsContext {
 
 /** Thrown when the account or the server already runs as many jobs as allowed. */
 export class JobCapacityError extends ValidationError {}
+
+/** Thrown when a blocking budget refuses the job; nothing was started. */
+export class BudgetBlockedError extends ValidationError {}
+
+/** Thrown when the ledger cannot check budgets right now; nothing was started, retry later. */
+export class LedgerUnavailableError extends ValidationError {}
+
+export const PROJECT_RE = /^[A-Za-z0-9._-]{1,64}$/;
+
+export interface RunMeta {
+  /** Free label grouping runs in the ledger and in budgets (`project` scope). */
+  project?: string;
+  /** Groups the jobs of one workflow run into one trace; the job id by default. */
+  traceId?: string;
+}
+
+/** The `--model` value of a prepared argv, if any. */
+export function requestedModel(argv: readonly string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] as string;
+    if (arg === "--model") return argv[i + 1];
+    if (arg.startsWith("--model=")) return arg.slice("--model=".length);
+  }
+  return undefined;
+}
 
 /** Thrown for a job that does not exist or belongs to another account. */
 export class JobNotFoundError extends ValidationError {
@@ -114,6 +165,17 @@ export function jobPayload(
   };
   const error = view.error ?? result?.error;
   if (error) payload.error = redactSecrets(error, secrets);
+  const run = result?.run;
+  if (run) {
+    // What the provider reported; the ledger adds estimates and adjustments later.
+    payload.usage = {
+      provider: run.provider,
+      model: run.model ?? null,
+      cost_usd: run.usage?.cost_usd ?? null,
+      credits: run.usage?.credits ?? null,
+      tokens: run.usage?.tokens ?? null,
+    };
+  }
   if (result?.note) payload.note = result.note;
   if (!isTerminal(view.status)) {
     payload.next = { tool: "multix_job_status", arguments: { job_id: jobId } };
@@ -130,27 +192,46 @@ export class JobRunner {
     this.now = ctx.now ?? Date.now;
   }
 
-  /** `jobId` lets a caller record the id before the job starts (workflow steps). */
+  /**
+   * `jobId` lets a caller record the id before the job starts (workflow
+   * steps); `meta.project` labels the run in the usage ledger.
+   */
   async run(
     prepared: PreparedRun,
     waitSeconds: number,
     jobId: string = crypto.randomUUID(),
+    meta: RunMeta = {},
   ): Promise<Record<string, unknown>> {
     const r2 = await this.ctx.r2Settings();
+    // Files may have been deleted since they were pinned, so nothing is recorded or started yet.
+    const { argv, inputs } = await withSignedMedia(prepared, this.ctx.media);
     const spec: JobSpec = {
       jobId,
-      argv: prepared.argv,
+      argv,
       env: jobEnv(prepared.keyGroups, this.ctx.keys),
-      inputs: prepared.inputs,
+      inputs,
       timeoutMs: JOB_TIMEOUT_MS,
     };
     if (r2)
       spec.upload = { r2, keyPrefix: await outputKeyPrefix(this.ctx.userId, jobId, r2Prefix(r2)) };
     const { userId } = this.ctx;
     const deadline = this.now() + waitSeconds * 1000;
-    const acquired = await this.ctx.quota.acquire(userId, jobId);
-    if (acquired !== "ok") throw new JobCapacityError(quotaError(acquired, this.ctx.caps));
+    await this.beginUsage(jobId, prepared, meta);
+    let acquired: AcquireResult;
+    try {
+      acquired = await this.ctx.quota.acquire(userId, jobId);
+    } catch (error) {
+      await this.releaseUsage(jobId, "NOT_STARTED", "No job slot could be taken");
+      throw error;
+    }
+    if (acquired !== "ok") {
+      const message = quotaError(acquired, this.ctx.caps);
+      await this.releaseUsage(jobId, "NO_CAPACITY", message);
+      throw new JobCapacityError(message);
+    }
+    await this.registerOutputs(spec, prepared, meta);
     let view: JobView;
+    let handedOver = false;
     try {
       await this.ctx.store.create(jobId, {
         userId,
@@ -158,13 +239,23 @@ export class JobRunner {
         createdAt: this.now(),
         ...(prepared.target ?? {}),
       });
+      handedOver = true;
       view = await this.ctx.backend.start(jobId, spec, userId, prepared.command);
     } catch (error) {
       // The job Durable Object normally gives the slot back; here it may never have run.
       await this.ctx.quota.release(userId, jobId).catch(() => undefined);
+      if (handedOver) {
+        // The hand-over may have succeeded without an answer, so the budget hold stays.
+        await this.ctx.usage
+          ?.hold(jobId, "START_UNCERTAIN", "The job start had no clear answer")
+          .catch(() => undefined);
+      } else {
+        await this.releaseUsage(jobId, "NOT_STARTED", "The job could not be recorded");
+      }
       throw error;
     }
     if (view.status === "failed" && view.error === SERVER_AT_CAPACITY_ERROR) {
+      await this.releaseUsage(jobId, "SERVER_BUSY", SERVER_AT_CAPACITY_ERROR);
       throw new JobCapacityError(SERVER_AT_CAPACITY_ERROR);
     }
     while (!isTerminal(view.status) && this.now() < deadline) {
@@ -173,6 +264,7 @@ export class JobRunner {
     }
     const payload = jobPayload(jobId, view, scrubList(this.ctx.keys, r2));
     if (!r2 && payload.note === undefined) payload.note = NO_STORAGE_NOTE;
+    if (prepared.media) payload.media_inputs = mediaView(prepared.media);
     return payload;
   }
 
@@ -188,6 +280,88 @@ export class JobRunner {
     const view = await this.ctx.backend.cancel(jobId);
     if (!view) throw new JobNotFoundError();
     return jobPayload(jobId, view, scrubList(this.ctx.keys, await this.ctx.r2Settings()));
+  }
+
+  /**
+   * Record the job and apply blocking budgets before anything starts. When
+   * the ledger cannot answer, a job of an account with a blocking budget does
+   * not run; any other job runs, and the ledger records it when it ends.
+   */
+  private async beginUsage(jobId: string, prepared: PreparedRun, meta: RunMeta): Promise<void> {
+    if (meta.project !== undefined && !PROJECT_RE.test(meta.project)) {
+      throw new ValidationError("project must be 1 to 64 letters, digits, '.', '_' or '-'");
+    }
+    const usage = this.ctx.usage;
+    if (!usage) return;
+    let result: Awaited<ReturnType<AccountUsageStub["begin"]>>;
+    try {
+      result = await usage.begin({
+        jobId,
+        source: this.ctx.source ?? "unknown",
+        clientId: this.ctx.clientId,
+        project: meta.project,
+        command: prepared.command,
+        provider: prepared.target?.provider ?? prepared.group,
+        modelRequested: prepared.target?.model ?? requestedModel(prepared.argv),
+        traceId: meta.traceId,
+        price: prepared.price,
+        startedAt: this.now(),
+      });
+    } catch (error) {
+      logEvent("warn", "usage_begin_failed", {
+        job: jobId,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+      if (!(await this.ctx.quota.blockingBudget(this.ctx.userId).catch(() => true))) return;
+      // The ledger may have recorded the job before its answer was lost.
+      await this.releaseUsage(jobId, "NOT_STARTED", "Budgets could not be checked");
+      throw new LedgerUnavailableError(
+        "The usage ledger is unavailable, so budgets cannot be checked; retry shortly",
+      );
+    }
+    if (!result.ok) throw new BudgetBlockedError(result.message);
+  }
+
+  /**
+   * Tell the library where the outputs will be, so it looks for them even if
+   * the job crashes. The library never holds up or fails a job: without this
+   * record it still finds the files from the job's final report.
+   */
+  private async registerOutputs(
+    { jobId, upload }: JobSpec,
+    prepared: PreparedRun,
+    meta: RunMeta,
+  ): Promise<void> {
+    const library = this.ctx.library;
+    if (!library || !upload) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const registered = library.registerJob({
+        jobId,
+        binding: await storageBindingOf(upload.r2),
+        keyPrefix: upload.keyPrefix,
+        command: prepared.command,
+        provider: prepared.target?.provider ?? prepared.group,
+        model: prepared.target?.model ?? requestedModel(prepared.argv) ?? null,
+        project: meta.project ?? null,
+        traceId: meta.traceId ?? null,
+      });
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), LIBRARY_REGISTER_TIMEOUT_MS);
+      });
+      await Promise.race([registered, late]);
+    } catch (error) {
+      logEvent("warn", "library_register_failed", {
+        job: jobId,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  private async releaseUsage(jobId: string, code: string, reason: string): Promise<void> {
+    await this.ctx.usage?.release(jobId, code, reason).catch(() => undefined);
   }
 
   private async assertOwned(jobId: string): Promise<void> {

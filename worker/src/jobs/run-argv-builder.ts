@@ -12,6 +12,7 @@ import { ValidationError } from "../../../src/core/errors.js";
 import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
 import type { Limits } from "../config.js";
 import { assertPublicHttpsUrl } from "../url-guard.js";
+import type { RunPrice } from "../usage/run-cost.js";
 import type { CliOption } from "./cli-catalog-types.js";
 import { CatalogIndex, isRepeatable, normaliseCommand, optionName } from "./cli-catalog.js";
 import {
@@ -23,12 +24,14 @@ import {
 } from "./cli-command-policy.js";
 import type { JobInputFile } from "./job-protocol.js";
 import { type FileTarget, resolveInputs } from "./run-input-files.js";
+import type { RunMedia } from "./run-media.js";
 import {
   type OptionValues,
   applyCaps,
   assertAllowedModels,
   uncappedReason,
 } from "./run-option-caps.js";
+import { runPrice } from "./run-price.js";
 import { type RunTarget, runTarget } from "./run-target.js";
 
 export type RunOptionValue = string | number | boolean | string[];
@@ -38,6 +41,8 @@ export interface RunRequest {
   args?: string[];
   options?: Record<string, RunOptionValue>;
   inputs?: Record<string, string | string[]>;
+  /** Library files among the inputs, set by withPinnedMedia; never taken from a caller. */
+  media?: RunMedia[];
 }
 
 export interface PreparedRun {
@@ -47,11 +52,21 @@ export interface PreparedRun {
   /** Provider groups whose keys the job receives. */
   keyGroups: string[];
   argv: string[];
+  /** The `url` of a library file is its pinned reference until withSignedMedia replaces it. */
   inputs: JobInputFile[];
-  /** Effective billing options after server defaults, without file paths, URLs or prompts. */
+  media?: RunMedia[];
+  /** Arguments that end in a pinned reference, for a provider to fetch. */
+  mediaArgs?: { index: number; pinned: string }[];
+  /**
+   * The caller's options plus those the server set (a filled duration, length or
+   * resolution, a forced value), so the price is that of the argv. Set only when
+   * the server added one; price `request.options` otherwise.
+   */
   costOptions?: Record<string, RunOptionValue>;
   /** Why the operator caps cannot bound this run (see assertSpendGuard); undefined when they do. */
   uncappedSpend?: string;
+  /** Pre-flight price, checked against the account's budgets before the job starts. */
+  price: RunPrice;
   /** Provider and model the request fixes (run-target.ts); recorded with the job. */
   target?: RunTarget;
 }
@@ -161,7 +176,8 @@ export function prepareRun(
     const positional = command.positionals.find((p) => p.name === name);
     if (positional) targets.set(name, { kind: "file", multiple: positional.variadic });
   }
-  const resolved = resolveInputs(request.inputs, targets);
+  const pinned = new Map((request.media ?? []).map((m) => [m.pinned, m.name]));
+  const resolved = resolveInputs(request.inputs, targets, pinned);
 
   const values: OptionValues = new Map();
   const unsupported = new Set([...GLOBALLY_UNSUPPORTED_OPTIONS, ...(policy.unsupported ?? [])]);
@@ -215,7 +231,7 @@ export function prepareRun(
     }
     if (urlOptions.has(name) && value !== true) {
       value.forEach((v, i) => {
-        value[i] = assertPublicHttpsUrl(v, `--${name}`);
+        if (!pinned.has(v)) value[i] = assertPublicHttpsUrl(v, `--${name}`);
       });
     }
     if (name === OUTPUT_FILE_OPTION && value !== true) {
@@ -230,6 +246,7 @@ export function prepareRun(
   for (const [name, paths] of resolved.paths) {
     if (options.has(name)) values.set(name, paths);
   }
+  const given = new Set(values.keys());
   for (const [name, forced] of Object.entries(policy.forced ?? {})) values.set(name, [forced]);
   if (options.has(OUTPUT_DIR_OPTION)) values.set(OUTPUT_DIR_OPTION, [OUTPUT_DIR]);
   applyCaps(policy.caps, options, values, limits);
@@ -242,7 +259,6 @@ export function prepareRun(
     }
   }
 
-  let costOptions: PreparedRun["costOptions"];
   if (path === "openrouter image-to-video") {
     assertVideoGuidance({
       firstFrame: values.has("image-url"),
@@ -251,13 +267,6 @@ export function prepareRun(
     });
     if (values.has("generate-audio") && values.has("no-generate-audio")) {
       throw new ValidationError("Choose either --generate-audio or --no-generate-audio.");
-    }
-    // applyCaps can supply a duration missing from the request. Price exactly what argv sends.
-    costOptions = {};
-    for (const name of ["model", "duration", "resolution", "generate-audio", "no-generate-audio"]) {
-      const value = values.get(name);
-      if (value === true) costOptions[name] = true;
-      else if (value?.[0] !== undefined) costOptions[name] = value[0];
     }
   }
 
@@ -268,23 +277,51 @@ export function prepareRun(
     assetRefs,
   });
   const argv = [...path.split(" ")];
+  const mediaArgs: { index: number; pinned: string }[] = [];
   for (const [name, value] of values) {
     if (value === true) argv.push(`--${name}`);
-    else for (const v of value) argv.push(`--${name}=${v}`);
+    else {
+      for (const v of value) {
+        if (urlOptions.has(name) && pinned.has(v))
+          mediaArgs.push({ index: argv.length, pinned: v });
+        argv.push(`--${name}=${v}`);
+      }
+    }
   }
   if (positionals.length > 0) argv.push("--", ...positionals);
   const uncappedSpend = uncappedReason(policy, options, values, limits);
   const target = runTarget(group, options, values);
+  const costOptions = pricedOptions(request.options, values, given);
   return {
     command: path,
     group,
     keyGroups,
     argv,
     inputs: resolved.files,
+    price: runPrice({ ...request, command: path, keyGroups, uncappedSpend }),
+    ...(request.media?.length ? { media: request.media } : {}),
+    ...(mediaArgs.length > 0 ? { mediaArgs } : {}),
     ...(costOptions ? { costOptions } : {}),
     ...(uncappedSpend ? { uncappedSpend } : {}),
     ...(target ? { target } : {}),
   };
+}
+
+/** The options to price when the server set some the caller did not give; undefined when it set none. */
+function pricedOptions(
+  requested: RunRequest["options"],
+  values: OptionValues,
+  given: ReadonlySet<string>,
+): PreparedRun["costOptions"] {
+  const added: Record<string, RunOptionValue> = {};
+  for (const [name, value] of values) {
+    if (given.has(name) || name === OUTPUT_DIR_OPTION) continue;
+    if (value === true) added[name] = true;
+    else if (value[0] !== undefined) added[name] = value[0];
+  }
+  if (Object.keys(added).length === 0) return undefined;
+  const named = Object.entries(requested ?? {}).map(([k, v]) => [k.replace(/^-+/, ""), v]);
+  return { ...Object.fromEntries(named), ...added };
 }
 
 interface PositionalFiles {

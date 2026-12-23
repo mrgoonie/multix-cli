@@ -13,6 +13,7 @@
 
 import { type Task, isTask } from "../../capabilities/capability-types.js";
 import { ValidationError } from "../../core/errors.js";
+import { sinceFilter } from "../../core/parse-since.js";
 import type { Offering, RateView } from "../catalog-types.js";
 import type { SnapshotChange } from "../discovery/snapshot.js";
 import { type ExternalQuote, type FeedKind, modeParts, modeTasks } from "./price-feed-quote.js";
@@ -57,6 +58,7 @@ export interface FeedQuery {
   quality?: string;
   duration_s?: number;
   images?: number;
+  /** quote_changes: only those observed since an age (12h, 7d) or an ISO date. */
   since?: string;
   limit?: number;
   offset?: number;
@@ -296,12 +298,9 @@ export async function priceFeedQuery(
     throw new ValidationError(`Invalid kind: ${req.kind}. Valid: ${FEED_KINDS.join(", ")}`);
   }
   if (req.task && !isTask(req.task)) throw new ValidationError(`Invalid task: ${req.task}.`);
-  const since = req.since ? Date.parse(req.since) : undefined;
-  if (since !== undefined && Number.isNaN(since)) {
-    throw new ValidationError(`Invalid since: ${req.since}. Use an ISO date such as 2026-12-01.`);
-  }
-  const { limit, offset } = page(req);
   const now = (deps.now ?? Date.now)();
+  const since = sinceFilter(req.since, now);
+  const { limit, offset } = page(req);
   const view = await loadPriceFeed(deps);
   const items = view.snapshot?.items ?? [];
   const head = {

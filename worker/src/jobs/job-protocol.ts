@@ -5,7 +5,12 @@
  * holds them is ever stored or logged.
  */
 
+import type { HttpPhases } from "../../../src/agent/run-state.js";
 import type { R2Settings } from "../accounts/r2-settings.js";
+import type { RunCost } from "../usage/run-cost.js";
+
+/** Largest input file a job downloads (MAX_INPUT_BYTES in container/job-inputs.mjs). */
+export const MAX_JOB_INPUT_BYTES = 200 * 1024 * 1024;
 
 export interface JobInputFile {
   /** Public https URL to download. */
@@ -38,6 +43,65 @@ export interface JobOutput {
   bytes: number;
 }
 
+/** Milliseconds the container spent in each phase of the job. */
+export interface JobTimings {
+  inputsMs: number;
+  cliMs: number;
+  uploadMs: number;
+}
+
+/** Provider usage as the CLI measured it (src/agent/run-state.ts UsageSummary). */
+export interface JobRunUsage {
+  tokens?: { input?: number; output?: number; total?: number; thinking?: number };
+  cost_usd?: number;
+  credits?: number;
+  metrics?: Record<string, number>;
+}
+
+/**
+ * What the CLI recorded about its own run (its history entry, written to a
+ * file in the job directory), without argv, cwd, error text or paths.
+ * Absent when the container predates it or the CLI wrote no entry.
+ */
+export interface JobRunSummary {
+  command: string;
+  provider: string;
+  model?: string;
+  /** The model the provider reported running, null when none; absent from an older container. */
+  modelResolved?: string | null;
+  ok: boolean;
+  exitCode: number;
+  durationMs: number;
+  errorCode?: string;
+  usage?: JobRunUsage;
+  http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
+  /** The scene a `scene render` job worked on, when it was only one. */
+  scene?: string;
+  providerIds?: string[];
+  /** Provider job of the run and its sends; absent from an older container. */
+  job?: { id: string; attempt: number };
+  outputs?: Array<{
+    name: string;
+    bytes: number;
+    mime?: string;
+    sha256?: string;
+    durationS?: number;
+  }>;
+  /** Compact cost receipt; absent when the container or its CLI predates it. Checked by the ledger. */
+  cost?: RunCost;
+}
+
+/** What became of one output file. `not_sent`: the job ended, or has no storage, before its upload. */
+export interface JobFile {
+  name: string;
+  bytes: number;
+  state: "stored" | "too_large" | "failed" | "not_sent";
+  mime?: string;
+  /** Of the bytes that were uploaded. */
+  sha256?: string;
+  durationS?: number;
+}
+
 /** Final report from the job server. stdout/stderr are truncated and redacted. */
 export interface JobResult {
   status: JobTerminalStatus;
@@ -48,12 +112,19 @@ export interface JobResult {
   /** Short explanation for a failure outside the CLI (download, upload, timeout). */
   error?: string;
   note?: string;
+  /** Absent from containers older than the usage ledger. */
+  timings?: JobTimings;
+  run?: JobRunSummary;
+  /** Upload report for the media library; absent from containers older than it, and without storage. */
+  files?: JobFile[];
 }
 
 /** What the Durable Object reports about its job. */
 export interface JobView {
   status: JobStatus;
   createdAt: number;
+  /** When the job server accepted the job (status became running). */
+  runningAt?: number;
   finishedAt?: number;
   result?: JobResult;
   error?: string;

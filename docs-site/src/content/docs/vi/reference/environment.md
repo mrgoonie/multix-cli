@@ -39,6 +39,14 @@ cùng `MULTIX_HISTORY_FILE` (nơi ghi ledger lịch sử chạy), bị từ ch�
 không được nới rộng những gì nó có thể làm với key của bạn, chọn nơi ghi lịch sử
 chạy, hay kéo theo credential trong các file `.claude` ở thư mục home.
 
+`MULTIX_API_KEY` (API key của tài khoản trên một multix server) và
+`MULTIX_REMOTE_URL` (origin của server, mặc định `https://multix.zuey.me`) chỉ
+được [`multix history sync`](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli) và
+[`multix library`](/vi/guides/media-library/#tải-file-từ-máy-của-bạn-lên) dùng, và
+cũng bị từ chối. `MULTIX_LIBRARY_SYNC_FILE` cũng vậy: đó là file ghi nơi
+`multix library sync` gửi file tới (mặc định `~/.multix/library-sync.json`; không
+chứa key).
+
 `MULTIX_OPERATION_ID` cũng bị từ chối. Biến này đặt tên cho thao tác logic mà
 [biên nhận chi phí](/vi/reference/for-ai-agents/#biên-nhận-chi-phí) của lần chạy
 thuộc về, để nhiều lần chạy (submit, poll trạng thái, tải file, webhook gửi lại)
@@ -244,6 +252,11 @@ ToAPIs nhận `TOAPIS_BASE_URL` (mặc định `https://toapis.com`),
 IteraCompute nhận `ITERACOMPUTE_BASE_URL` (mặc định
 `https://api.iteracompute.com/v1`) và `ITERACOMPUTE_IMAGE_MODEL` (mặc định
 `openai/gpt-image-2.6-sunburst`); xem [IteraCompute](/vi/commands/iteracompute/).
+
+`--mode local` của VieNeu dùng server VieNeu-TTS của bạn tại
+`VIENEU_LOCAL_BASE_URL` (mặc định `http://127.0.0.1:8000/v1`), kèm
+`VIENEU_LOCAL_API_KEY` khi server đó yêu cầu key. `VIENEU_API_KEY` không bao giờ
+được gửi tới đó; xem [VieNeu](/vi/commands/vieneu/#server-của-bạn---mode-local).
 
 Meta nhận `META_BASE_URL` (mặc định `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (mặc định `muse-image-2.0`) và `META_VIDEO_MODEL` (mặc định

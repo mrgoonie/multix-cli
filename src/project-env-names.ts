@@ -54,7 +54,7 @@ import {
   TOPVIEW_ROUTING,
   TOPVIEW_UID_ENV,
 } from "./providers/topview/models.js";
-import { VIENEU_ROUTING } from "./providers/vieneu/models.js";
+import { VIENEU_LOCAL_ROUTING, VIENEU_ROUTING } from "./providers/vieneu/models.js";
 import { WAVESPEED_ROUTING } from "./providers/wavespeed/models.js";
 
 /**
@@ -78,6 +78,12 @@ export const PROJECT_ENV_EXCLUDED: ReadonlySet<string> = new Set([
   "MULTIX_OPERATION_ID",
   // Decides which ffmpeg or interpreter runs; `media verify` hands it to custom rules.
   "PATH",
+  // Would let a repository turn on sending the user's files to a media library.
+  "MULTIX_LIBRARY_SYNC_FILE",
+  // `history sync` and `library`: a repository must not pick the server that receives the
+  // account API key and the run history, nor supply that key.
+  "MULTIX_REMOTE_URL",
+  "MULTIX_API_KEY",
 ]);
 
 /** The documented MULTIX_* settings a project may choose. */
@@ -165,6 +171,7 @@ const ROUTING = [
   ITERACOMPUTE_ROUTING,
   META_ROUTING,
   VIENEU_ROUTING,
+  VIENEU_LOCAL_ROUTING,
 ];
 
 /** Every fixed name a project `.env` may set (numbered Gemini keys are matched by pattern). */

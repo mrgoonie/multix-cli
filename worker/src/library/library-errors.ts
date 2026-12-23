@@ -1,0 +1,71 @@
+/**
+ * What can go wrong with a library request. Every client (REST, MCP, CLI,
+ * dashboard) reports the same `code`, so a caller can react to it without
+ * reading the message. An id of another account answers exactly like an id
+ * that does not exist.
+ */
+
+export const LIBRARY_ERRORS = {
+  bad_request: 400,
+  /** The API key may not read the library. */
+  insufficient_scope: 403,
+  not_found: 404,
+  folder_not_found: 404,
+  project_not_found: 404,
+  collection_not_found: 404,
+  /** A folder cannot be moved into itself or into a folder inside it. */
+  folder_cycle: 409,
+  /** Files are not put into a smart collection by hand, and only a smart one has a filter. */
+  wrong_collection_kind: 409,
+  /** `@project/alias` could be more than one file, because two projects are written alike. */
+  ambiguous_reference: 409,
+  /** Another file of the project has this alias. */
+  alias_taken: 409,
+  /** An alias names a file inside a project, and this file is in none. */
+  alias_needs_project: 409,
+  /** The input of the command does not take this kind of file. */
+  incompatible_media: 422,
+  /** The file is larger than a job can take as an input. */
+  input_too_large: 413,
+  /** This name is already used in the same place. */
+  name_taken: 409,
+  /** The account has as many folders, projects or collections as it can have. */
+  limit_reached: 409,
+  /** The file would have more tags than a file can have. */
+  too_many_tags: 409,
+  /** The account has no output storage at all. */
+  storage_not_configured: 409,
+  /** The file is in another bucket than the one configured now. */
+  storage_disconnected: 409,
+  /** The bucket no longer has the file. */
+  file_missing: 410,
+  /** The file is larger than the library takes; nothing was stored. */
+  upload_too_large: 413,
+  /** The file has not arrived in the bucket yet: send it, then finish the upload. */
+  upload_incomplete: 409,
+  /** What arrived is not the announced file; it is deleted. Start again. */
+  content_mismatch: 422,
+  /** The upload was given up. Start again. */
+  upload_expired: 410,
+  /** Too many uploads under way: finish some first. */
+  busy: 429,
+  /** The bucket did not answer, or refused the saved credentials. */
+  storage_error: 502,
+  /** This server has no library, or it is turned off. */
+  unavailable: 503,
+} as const;
+
+export type LibraryErrorCode = keyof typeof LIBRARY_ERRORS;
+
+export class LibraryError extends Error {
+  readonly status: number;
+
+  constructor(
+    readonly code: LibraryErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "LibraryError";
+    this.status = LIBRARY_ERRORS[code];
+  }
+}

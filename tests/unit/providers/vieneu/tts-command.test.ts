@@ -117,6 +117,30 @@ const jsonResult = () => JSON.parse(stdout.find((l) => l.startsWith("{")) ?? "{}
 const outFiles = () => fs.readdirSync(path.join(tmp, "out"));
 
 describe("vieneu tts (sync)", () => {
+  it.each([
+    ["pcm", [0x7b, 0x00, 0x01, 0x00]],
+    ["pcm", [0x20, 0x3c, 0x9a, 0xff]],
+    ["ulaw", [0x5b, 0xff, 0xfe, 0x7e]],
+  ])("accepts raw %s that starts with a text-like byte %j", async (format, bytes) => {
+    stubFetch(
+      () =>
+        new Response(new Uint8Array(bytes), {
+          headers: { "content-type": "application/octet-stream" },
+        }),
+    );
+    runState.json = true;
+    await run("tts", "--text", TEXT, "--format", format);
+    expect(jsonResult()).toMatchObject({ format, bytes: 4 });
+  });
+
+  it("still refuses an error page sent as raw audio", async () => {
+    const page = `{"message":"${"lỗi máy chủ ".repeat(40)}"}`;
+    stubFetch(
+      () => new Response(page, { headers: { "content-type": "application/octet-stream" } }),
+    );
+    await expect(run("tts", "--text", TEXT, "--format", "ulaw")).rejects.toThrow(/like text/);
+  });
+
   it("posts once to /audio/speech, verifies the mp3 and copies it to --output", async () => {
     stubFetch(
       () =>

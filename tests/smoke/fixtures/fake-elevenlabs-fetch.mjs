@@ -1,8 +1,11 @@
 // Preloaded with `node --import` by the budget smoke tests: answers ElevenLabs
 // text-to-speech requests locally, like the real API, including the
 // character-cost header. FAKE_ELEVENLABS_STATUS makes the submit fail instead.
+// Loopback servers of a test are reached as usual.
+const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input instanceof Request ? input.url : input);
+  if (url.startsWith("http://127.0.0.1:")) return realFetch(input, init);
   if (!url.startsWith("https://api.elevenlabs.io/")) throw new TypeError(`unexpected fetch ${url}`);
   const status = Number(process.env.FAKE_ELEVENLABS_STATUS ?? 200);
   if (status !== 200) {

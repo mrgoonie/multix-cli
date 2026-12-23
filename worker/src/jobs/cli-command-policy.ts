@@ -143,6 +143,36 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "history list",
   "history show",
   "history stats",
+  "history sync",
+  // An account on a server; remote callers have multix_library and a job's own files are added
+  // by themselves.
+  "library status",
+  "library list",
+  "library get",
+  "library resolve",
+  "library actions",
+  "library download",
+  "library sync status",
+  "library sync on",
+  "library sync off",
+  "library sync run",
+  "library upload",
+  "library edit",
+  "library tags",
+  "library folders list",
+  "library folders create",
+  "library folders rename",
+  "library folders delete",
+  "library folders move",
+  "library projects list",
+  "library projects create",
+  "library projects rename",
+  "library projects delete",
+  "library collections list",
+  "library collections show",
+  "library collections create",
+  "library collections update",
+  "library collections delete",
   "rerun",
   // Routes to a provider command chosen at run time, so its spend caps and file inputs cannot be
   // checked up front; remote callers run that provider command directly.
@@ -177,6 +207,8 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "scene reject",
   "scene status",
   "scene export",
+  // Enrolls a voice in the memory of the user's own server, which a job container cannot reach.
+  "vieneu voices clone",
   // Retired: Google shut down Lyria RealTime on 2026-12-15, so the command only refuses.
   "gemini music-live",
 ]);
@@ -308,7 +340,15 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "fish clone": { fileOptions: { sample: "file", "transcript-file": "file" } },
   "fish dictionaries publish": { fileOptions: { "rules-file": "file" } },
   // Billed in VieNeu plan tokens per character of the text, which no USD cap bounds.
-  "vieneu tts": { fileOptions: { "text-file": "file" } },
+  // Only the hosted API runs remotely: a local server is an address in the operator's network.
+  "vieneu tts": {
+    fileOptions: { "text-file": "file" },
+    forced: { mode: "cloud" },
+    unsupported: ["temperature", "top-k", "top-p", "repetition-penalty", "max-chars"],
+  },
+  "vieneu voices list": { forced: { mode: "cloud" } },
+  "vieneu job status": { forced: { mode: "cloud" } },
+  "vieneu status": { forced: { mode: "cloud" } },
   "leonardo generate": {
     caps: { count: ["num"] },
     // --quality defaults to HIGH, the dearest tier, so it is not listed.

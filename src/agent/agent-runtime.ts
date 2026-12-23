@@ -34,7 +34,8 @@ import {
   settleTelemetry,
   shortenText,
 } from "./fetch-telemetry.js";
-import { appendHistory, newHistoryId, redactArgv } from "./history-store.js";
+import { appendHistory, historyEnabled, newHistoryId, redactArgv } from "./history-store.js";
+import { resolveMediaReferences } from "./media-references.js";
 import { type OutputFile, type OutputWarning, inspectOutput } from "./output-file-inspect.js";
 import { installOutputFileTracker, producedFiles } from "./output-file-tracker.js";
 import {
@@ -46,7 +47,7 @@ import {
   stripAnsi,
   suggestedCommands,
 } from "./result-envelope.js";
-import { jobIdentity, run, summarizeUsage } from "./run-state.js";
+import { httpPhases, jobIdentity, run, summarizeUsage } from "./run-state.js";
 
 /**
  * Top-level groups that are agent tooling or setup: never recorded in history,
@@ -63,6 +64,7 @@ const TOOLING_GROUPS = [
   "update",
   "catalog",
   "presets",
+  "library",
 ];
 /** Commands that are themselves agent tooling or setup: not recorded in history. */
 const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b`);
@@ -386,6 +388,7 @@ export function finalizeRun(input: FinalizeInput): number {
         ms: run.calls.reduce((s, c) => s + c.ms, 0),
       }
     : undefined;
+  const phases = httpPhases();
   const duration = Date.now() - run.startedAt;
   const cost = costReceiptFor({ failed, notSent, historyId, model, usage });
 
@@ -428,6 +431,7 @@ export function finalizeRun(input: FinalizeInput): number {
   }
 
   if (recorded && historyId) {
+    run.outputsRecorded = outputs.length > 0 && historyEnabled();
     appendHistory({
       v: 1,
       id: historyId,
@@ -460,8 +464,10 @@ export function finalizeRun(input: FinalizeInput): number {
           }
         : {}),
       ...(usage ? { usage } : {}),
-      ...(http ? { http } : {}),
+      ...(http ? { http: { ...http, ...(phases ? { phases } : {}) } } : {}),
+      ...(run.scenes.size === 1 ? { scene: [...run.scenes][0] } : {}),
       ...(run.ids.length ? { provider_ids: run.ids } : {}),
+      ...(run.mediaInputs.length ? { media_inputs: run.mediaInputs } : {}),
       ...(cost ? { cost } : {}),
     });
   }
@@ -484,6 +490,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(estimateOnly ? { estimate_only: true } : {}),
       duration_ms: duration,
       outputs,
+      ...(run.mediaInputs.length ? { media_inputs: run.mediaInputs } : {}),
       ...(allWarnings.length ? { warnings: allWarnings } : {}),
       ...(run.data !== undefined ? { data: run.data } : stdoutPayload(run.stdout)),
       ...(info ? { error } : {}),
@@ -538,7 +545,15 @@ export function finalizeRun(input: FinalizeInput): number {
   return exitCode;
 }
 
-export function installAgentRuntime(program: Command, cliVersion: string): void {
+/**
+ * `afterOutputs` runs once a command that saved files is done and has printed
+ * its result; it cannot change either.
+ */
+export function installAgentRuntime(
+  program: Command,
+  cliVersion: string,
+  afterOutputs?: (warn: (message: string) => void) => Promise<void>,
+): void {
   version = cliVersion;
   run.argv = process.argv.slice(2);
   run.json = flagInArgv(run.argv, "--json") || process.env.MULTIX_OUTPUT?.toLowerCase() === "json";
@@ -588,6 +603,10 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
     if (run.dryRun && LOCAL_GROUPS.has(names[0] ?? "")) {
       realExit(finalizeRun({ exitCode: 0, dryRunLocal: true }));
     }
+    if (!TOOLING_GROUPS.includes(names[0] ?? "")) {
+      await resolveMediaReferences(action, names.join(" "));
+      run.options = action.opts();
+    }
     // Throws BudgetError (classified, nothing sent) when --max-cost refuses.
     if (await preflightCost(action.processedArgs)) {
       realExit(finalizeRun({ exitCode: 0, estimateOnly: true }));
@@ -601,6 +620,9 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
     await settleTelemetry();
     const code = typeof process.exitCode === "number" ? process.exitCode : 0;
     process.exitCode = finalizeRun({ exitCode: code });
+    if (run.outputsRecorded) {
+      await afterOutputs?.((message) => void realStderrWrite(`⚠ ${message}\n`));
+    }
   });
 }
 

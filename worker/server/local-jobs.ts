@@ -11,10 +11,11 @@
  *
  * When a job has ended and its CLI process has exited (`onFinal`, once per
  * job; a canceled job keeps its slots until its CLI is gone) its account and
- * server slots are given back and its lifecycle events are published to the
- * owner's AccountEvents object. A failure there is logged (identifiers only)
- * and never crashes the server: slot leases free a slot that was not given
- * back. At start-up the executor records jobs left running by the previous
+ * server slots are given back, its lifecycle events are published to the
+ * owner's AccountEvents object and its completion consumers (the usage
+ * ledger, src/jobs/job-completion.ts) get their records. A failure there is
+ * logged (identifiers only) and never crashes the server: the executor calls
+ * the hook again later, and every receiver ignores a repeat. At start-up the executor records jobs left running by the previous
  * process as interrupted, never running them again, then every job slot
  * left behind (account and server-wide) is cleared, because no job of this
  * executor is running yet.
@@ -45,6 +46,7 @@ import {
   SLOTS_KEY,
   durableJobQuota,
 } from "../src/jobs/account-job-quota.js";
+import { completionRecords, deliverCompletion } from "../src/jobs/job-completion.js";
 import type { JobSpec, JobView } from "../src/jobs/job-protocol.js";
 import type { JobContainerStub, JobNamespace } from "../src/jobs/job-store.js";
 import { logEvent } from "../src/redaction.js";
@@ -72,6 +74,12 @@ export interface LocalQuotaStub extends AccountJobQuotaStub {
 interface JobOwner {
   userId: string;
   command: string;
+}
+
+/** Receivers that already have a job's final view, stored with the job record. */
+interface FinalAcks {
+  has(receiver: string): boolean;
+  add(receiver: string): Promise<void>;
 }
 
 /** `egressEnv` routes the CLI through the executor's public-only egress proxy; pass it on unchanged. */
@@ -218,18 +226,49 @@ export async function startLocalJobs(
     await env.MULTIX_EVENTS.getByName(owner.userId).publish(events);
   }
 
-  async function finalHook(jobId: string, view: JobView, owner: JobOwner): Promise<void> {
+  /**
+   * Give the slots back, then hand the end of the job to each receiver (the
+   * event hub and every completion consumer) on its own: one that fails or
+   * hangs delays no other, and only those without an acknowledgement are
+   * tried again.
+   */
+  async function finalHook(
+    jobId: string,
+    view: JobView,
+    owner: JobOwner,
+    acks: FinalAcks,
+  ): Promise<void> {
     try {
       await quota.release(owner.userId, jobId);
     } catch (error) {
       // The slot lease frees it later.
       logEvent("warn", "job_slot_release_failed", { job: jobId, error: errorName(error) });
     }
-    try {
-      await publish(owner, jobEvents({ jobId, command: owner.command }, view));
-    } catch (error) {
-      logEvent("warn", "job_events_publish_failed", { job: jobId, error: errorName(error) });
+    const receivers = new Map<string, () => Promise<void>>([
+      ["events", () => publish(owner, jobEvents({ jobId, command: owner.command }, view))],
+    ]);
+    for (const [name, record] of completionRecords(env, { jobId, ...owner, view })) {
+      receivers.set(`completion:${name}`, () => deliverCompletion(env, name, record));
     }
+    const results = await Promise.all(
+      [...receivers].map(async ([receiver, deliver]) => {
+        if (acks.has(receiver)) return true;
+        try {
+          await deliver();
+          await acks.add(receiver);
+          return true;
+        } catch (error) {
+          logEvent("warn", "job_final_delivery_failed", {
+            receiver,
+            job: jobId,
+            error: errorName(error),
+          });
+          return false;
+        }
+      }),
+    );
+    // The executor keeps the job marked and calls again.
+    if (results.includes(false)) throw new Error("final hook incomplete");
   }
 
   const executor = (await createLocalExecutor({
@@ -239,10 +278,10 @@ export async function startLocalJobs(
     runJob: run as never,
     startEgressProxy: options.startEgressProxy,
     prepare: options.prepare,
-    onFinal: (jobId: string, view: object, owner: JobOwner) => {
-      const done = finalHook(jobId, view as JobView, owner);
+    onFinal: (jobId: string, view: object, owner: JobOwner, acks: FinalAcks) => {
+      const done = finalHook(jobId, view as JobView, owner, acks);
       finals.add(done);
-      done.finally(() => finals.delete(done));
+      done.finally(() => finals.delete(done)).catch(() => undefined);
       return done;
     },
   })) as unknown as LocalExecutor;

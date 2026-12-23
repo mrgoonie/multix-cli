@@ -67,7 +67,7 @@ export function registerDiscoveryTool(
           .string()
           .max(40)
           .optional()
-          .describe("changes: observed at or after this ISO date"),
+          .describe("changes: only those newer than an age (12h, 7d) or an ISO date"),
         limit: z
           .number()
           .int()

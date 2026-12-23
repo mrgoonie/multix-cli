@@ -53,6 +53,11 @@ scope under `security`.
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
+| `usage` | Reading `/usage` (with provider balances), `/budgets` and `/activities`, and exports. |
+| `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
+| `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
+| `library:read` | Reading `/library`: listing files, and links to open them. With `jobs` or `workflows`: using library files in runs. |
+| `library:write` | Changes under `/library`: uploading, labelling and sorting files, and scanning for older ones. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -60,8 +65,14 @@ may always revoke itself with `DELETE /api-keys/{id}`.
 `workflows:authorize` is never ticked by default. Give it only to a key you use
 yourself, not to a key handed to an agent or CI: with it, a key that can also
 publish skills could approve a workflow it wrote. Keys created before scopes
-existed hold every scope except `workflows:authorize`; to authorize workflows,
+existed hold `account`, `jobs`, `skills` and `workflows`; for anything else,
 create a new key with that scope.
+
+The [usage scopes](/guides/usage-and-budgets/#rest-api) are not ticked by default
+either. Do not give `usage:manage` to an agent whose spending a budget limits.
+
+The [media library](/guides/media-library/) scopes are not ticked by default, and
+keys created before them do not have them.
 
 ## Authenticate
 
@@ -96,7 +107,7 @@ All paths are relative to `/api/v1`.
 | `PUT` | `/storage` | Check access to the bucket, then save the storage settings. |
 | `DELETE` | `/storage` | Remove the storage settings. |
 | `GET` | `/catalog[?group=&task=&model=]` | CLI commands the server can run; same payload and filters as `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). `view=quotes` and `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) read [third-party prices](/commands/catalog/#third-party-price-quotes), display only; `503` when the operator turned them off. Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=`), see [Remote access](/commands/catalog/#remote-access). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). `view=quotes` and `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) read [third-party prices](/commands/catalog/#third-party-price-quotes), display only; `503` when the operator turned them off. Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=&provider=&since=`; rows need the `usage` scope), see [Remote access](/commands/catalog/#remote-access). |
 | `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Media models fal, Atlas Cloud and WaveSpeedAI list now, and whether multix can run them; same payload as `multix_model_discovery`. `view` is `models` (default), `schema` (with `model`), `changes` or `sources`. `503` `unavailable` when no list could ever be read. See [Discover what providers list now](/commands/catalog/#discover-what-providers-list-now). |
 | `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: check an input against the model's schema. Free, starts no job; `valid: false` lists the errors. |
 | `POST` | `/model-reviews` | Save your [team or public review](/commands/catalog/#team-and-public-reviews) of an offering (one per offering and use case); same fields as `multix_model_review`. |
@@ -110,6 +121,35 @@ All paths are relative to `/api/v1`.
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
 | `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`), never the keys. |
 | `DELETE` | `/api-keys/{id}` | Revoke an API key. A key may revoke itself. |
+| `GET` | `/usage/summary` | [Usage](/guides/usage-and-budgets/) of a period: totals, series and breakdowns. Filters: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
+| `GET` | `/usage/events`, `/usage/events/{id}` | The recorded runs, newest first, and one run with its timings and adjustments. |
+| `POST` | `/usage/events/{id}/adjustments` | Record a refund, a correction or the billed amount of a run. |
+| `GET` | `/usage/export` | The filtered runs as CSV or JSON (at most 10,000). |
+| `GET` | `/usage/runs` | Runs in the reduced form `multix catalog usage --remote` counts, newest first (`since`, `provider`, `limit` up to 1,000, `cursor`). |
+| `POST` | `/usage/import` | Import CLI history; what `multix history sync` sends. |
+| `DELETE` | `/usage?confirm=delete-all-usage` | Delete all usage records. |
+| `GET` `POST` | `/budgets` | Budgets with their current spend and forecast; create one. |
+| `PATCH` `DELETE` | `/budgets/{id}` | Change or delete a budget. |
+| `GET` | `/activities`, `/activities/verify` | The account's activity log, and a check of its hash chain. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Last known provider balances with unit, time read and unattributed spend; read them again from the providers. See [Provider balances](/guides/usage-and-budgets/#provider-balances). |
+| `GET` | `/library` | [Media library](/guides/media-library/) status: file counts, jobs still being added, files that did not reach the bucket. |
+| `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. [All filters](/guides/media-library/#find-and-open-files), plus `limit` and `cursor`. |
+| `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600; `version` for an earlier version). |
+| `GET` | `/library/assets/{id}/actions` | The commands that take this file, and in which input (`task` narrows them). |
+| `GET` | `/library/resolve?ref=` | The file and version a [reference](/guides/media-library/#use-your-files-in-commands) names now, with its `pinned_ref`. |
+| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
+| `POST` | `/library/assets/edit` | The same `changes` for up to 100 `ids`, with one result for each file. |
+| `GET` | `/library/tags` | The tags in use and how many files have each. |
+| `GET` `POST` | `/library/folders` | Your folders; create one (`name`, `parent_id`). |
+| `PATCH` `DELETE` | `/library/folders/{id}` | Rename a folder or move it (`parent_id`, `null` for the top level); remove it. Its files and folders move one level up. |
+| `GET` `POST` | `/library/projects` | Your projects; create one (`name`). |
+| `PATCH` `DELETE` | `/library/projects/{id}` | Rename a project; remove it. Its files stay. |
+| `GET` `POST` | `/library/collections` | Your [collections](/guides/media-library/#collections); create one (`name`, and `filter` for a smart one). |
+| `GET` `PATCH` `DELETE` | `/library/collections/{id}` | One collection with its file count and earlier filters; change `name` or `filter`; remove it. Its files stay. |
+| `POST` | `/library/uploads` | Announce a file (`name`, `bytes`, and optionally `sha256`, `mime`, `project`). Send the file with the `PUT` link in `send`; with a `sha256` the library already has, `state` is `done` at once. |
+| `GET` `POST` | `/library/uploads/{id}` | State of an upload; a new link to continue it. |
+| `POST` | `/library/uploads/{id}/finish` | Check the file in the bucket and add it. Safe to repeat. |
+| `GET` `POST` | `/library/backfill` | Progress of the last scan for older files; start one or continue it (`{ "dry_run"?, "directories"? }`). |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
 | `POST` | `/events/subscriptions` | Subscribe a callback URL to job events; returns the signing secret once. |
@@ -283,6 +323,10 @@ for no preset); the response then has a `preset` field. Use
 `GET /catalog?group=gemini` to see a command's options and which take files,
 `GET /catalog?task=speech` to find the commands and verified models for a
 task, and `GET /catalog?model=<id>` for a verified model's inputs.
+
+An input can also be a file of your [media library](/guides/media-library/#use-your-files-in-commands),
+such as `multix://media/med_…` or `@project/alias`; the response then lists the
+files used in `media_inputs`.
 
 ```bash
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \
@@ -537,18 +581,32 @@ submitted values:
 |---|---|---|
 | `400` | `bad_request` | Invalid JSON, field or value, unknown provider key name, or a command, option or input `multix_run` would reject. A budget refusal adds `error.reason`: `BUDGET_REQUIRED`, `BUDGET_UNPROVEN` or `BUDGET_EXCEEDED` ([meaning](/guides/mcp-server/)). |
 | `401` | `unauthorized` | Missing, malformed, unknown or revoked API key. |
+| `402` | `budget_exceeded` | `POST /jobs` was refused before anything started: a blocking [budget](/guides/usage-and-budgets/#budgets) would be exceeded, or cannot price the job. |
 | `403` | `forbidden` | The account is no longer in the sign-in allowlist, or a workflow run has no matching authorization. |
 | `403` | `insufficient_scope` | The API key lacks the [scope](#scopes) the route needs (named in `WWW-Authenticate`). |
-| `404` | `not_found` | Unknown path, job, API key, event subscription, skill, draft, revision, file, workflow or workflow run, or one of another account. |
+| `404` | `not_found` | Unknown path, job, API key, event subscription, skill, draft, revision, file, workflow, workflow run or library file, or one of another account. |
 | `405` | `method_not_allowed` | Wrong method; the `Allow` header lists the accepted ones. |
 | `413` | `payload_too_large` | Body over 64 KiB (about 11 MiB for `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body not sent as `application/json`. |
 | `409` | `limit_reached` | The account already has 10 active event subscriptions. |
 | `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, or a workflow authorization names a revision or digest the skill does not serve. |
+| `409` | `storage_not_configured` | The [media library](/guides/media-library/) needs output storage and none is set up. |
+| `404` | `folder_not_found`, `project_not_found`, `collection_not_found` | Unknown media library folder, project or collection, or one of another account. |
+| `409` | `name_taken` | Another media library folder in the same place, project or collection has this name. |
+| `409` | `folder_cycle` | A folder cannot be moved into itself or a folder inside it. |
+| `409` | `wrong_collection_kind` | Files cannot be added to a smart collection by hand, and only a smart collection has a filter. |
+| `409` | `limit_reached`, `too_many_tags` | The media library has 500 folders, projects or collections, or the file would have more than 30 tags. |
+| `409` | `storage_disconnected` | The library file is in a bucket that is no longer the connected one. |
+| `410` | `file_missing` | The bucket no longer has the library file. |
+| `409` | `upload_incomplete` | The file has not (fully) reached the bucket; send it, then finish again. |
+| `410` | `upload_expired` | The upload was given up a day after its link expired; announce the file again. |
+| `413` | `upload_too_large` | The file is over 500 MB. Nothing was stored. |
+| `422` | `content_mismatch` | The file in the bucket is not the announced one (size or checksum); it was not added. |
 | `422` | `storage_check_failed` | The storage access check failed (or the endpoint is not public); nothing was saved. |
 | `429` | `rate_limited` | Too many requests; retry after the `Retry-After` seconds. |
-| `429` | `busy` | Job caps reached: the account's running-job limit or the server's total, or 5 active workflow runs. Wait for a job or run to end (or cancel one) instead of retrying at once. |
-| `503` | `unavailable` | The server has no job container, so jobs cannot run, or no events binding, so event routes are off, or no skills store, so skill and workflow routes are off; or a new subscription's `callback_url` host could not be resolved (retry after `Retry-After`). |
+| `429` | `busy` | Job caps reached: the account's running-job limit or the server's total, or 5 active workflow runs; or 100 unfinished library uploads. Wait for a job or run to end (or cancel one) instead of retrying at once. |
+| `502` | `storage_error` | The bucket did not answer or refused the request of the media library; try again, then check the storage settings. |
+| `503` | `unavailable` | The media library is turned off; or the server has no job container, so jobs cannot run, or no events binding, so event routes are off, or no skills store, so skill and workflow routes are off; or a new subscription's `callback_url` host could not be resolved (retry after `Retry-After`). |
 | `500` | `internal` | Unexpected server error. |
 
 The set of codes is defined in `worker/src/api/api-http.ts`.

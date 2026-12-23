@@ -27,7 +27,10 @@ SQLite file. Use it on your own host, in Docker Compose or on Kubernetes.
   `MULTIX_ALLOWED_USERS` lets in. For a separate team, run a separate server.
 - **Storage:** OAuth state, accounts, encrypted provider keys, skills, event
   subscriptions and team and public catalogue reviews are kept in `$MULTIX_DATA_DIR/multix.sqlite` (default
-  `/data/multix.sqlite`, WAL mode) instead of KV and Durable Objects.
+  `/data/multix.sqlite`, WAL mode) instead of KV and Durable Objects. The
+  [usage ledger](/guides/usage-and-budgets/) and the
+  [media library](/guides/media-library/) index of each account are SQLite files
+  of their own under `$MULTIX_DATA_DIR/accounts/`.
 - **Single replica.** Rate limits are counted in memory and one process owns
   the SQLite file. Run exactly one instance.
 - **Sign-in:** username and password sign-in with a single-use bootstrap admin
@@ -290,12 +293,13 @@ Server:
 |---|---|---|
 | `HOST` | `0.0.0.0` | Listen address. |
 | `PORT` | `3000` | Listen port. |
-| `MULTIX_DATA_DIR` | `/data` | Directory of `multix.sqlite`. Must be persistent. |
+| `MULTIX_DATA_DIR` | `/data` | Directory of `multix.sqlite`, the usage ledgers and media library indexes in `accounts/` and the job records in `jobs/`. Must be persistent. |
 | `MULTIX_TRUST_PROXY_HOPS` | `0` | Reverse proxies in front of the server that append to `X-Forwarded-For` (0 to 10). `0` uses the socket peer as the client IP for per-IP rate limits; set `1` behind one ingress. |
 | `MULTIX_SHUTDOWN_TIMEOUT_MS` | `20000` | Time open requests and background work get to finish after `SIGTERM` (0 to 300000). |
 | `MULTIX_MAX_BODY_BYTES` | `16777216` | Largest request body the listener accepts (64 KiB to 64 MiB); larger bodies get `413`. Route limits such as the 64 KiB `/mcp` limit still apply. |
 | `MULTIX_MCP_RATE_LIMIT` | `60` | Requests per minute per account on `/mcp` and the REST API. |
 | `MULTIX_AUTH_RATE_LIMIT` | `30` | Requests per minute per client IP on sign-in and other auth routes. |
+| `MULTIX_LIBRARY_ENABLED` | on | `false` turns the [media library](/guides/media-library/#turn-it-off) off. Jobs and files are not affected. |
 
 Jobs:
 
@@ -596,15 +600,17 @@ the bridge in the `INPUT` chain.
 ## Backup and restore
 
 Everything except the secrets is in `/data`: `multix.sqlite` plus its
-`multix.sqlite-wal` and `multix.sqlite-shm` files while the server runs, and
-the job records in `/data/jobs`.
+`multix.sqlite-wal` and `multix.sqlite-shm` files while the server runs, one
+SQLite file per account in `/data/accounts` (usage, budgets and activities),
+and the job records in `/data/jobs`.
 
 - **Offline:** stop the server (or scale to 0), copy the whole `/data`
   directory, start it again.
 - **Online:** use SQLite's backup, which reads a consistent copy including the
   WAL, from a tool that mounts the same volume, for example
-  `sqlite3 /data/multix.sqlite ".backup '/backup/multix.sqlite'"`. The image
-  does not include the `sqlite3` CLI. Copying only `multix.sqlite` from a
+  `sqlite3 /data/multix.sqlite ".backup '/backup/multix.sqlite'"`. Do the
+  same for each `.sqlite` file under `/data/accounts`. The image
+  does not include the `sqlite3` CLI. Copying only the `.sqlite` files from a
   running server can miss recent writes.
 
 Back up `SECRETS_ENCRYPTION_KEY` with the data: without it the saved provider

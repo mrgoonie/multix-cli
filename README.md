@@ -78,7 +78,7 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | [Cloudflare](https://multix.zuey.me/commands/cloudflare/) | Workers AI image and speech, AI Gateway-routed Replicate video | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
 | [ElevenLabs](https://multix.zuey.me/commands/elevenlabs/) | TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment | `ELEVENLABS_API_KEY` |
 | [Fish Audio](https://multix.zuey.me/commands/fish/) | Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design and cloning | `FISH_API_KEY` |
-| [VieNeu](https://multix.zuey.me/commands/vieneu/) | Vietnamese TTS on the hosted Cloud API v4: sync, pcm/ulaw streaming, resumable async jobs, v4 voices | `VIENEU_API_KEY` |
+| [VieNeu](https://multix.zuey.me/commands/vieneu/) | Vietnamese TTS on the hosted Cloud API v4: sync, pcm/ulaw streaming, resumable async jobs, v4 voices; or your own v3 Turbo server with `--mode local` | `VIENEU_API_KEY` (not for `--mode local`) |
 | [fal.ai](https://multix.zuey.me/commands/fal/) | Any fal model, plus image, video, TTS and 3D shortcuts | `FAL_KEY` or `FALAI_KEY` |
 | [Atlas Cloud](https://multix.zuey.me/commands/atlascloud/) | Any model: image, image edit, video, audio, 3D, with resumable predictions | `ATLASCLOUD_API_KEY` |
 | [Replicate](https://multix.zuey.me/commands/replicate/) | Any Replicate model, plus image and video, with prediction status and cancel | `REPLICATE_API_TOKEN` |
@@ -142,8 +142,10 @@ Details: [For AI agents](https://multix.zuey.me/reference/for-ai-agents/) and [C
 claude mcp add --transport http multix https://multix.zuey.me/mcp
 ```
 
-- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
+- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, `multix_library`, `multix_library_manage`, `multix_library_organize`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
 - **REST API** at `/api/v1`, authenticated with an account API key (`mxk_…`) from `/dashboard`, with signed [Standard Webhooks](https://www.standardwebhooks.com) for job events. [REST API guide](https://multix.zuey.me/guides/rest-api/), reference at [`/api/docs`](https://multix.zuey.me/api/docs).
+- **Usage and budgets:** every remote job is recorded per account with its cost (unknown stays unknown, never zero); budgets warn or block new jobs, and `multix history sync` adds CLI runs when you ask. Dashboard, `multix_usage` and `/api/v1/usage`. [Usage guide](https://multix.zuey.me/guides/usage-and-budgets/).
+- **Media library:** the files of every remote job in one library per account, with folders, projects, collections that can fill themselves, tags, ratings and reviews, over your own bucket, with full-screen previews of pictures, video, audio, 3D, PDF and text (Dashboard, `multix library list|download`, `multix_library`, `/api/v1/library`); commands take a library file by reference (`--ref multix://media/<id>` or `@project/alias`); `multix library upload` adds local files and `multix library sync on` (off by default) sends the files of later CLI runs. [Media library guide](https://multix.zuey.me/guides/media-library/).
 - **Self-hosted:** the same MCP server, dashboard and REST API run as one Node.js container (`ghcr.io/mrgoonie/multix-server:<version>`) on Docker, Compose or Kubernetes. [Self-hosted server guide](https://multix.zuey.me/guides/self-hosted-server/).
 
 ```bash

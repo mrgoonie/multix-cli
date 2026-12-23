@@ -11,7 +11,7 @@
 import { redactUrl, redactUrlsInText } from "../core/redact.js";
 import { keyStandIn, missingKeys } from "../core/required-key.js";
 import { extractUsage, hasUsage } from "../core/usage-extract.js";
-import { namesJob, run } from "./run-state.js";
+import { type HttpCall, namesJob, run } from "./run-state.js";
 
 const MAX_JSON_BYTES = 2_000_000;
 /** Tail of an oversized JSON body searched for its trailing usage block. */
@@ -164,13 +164,21 @@ export function installFetchTelemetry(onDryRun: (request: DryRunRequest) => neve
     try {
       response = await original(input, init);
     } catch (error) {
-      run.calls.push({ method, host, path, status: 0, ms: Date.now() - started });
+      run.calls.push({ method, host, path, status: 0, ms: Date.now() - started, started });
       throw error;
     } finally {
       unfinishedCalls.delete(unfinished);
     }
-    const callIndex =
-      run.calls.push({ method, host, path, status: response.status, ms: Date.now() - started }) - 1;
+    const call: HttpCall = {
+      method,
+      host,
+      path,
+      status: response.status,
+      ms: Date.now() - started,
+      started,
+    };
+    const callIndex = run.calls.push(call) - 1;
+    if (method === "GET" && response.ok && !isJson(response)) timeDownload(response, call);
     if (response.ok && method !== "GET" && named && !run.generation) {
       run.generation = { call: callIndex, requested: named };
     }
@@ -253,7 +261,7 @@ const unfinishedCalls = new Set<{ method: string; host: string; path: string; st
  */
 export function recordUnfinishedCalls(): void {
   for (const { method, host, path, started } of unfinishedCalls) {
-    run.calls.push({ method, host, path, status: 0, ms: Date.now() - started });
+    run.calls.push({ method, host, path, status: 0, ms: Date.now() - started, started });
   }
   unfinishedCalls.clear();
 }
@@ -325,25 +333,45 @@ async function readClone(response: Response): Promise<JsonRead> {
   return collector.result();
 }
 
-/**
- * Wrap the reader a caller takes from `response.body` (fetchJson reads in
- * chunks this way) so the body is recorded as its last chunk is handed over.
- */
-function tapBodyReader(response: Response, onBody: (read: JsonRead) => void): void {
+const isJson = (response: Response) =>
+  (response.headers.get("content-type") ?? "").includes("json");
+
+/** Note when the caller has read a downloaded file to its end, however it reads it. */
+function timeDownload(response: Response, call: HttpCall): void {
+  call.download = true;
+  const done = () => {
+    call.ended = Date.now();
+  };
+  for (const name of ["arrayBuffer", "blob", "text"] as const) {
+    const read = response[name].bind(response) as () => Promise<unknown>;
+    wrapRead(response, name, async () => {
+      const value = await read();
+      done();
+      return value;
+    });
+  }
+  tapBodyReader(response, () => {}, done);
+}
+
+/** Wrap the reader a caller takes from `response.body` (fetchJson reads in chunks this way). */
+function tapBodyReader(
+  response: Response,
+  onChunk: (value: Uint8Array) => void,
+  onEnd: () => void,
+): void {
   const stream = response.body;
   if (!stream) return;
   const original = stream.getReader;
   const tapped = () => {
     const reader = original.call(stream) as ReadableStreamDefaultReader<Uint8Array>;
     const read = reader.read.bind(reader);
-    const collector = new BodyCollector();
     Object.defineProperty(reader, "read", {
       configurable: true,
       writable: true,
       value: async () => {
         const chunk = await read();
-        if (chunk.done) onBody(collector.result());
-        else collector.push(chunk.value);
+        if (chunk.done) onEnd();
+        else onChunk(chunk.value);
         return chunk;
       },
     });
@@ -415,10 +443,9 @@ async function recordUsage(
   path: string,
   callIndex: number,
 ): Promise<void> {
-  const type = response.headers.get("content-type") ?? "";
   const declared = Number(response.headers.get("content-length") ?? Number.NaN);
   const record = (read: JsonRead) => recordRead(response, method, host, path, callIndex, read);
-  if (!(response.ok && type.includes("json") && !(declared > MAX_SCAN_BYTES))) {
+  if (!(response.ok && isJson(response) && !(declared > MAX_SCAN_BYTES))) {
     record({});
     return;
   }
@@ -447,12 +474,21 @@ async function recordUsage(
   // Cloned before the caller can read the body (this runs before fetch returns);
   // the clone tees the body, so the caller's stream is tapped after it.
   const background = readClone(response);
-  tapBodyReader(response, once);
+  const collector = new BodyCollector();
+  tapBodyReader(
+    response,
+    (chunk) => collector.push(chunk),
+    () => once(collector.result()),
+  );
   once(await background);
 }
 
 /** Replace one body reader on this response object only (telemetry errors never reach the caller). */
-function wrapRead(response: Response, name: "json" | "text", read: () => Promise<unknown>): void {
+function wrapRead(
+  response: Response,
+  name: "json" | "text" | "arrayBuffer" | "blob",
+  read: () => Promise<unknown>,
+): void {
   Object.defineProperty(response, name, { value: read, configurable: true, writable: true });
 }
 

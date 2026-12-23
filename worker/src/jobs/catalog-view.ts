@@ -20,6 +20,7 @@ import {
 import { commandCapability } from "../../../src/capabilities/command-capabilities.js";
 import { findModelCapability, verifiedModels } from "../../../src/capabilities/model-registry.js";
 import { ValidationError } from "../../../src/core/errors.js";
+import { mediaKindsOf } from "../../../src/media-library/media-input-kinds.js";
 import { findSpeechModel } from "../../../src/providers/fal/speech-models.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
 import type { CliCommand, CliGroup } from "./cli-catalog-types.js";
@@ -64,6 +65,11 @@ function commandDetail(command: CliCommand): Record<string, unknown> {
       if (option.default !== undefined) view.default = option.default;
       const input = policy.fileOptions?.[name];
       if (input) view.input = input === "dir" ? "files (directory)" : "file";
+      const kinds =
+        input || policy.urlOptions?.includes(name)
+          ? mediaKindsOf(command.command, name)
+          : undefined;
+      if (kinds) view.accepts = kinds;
       if (policy.assetRefOptions?.includes(name)) view.accepts_asset_ref = true;
       if (policy.urlOptions?.includes(name)) view.https_url = true;
       if (policy.forced?.[name] !== undefined) view.forced = policy.forced[name];
@@ -92,7 +98,9 @@ function commandDetail(command: CliCommand): Record<string, unknown> {
     description: p.description,
     required: p.required,
     multiple: p.variadic,
-    ...(policy.filePositionals?.includes(p.name) ? { input: "file" } : {}),
+    ...(policy.filePositionals?.includes(p.name)
+      ? { input: "file", accepts: mediaKindsOf(command.command, p.name) }
+      : {}),
   }));
   const cap = commandCapability(command.command);
   return {
@@ -258,6 +266,6 @@ export function catalogPayload(
     has_keys: hasGroupKeys(match.group, keys),
     commands: runnable(match).map(commandDetail),
     usage:
-      "multix_run: options by long name without dashes; positionals in args; files as https URLs in inputs (keyed by option or positional name). Output files are uploaded to your R2 bucket.",
+      "multix_run: options by long name without dashes; positionals in args; files in inputs (keyed by option or positional name) as https URLs or, where accepts lists the kinds, library files as multix://media/<id> or @project/alias; an https_url option with accepts takes those too. Output files are uploaded to your R2 bucket.",
   };
 }

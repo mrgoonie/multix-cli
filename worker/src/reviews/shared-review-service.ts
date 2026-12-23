@@ -15,14 +15,13 @@
  * - Readers never see who wrote a record (only `mine`), and the job behind a
  *   verified review is shown to its author only. Text stays user-written
  *   data: every payload carries the `user_content` notice.
- * - The server keeps no usage ledger: the usage view says so instead of
+ * - Usage per offering is not joined to the account ledger yet: the usage view says so instead of
  *   inventing rows. It is filled once the remote ledger exists.
  */
 
 import { buildOfferings } from "../../../src/catalog/catalog-build.js";
 import { quoteRequestOf } from "../../../src/catalog/catalog-query.js";
 import { CATALOG_SCHEMA } from "../../../src/catalog/catalog-types.js";
-import { USAGE_GROUPS } from "../../../src/catalog/catalog-types.js";
 import { recommend } from "../../../src/catalog/recommend.js";
 import {
   LIMITS,
@@ -518,32 +517,9 @@ export async function recommendView(
     ...result,
     evidence: {
       shared_rating: shared ? "team and public reviews on this server" : NO_REVIEW_STORE,
-      reliability: "not on the server: multix catalog recommend reads your local run ledger",
+      reliability:
+        "not counted here: multix catalog recommend reads your local run ledger, and the usage view your runs on this server",
       rating: "not on the server: your private and project reviews stay on your machine",
     },
   });
-}
-
-/**
- * The usage view. The server keeps no usage ledger yet (the account-scoped
- * remote ledger is a separate piece of work), so it returns no rows and says
- * where usage is counted today instead of guessing from job records.
- */
-export function usageView(by: string | undefined): Record<string, unknown> {
-  const group = by ?? "offering";
-  if (!(USAGE_GROUPS as readonly string[]).includes(group)) {
-    throw new ValidationError(`Invalid by: ${group}. Valid: ${USAGE_GROUPS.join(", ")}`);
-  }
-  return {
-    schema: CATALOG_SCHEMA,
-    view: "usage",
-    by: group,
-    scope: "multix server",
-    usage: [],
-    ledger: {
-      available: false,
-      reason:
-        "This server keeps no usage ledger yet; multix catalog usage counts the runs in the run ledger on your machine.",
-    },
-  };
 }

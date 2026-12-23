@@ -182,6 +182,16 @@ export default defineConfig({
               translations: { vi: "Preset model" },
               slug: "guides/model-presets",
             },
+            {
+              label: "Usage and budgets",
+              translations: { vi: "Sử dụng và ngân sách" },
+              slug: "guides/usage-and-budgets",
+            },
+            {
+              label: "Media library",
+              translations: { vi: "Thư viện media" },
+              slug: "guides/media-library",
+            },
           ],
         },
         {

@@ -9,7 +9,13 @@ import { BudgetError, MultixError } from "../../../src/core/errors.js";
 import { MAX_BODY_BYTES } from "../config.js";
 import { BodyTooLargeError, readBodyLimited } from "../http-guards.js";
 import { json } from "../http-responses.js";
-import { JobCapacityError, JobNotFoundError } from "../jobs/job-runner.js";
+import {
+  BudgetBlockedError,
+  JobCapacityError,
+  JobNotFoundError,
+  LedgerUnavailableError,
+} from "../jobs/job-runner.js";
+import { LibraryError, type LibraryErrorCode } from "../library/library-errors.js";
 import { logEvent, sanitizeText } from "../redaction.js";
 import { SharedReviewError } from "../reviews/shared-review-service.js";
 import { registryRefusal } from "../skills/skill-registry.js";
@@ -31,6 +37,8 @@ export type ApiErrorCode =
   | "limit_reached"
   | "unavailable"
   | "storage_check_failed"
+  | "budget_exceeded"
+  | LibraryErrorCode
   | "internal";
 
 const SHARED_REVIEW_STATUS: Record<SharedReviewError["reason"], [number, ApiErrorCode]> = {
@@ -99,7 +107,7 @@ const WORKFLOW_STATUS: Record<WorkflowErrorReason, [number, ApiErrorCode]> = {
 
 /**
  * Turn a thrown error into a response. Expected errors keep their message
- * (validation, unknown job, capacity) after the caller's key values, bearer
+ * (validation, unknown job, capacity, budget block) after the caller's key values, bearer
  * tokens and URL query strings are scrubbed; anything else is logged and
  * becomes a generic 500.
  */
@@ -110,6 +118,9 @@ export function errorResponse(
 ): Response {
   if (error instanceof ApiError) {
     return apiError(error.status, error.code, error.message, error.headers);
+  }
+  if (error instanceof LibraryError) {
+    return apiError(error.status, error.code, sanitizeText(error.message, secrets));
   }
   if (error instanceof JobNotFoundError) return apiError(404, "not_found", error.message);
   if (error instanceof JobCapacityError) {
@@ -131,6 +142,13 @@ export function errorResponse(
     if (refusal === "not_found") return apiError(404, "not_found", message);
     if (refusal === "conflict") return apiError(409, "conflict", message);
     return apiError(400, "bad_request", message);
+  }
+  // Before MultixError: a budget block is a ValidationError too, but not a malformed request.
+  if (error instanceof BudgetBlockedError) {
+    return apiError(402, "budget_exceeded", sanitizeText(error.message, secrets));
+  }
+  if (error instanceof LedgerUnavailableError) {
+    return apiError(503, "unavailable", error.message, { "retry-after": "10" });
   }
   if (error instanceof BudgetError) {
     // `code` stays bad_request; `reason` tells a missing budget, an unknown price and an exceeded one apart.

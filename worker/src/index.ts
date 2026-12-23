@@ -30,13 +30,20 @@ import {
 import { toolEnvFor } from "./accounts/account-store.js";
 import { accountAllowed } from "./accounts/allowlist.js";
 import { API_PREFIX, handleApi } from "./api/api-router.js";
-import { type AppDeps, publicOrigin, resolveAppContext } from "./app-context.js";
+import {
+  type AppDeps,
+  libraryIndexFor,
+  publicOrigin,
+  resolveAppContext,
+  usageLedgerFor,
+} from "./app-context.js";
 import { type WorkerEnv, serverSettings } from "./config.js";
 import { eventsContextFor } from "./events/events-context.js";
 import { html, json, text } from "./http-responses.js";
 import { jobsContextFor } from "./jobs/job-context.js";
 import { serverDiscovery } from "./jobs/server-discovery.js";
 import { serverPriceFeed } from "./jobs/server-price-feed.js";
+import { libraryServiceFor } from "./library/library-service.js";
 import { handleMcpRequest } from "./mcp-api-handler.js";
 import { apiDocsPage } from "./pages/api-docs-page.js";
 import { resolvePreferences, withPreferenceCookies } from "./pages/preferences.js";
@@ -52,6 +59,7 @@ import {
   MCP_SCOPE,
   handleAuthorize,
 } from "./routes/oauth-authorize-routes.js";
+import { recordActivity } from "./usage/record-activity.js";
 
 const API_DOCS_PATH = "/api/docs";
 
@@ -96,13 +104,25 @@ async function handleAuthenticatedMcp(
   }
   const keys = await app.accounts.providerKeys(account.id);
   const toolEnv = toolEnvFor(serverSettings(env), keys);
-  const jobs = jobsContextFor(env, app, account.id, keys, deps);
+  const jobs = jobsContextFor(env, app, account.id, keys, deps, {
+    source: "mcp",
+    clientId: `mcp:${auth.clientId}`,
+  });
   const events = eventsContextFor(env, app, deps, account.id, auth.clientId);
   const registries = deps.skills ?? env.MULTIX_SKILLS;
   const skills = { userId: account.id, registries };
   const authoring = registries ? { userId: account.id, registries } : undefined;
   const reviews = reviewsContextFor(env, account, jobs, deps.reviews);
   const presets = new PresetStore(env.ACCOUNTS_KV, account.id);
+  const library = libraryIndexFor(env, deps, account.id) && {
+    library: libraryServiceFor(app, deps, account.id, keys),
+    record: (kind: string, target: string) =>
+      recordActivity(usageLedgerFor(env, deps, account.id), {
+        actor: `mcp:${auth.clientId}`,
+        kind,
+        target,
+      }),
+  };
   return handleMcpRequest(request, toolEnv, {
     jobs,
     events,
@@ -110,6 +130,7 @@ async function handleAuthenticatedMcp(
     authoring,
     reviews,
     presets,
+    library,
     discovery: serverDiscovery(env, app.fetch as typeof fetch),
     priceFeed: serverPriceFeed(env, app.fetch as typeof fetch),
   });
@@ -142,11 +163,11 @@ async function handleDefault(request: Request, env: WorkerEnv, deps: AppDeps): P
   const app = await resolveAppContext(env, deps);
   if (!app) return notConfigured();
   if (isApi) return handleApi(app, deps, request);
-  if (pathname === AUTHORIZE_PATH) return handleAuthorize(app, request);
+  if (pathname === AUTHORIZE_PATH) return handleAuthorize(app, request, deps);
   if (pathname === GITHUB_CALLBACK_PATH) {
     if (!app.githubEnabled) return text(404, "Not Found");
     if (request.method !== "GET") return text(405, "Method Not Allowed", { allow: "GET" });
-    return finishGithubSignIn(app, request);
+    return finishGithubSignIn(app, request, deps);
   }
   return handleDashboard(app, request, deps);
 }
@@ -225,7 +246,9 @@ export function createWorker(deps: AppDeps = {}): ExportedHandler<WorkerEnv> {
 export { AccountEvents } from "./events/account-events.js";
 export { AccountJobQuota } from "./jobs/account-job-quota.js";
 export { MultixJobContainer } from "./jobs/multix-job-container.js";
+export { AccountLibrary } from "./library/account-library.js";
 export { CatalogReviews } from "./reviews/catalog-reviews.js";
 export { AccountSkills } from "./skills/account-skills.js";
+export { AccountUsage } from "./usage/account-usage.js";
 
 export default createWorker();

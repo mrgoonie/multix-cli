@@ -10,7 +10,7 @@ import {
   settleTelemetry,
   shortenText,
 } from "../../../src/agent/fetch-telemetry.js";
-import { run, summarizeUsage } from "../../../src/agent/run-state.js";
+import { httpPhases, run, summarizeUsage } from "../../../src/agent/run-state.js";
 
 const original = globalThis.fetch;
 
@@ -47,6 +47,65 @@ describe("installFetchTelemetry", () => {
     expect(run.postUsage[0]?.sources).toEqual({
       credits: "api.elevenlabs.io header.character-cost",
     });
+  });
+});
+
+describe("httpPhases", () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const json = () =>
+    new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+
+  it("times submit, polls and a download to its last byte, however the file is read", async () => {
+    const readers: Array<(r: Response) => Promise<unknown>> = [
+      (r) => r.arrayBuffer(),
+      async (r) => {
+        const reader = (r.body as ReadableStream<Uint8Array>).getReader();
+        while (!(await reader.read()).done);
+      },
+    ];
+    for (const read of readers) {
+      run.calls = [];
+      run.startedAt = Date.now();
+      globalThis.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        if (!String(input).endsWith(".mp4")) return json();
+        const body = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(new Uint8Array(10));
+            await wait(60);
+            controller.close();
+          },
+        });
+        return new Response(body, { headers: { "content-type": "video/mp4" } });
+      }) as typeof fetch;
+      installFetchTelemetry(() => {
+        throw new Error("not a dry run");
+      });
+      await fetch("https://api.example.com/models");
+      await fetch("https://api.example.com/jobs", { method: "POST", body: "{}" });
+      await fetch("https://api.example.com/jobs/1");
+      await wait(30);
+      await fetch("https://api.example.com/jobs/1");
+      await read(await fetch("https://cdn.example.com/a.mp4"));
+      await settleTelemetry();
+      const phases = httpPhases();
+      expect(Object.keys(phases ?? {}).sort()).toEqual(["download", "poll", "submit"]);
+      const [submit, poll, download] = [phases?.submit, phases?.poll, phases?.download];
+      expect(poll?.[0]).toBeGreaterThanOrEqual(submit?.[1] ?? Number.NaN);
+      expect((poll?.[1] ?? 0) - (poll?.[0] ?? 0)).toBeGreaterThanOrEqual(25);
+      expect((download?.[1] ?? 0) - (download?.[0] ?? 0)).toBeGreaterThanOrEqual(50);
+    }
+  });
+
+  it("counts every JSON read of a run that submits nothing as polling", () => {
+    const call = { method: "GET", host: "h", path: "/p", status: 200, ms: 5 };
+    run.startedAt = 1000;
+    run.calls = [
+      { ...call, started: 1100 },
+      { ...call, started: 1300 },
+    ];
+    expect(httpPhases()).toEqual({ poll: [100, 305] });
+    run.calls = [call];
+    expect(httpPhases()).toBeUndefined();
   });
 });
 

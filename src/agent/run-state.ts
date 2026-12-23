@@ -15,6 +15,26 @@ export interface HttpCall {
   path: string;
   status: number;
   ms: number;
+  /** When the request was sent and, for a file download, when its body had arrived (epoch ms). */
+  started?: number;
+  ended?: number;
+  /** A successful GET that returned something other than JSON: a file. */
+  download?: boolean;
+}
+
+/** From the first to the last request of one kind, in milliseconds since the run started. */
+export type HttpPhase = [start: number, end: number];
+
+/**
+ * When a run talked to its provider: `submit` (requests that can start work),
+ * `poll` (JSON reads after a submit, or all of them in a run that submits
+ * nothing) and `download` (files, until the last byte). Waits between two
+ * polls are part of `poll`.
+ */
+export interface HttpPhases {
+  submit?: HttpPhase;
+  poll?: HttpPhase;
+  download?: HttpPhase;
 }
 
 /** How a façade command mapped its request onto one provider command. */
@@ -38,6 +58,18 @@ export interface RunPreset {
   model: string;
 }
 
+/** A library file the run reads, as the server names it. */
+export interface RunMediaInput {
+  /** Option or positional it was given to. */
+  input: string;
+  ref: string;
+  /** The version the reference named when the run started. */
+  pinned_ref: string;
+  asset_id: string;
+  version: number;
+  name: string;
+}
+
 export interface RunState {
   startedAt: number;
   argv: string[];
@@ -54,6 +86,8 @@ export interface RunState {
   calls: HttpCall[];
   /** Requests handed to fetch, counted before they settle (calls[] records them after). */
   requestsStarted: number;
+  /** Scenes (`multix scene`) this run sent requests for. */
+  scenes: Set<string>;
   /** Usage from POST responses (summed) and the latest GET responses (last wins). */
   postUsage: ResponseUsage[];
   getUsage: Map<string, ResponseUsage>;
@@ -64,6 +98,8 @@ export interface RunState {
    * charge comes from a later read of the job.
    */
   postAmountsReserved?: boolean;
+  /** Library files given to the run by reference. */
+  mediaInputs: RunMediaInput[];
   ids: string[];
   /** Index in calls[] of the response that first returned each id in ids. */
   idCalls: Map<string, number>;
@@ -136,6 +172,8 @@ export interface RunState {
   /** True once a command action started (help and parse errors never get there). */
   actionStarted: boolean;
   finalized: boolean;
+  /** The run's files are in the history ledger. */
+  outputsRecorded?: boolean;
 }
 
 export const run: RunState = {
@@ -150,9 +188,11 @@ export const run: RunState = {
   written: new Set(),
   calls: [],
   requestsStarted: 0,
+  scenes: new Set(),
   postUsage: [],
   getUsage: new Map(),
   ids: [],
+  mediaInputs: [],
   idCalls: new Map(),
   externalRuns: [],
   stdout: [],
@@ -178,6 +218,27 @@ export function nameJob(given: string, state: RunState = run): void {
   if (!id || id.length > 128) return;
   state.namedJob = id;
   if (!state.ids.includes(id)) state.ids.unshift(id);
+}
+
+/** The run's request phases; undefined when no request was timed. */
+export function httpPhases(state: RunState = run): HttpPhases | undefined {
+  const reads = (method: string) => /^(GET|HEAD|OPTIONS)$/.test(method);
+  const firstSubmit = state.calls.findIndex((c) => !reads(c.method));
+  const phases: HttpPhases = {};
+  state.calls.forEach((call, i) => {
+    if (call.started === undefined) return;
+    let name: keyof HttpPhases = "submit";
+    if (reads(call.method)) {
+      // JSON read before the submit: a price list or a model lookup, not a poll.
+      if (!call.download && i < firstSubmit) return;
+      name = call.download ? "download" : "poll";
+    }
+    const start = Math.max(0, call.started - state.startedAt);
+    const end = Math.max(start, (call.ended ?? call.started + call.ms) - state.startedAt);
+    const seen = phases[name];
+    phases[name] = seen ? [Math.min(seen[0], start), Math.max(seen[1], end)] : [start, end];
+  });
+  return Object.keys(phases).length > 0 ? phases : undefined;
 }
 
 export interface UsageSummary {

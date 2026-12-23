@@ -1,0 +1,184 @@
+/**
+ * Durable Object holding one account's media library index in its own SQLite
+ * database (`MULTIX_LIBRARY.getByName(userId)`), so no query can reach another
+ * account's files. The name always comes from the authenticated user.
+ *
+ * It stores no credentials: when a scan is due, the alarm reads the account's
+ * storage settings again, and works only while they point at the bucket the
+ * files are in.
+ */
+
+import { DurableObject } from "cloudflare:workers";
+import { importEncryptionKey } from "../accounts/provider-secret-crypto.js";
+import { type R2Settings, r2Prefix, requireReadableR2Settings } from "../accounts/r2-settings.js";
+import { libraryEnabled } from "../config.js";
+import { R2Client } from "../storage/r2-client.js";
+import { durableSqlPort } from "../usage/sql-port.js";
+import { type LibraryCore, createLibraryCore } from "./library-core.js";
+import type { ConnectedStorage } from "./library-reconciler.js";
+import { accountFolder, storageBindingOf } from "./storage-binding.js";
+
+const STORAGE_TIMEOUT_MS = 30_000;
+const DISABLED_RECHECK_MS = 60 * 60_000;
+
+/** RPC surface of AccountLibrary: every LibraryCore operation, awaited. */
+export type AccountLibraryStub = {
+  [K in keyof LibraryCore["api"]]: LibraryCore["api"][K] extends (...args: infer A) => infer R
+    ? (...args: A) => Promise<Awaited<R>>
+    : never;
+};
+
+export interface AccountLibraryNamespace {
+  getByName(name: string): AccountLibraryStub;
+}
+
+export interface AccountLibraryEnv {
+  ACCOUNTS_KV: KVNamespace;
+  SECRETS_ENCRYPTION_KEY?: string;
+  MULTIX_LIBRARY_ENABLED?: string;
+}
+
+/** The storage an account has configured now, with a client for it; null without any, an error when that cannot be told. */
+export async function connectedStorage(
+  env: AccountLibraryEnv,
+  userId: string,
+  fetch?: ConstructorParameters<typeof R2Client>[0]["fetch"],
+): Promise<ConnectedStorage | null> {
+  const key = await importEncryptionKey(env.SECRETS_ENCRYPTION_KEY);
+  const settings = await requireReadableR2Settings(env.ACCOUNTS_KV, key, userId);
+  if (!settings) return null;
+  return {
+    settings,
+    binding: await storageBindingOf(settings),
+    client: new R2Client({ ...settings, fetch, timeoutMs: STORAGE_TIMEOUT_MS }),
+  };
+}
+
+export const jobPrefixOf =
+  (userId: string) =>
+  async (settings: R2Settings, jobId: string): Promise<string> =>
+    `${await accountFolder(userId, r2Prefix(settings))}/${jobId}`;
+
+export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements AccountLibraryStub {
+  private core: LibraryCore | undefined;
+
+  private library(): LibraryCore {
+    if (this.core) return this.core;
+    const sql = durableSqlPort(this.ctx.storage);
+    this.core = createLibraryCore({
+      sql,
+      // An alarm may run without the object's name, so the first call stores it.
+      name: this.ctx.id.name,
+      storage: (userId) => connectedStorage(this.env, userId),
+      jobPrefix: (userId, settings, jobId) => jobPrefixOf(userId)(settings, jobId),
+    });
+    return this.core;
+  }
+
+  /** Make sure the alarm rings when the next scan is due. */
+  private async arm(): Promise<void> {
+    const due = this.library().nextDue();
+    if (due === null) return;
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > due) await this.ctx.storage.setAlarm(Math.max(due, Date.now()));
+  }
+
+  override async alarm(): Promise<void> {
+    if (!libraryEnabled(this.env)) {
+      await this.ctx.storage.setAlarm(Date.now() + DISABLED_RECHECK_MS);
+      return;
+    }
+    await this.library().reconcile();
+    await this.arm();
+  }
+
+  private async write<T>(result: T): Promise<T> {
+    await this.arm();
+    return result;
+  }
+
+  async registerJob(...a: Parameters<LibraryCore["api"]["registerJob"]>) {
+    return this.write(this.library().api.registerJob(...a));
+  }
+  async completeJob(...a: Parameters<LibraryCore["api"]["completeJob"]>) {
+    return this.write(this.library().api.completeJob(...a));
+  }
+  async startBackfill(...a: Parameters<LibraryCore["api"]["startBackfill"]>) {
+    return this.write(this.library().api.startBackfill(...a));
+  }
+  async beginUpload(...a: Parameters<LibraryCore["api"]["beginUpload"]>) {
+    return this.write(this.library().api.beginUpload(...a));
+  }
+  async extendUpload(...a: Parameters<LibraryCore["api"]["extendUpload"]>) {
+    return this.write(this.library().api.extendUpload(...a));
+  }
+  async finishUpload(...a: Parameters<LibraryCore["api"]["finishUpload"]>) {
+    return this.write(this.library().api.finishUpload(...a));
+  }
+  async getUpload(...a: Parameters<LibraryCore["api"]["getUpload"]>) {
+    return this.library().api.getUpload(...a);
+  }
+  async list(...a: Parameters<LibraryCore["api"]["list"]>) {
+    return this.library().api.list(...a);
+  }
+  async get(...a: Parameters<LibraryCore["api"]["get"]>) {
+    return this.library().api.get(...a);
+  }
+  async resolve(...a: Parameters<LibraryCore["api"]["resolve"]>) {
+    return this.library().api.resolve(...a);
+  }
+  async markMissing(...a: Parameters<LibraryCore["api"]["markMissing"]>) {
+    return this.library().api.markMissing(...a);
+  }
+  async editAssets(...a: Parameters<LibraryCore["api"]["editAssets"]>) {
+    return this.library().api.editAssets(...a);
+  }
+  async createFolder(...a: Parameters<LibraryCore["api"]["createFolder"]>) {
+    return this.library().api.createFolder(...a);
+  }
+  async updateFolder(...a: Parameters<LibraryCore["api"]["updateFolder"]>) {
+    return this.library().api.updateFolder(...a);
+  }
+  async removeFolder(...a: Parameters<LibraryCore["api"]["removeFolder"]>) {
+    return this.library().api.removeFolder(...a);
+  }
+  async markUsed(...a: Parameters<LibraryCore["api"]["markUsed"]>) {
+    return this.library().api.markUsed(...a);
+  }
+  async createProject(...a: Parameters<LibraryCore["api"]["createProject"]>) {
+    return this.library().api.createProject(...a);
+  }
+  async renameProject(...a: Parameters<LibraryCore["api"]["renameProject"]>) {
+    return this.library().api.renameProject(...a);
+  }
+  async removeProject(...a: Parameters<LibraryCore["api"]["removeProject"]>) {
+    return this.library().api.removeProject(...a);
+  }
+  async collection(...a: Parameters<LibraryCore["api"]["collection"]>) {
+    return this.library().api.collection(...a);
+  }
+  async createCollection(...a: Parameters<LibraryCore["api"]["createCollection"]>) {
+    return this.library().api.createCollection(...a);
+  }
+  async updateCollection(...a: Parameters<LibraryCore["api"]["updateCollection"]>) {
+    return this.library().api.updateCollection(...a);
+  }
+  async removeCollection(...a: Parameters<LibraryCore["api"]["removeCollection"]>) {
+    return this.library().api.removeCollection(...a);
+  }
+  async projects() {
+    return this.library().api.projects();
+  }
+  async collections() {
+    return this.library().api.collections();
+  }
+  async tags() {
+    return this.library().api.tags();
+  }
+  async folders() {
+    return this.library().api.folders();
+  }
+  async stats() {
+    return this.library().api.stats();
+  }
+}

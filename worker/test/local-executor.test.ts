@@ -424,6 +424,71 @@ describe("local executor", () => {
     }
   });
 
+  it("repeats a failed onFinal on a timer, without the receivers that already acknowledged", async () => {
+    const run = controlledRun();
+    let ledgerDown = true;
+    const got: string[] = [];
+    const ex = await create({
+      stateDir: await stateDir(),
+      runJob: run.runJob,
+      sweepIntervalMs: 20,
+      onFinal: async (_id: string, _view: Any, _owner: Any, acks: Any) => {
+        if (!acks.has("library")) {
+          got.push("library");
+          await acks.add("library");
+        }
+        if (ledgerDown) throw new Error("ledger down");
+        got.push("ledger");
+      },
+    });
+    await ex.start(ID1, spec(ID1), "u");
+    await until(() => run.calls.length === 1);
+    run.first().finish(RESULT);
+    await until(() => got.length === 1);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(got).toEqual(["library"]);
+    ledgerDown = false;
+    await until(() => got.length === 2);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(got).toEqual(["library", "ledger"]);
+  });
+
+  it("repeats onFinal on the next start until it succeeds, then never again", async () => {
+    const dir = await stateDir();
+    const run = controlledRun();
+    let fail = true;
+    const told: string[] = [];
+    const options = {
+      stateDir: dir,
+      runJob: run.runJob,
+      onFinal: async (id: string, view: Any) => {
+        if (fail) throw new Error("ledger down");
+        told.push(`${id}:${view.status}`);
+      },
+    };
+    const first = await create(options);
+    await first.start(ID1, spec(ID1), "u");
+    await until(() => run.calls.length === 1);
+    run.first().finish(RESULT);
+    await until(async () => (await first.status(ID1))?.status === "succeeded");
+    await first.close();
+    expect(told).toEqual([]);
+
+    fail = false;
+    const second = await create(options);
+    await until(() => told.length === 1);
+    expect(told).toEqual([`${ID1}:succeeded`]);
+    await until(
+      async () =>
+        JSON.parse(await readFile(join(dir, `${ID1}.json`), "utf8")).finalPending === undefined,
+    );
+    await second.close();
+    await create(options);
+    await tick();
+    expect(told).toHaveLength(1);
+    expect(run.calls).toHaveLength(1);
+  });
+
   it("keeps a finished job's record when the same job id is started again concurrently", async () => {
     const run = controlledRun();
     const ex = await create({ stateDir: await stateDir(), runJob: run.runJob, maxConcurrent: 2 });

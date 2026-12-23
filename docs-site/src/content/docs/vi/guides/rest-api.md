@@ -53,6 +53,11 @@ trong `security`.
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
+| `usage` | Đọc `/usage` (kèm số dư nhà cung cấp), `/budgets` và `/activities`, và xuất dữ liệu. |
+| `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
+| `usage:manage` | Mọi thay đổi khác dưới `/usage` và `/budgets`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
+| `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. Cùng với `jobs` hoặc `workflows`: dùng file của thư viện trong lượt chạy. |
+| `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file và quét file cũ. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -60,8 +65,14 @@ tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
 `workflows:authorize` không bao giờ được tick sẵn. Chỉ cấp nó cho key bạn tự
 dùng, không cho key giao cho agent hay CI: có nó, một key cũng phát hành được
 skill có thể tự duyệt workflow do chính nó viết. Key tạo trước khi có scope giữ
-mọi scope trừ `workflows:authorize`; muốn cấp quyền workflow, hãy tạo key mới có
+`account`, `jobs`, `skills` và `workflows`; muốn có quyền khác, hãy tạo key mới có
 scope đó.
+
+[Các scope về sử dụng](/vi/guides/usage-and-budgets/#rest-api) cũng không được
+tick sẵn. Đừng cấp `usage:manage` cho agent đang bị ngân sách giới hạn chi tiêu.
+
+Các scope của [thư viện media](/vi/guides/media-library/) không được tick sẵn, và
+key tạo trước khi có chúng không có quyền này.
 
 ## Xác thực
 
@@ -96,7 +107,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `PUT` | `/storage` | Kiểm tra quyền truy cập bucket, rồi lưu cấu hình lưu trữ. |
 | `DELETE` | `/storage` | Xóa cấu hình lưu trữ. |
 | `GET` | `/catalog[?group=&task=&model=]` | Các lệnh CLI server chạy được; cùng payload và bộ lọc với `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). `view=quotes` và `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) đọc [giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba), chỉ để hiển thị; trả `503` khi người vận hành đã tắt. Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=`), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). `view=quotes` và `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) đọc [giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba), chỉ để hiển thị; trả `503` khi người vận hành đã tắt. Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=&provider=&since=`; cần scope `usage` để có dòng dữ liệu), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
 | `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Các model media mà fal, Atlas Cloud và WaveSpeedAI đang niêm yết, và multix có chạy được không; cùng payload với `multix_model_discovery`. `view` là `models` (mặc định), `schema` (kèm `model`), `changes` hoặc `sources`. `503` `unavailable` khi chưa từng đọc được danh sách nào. Xem [Khám phá model provider đang niêm yết](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết). |
 | `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: kiểm tra input theo schema của model. Miễn phí, không khởi chạy job; `valid: false` liệt kê các lỗi. |
 | `POST` | `/model-reviews` | Lưu [review team hoặc public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering (một review cho mỗi offering và use case); cùng các trường với `multix_model_review`. |
@@ -110,6 +121,35 @@ Mọi path đều tương đối với `/api/v1`.
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
 | `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`), không bao giờ có chính key. |
 | `DELETE` | `/api-keys/{id}` | Thu hồi một API key. Một key có thể tự thu hồi chính nó. |
+| `GET` | `/usage/summary` | [Mức sử dụng](/vi/guides/usage-and-budgets/) của một khoảng thời gian: tổng, chuỗi theo thời gian và phân tích. Bộ lọc: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
+| `GET` | `/usage/events`, `/usage/events/{id}` | Các lượt chạy đã ghi, mới nhất trước, và một lượt chạy kèm thời gian từng bước và điều chỉnh. |
+| `POST` | `/usage/events/{id}/adjustments` | Ghi khoản hoàn tiền, chỉnh sửa hoặc số tiền trên hóa đơn của một lượt chạy. |
+| `GET` | `/usage/export` | Các lượt chạy theo bộ lọc dưới dạng CSV hoặc JSON (tối đa 10.000). |
+| `GET` | `/usage/runs` | Các lượt chạy ở dạng rút gọn mà `multix catalog usage --remote` đếm, mới nhất trước (`since`, `provider`, `limit` tối đa 1.000, `cursor`). |
+| `POST` | `/usage/import` | Nhập lịch sử CLI; đây là dữ liệu `multix history sync` gửi. |
+| `DELETE` | `/usage?confirm=delete-all-usage` | Xóa mọi bản ghi sử dụng. |
+| `GET` `POST` | `/budgets` | Các ngân sách kèm chi tiêu hiện tại và dự báo; tạo ngân sách. |
+| `PATCH` `DELETE` | `/budgets/{id}` | Thay đổi hoặc xóa một ngân sách. |
+| `GET` | `/activities`, `/activities/verify` | Nhật ký hoạt động của tài khoản, và bước kiểm tra chuỗi mã băm. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Số dư gần nhất của nhà cung cấp kèm đơn vị, thời điểm đọc và chi tiêu chưa rõ nguồn; đọc lại từ nhà cung cấp. Xem [Số dư nhà cung cấp](/vi/guides/usage-and-budgets/#số-dư-nhà-cung-cấp). |
+| `GET` | `/library` | Trạng thái [thư viện media](/vi/guides/media-library/): số file, job đang được thêm, file không tới được bucket. |
+| `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. [Mọi bộ lọc](/vi/guides/media-library/#tìm-và-mở-file), cùng `limit` và `cursor`. |
+| `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600; `version` để lấy phiên bản cũ). |
+| `GET` | `/library/assets/{id}/actions` | Các lệnh nhận file này, và nhận ở input nào (`task` để thu hẹp). |
+| `GET` | `/library/resolve?ref=` | File và phiên bản mà một [tham chiếu](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh) đang chỉ đến, kèm `pinned_ref`. |
+| `PATCH` | `/library/assets/{id}` | Sửa một file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` xóa giá trị. |
+| `POST` | `/library/assets/edit` | Cùng `changes` cho tối đa 100 `ids`, mỗi file một kết quả. |
+| `GET` | `/library/tags` | Các thẻ đang dùng và số file của mỗi thẻ. |
+| `GET` `POST` | `/library/folders` | Các thư mục của bạn; tạo thư mục (`name`, `parent_id`). |
+| `PATCH` `DELETE` | `/library/folders/{id}` | Đổi tên hoặc chuyển thư mục (`parent_id`, `null` là cấp cao nhất); xóa thư mục. File và thư mục con chuyển lên một cấp. |
+| `GET` `POST` | `/library/projects` | Các dự án của bạn; tạo dự án (`name`). |
+| `PATCH` `DELETE` | `/library/projects/{id}` | Đổi tên dự án; xóa dự án. File vẫn được giữ. |
+| `GET` `POST` | `/library/collections` | Các [bộ sưu tập](/vi/guides/media-library/#bộ-sưu-tập) của bạn; tạo bộ sưu tập (`name`, thêm `filter` để tạo loại thông minh). |
+| `GET` `PATCH` `DELETE` | `/library/collections/{id}` | Một bộ sưu tập với số file và các bộ lọc cũ; đổi `name` hoặc `filter`; xóa bộ sưu tập. File vẫn được giữ. |
+| `POST` | `/library/uploads` | Báo trước một file (`name`, `bytes`, và tùy chọn `sha256`, `mime`, `project`). Gửi file bằng liên kết `PUT` trong `send`; nếu thư viện đã có file với `sha256` đó, `state` là `done` ngay. |
+| `GET` `POST` | `/library/uploads/{id}` | Trạng thái của một lần tải lên; một liên kết mới để tiếp tục. |
+| `POST` | `/library/uploads/{id}/finish` | Kiểm tra file trong bucket rồi thêm vào thư viện. Lặp lại không sao. |
+| `GET` `POST` | `/library/backfill` | Tiến độ lần quét file cũ gần nhất; bắt đầu hoặc chạy tiếp (`{ "dry_run"?, "directories"? }`). |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
 | `POST` | `/events/subscriptions` | Đăng ký một callback URL nhận sự kiện job; trả về secret ký một lần duy nhất. |
@@ -282,6 +322,10 @@ preset); khi đó phản hồi có trường `preset`. Dùng
 `GET /catalog?group=gemini` để xem các option của một lệnh và option nào nhận
 file, `GET /catalog?task=speech` để tìm các lệnh và model đã xác minh cho một
 task, và `GET /catalog?model=<id>` để xem input của một model đã xác minh.
+
+Input cũng có thể là một file trong [thư viện media](/vi/guides/media-library/#dùng-file-của-bạn-trong-lệnh)
+của bạn, như `multix://media/med_…` hoặc `@project/alias`; khi đó phản hồi liệt kê
+các file đã dùng trong `media_inputs`.
 
 ```bash
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \
@@ -535,18 +579,32 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 |---|---|---|
 | `400` | `bad_request` | JSON, trường hoặc giá trị không hợp lệ, tên provider key không hợp lệ, hoặc lệnh, option hay input mà `multix_run` sẽ từ chối. Khi bị từ chối vì ngân sách, lỗi có thêm `error.reason`: `BUDGET_REQUIRED`, `BUDGET_UNPROVEN` hoặc `BUDGET_EXCEEDED` ([ý nghĩa](/vi/guides/mcp-server/)). |
 | `401` | `unauthorized` | Thiếu API key, sai định dạng, không tồn tại hoặc đã bị thu hồi. |
+| `402` | `budget_exceeded` | `POST /jobs` bị từ chối trước khi chạy: một [ngân sách](/vi/guides/usage-and-budgets/#ngân-sách) ở chế độ chặn sẽ bị vượt, hoặc không định giá được job. |
 | `403` | `forbidden` | Tài khoản không còn trong danh sách được phép đăng nhập, hoặc lần chạy workflow không có quyền khớp. |
 | `403` | `insufficient_scope` | API key thiếu [scope](#scope) mà route cần (nêu trong `WWW-Authenticate`). |
-| `404` | `not_found` | Path, job, API key, subscription sự kiện, skill, bản nháp, revision, file, workflow hoặc lần chạy workflow không tồn tại, hoặc thuộc tài khoản khác. |
+| `404` | `not_found` | Path, job, API key, subscription sự kiện, skill, bản nháp, revision, file, workflow, lần chạy workflow hoặc file trong thư viện không tồn tại, hoặc thuộc tài khoản khác. |
 | `405` | `method_not_allowed` | Sai method; header `Allow` liệt kê các method được chấp nhận. |
 | `413` | `payload_too_large` | Body lớn hơn 64 KiB (khoảng 11 MiB với `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body không gửi dưới dạng `application/json`. |
 | `409` | `limit_reached` | Tài khoản đã có 10 subscription sự kiện đang hoạt động. |
 | `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, hoặc quyền workflow nêu revision hay digest mà skill không phục vụ. |
+| `404` | `folder_not_found`, `project_not_found`, `collection_not_found` | Không có thư mục, dự án hay bộ sưu tập này trong thư viện media, hoặc của tài khoản khác. |
+| `409` | `name_taken` | Một thư mục khác ở cùng chỗ, dự án hay bộ sưu tập khác trong thư viện media đã có tên này. |
+| `409` | `folder_cycle` | Không thể chuyển thư mục vào chính nó hoặc thư mục con của nó. |
+| `409` | `wrong_collection_kind` | Không thể tự thêm file vào bộ sưu tập thông minh, và chỉ bộ sưu tập thông minh có bộ lọc. |
+| `409` | `limit_reached`, `too_many_tags` | Thư viện media đã có 500 thư mục, dự án hoặc bộ sưu tập, hoặc file sẽ có quá 30 thẻ. |
+| `409` | `storage_not_configured` | [Thư viện media](/vi/guides/media-library/) cần nơi lưu đầu ra nhưng chưa cấu hình. |
+| `409` | `storage_disconnected` | File trong thư viện nằm ở bucket không còn là bucket đang kết nối. |
+| `410` | `file_missing` | Bucket không còn file này. |
+| `409` | `upload_incomplete` | File chưa tới (hết) bucket; hãy gửi file rồi hoàn tất lại. |
+| `410` | `upload_expired` | Lần tải lên đã bị bỏ một ngày sau khi liên kết hết hạn; hãy báo lại file. |
+| `413` | `upload_too_large` | File lớn hơn 500 MB. Không có gì được lưu. |
+| `422` | `content_mismatch` | File trong bucket không phải file đã báo (dung lượng hoặc mã kiểm tra); nó không được thêm. |
 | `422` | `storage_check_failed` | Kiểm tra quyền truy cập bucket thất bại (hoặc endpoint không công khai); không có gì được lưu. |
 | `429` | `rate_limited` | Quá nhiều request; thử lại sau số giây trong `Retry-After`. |
-| `429` | `busy` | Đã chạm giới hạn job: số job đang chạy của tài khoản hoặc tổng số job của server, hoặc đã có 5 lần chạy workflow đang hoạt động. Chờ một job hay lần chạy kết thúc (hoặc hủy một cái) thay vì thử lại ngay. |
-| `503` | `unavailable` | Server không có job container, nên không chạy được job, hoặc không có binding sự kiện, nên các route sự kiện bị tắt, hoặc không có kho skill, nên các route skill và workflow bị tắt; hoặc không phân giải được host `callback_url` của subscription mới (thử lại sau `Retry-After`). |
+| `429` | `busy` | Đã chạm giới hạn job: số job đang chạy của tài khoản hoặc tổng số job của server, hoặc đã có 5 lần chạy workflow đang hoạt động; hoặc 100 lần tải lên thư viện chưa xong. Chờ một job hay lần chạy kết thúc (hoặc hủy một cái) thay vì thử lại ngay. |
+| `502` | `storage_error` | Bucket không trả lời hoặc từ chối yêu cầu của thư viện media; hãy thử lại, sau đó kiểm tra cấu hình lưu trữ. |
+| `503` | `unavailable` | Thư viện media đang tắt; hoặc server không có job container, nên không chạy được job, hoặc không có binding sự kiện, nên các route sự kiện bị tắt, hoặc không có kho skill, nên các route skill và workflow bị tắt; hoặc không phân giải được host `callback_url` của subscription mới (thử lại sau `Retry-After`). |
 | `500` | `internal` | Lỗi server không lường trước. |
 
 Tập mã lỗi được định nghĩa trong `worker/src/api/api-http.ts`.

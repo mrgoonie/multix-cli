@@ -109,6 +109,9 @@ class FakeBackend implements JobBackend {
 }
 
 class FakeQuota implements JobQuota {
+  async blockingBudget(): Promise<boolean> {
+    return false;
+  }
   busy = false;
   async acquire(): Promise<AcquireResult> {
     return this.busy ? "account-busy" : "ok";
