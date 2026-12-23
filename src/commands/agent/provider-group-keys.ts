@@ -5,6 +5,7 @@
  */
 
 import { resolveKey } from "../../core/env-loader.js";
+import { FAL_ROUTING } from "../../providers/fal/models.js";
 
 export const GROUP_KEY_ROWS: Readonly<Record<string, readonly (readonly string[])[]>> = {
   gemini: [["GEMINI_API_KEY"]],
@@ -16,7 +17,7 @@ export const GROUP_KEY_ROWS: Readonly<Record<string, readonly (readonly string[]
   byteplus: [["BYTEPLUS_API_KEY", "ARK_API_KEY"]],
   cloudflare: [["CLOUDFLARE_ACCOUNT_ID"], ["CLOUDFLARE_API_TOKEN"]],
   elevenlabs: [["ELEVENLABS_API_KEY"]],
-  fal: [["FAL_KEY"]],
+  fal: [FAL_ROUTING.keyEnvs],
   wavespeed: [["WAVESPEED_API_KEY"]],
   fish: [["FISH_API_KEY"]],
   atlas: [["ATLASCLOUD_API_KEY"]],
@@ -40,7 +41,7 @@ export const GROUP_KEY_ROWS: Readonly<Record<string, readonly (readonly string[]
       "ATLASCLOUD_API_KEY",
       "FISH_API_KEY",
       "OPENROUTER_API_KEY",
-      "FAL_KEY",
+      ...FAL_ROUTING.keyEnvs,
     ],
   ],
   // `multix generate` routes to one provider; any one of their keys makes it usable.
@@ -54,7 +55,7 @@ export const GROUP_KEY_ROWS: Readonly<Record<string, readonly (readonly string[]
       "BYTEPLUS_API_KEY",
       "ARK_API_KEY",
       "CLOUDFLARE_API_TOKEN",
-      "FAL_KEY",
+      ...FAL_ROUTING.keyEnvs,
       "ATLASCLOUD_API_KEY",
       "REPLICATE_API_TOKEN",
       "REPLICATE_API_KEY",

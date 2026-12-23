@@ -85,7 +85,7 @@ Windows, việc kiểm tra không phân biệt hoa thường, giống hệ đi�
 | `ELEVENLABS_API_KEY` | ElevenLabs |
 | `FISH_API_KEY` | Fish Audio (API gốc) |
 | `VIENEU_API_KEY` | VieNeu Cloud API v4 (`VIENEU_CLOUD_BASE_URL` ghi đè API root) |
-| `FAL_KEY` | fal.ai |
+| `FAL_KEY`, `FALAI_KEY` | fal.ai sử dụng giá trị đầu tiên khác rỗng, ưu tiên `FAL_KEY`. |
 | `ATLASCLOUD_API_KEY` | Atlas Cloud |
 | `REPLICATE_API_TOKEN` hoặc `REPLICATE_API_KEY` | Replicate (API trực tiếp) |
 | `RUNWAYML_API_SECRET` | Runway |
@@ -158,7 +158,7 @@ và file đầu tiên đặt một biến sẽ thắng:
 Thư mục project được đọc trước, sau đó là các file tương tự trong thư mục home.
 Chỉ các tên dạng credential được lấy từ những file này: tên kết thúc bằng
 `_API_KEY` (có thể đánh số, như `GEMINI_API_KEY_2`), `_API_TOKEN`, `_ACCOUNT_ID`
-hoặc `_GATEWAY_ID`, cùng `FAL_KEY` và `ARK_API_KEY`. Các thiết lập endpoint,
+hoặc `_GATEWAY_ID`, cùng `FAL_KEY`, `FALAI_KEY` và `ARK_API_KEY`. Các thiết lập endpoint,
 proxy và runtime như `*_BASE_URL` bị bỏ qua. Các file trong thư mục hiện tại
 còn bị giới hạn ở những tên mà `multix` đọc (xem
 [Biến được phép trong `.env` của project](#biến-được-phép-trong-env-của-project));

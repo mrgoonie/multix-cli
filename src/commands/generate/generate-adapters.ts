@@ -505,6 +505,7 @@ const openrouter: GenerateAdapter = {
       "resolution",
       "aspectRatio",
       "duration",
+      "generateAudio",
       "async",
       "waitTimeout",
     ]);
@@ -514,6 +515,9 @@ const openrouter: GenerateAdapter = {
     a.opt("--last-frame-url", input.endImage).opt("--model", input.model);
     a.opt("--resolution", input.resolution).opt("--aspect-ratio", input.aspectRatio);
     a.opt("--duration", input.duration);
+    if (input.generateAudio !== undefined) {
+      a.bool(input.generateAudio ? "--generate-audio" : "--no-generate-audio", true);
+    }
     waitUnlessAsync(a, input, "--download").opt("--output", input.output);
     return {
       command: "openrouter image-to-video",

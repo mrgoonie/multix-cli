@@ -3,11 +3,12 @@
  * write into the user's real output directory.
  */
 
-/** Gemini/Google credentials and the output-dir override inherited from the parent shell. */
-const STRIPPED = /^(GEMINI_API_KEY(_\w+)?|GOOGLE_\w+|MULTIX_OUTPUT_DIR|MULTIX_PRESETS?(_FILE)?)$/i;
+/** Gemini/Google and fal credentials and output overrides inherited from the parent shell. */
+const STRIPPED =
+  /^(GEMINI_API_KEY(_\w+)?|GOOGLE_\w+|FAL_KEY|FALAI_KEY|MULTIX_OUTPUT_DIR|MULTIX_PRESETS?(_FILE)?)$/i;
 
 /**
- * Copy the parent env without Gemini/Google keys, then pin temp and output
+ * Copy the parent env without Gemini/Google or fal keys, then pin temp and output
  * directories to `tmp`. Pass with `extendEnv: false` so nothing else leaks back in.
  */
 export function isolatedEnv(tmp: string): NodeJS.ProcessEnv {

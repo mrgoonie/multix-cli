@@ -95,7 +95,7 @@ export function legacyClaudeEnvEnabled(env: NodeJS.ProcessEnv = process.env): bo
  * are ignored so a repo cannot redirect a key to another host.
  */
 const LEGACY_ALLOWED_NAME =
-  /^[A-Z][A-Z0-9_]*_(API_KEY(_\d+)?|API_TOKEN|ACCOUNT_ID|GATEWAY_ID)$|^(FAL_KEY|ARK_API_KEY)$/;
+  /^[A-Z][A-Z0-9_]*_(API_KEY(_\d+)?|API_TOKEN|ACCOUNT_ID|GATEWAY_ID)$|^(FAL_KEY|FALAI_KEY|ARK_API_KEY)$/;
 
 export function isLegacyAllowedName(name: string): boolean {
   return LEGACY_ALLOWED_NAME.test(name);
