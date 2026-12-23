@@ -76,6 +76,12 @@ export const PROJECT_ENV_EXCLUDED: ReadonlySet<string> = new Set([
   "MULTIX_CACHE_DIR",
   // Per-run: one id in a project file would merge every run's spend into one operation.
   "MULTIX_OPERATION_ID",
+  // Would let a repository approve the providers a routed run pays, or turn on
+  // automatic fallback between them.
+  "MULTIX_ROUTE_PROVIDERS",
+  "MULTIX_ROUTE_FALLBACK",
+  // Per-run: links the attempts of one routed run in the history.
+  "MULTIX_ROUTE_RUN",
   // Decides which ffmpeg or interpreter runs; `media verify` hands it to custom rules.
   "PATH",
   // `history sync`: a repository must not pick the server that receives the

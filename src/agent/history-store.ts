@@ -43,6 +43,8 @@ export interface HistoryEntry {
   usage?: UsageSummary;
   http?: { requests: number; errors: number; ms: number };
   provider_ids?: string[];
+  /** Set on the runs of `multix generate --route`: runs of one request share the id. */
+  routed?: { id: string; attempt: number };
   /** Reconciled cost receipt (multix.cost/v1); absent on entries before it existed. */
   cost?: CostReceipt;
 }

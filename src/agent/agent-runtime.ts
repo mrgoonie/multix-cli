@@ -286,6 +286,12 @@ function jobEndedByProvider(info: ErrorInfo, error: unknown): boolean {
 }
 
 /** Build the envelope, record history, print it (JSON) or the hint (text). Returns the exit code. */
+/** `<id>#<attempt>` from the routed run that started this process. */
+function routedRun(value: string | undefined): { routed?: { id: string; attempt: number } } {
+  const match = /^(r_[a-z0-9]{6,40})#([1-9])$/.exec(value ?? "");
+  return match?.[1] ? { routed: { id: match[1], attempt: Number(match[2]) } } : {};
+}
+
 export function finalizeRun(input: FinalizeInput): number {
   if (run.finalized) return input.exitCode;
   run.finalized = true;
@@ -357,7 +363,10 @@ export function finalizeRun(input: FinalizeInput): number {
 
   // Help output and --version never reach an action; parse errors are kept (they measure misuse).
   const recorded =
-    Boolean(run.command) && !UNRECORDED.test(run.command) && (run.actionStarted || failed);
+    !run.delegated &&
+    Boolean(run.command) &&
+    !UNRECORDED.test(run.command) &&
+    (run.actionStarted || failed);
   const historyId = recorded ? newHistoryId(run.startedAt) : undefined;
   const optionModel =
     typeof run.options.model === "string" ? run.options.model : run.positionalModel;
@@ -379,7 +388,9 @@ export function finalizeRun(input: FinalizeInput): number {
       }
     : undefined;
   const duration = Date.now() - run.startedAt;
-  const cost = costReceiptFor({ failed, notSent, historyId, model, usage });
+  const cost = run.delegated
+    ? run.delegated.cost
+    : costReceiptFor({ failed, notSent, historyId, model, usage });
 
   // Files saved before a later request failed are kept: ask only for the rest, never a full
   // rerun. A temporary failure gets that run first; any other is fixed first (key, quota, input).
@@ -397,6 +408,7 @@ export function finalizeRun(input: FinalizeInput): number {
   }
   // With a job in flight, a rerun would submit (and bill) it a second time.
   const next = [
+    ...(run.delegated?.next ?? []),
     ...(inFlight ? [inFlight.resume] : []),
     ...(rest && info?.retryable ? [rest] : []),
     ...(info
@@ -406,7 +418,7 @@ export function finalizeRun(input: FinalizeInput): number {
       : []),
     ...suggestedCommands([...run.stdout, ...run.stderr], run.command, knownGroups),
     ...(rest && !info?.retryable ? [rest] : []),
-  ].filter((cmd) => !inFlight || !cmd.startsWith("multix rerun "));
+  ].filter((cmd) => !(inFlight || run.delegated) || !cmd.startsWith("multix rerun "));
   if (info?.code === "BUDGET_EXCEEDED" || info?.code === "BUDGET_UNPROVEN") {
     next.unshift(
       `multix ${redactArgv(withoutCostLimit(run.argv)).map(shellQuote).join(" ")} --estimate`,
@@ -453,6 +465,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(usage ? { usage } : {}),
       ...(http ? { http } : {}),
       ...(run.ids.length ? { provider_ids: run.ids } : {}),
+      ...routedRun(process.env.MULTIX_ROUTE_RUN),
       ...(cost ? { cost } : {}),
     });
   }
@@ -467,6 +480,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(run.group ? { provider: run.group } : {}),
       ...(run.route ? { route: { ...run.route, args: redactArgv(run.route.args) } } : {}),
       ...(run.preset ? { preset: run.preset } : {}),
+      ...(run.routing ? { routing: run.routing } : {}),
       ...(model ? { model } : {}),
       model_requested: modelRequested ?? null,
       model_resolved: modelResolved,

@@ -63,6 +63,7 @@ import {
   klingPreviewRun,
 } from "./kling-preview-cost.js";
 import { estimateMediaCost, isMediaCommand, mediaCommands } from "./media-cost.js";
+import { estimateRateCardRun, isRateCardRun } from "./rate-card-cost.js";
 
 export type CostPolicy = "strict" | "estimate";
 export const COST_POLICIES: readonly CostPolicy[] = ["strict", "estimate"];
@@ -111,7 +112,7 @@ export interface CommandDefaults {
   atlasInput?: Record<string, unknown>;
   /** `iteracompute image|edit`: live quote from POST /v1/images/price-estimate. */
   iteracomputeQuote?: IteraComputePriceEstimateSnapshot;
-  /** `fal run`: the parsed --input body (with --file fields set), read by a caller that can read an @file. */
+  /** `fal run` / `wavespeed run`: the parsed --input body (with --file fields set), read by a caller that can read an @file. */
   falInput?: Record<string, unknown>;
   /**
    * `atlas run` of a Kling 4.5 Preview model: Atlas's own quote for the request
@@ -662,6 +663,18 @@ export function estimateCommand(
       model: kling.model,
       ...(parsed ? { input: parsed } : {}),
       ...(defaults.atlasQuote ? { quote: defaults.atlasQuote } : {}),
+      at: defaults.at,
+    });
+  }
+  // A live Atlas 3D price list, when the caller has one, is fresher than the shipped card.
+  const liveRow = defaults.atlas3dPrices?.models.some((m) => m.model === defaults.model);
+  if (isRateCardRun(command, defaults.model) && !liveRow) {
+    const parsed =
+      (command === "atlas run" ? defaults.atlasInput : defaults.falInput) ?? inlineInput(named);
+    return estimateRateCardRun({
+      command,
+      model: defaults.model as string,
+      ...(parsed ? { input: parsed } : {}),
       at: defaults.at,
     });
   }

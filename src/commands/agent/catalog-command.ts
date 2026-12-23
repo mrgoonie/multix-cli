@@ -57,6 +57,7 @@ import { ValidationError } from "../../core/errors.js";
 import { atlas3dCatalogCards } from "./atlas-3d-prices.js";
 import { registerDiscoveryCommands } from "./catalog-discovery-commands.js";
 import { localPriceFeed, printQuotes, registerQuoteCommands } from "./catalog-quotes-commands.js";
+import { registerRouteCommand } from "./catalog-route-command.js";
 import {
   addNote,
   locate,
@@ -722,5 +723,6 @@ export function registerCatalogCommands(program: Command): void {
   registerBrowse(catalog);
   registerDiscoveryCommands(catalog);
   registerQuoteCommands(catalog);
+  registerRouteCommand(catalog);
   registerReviews(catalog);
 }
