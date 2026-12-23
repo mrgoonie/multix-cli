@@ -69,6 +69,7 @@ function runFacts(e: UsageEvent, tz: number, t: UsageMessages): string {
     [f.error, error],
     [f.command, mono(e.command)],
     [f.task, text(e.task)],
+    [f.scene, text(e.scene)],
     [f.provider, text(e.provider)],
     [f.model, model],
     [f.source, text(t.sources[e.source] ?? e.source)],

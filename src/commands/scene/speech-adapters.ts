@@ -7,7 +7,6 @@
  * Raw PCM is wrapped in a WAV header so editors can open every stem.
  */
 
-import { ConfigError } from "../../core/errors.js";
 import type { Logger } from "../../core/logger.js";
 import { apiPostBinary, requireElevenLabsKey } from "../../providers/elevenlabs/client.js";
 import {
@@ -16,7 +15,7 @@ import {
   ttsModelCaps,
 } from "../../providers/elevenlabs/models.js";
 import { synthesizeGeminiSpeech, wrapPcmInWav } from "../../providers/gemini/generators/speech.js";
-import { listGeminiKeys } from "../../providers/gemini/key-pool.js";
+import { requireGeminiKeys } from "../../providers/gemini/key-pool.js";
 import {
   GEMINI_INTERACTIONS_TTS_MODELS,
   GEMINI_TTS_MODELS,
@@ -330,13 +329,7 @@ const gemini: SpeechAdapter = {
   },
   requestParams: ({ profile, style }) =>
     definedEntries({ voice: profile.voice, format: profile.format, style }),
-  requireKey() {
-    if (listGeminiKeys().length === 0) {
-      throw new ConfigError(
-        "GEMINI_API_KEY is not set. Get one at https://aistudio.google.com/apikey",
-      );
-    }
-  },
+  requireKey: () => void requireGeminiKeys(),
   async synthesize(req, logger) {
     const audio = await synthesizeGeminiSpeech({
       text: req.text,

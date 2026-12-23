@@ -75,3 +75,8 @@ storage, same pattern as `AccountEvents` and `AccountJobQuota`.
   comparison with recorded spend is computed on read. The housekeeping alarm
   reads balances with the account's saved keys, hourly while the account has
   runs and daily otherwise, and only for an account that may still sign in.
+- **Imported runs are the caller's word.** A `usage:import` key may only add. A
+  figure from an uploaded status read can raise the cost of an operation this
+  server submitted, but it never lowers it, frees its hold or moves the cost to
+  an uploaded run. The provider's answer to a job of this server, or an amount
+  the owner enters, settles it.

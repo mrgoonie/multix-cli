@@ -3,9 +3,11 @@
  * No sign-in; live provider prices are cached for LIVE_TTL_S (models-catalog-data.ts).
  */
 
+import { loadListings } from "../../../src/catalog/discovery/discovery-service.js";
 import type { AppDeps } from "../app-context.js";
 import type { WorkerEnv } from "../config.js";
 import { html, json, text } from "../http-responses.js";
+import { serverDiscovery } from "../jobs/server-discovery.js";
 import { modelsPage } from "../pages/models-page.js";
 import { resolvePreferences, withPreferenceCookies } from "../pages/preferences.js";
 import { buildModelsData, liveSnapshot } from "./models-catalog-data.js";
@@ -27,8 +29,12 @@ export async function handleModels(
   }
   const fetchFn = (deps.fetch as typeof fetch | undefined) ?? ((input, init) => fetch(input, init));
   const key = env.MULTIX_PRICING_FAL_KEY?.trim() || undefined;
-  const snap = await liveSnapshot(fetchFn, key, env.ACCOUNTS_KV).catch(() => undefined);
-  const data = buildModelsData(snap);
+  const discovery = serverDiscovery(env, fetchFn);
+  const [snap, listings] = await Promise.all([
+    liveSnapshot(fetchFn, key, env.ACCOUNTS_KV).catch(() => undefined),
+    discovery ? loadListings(discovery) : [],
+  ]);
+  const data = buildModelsData(snap, new Date(), listings);
   const { pathname } = new URL(request.url);
   if (pathname === MODELS_JSON_PATH) {
     return json(200, data, { "access-control-allow-origin": "*" });

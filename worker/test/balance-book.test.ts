@@ -115,6 +115,21 @@ describe("balance snapshots", () => {
     expect(usage.balances().map((b) => [b.provider, b.remaining])).toEqual([["fal", 5]]);
   });
 
+  it("lets an older check that finishes last neither drop nor bring back a provider", () => {
+    const { usage } = setup();
+    const listed = () => usage.balances().map((b) => b.provider);
+    usage.saveBalances([reading(T0 + 5), reading(T0 + 5, { provider: "fish" })], "t");
+    usage.saveBalances([reading(T0)], "t", T0);
+    expect(listed()).toEqual(["fal", "fish"]);
+    // Every key removed: the empty check drops both, and a late one does not restore them.
+    usage.saveBalances([], "t", T0 + HOUR);
+    expect(listed()).toEqual([]);
+    usage.saveBalances([reading(T0 + 10)], "t");
+    expect(listed()).toEqual([]);
+    usage.saveBalances([reading(T0 + 2 * HOUR)], "t");
+    expect(listed()).toEqual(["fal"]);
+  });
+
   it("keeps the last readings when the ledger is upgraded", () => {
     const sql = memorySql();
     for (const statement of MIGRATIONS[0] ?? []) sql.exec(statement);
@@ -149,8 +164,9 @@ describe("balance snapshots", () => {
 
 describe("balance reconciliation", () => {
   it("shows what the balance lost beyond the recorded spend, without touching the runs", () => {
-    const { usage, sql, at, one } = setup();
+    const { clock, usage, sql, at, one } = setup();
     at(0, { remaining: 10 });
+    clock.set(T0 + 2 * HOUR);
     usage.importCli([run(T0 + 0.5 * HOUR), run(T0 + 1.5 * HOUR)], undefined, "t");
     const before = sql.exec("SELECT * FROM usage_events ORDER BY id");
     at(1, { remaining: 9 });

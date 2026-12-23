@@ -7,6 +7,7 @@
  * have charged at all.
  */
 
+import type { HttpPhases } from "../../../src/agent/run-state.js";
 import type { RunCost, RunPrice } from "./run-cost.js";
 
 export const USAGE_SCHEMA_VERSION = 1;
@@ -77,6 +78,8 @@ export interface UsageEvent {
   command: string;
   /** Task the command serves (capabilities catalogue), e.g. `speech`; null for utilities. */
   task: string | null;
+  /** The one scene a `scene render` run worked on; null for every other run. */
+  scene: string | null;
   provider: string;
   modelRequested: string | null;
   modelResolved: string | null;
@@ -174,7 +177,8 @@ export interface SettleInput {
     durationMs: number;
     errorCode?: string;
     usage?: RunUsage;
-    http?: { requests: number; errors: number; ms: number };
+    http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
+    scene?: string;
     providerIds?: string[];
     /** The CLI's cost receipt; absent from a container older than receipts. */
     cost?: RunCost;
@@ -210,7 +214,8 @@ export interface CliImportEntry {
     duration_s?: number;
   }>;
   usage?: RunUsage;
-  http?: { requests: number; errors: number; ms: number };
+  http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
+  scene?: string;
   provider_ids?: string[];
   cost?: RunCost;
 }
@@ -360,6 +365,7 @@ export interface UsageFilter {
   status?: UsageStatus;
   command?: string;
   task?: string;
+  scene?: string;
   /** Substring of command, model, provider or error code, or an exact run, trace, job, operation or history id. */
   q?: string;
 }
@@ -436,7 +442,15 @@ export interface UsageSummary {
   kpis: UsageKpis;
   series: UsageBucket[];
   breakdown: Record<
-    "provider" | "model" | "task" | "command" | "source" | "client" | "project" | "status",
+    | "provider"
+    | "model"
+    | "task"
+    | "scene"
+    | "command"
+    | "source"
+    | "client"
+    | "project"
+    | "status",
     UsageBreakdownRow[]
   >;
 }

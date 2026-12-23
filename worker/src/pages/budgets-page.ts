@@ -55,7 +55,8 @@ function budgetFormValues(b: Budget): BudgetFormValues {
     limit_usd: String(b.limitUsd),
     mode: b.mode,
     reserve_usd: b.reserveUsd === null ? "" : String(b.reserveUsd),
-    unknown_price: b.unknownPrice,
+    // Only a blocking budget uses the choice; "auto" lets a switch to blocking start closed.
+    unknown_price: b.mode === "block" ? b.unknownPrice : "auto",
     thresholds: b.thresholds.join(", "),
   };
 }

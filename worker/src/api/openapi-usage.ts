@@ -39,7 +39,7 @@ const USAGE_FILTERS: Json[] = [
     description:
       "End (exclusive): ISO date or time, or epoch ms; a date-only value includes that day. Default: now",
   },
-  ...["provider", "model", "project", "client", "command", "task"].map((name) => ({
+  ...["provider", "model", "project", "client", "command", "task", "scene"].map((name) => ({
     name,
     in: "query",
     required: false,
@@ -97,7 +97,7 @@ export const USAGE_PATHS: Record<string, Json> = {
     get: {
       summary: "Usage summary",
       description:
-        "KPIs, a time series (hour, day or week buckets picked from the range) and breakdowns by provider, model, task, command, source, client, project and status, plus `ingestion`: whether finished jobs reach the ledger. An operation is counted once however many runs submitted, polled or downloaded it. A cost nobody measured counts in `unknownCostRuns`, never as $0. Default range: the last 30 days.",
+        "KPIs, a time series (hour, day or week buckets picked from the range) and breakdowns by provider, model, task, scene, command, source, client, project and status, plus `ingestion`: whether finished jobs reach the ledger. An operation is counted once however many runs submitted, polled or downloaded it. A cost nobody measured counts in `unknownCostRuns`, never as $0. Default range: the last 30 days.",
       operationId: "getUsageSummary",
       parameters: [...USAGE_FILTERS, TZ_PARAM],
       responses: { ...ok("Summary", ref("UsageSummary")), ...ERRORS, ...USAGE_ERRORS },
@@ -417,6 +417,10 @@ export const USAGE_SCHEMAS: Json = {
       attempt: { type: "integer" },
       command: { type: "string" },
       task: { type: ["string", "null"], enum: [...TASKS, null] },
+      scene: {
+        ...nullable("string"),
+        description: "The scene a `scene render` run worked on, when it was only one",
+      },
       provider: { type: "string" },
       modelRequested: nullable("string"),
       modelResolved: nullable("string"),
@@ -460,6 +464,19 @@ export const USAGE_SCHEMAS: Json = {
         enum: ["provider_reported", "estimated", "billed", "unknown"],
       },
       chargeState: { type: "string", enum: ["charged", "uncertain", "no_charge", "pending"] },
+      spans: {
+        type: "array",
+        description:
+          "Timeline: queue, inputs, cli, upload; inside cli, the provider phases submit, poll and download when the run timed them",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            start: { type: "integer", description: "Epoch ms" },
+            end: { type: "integer", description: "Epoch ms" },
+          },
+        },
+      },
     },
   },
   UsageEventDetail: {
@@ -521,7 +538,7 @@ export const USAGE_SCHEMAS: Json = {
       breakdown: {
         type: "object",
         description:
-          "Top rows by provider, model, task, command, source, client, project and status",
+          "Top rows by provider, model, task, scene, command, source, client, project and status",
       },
     },
   },
@@ -548,7 +565,12 @@ export const USAGE_SCHEMAS: Json = {
             error_code: { type: "string" },
             outputs: { type: "array", items: { type: "object" } },
             usage: { type: "object" },
-            http: { type: "object" },
+            http: {
+              type: "object",
+              description:
+                "requests, errors, ms and optional phases (submit, poll, download: [start, end] ms from the run's start)",
+            },
+            scene: { type: "string", description: "Id of the one scene a scene render worked on" },
             provider_ids: { type: "array", items: { type: "string" } },
             cost: {
               type: "object",
