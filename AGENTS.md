@@ -121,6 +121,10 @@ npm run check:mcp    # when worker/ or a client it imports changed
   serves no task). Only models checked against the provider's own schema go in
   `src/capabilities/model-registry.ts`, with their `source` URL and `verified_at`.
   Regenerate the worker catalog with `npm run catalog` in `worker/`.
+- Pass every required key through `requireKey()` from `src/core/required-key.ts`
+  in the provider's node-side factory: a real run stops with `MISSING_KEY`, and
+  `--dry-run` works without the key. Add the group to
+  `tests/smoke/dry-run-missing-key.test.ts`.
 - Keep provider HTTP clients free of `node:*` imports (take `fetch`, `apiKey`
   and `baseUrl` as inputs) so they can be reused by non-Node runtimes such as a
   Cloudflare Worker. File-system, env loading and downloads stay in the command

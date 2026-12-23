@@ -65,11 +65,13 @@ https://multix.zuey.me/llms.txt
    có thể route task tới, kèm model của nó (live khi provider có catalog, nếu
    không thì static), `ready` và `command` để chạy.
 2. **Kiểm tra miễn phí.** Thêm `--dry-run` vào bất kỳ lệnh nào: các bước kiểm
-   tra cục bộ vẫn chạy (flag, file đầu vào, key), rồi request đầu tiên tới
+   tra cục bộ vẫn chạy (flag, file đầu vào), rồi request đầu tiên tới
    provider được in ra (method, URL không có query string, body với giá trị dài
    đã rút gọn, chỉ tên header, trừ giá trị header `model` của Fish Audio) thay
-   vì gửi đi. Lệnh `media` cục bộ dừng trước
-   khi chạy. Thêm `--estimate` để ước tính chi phí, và `--max-cost <usd>` để
+   vì gửi đi. Không cần key của provider: key chưa đặt được hiển thị bằng giá
+   trị thay thế như `FAL_KEY_NOT_SET` và liệt kê trong `missing_keys`, còn lần
+   chạy thật dừng với `MISSING_KEY` cho tới khi bạn đặt key. Lệnh `media` cục bộ
+   dừng trước khi chạy. Thêm `--estimate` để ước tính chi phí, và `--max-cost <usd>` để
    đặt trần chi phí; xem [Chi phí](#chi-phí-ước-tính-giới-hạn-chi-tiêu-và-biên-nhận).
 3. **Chạy với `--json`** (hoặc `MULTIX_OUTPUT=json`). stdout đúng một dòng, là
    envelope `multix.result/v1`; output cho người đọc được giữ lại.
@@ -110,7 +112,7 @@ https://multix.zuey.me/llms.txt
 | Trường | Ý nghĩa |
 | --- | --- |
 | `outputs[]` | File lần chạy đã ghi: path tương đối, kích thước, MIME đoán từ nội dung, SHA-256, `width`/`height` của ảnh, `duration_s` của media (cần ffprobe). |
-| `warnings[]` | Vấn đề tìm thấy trong output, ví dụ file rỗng hoặc nội dung không khớp phần mở rộng. |
+| `warnings[]` | Vấn đề tìm thấy trong output, ví dụ file rỗng hoặc nội dung không khớp phần mở rộng. Khi dry run, `MISSING_KEY` nêu tên từng key chưa đặt. |
 | `data` / `text` | stdout của lệnh: JSON đã parse, hoặc text tối đa 32 KB. |
 | `error` | `code`, `message`, `retryable`, `retry_after_s`, `hint`, `http_status`, `env` (tên key khi thiếu key). Query string của URL trong `message` và `log` đều bị che, kể cả URL đầu vào đã ký mà provider lặp lại trong thông báo lỗi. |
 | `usage` | Số liệu provider trả về: `tokens` (`input`, `output`, `total`, `thinking`), `cost_usd`, `credits` và các `metrics` dạng số khác theo key path. `sources.cost_usd` / `sources.credits` ghi nguồn của từng số (ví dụ `api.elevenlabs.io header.character-cost`). Không ước tính: số ước tính hoặc báo giá của provider (như `estimatedCost` của Runway) chỉ nằm trong `metrics`, không bao giờ được báo là `cost_usd` hay `credits`. `cost_usd` và `credits` là số đã tiêu cho lần chạy: số dư tài khoản (`apiCredit` của Leonardo từ `leonardo me`, credit còn lại hoặc credit đi kèm gói của HeyGen từ `heygen me`, `remainCredit` của TopView từ `topview credit`) không bao giờ được tính vào `credits` hay `cost_usd`. |
@@ -118,7 +120,8 @@ https://multix.zuey.me/llms.txt
 | `model_requested` / `model_resolved` | Một cặp lấy từ cùng một request, request sinh nội dung: request không phải GET đầu tiên thành công có nêu model trong body hoặc path, hoặc có path chứa model của lệnh (`fal run <model>`, `replicate run <model>`). `model_requested` là model request đó yêu cầu và `model_resolved` là model mà chính response của nó báo đã dùng (`model` cấp cao nhất, `modelVersion` của Gemini, hoặc các khóa đó bên trong `data`). Khi có fallback, cả hai lấy từ route thành công. Payload của poll, status và result không bao giờ được đọc làm model đã dùng. Nếu không có request sinh nội dung thành công, `model_requested` là model đầu tiên một request nêu, nếu không thì `--model` hoặc đối số `<model>`. `model_resolved` là `null` khi response đó không báo, và luôn là `null` khi dry run hoặc estimate; không bao giờ đoán. Trường `model` giữ để tương thích: model đầu tiên một request nêu, nếu không thì `--model` hoặc `<model>`. |
 | `job` | `{ provider, id, attempt }` cho job mà lần chạy nhắm tới: job đang chạy (prediction của Atlas, job của Sume hoặc request fal mà lần chạy đang chờ), nếu không thì job được truyền cho lệnh (`fal result <model> <requestId>`, `replicate status <id>` và các lệnh đọc trạng thái khác, vẫn được nêu khi lần đọc lỗi, nên lần đọc lỗi thuộc về operation của job đó), nếu không thì id đầu tiên mà một lần submit thành công trả về (không tính upload file), nếu không nữa thì id đầu tiên mà một lần đọc trạng thái thành công trả về. `name` của operation Gemini (`models/<model>/operations/<id>`, lần chạy Veo), `dubbing_id` của ElevenLabs và `lipsync_id` của HeyGen là id job. Id của request thất bại chỉ nằm trong `provider_ids`. `provider` là nhóm lệnh, trừ lần chạy `speech` và `scene` mà nhóm vẫn là bộ định tuyến: khi đó là API host đã trả id (ví dụ `openrouter.ai`). `attempt` là 1, cộng thêm một cho mỗi lần gửi cùng submit đó thất bại trước đó (ví dụ một lệnh Gemini thử lại bằng key khác sau 429); lần đọc trạng thái thất bại không được tính. |
 | `provider_ids` | Request id, job id hoặc prediction id provider trả về: 10 id đầu tiên, cộng thêm id của job khi lần chạy đã thấy nhiều id hơn trước lần submit (ví dụ upload nhiều input). |
-| `request` | Với `--dry-run`: request lẽ ra đã được gửi. Giá trị header, các trường có tên dạng secret, cùng query string, fragment và `user:password@` của mọi URL (trong body và trong đối số `EXEC` của driver Codex) đều bị che; giá trị header duy nhất được hiển thị là `model` của Fish Audio (trong `header_values`), vì nó quyết định model nào chạy và bị tính phí, và không chứa secret. |
+| `request` | Với `--dry-run`: request lẽ ra đã được gửi. Giá trị header, các trường có tên dạng secret, cùng query string, fragment và `user:password@` của mọi URL (trong body và trong đối số `EXEC` của driver Codex) đều bị che; giá trị header duy nhất được hiển thị là `model` của Fish Audio (trong `header_values`), vì nó quyết định model nào chạy và bị tính phí, và không chứa secret. Header xác thực mà key chưa đặt cũng được hiển thị với giá trị thay thế (`Key FAL_KEY_NOT_SET`). |
+| `missing_keys` | Với `--dry-run`: các biến còn thiếu khi dry run (key, và các id gửi kèm như `CLOUDFLARE_ACCOUNT_ID`). Khi đó `next[0]` là `multix check`. Không có trường này khi mọi thứ đã được đặt. |
 | `estimate` | Giá ước tính trước khi chạy (với `--estimate`, `--max-cost`, hoặc với lệnh có bảng giá). `estimate_only: true` đánh dấu lần chạy `--estimate`. |
 | `budget` | Với `--max-cost`: `ok`, `max_cost_usd`, `policy`, cùng `code` và `message` khi bị từ chối. |
 | `cost` | Biên nhận chi phí của lần chạy (`multix.cost/v1`); xem [Biên nhận chi phí](#biên-nhận-chi-phí). |

@@ -64,11 +64,13 @@ https://multix.zuey.me/llms.txt
    can route the task to, with its models (live where the provider has a
    catalog, else static), `ready` and the `command` to run.
 2. **Validate for free.** Add `--dry-run` to any command: local checks run
-   (flags, input files, keys), then the first provider request is shown
+   (flags, input files), then the first provider request is shown
    (method, URL without query string, body with long values shortened, header
    names only, except the value of Fish Audio's `model` header) instead of
-   being sent. Local `media` commands stop before
-   running. Add `--estimate` to price the run, and `--max-cost <usd>` to cap
+   being sent. No provider key is needed: a key that is not set is shown as a
+   stand-in such as `FAL_KEY_NOT_SET` and listed in `missing_keys`, and the
+   real run stops with `MISSING_KEY` until you set it. Local `media` commands
+   stop before running. Add `--estimate` to price the run, and `--max-cost <usd>` to cap
    it; see [Cost](#cost-estimate-spend-guard-and-receipt).
 3. **Run with `--json`** (or `MULTIX_OUTPUT=json`). stdout is exactly one line,
    a `multix.result/v1` envelope; human output is captured.
@@ -109,7 +111,7 @@ https://multix.zuey.me/llms.txt
 | Field | Meaning |
 | --- | --- |
 | `outputs[]` | Files the run wrote: relative path, size, MIME type sniffed from the content, SHA-256, image `width`/`height`, media `duration_s` (with ffprobe). |
-| `warnings[]` | Problems found in the outputs, such as an empty file or content that does not match its extension. |
+| `warnings[]` | Problems found in the outputs, such as an empty file or content that does not match its extension. On a dry run, `MISSING_KEY` names each key that is not set. |
 | `data` / `text` | The command's stdout: parsed JSON, or text capped at 32 KB. |
 | `error` | `code`, `message`, `retryable`, `retry_after_s`, `hint`, `http_status`, `env` (the key name when one is missing). URL query strings in `message` and `log` are redacted, including a pre-signed input URL a provider echoes back in its error. |
 | `usage` | What the provider reported: `tokens` (`input`, `output`, `total`, `thinking`), `cost_usd`, `credits`, and other numeric `metrics` by key path. `sources.cost_usd` / `sources.credits` name where each number came from (for example `api.elevenlabs.io header.character-cost`). Nothing is estimated: a provider's own estimate or quote (such as Runway `estimatedCost`) stays in `metrics` and is never reported as `cost_usd` or `credits`. `cost_usd` and `credits` are what the run spent: an account balance (Leonardo `apiCredit` from `leonardo me`, HeyGen remaining or included credits from `heygen me`, TopView `remainCredit` from `topview credit`) is never reported as `credits` or `cost_usd`. |
@@ -117,7 +119,8 @@ https://multix.zuey.me/llms.txt
 | `model_requested` / `model_resolved` | A pair read from one request, the generation request: the first successful non-GET request that named a model in its body or path, or whose path carries the command's model (`fal run <model>`, `replicate run <model>`). `model_requested` is the model that request asked for and `model_resolved` the one its own response reported serving (a top-level `model`, Gemini `modelVersion`, or the same keys under `data`). With a fallback, both come from the route that succeeded. Poll, status and result payloads are never read as the served model. Without a successful generation request, `model_requested` is the first model a request named, else `--model` or a `<model>` argument. `model_resolved` is `null` when that response reported none, and always on a dry run or estimate; it is never guessed. `model` is kept for compatibility: the first model a request named, else `--model` or `<model>`. |
 | `job` | `{ provider, id, attempt }` for the job the run is about: the in-flight job (an Atlas prediction, a Sume job or a fal request the run was waiting on), else the job the command was given (`fal result <model> <requestId>`, `replicate status <id>` and the other status readers, named even when the read fails, so a failed read joins that job's operation), else the first id a successful submit returned (file uploads excluded), else the first id a successful status read returned. A Gemini operation `name` (`models/<model>/operations/<id>`, a Veo run), ElevenLabs `dubbing_id` and HeyGen `lipsync_id` are job ids. Ids of failed requests stay in `provider_ids` only. `provider` is the command group, except for `speech` and `scene` runs whose group still names the router: there it is the API host that returned the id (for example `openrouter.ai`). `attempt` is 1, plus one for each failed send of the same submit before it (for example a Gemini call retried on another key after a 429); failed status reads do not count. |
 | `provider_ids` | Request, job or prediction ids the provider returned: the first 10, plus the job's id when a run saw more ids before its submit (for example many uploaded inputs). |
-| `request` | With `--dry-run`: the request that would have been sent. Header values, secret-named fields, and the query string, fragment and `user:password@` of every URL (in the body and in the Codex driver's `EXEC` args) are redacted; the one header value shown is Fish Audio's `model` (in `header_values`), because it chooses what runs and is billed and holds no secret. |
+| `request` | With `--dry-run`: the request that would have been sent. Header values, secret-named fields, and the query string, fragment and `user:password@` of every URL (in the body and in the Codex driver's `EXEC` args) are redacted; the one header value shown is Fish Audio's `model` (in `header_values`), because it chooses what runs and is billed and holds no secret. An auth header whose key is not set is shown too, with a stand-in (`Key FAL_KEY_NOT_SET`). |
+| `missing_keys` | With `--dry-run`: the variables the dry run went on without (keys, and ids sent with them such as `CLOUDFLARE_ACCOUNT_ID`). `next[0]` is then `multix check`. Absent when everything is set. |
 | `estimate` | Pre-flight price of the run (with `--estimate`, `--max-cost`, or on a priced command). `estimate_only: true` marks an `--estimate` run. |
 | `budget` | With `--max-cost`: `ok`, `max_cost_usd`, `policy`, and the refusal `code` and `message`. |
 | `cost` | The run's cost receipt (`multix.cost/v1`); see [Cost receipt](#cost-receipt). |

@@ -16,10 +16,11 @@
 
 import { resolveProviderBaseUrl, resolveRoutedKey } from "../../core/env-loader.js";
 import { ProviderError, ValidationError } from "../../core/errors.js";
-import { ConfigError, HttpError } from "../../core/errors.js";
+import { HttpError } from "../../core/errors.js";
 import { httpJson } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
 import { redactUrl } from "../../core/redact.js";
+import { requireKey } from "../../core/required-key.js";
 import { FAL_ROUTING } from "./models.js";
 
 /**
@@ -73,11 +74,11 @@ export function assertTrustedFalUrl(url: string, baseUrl: string): void {
 }
 
 export function requireFalKey(): string {
-  const key = resolveRoutedKey(FAL_ROUTING);
-  if (!key) {
-    throw new ConfigError("FAL_KEY is not set. Get one at https://fal.ai/dashboard/keys");
-  }
-  return key;
+  return requireKey(
+    "FAL_KEY",
+    resolveRoutedKey(FAL_ROUTING),
+    "FAL_KEY is not set. Get one at https://fal.ai/dashboard/keys",
+  );
 }
 
 export function falBaseUrl(): string {

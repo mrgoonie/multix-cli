@@ -10,7 +10,7 @@ import path from "node:path";
 import { probeDuration } from "../../../agent/output-file-inspect.js";
 import { runFfmpeg } from "../../../commands/media/ffmpeg-runner.js";
 import { resolveKey, resolveProviderBaseUrl, resolveRoutedKey } from "../../../core/env-loader.js";
-import { ConfigError, ValidationError } from "../../../core/errors.js";
+import { ValidationError } from "../../../core/errors.js";
 import { downloadToFile, maxDownloadBytes } from "../../../core/http-client.js";
 import {
   isHttpUrl,
@@ -22,6 +22,7 @@ import {
 import type { Logger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
+import { requireKey } from "../../../core/required-key.js";
 import { trackTempDir } from "../../../core/stdin-file.js";
 import { checkBaseUrl, checkUrlSafety } from "../../../core/url-safety.js";
 import { readWavLayout, wavBytesSource } from "../../../core/wav-chunks.js";
@@ -58,10 +59,11 @@ export function metaApiKey(): string | undefined {
 }
 
 export function createMetaClientFromEnv(): MetaClient {
-  const apiKey = metaApiKey();
-  if (!apiKey) {
-    throw new ConfigError(`META_API_KEY is not set. Create one at ${META_DASHBOARD_LINK}`);
-  }
+  const apiKey = requireKey(
+    "META_API_KEY",
+    metaApiKey(),
+    `META_API_KEY is not set. Create one at ${META_DASHBOARD_LINK}`,
+  );
   return new MetaClient({ apiKey, baseUrl: metaBaseUrlFromEnv() });
 }
 
