@@ -34,12 +34,22 @@ export function assetView(asset: Asset, storage: ConnectedStorage | null) {
     review: asset.review,
     tags: asset.tags,
     folder_id: asset.folderId,
+    project_id: asset.projectId,
+    /** The project it is in now; `origin.project` is the label it came with. */
+    project: asset.projectName,
+    /** Collections it was put in; smart collections are not listed. */
+    collection_ids: asset.collectionIds,
+    /** Last opened or downloaded through multix. null: no use is known, which does not mean unused. */
+    last_used_at: asset.lastUsedAt === null ? null : iso(asset.lastUsedAt),
     origin: {
       job_id: asset.jobId,
       command: asset.command,
       provider: asset.provider,
       model: asset.model,
       project: asset.project,
+      /** USD for the whole run, which may have made other files too. null: unknown, not free. */
+      run_cost_usd: asset.costUsd,
+      run_cost_estimated: asset.costEstimated,
     },
   };
 }

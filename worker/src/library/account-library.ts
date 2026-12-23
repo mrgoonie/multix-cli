@@ -133,11 +133,41 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async createFolder(...a: Parameters<LibraryCore["api"]["createFolder"]>) {
     return this.library().api.createFolder(...a);
   }
-  async renameFolder(...a: Parameters<LibraryCore["api"]["renameFolder"]>) {
-    return this.library().api.renameFolder(...a);
+  async updateFolder(...a: Parameters<LibraryCore["api"]["updateFolder"]>) {
+    return this.library().api.updateFolder(...a);
   }
   async removeFolder(...a: Parameters<LibraryCore["api"]["removeFolder"]>) {
     return this.library().api.removeFolder(...a);
+  }
+  async markUsed(...a: Parameters<LibraryCore["api"]["markUsed"]>) {
+    return this.library().api.markUsed(...a);
+  }
+  async createProject(...a: Parameters<LibraryCore["api"]["createProject"]>) {
+    return this.library().api.createProject(...a);
+  }
+  async renameProject(...a: Parameters<LibraryCore["api"]["renameProject"]>) {
+    return this.library().api.renameProject(...a);
+  }
+  async removeProject(...a: Parameters<LibraryCore["api"]["removeProject"]>) {
+    return this.library().api.removeProject(...a);
+  }
+  async collection(...a: Parameters<LibraryCore["api"]["collection"]>) {
+    return this.library().api.collection(...a);
+  }
+  async createCollection(...a: Parameters<LibraryCore["api"]["createCollection"]>) {
+    return this.library().api.createCollection(...a);
+  }
+  async updateCollection(...a: Parameters<LibraryCore["api"]["updateCollection"]>) {
+    return this.library().api.updateCollection(...a);
+  }
+  async removeCollection(...a: Parameters<LibraryCore["api"]["removeCollection"]>) {
+    return this.library().api.removeCollection(...a);
+  }
+  async projects() {
+    return this.library().api.projects();
+  }
+  async collections() {
+    return this.library().api.collections();
   }
   async tags() {
     return this.library().api.tags();

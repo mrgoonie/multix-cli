@@ -161,6 +161,16 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "library folders create",
   "library folders rename",
   "library folders delete",
+  "library folders move",
+  "library projects list",
+  "library projects create",
+  "library projects rename",
+  "library projects delete",
+  "library collections list",
+  "library collections show",
+  "library collections create",
+  "library collections update",
+  "library collections delete",
   "rerun",
   // Routes to a provider command chosen at run time, so its spend caps and file inputs cannot be
   // checked up front; remote callers run that provider command directly.

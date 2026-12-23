@@ -16,6 +16,7 @@ import { LibraryError, type LibraryErrorCode } from "../library/library-errors.j
 import { type LibraryService, libraryServiceFor } from "../library/library-service.js";
 import { messagesFor } from "../pages/i18n.js";
 import { detailHtml } from "../pages/library-detail.js";
+import type { LibraryPlaces } from "../pages/library-groups.js";
 import {
   CLIENT_ASSET_PATH,
   type LibraryPageView,
@@ -43,11 +44,20 @@ export interface PageProblem {
   files?: ReadonlyMap<string, string>;
 }
 
+async function placesOf({ organise }: LibraryService): Promise<LibraryPlaces> {
+  const [{ folders }, { projects }, { collections }] = await Promise.all([
+    organise.folders(),
+    organise.projects(),
+    organise.collections(),
+  ]);
+  return { folders, projects, collections };
+}
+
 async function pageView(library: LibraryService, query: LibraryQuery): Promise<LibraryPageView> {
-  const [status, page, { folders }, { tags }, detail] = await Promise.all([
+  const [status, page, places, { tags }, detail] = await Promise.all([
     library.status(),
     library.list({ ...query.filter, cursor: query.cursor }),
-    library.organise.folders(),
+    placesOf(library),
     library.organise.tags(),
     query.file ? library.get(query.file) : null,
   ]);
@@ -55,7 +65,7 @@ async function pageView(library: LibraryService, query: LibraryQuery): Promise<L
     query,
     assets: page.assets,
     next: page.next_cursor,
-    folders,
+    places,
     tags: tags.map(({ tag }) => tag),
     detail,
     problems: new Map(),
@@ -87,7 +97,8 @@ export async function libraryResponse(
     } catch (error) {
       // A filter nobody can apply, or details of a file that is gone: show the rest.
       const { code: found } = error instanceof LibraryError ? error : { code: undefined };
-      if (found !== "bad_request" && !(found === "not_found" && query.file)) throw error;
+      const gone = found === "not_found" && query.file;
+      if (found !== "bad_request" && found !== "collection_not_found" && !gone) throw error;
       code ??= found;
       const rest = found === "not_found" ? query.filter : {};
       view = await pageView(library, { filter: rest, view: query.view });
@@ -136,11 +147,8 @@ async function partResponse(
   try {
     const library = libraryServiceFor(ctx, deps, signedIn.account.id);
     if (part === "file") {
-      const [asset, { folders }] = await Promise.all([
-        library.get(query.file),
-        library.organise.folders(),
-      ]);
-      return json(200, { html: detailHtml(asset, { query, folders, csrf, m, lang: prefs.lang }) });
+      const [asset, places] = await Promise.all([library.get(query.file), placesOf(library)]);
+      return json(200, { html: detailHtml(asset, { query, places, csrf, m, lang: prefs.lang }) });
     }
     const list = await library.list({ ...query.filter, cursor: query.cursor });
     const view = { query, assets: list.assets, next: list.next_cursor, problems: new Map() };

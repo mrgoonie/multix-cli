@@ -150,6 +150,8 @@ export class LibraryReconciler {
           model: job.model,
           project: job.project,
           traceId: job.traceId,
+          costUsd: job.costUsd,
+          costEstimated: job.costEstimated,
         });
       }
       for (const file of job.files) {

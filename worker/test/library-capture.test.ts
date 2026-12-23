@@ -70,7 +70,7 @@ describe("capturing job outputs", () => {
     w.clock.advance(8 * DAY);
     await w.settle(ALICE);
 
-    const { assets } = w.core(ALICE).api.list();
+    const { assets } = w.core(ALICE).index.list();
     expect(assets.map((x) => x.name).sort()).toEqual(["a.png", "b.mp4"]);
     expect(assets.find((x) => x.name === "a.png")).toMatchObject({
       sha256: "a".repeat(64),
@@ -93,10 +93,10 @@ describe("capturing job outputs", () => {
     await register(w);
     w.s3.seed(`media/${await jobKey(ALICE, JOB, "a.png")}`);
     await w.settle(ALICE);
-    expect(w.core(ALICE).api.list().assets).toHaveLength(0);
+    expect(w.core(ALICE).index.list().assets).toHaveLength(0);
     w.clock.advance(EXPECTED_SCAN_DELAY_MS);
     await w.settle(ALICE);
-    expect(w.core(ALICE).api.list().assets).toMatchObject([
+    expect(w.core(ALICE).index.list().assets).toMatchObject([
       { name: "a.png", provider: "gemini", model: "nano", sha256: null },
     ]);
   });
@@ -118,7 +118,7 @@ describe("capturing job outputs", () => {
     w.s3.seed(`media/${await jobKey(ALICE, JOB, "a.png")}`);
     complete(w, []);
     await w.settle(ALICE);
-    expect(w.core(ALICE).api.list().assets).toHaveLength(1);
+    expect(w.core(ALICE).index.list().assets).toHaveLength(1);
     w.settings.set(BOB, null);
     complete(w, [], BOB);
     await w.settle(BOB);
@@ -200,8 +200,8 @@ describe("capturing job outputs", () => {
       complete(w, [], user);
       await w.settle(user);
     }
-    const [mine] = w.core(ALICE).api.list().assets;
-    const [theirs] = w.core(BOB).api.list().assets;
+    const [mine] = w.core(ALICE).index.list().assets;
+    const [theirs] = w.core(BOB).index.list().assets;
     expect(mine?.name).toBe(theirs?.name);
     expect(mine?.key).not.toBe(theirs?.key);
     expect(w.core(BOB).api.get(mine?.id as string)).toBeNull();
@@ -241,7 +241,7 @@ describe("backfill", () => {
     api.startBackfill(binding, ["multix", "archive"], false);
     await w.settle(ALICE);
     expect(api.stats()).toMatchObject({ assets: 8, backfill: { ...counts, dryRun: false } });
-    const page = api.list({ query: "más+" });
+    const page = w.core(ALICE).index.list({ query: "más+" });
     expect(page.assets).toHaveLength(7);
     expect(page.assets[0]).toMatchObject({ provider: null, model: null, jobId: JOB });
     const listed = w.s3.requests.map((r) => new URLSearchParams(r.query).get("prefix"));

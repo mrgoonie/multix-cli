@@ -35,3 +35,12 @@ export const param = (name: string, schema: Json, description: string): Json => 
   description,
 });
 export const filterText = { type: "string", maxLength: 128 };
+
+export const pathId = (prefix: string): Json => ({
+  name: "id",
+  in: "path",
+  required: true,
+  schema: { type: "string", pattern: `^${prefix}_[0-9a-f]{32}$` },
+});
+/** Name of a folder, project or collection. */
+export const NAME: Json = { type: "string", maxLength: 80 };

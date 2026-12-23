@@ -344,7 +344,7 @@ function start(root: HTMLElement): void {
     });
   }
 
-  /** Whether the list is filtered by something that was changed, or folder counts are now wrong. */
+  /** Whether files may have left the list, or the numbers beside folders and the like are now wrong. */
   function isStale(changed: string[]): boolean {
     const uses: Record<string, string[]> = {
       min_rating: ["rating"],
@@ -353,7 +353,10 @@ function start(root: HTMLElement): void {
     };
     const filters = [...new URL(location.href).searchParams.keys()];
     return (
-      changed.includes("folder_id") ||
+      root.hasAttribute("data-smart") ||
+      ["folder_id", "project_id", "add_to_collections", "remove_from_collections"].some((field) =>
+        changed.includes(field),
+      ) ||
       filters.some((name) => (uses[name] ?? [name]).some((field) => changed.includes(field)))
     );
   }

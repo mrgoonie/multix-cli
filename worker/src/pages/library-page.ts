@@ -6,8 +6,7 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
-import type { FolderView } from "../library/library-organiser.js";
-import { ASSET_SOURCES, MAX_RATING, MEDIA_KINDS } from "../library/library-types.js";
+import { ASSET_SOURCES, KNOWLEDGE, MAX_RATING, MEDIA_KINDS } from "../library/library-types.js";
 import type { AssetView } from "../library/library-views.js";
 import { MAX_DIRECT_UPLOAD_BYTES } from "../library/upload-input.js";
 import CLIENT_ASSETS from "./client-assets.json";
@@ -15,13 +14,21 @@ import type { LibraryMessages } from "./i18n-library-en.js";
 import { messagesFor } from "./i18n.js";
 import {
   type DetailContext,
+  collectionOptions,
   colorOptions,
   detailHtml,
-  folderOptions,
+  projectOptions,
   ratingOptions,
   reviewOptions,
 } from "./library-detail.js";
-import { folderTree } from "./library-folders.js";
+import { folderOptions, folderTree } from "./library-folders.js";
+import {
+  type LibraryPlaces,
+  collectionList,
+  projectList,
+  projectOf,
+  smartPanel,
+} from "./library-groups.js";
 import { BULK_FORM_ID, itemGroups } from "./library-items.js";
 import {
   LIBRARY_PATH,
@@ -42,7 +49,7 @@ export interface LibraryPageView {
   query: LibraryQuery;
   assets: AssetView[];
   next: string | null;
-  folders: FolderView[];
+  places: LibraryPlaces;
   /** Tags in use, most used first. */
   tags: string[];
   /** The file whose details are open. */
@@ -53,20 +60,22 @@ export interface LibraryPageView {
   pendingJobs: number;
 }
 
-const FIELDS_SHOWN_FIRST = ["q", "kind", "folder_id", "view"];
+const FIELDS_SHOWN_FIRST = ["q", "kind", "folder_id", "project", "collection_id", "view"];
 
 function filterForm(view: LibraryPageView, m: LibraryMessages, apply: string, reset: string) {
   const { filter } = view.query;
+  const { places } = view;
   const any = ["", m.any] as const;
   const label = (text: string, control: string) => `<label>${escapeHtml(text)}${control}</label>`;
   const select = (name: string, options: (readonly [string, string])[], value?: string) =>
     `<select name="${name}">${selectOptions([any, ...options], value)}</select>`;
   const input = (type: string, name: keyof typeof filter, extra = "") =>
     `<input type="${type}" name="${name}" value="${escapeHtml(filter[name] ?? "")}"${extra}>`;
+  const knowledge = KNOWLEDGE.map((state) => [state, m.knowledge[state]] as const);
   const ratings = ratingOptions(m).slice(0, MAX_RATING);
   const more = Object.keys(filter).some((name) => !FIELDS_SHOWN_FIRST.includes(name));
   return `<form method="get" action="${LIBRARY_PATH}" aria-label="${escapeHtml(m.filters)}" class="lib-filters">
-${view.query.view === "grid" ? "" : hidden("view", view.query.view)}
+${view.query.view === "grid" ? "" : hidden("view", view.query.view)}${view.query.editing ? hidden("editing", view.query.editing) : ""}
 <div class="lib-search">${label(m.search, input("search", "q", ` maxlength="200" placeholder="${escapeHtml(m.searchHelp)}"`))}
 ${label(
   m.kind,
@@ -78,7 +87,20 @@ ${label(
 )}
 <button class="btn small">${escapeHtml(apply)}</button><a class="btn secondary small" href="${escapeHtml(libraryHref({ filter: {}, view: view.query.view }))}">${escapeHtml(reset)}</a></div>
 <details${more ? " open" : ""}><summary>${escapeHtml(m.moreFilters)}</summary><div class="form-grid">
-${label(m.folder, select("folder_id", [["none", m.noFolder], ...folderOptions(view.folders)], filter.folder_id))}
+${label(m.folder, select("folder_id", [["none", m.noFolder], ...folderOptions(places.folders)], filter.folder_id))}
+${label(m.project, select("project", [["none", m.noProject], ...projectOptions(places)], projectOf(places.projects, filter.project)?.id ?? filter.project))}
+${
+  view.query.editing || places.collections.length === 0
+    ? ""
+    : label(
+        m.collection,
+        select(
+          "collection_id",
+          places.collections.map(({ id, name }) => [id, name] as const),
+          filter.collection_id,
+        ),
+      )
+}
 ${label(
   m.source,
   select(
@@ -94,7 +116,10 @@ ${label(m.review, select("review", [["none", m.notReviewed], ...reviewOptions(m)
 ${label(m.tags, input("text", "tags", ' maxlength="400" list="lib-tags"'))}
 ${label(m.model, input("text", "model", ' maxlength="128"'))}
 ${label(m.provider, input("text", "provider", ' maxlength="128"'))}
-${label(m.project, input("text", "project", ' maxlength="128"'))}
+${label(m.costKnown, select("cost", knowledge, filter.cost))}
+${label(m.minCost, input("number", "min_cost_usd", ' min="0" step="any" inputmode="decimal"'))}
+${label(m.maxCost, input("number", "max_cost_usd", ' min="0" step="any" inputmode="decimal"'))}
+${label(m.use, select("used", knowledge, filter.used))}
 ${label(m.from, input("date", "from"))}
 ${label(m.to, input("date", "to"))}
 </div></details></form>`;
@@ -102,6 +127,9 @@ ${label(m.to, input("date", "to"))}
 
 /** The form every item's checkbox belongs to. With script it appears once something is selected. */
 function bulkBar(view: LibraryPageView, m: LibraryMessages, csrf: string): string {
+  const { places, query } = view;
+  const open = places.collections.find(({ id }) => id === query.filter.collection_id);
+  const toAdd = collectionOptions(places);
   const keep = ["", m.keep] as const;
   const none = ["none", m.none] as const;
   const label = (text: string, control: string) => `<label>${escapeHtml(text)}${control}</label>`;
@@ -114,12 +142,14 @@ ${hidden("csrf", csrf)}${hidden("back", queryText(view.query))}
 <div class="row"><strong data-selected-count>${escapeHtml(m.editSelected)}</strong>
 <button type="button" class="btn secondary small js-only" data-select-all>${escapeHtml(m.selectAll)}</button>
 <button type="button" class="btn secondary small js-only" data-clear>${escapeHtml(m.clearSelection)}</button>
-${quick("favorite:true", m.addFavorite)}${quick("favorite:false", m.removeFavorite)}${quick("review:approved", m.approve)}${quick("review:rejected", m.reject)}</div>
+${quick("favorite:true", m.addFavorite)}${quick("favorite:false", m.removeFavorite)}${quick("review:approved", m.approve)}${quick("review:rejected", m.reject)}${open?.kind === "manual" ? quick(`remove_from_collections:${open.id}`, m.takeOut) : ""}</div>
 <details><summary>${escapeHtml(m.editMore)}</summary><div class="form-grid">
 ${label(m.rating, select("rating", ratingOptions(m)))}
 ${label(m.color, select("color", colorOptions(m)))}
 ${label(m.review, select("review", reviewOptions(m)))}
-${label(m.folder, select("folder_id", folderOptions(view.folders)))}
+${label(m.folder, select("folder_id", folderOptions(places.folders)))}
+${label(m.project, select("project_id", projectOptions(places)))}
+${toAdd.length > 0 ? label(m.addToCollection, `<select name="add_to_collections">${selectOptions([keep, ...toAdd], undefined)}</select>`) : ""}
 ${label(m.addTags, '<input type="text" name="add_tags" maxlength="400" list="lib-tags">')}
 ${label(m.removeTags, '<input type="text" name="remove_tags" maxlength="400" list="lib-tags">')}
 </div><button class="btn small">${escapeHtml(m.apply)}</button></details></form>`;
@@ -157,7 +187,7 @@ export function libraryPage(ctx: UsagePageContext, view: LibraryPageView): strin
   ).join("");
   const detailContext: DetailContext = {
     query,
-    folders: view.folders,
+    places: view.places,
     csrf: ctx.csrf,
     m,
     lang: ctx.prefs.lang,
@@ -168,16 +198,21 @@ export function libraryPage(ctx: UsagePageContext, view: LibraryPageView): strin
   const more = part.next
     ? `<a class="btn secondary small" rel="next" data-more href="${escapeHtml(part.next)}">${escapeHtml(m.loadMore)}</a>`
     : "";
+  const places = { query, ...view.places, csrf: ctx.csrf, m };
+  const smart = view.places.collections.some(
+    ({ id, kind }) => id === query.filter.collection_id && kind === "smart",
+  );
   const script = CLIENT_ASSETS["library.js"];
   return usageShell(
     ctx,
     "library",
     { title: m.title, lede: m.lede },
     `<style>${LIBRARY_STYLES}</style>
-<div class="lib${view.detail ? " has-detail" : ""}" data-library data-view="${query.view}" data-text="${escapeHtml(JSON.stringify(m.script))}">
-<div class="lib-side"><button type="button" class="btn secondary small lib-folders-btn" popovertarget="lib-tree">${escapeHtml(m.folders)}</button><nav id="lib-tree" popover aria-label="${escapeHtml(m.folders)}">${folderTree({ query, folders: view.folders, csrf: ctx.csrf, m })}</nav></div>
+<div class="lib${view.detail ? " has-detail" : ""}" data-library${smart ? " data-smart" : ""} data-view="${query.view}" data-text="${escapeHtml(JSON.stringify(m.script))}">
+<div class="lib-side"><button type="button" class="btn secondary small lib-folders-btn" popovertarget="lib-tree">${escapeHtml(m.places)}</button><nav id="lib-tree" popover aria-label="${escapeHtml(m.places)}">${folderTree(places)}${projectList(places)}${collectionList(places)}</nav></div>
 <div class="lib-main">
 ${filterForm(view, m, t.apply, t.reset)}
+${smartPanel(places)}
 ${view.pendingJobs ? `<p class="muted">${escapeHtml(m.pending(count(view.pendingJobs)))}</p>` : ""}
 <div class="row spread lib-tools"><h2>${escapeHtml(m.files)}</h2><div class="seg" role="group" aria-label="${escapeHtml(m.view)}">${views}</div></div>
 <div data-items>${part.html}</div>

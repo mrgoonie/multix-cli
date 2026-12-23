@@ -18,6 +18,9 @@ interface EditOptions extends ServerOptions {
   tags?: string;
   addTags?: string;
   removeTags?: string;
+  project?: string;
+  addTo?: string;
+  removeFrom?: string;
 }
 
 const list = (value: string | undefined): string[] | undefined =>
@@ -37,6 +40,9 @@ async function edit(ids: string[], opts: EditOptions): Promise<void> {
     tags: list(opts.tags),
     add_tags: list(opts.addTags),
     remove_tags: list(opts.removeTags),
+    project_id: opts.project,
+    add_to_collections: list(opts.addTo),
+    remove_from_collections: list(opts.removeFrom),
   };
   const report = await connect(opts, "library:write").edit(ids, changes);
   print(report, [
@@ -81,6 +87,11 @@ async function renameFolder(id: string, name: string, opts: ServerOptions): Prom
   print(folder, [`Renamed: ${folder.name}  ${folder.id}`]);
 }
 
+async function moveFolder(id: string, opts: ServerOptions & { in?: string }): Promise<void> {
+  const folder = await connect(opts, "library:write").moveFolder(id, opts.in ?? null);
+  print(folder, [`Moved: ${folder.name}  ${folder.id}`]);
+}
+
 async function deleteFolder(id: string, opts: ServerOptions): Promise<void> {
   const answer = await connect(opts, "library:write").deleteFolder(id);
   print(answer, [`Removed: ${answer.folder.name}. What was in it moved one level up.`]);
@@ -101,6 +112,9 @@ export function registerOrganiseCommands(library: Command): void {
     .option("--tags <a,b>", "Replace all tags")
     .option("--add-tags <a,b>", "Add tags")
     .option("--remove-tags <a,b>", "Remove tags")
+    .option("--project <id>", "Project they belong to; none: in no project")
+    .option("--add-to <ids>", "Collections to put them in, separated by commas")
+    .option("--remove-from <ids>", "Collections to take them out of")
     .action(edit);
   library
     .command("tags")
@@ -125,6 +139,12 @@ export function registerOrganiseCommands(library: Command): void {
     .description("Rename a folder")
     .option(...URL_OPTION)
     .action(renameFolder);
+  folders
+    .command("move <id>")
+    .description("Move a folder with everything in it; its id stays the same")
+    .option(...URL_OPTION)
+    .option("--in <id>", "Folder to move it into (default: the top level)")
+    .action(moveFolder);
   folders
     .command("delete <id>")
     .description("Remove a folder; its files and folders move one level up")

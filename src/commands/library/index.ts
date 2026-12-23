@@ -23,6 +23,8 @@ import {
   updateProfile,
 } from "../../media-library/sync-profiles.js";
 import { resolveRemoteUrl, validateProject } from "../agent/history-sync.js";
+import { type FilterOptions, addFilterOptions, filterFields } from "./filter-options.js";
+import { registerGroupCommands } from "./groups.js";
 import { type ServerOptions, URL_OPTION, connect, print } from "./library-client.js";
 import { registerOrganiseCommands } from "./organise.js";
 
@@ -88,35 +90,18 @@ async function status(opts: ServerOptions): Promise<void> {
 const assetLine = (a: LibraryAsset): string =>
   `${a.id}  ${a.created_at.slice(0, 16).replace("T", " ")}  ${a.kind}  ${megabytes(a.bytes)}  ${a.name}${a.status === "ready" ? "" : `  (${a.status})`}`;
 
-interface ListOptions extends ServerOptions {
-  search?: string;
-  kind?: string;
-  source?: string;
-  provider?: string;
-  project?: string;
-  model?: string;
-  job?: string;
-  favorite?: boolean;
-  minRating?: string;
-  color?: string;
-  review?: string;
-  tags?: string;
-  folder?: string;
-  from?: string;
-  to?: string;
+interface ListOptions extends ServerOptions, FilterOptions {
+  collection?: string;
   limit?: string;
   cursor?: string;
 }
 
 async function list(opts: ListOptions): Promise<void> {
-  const { url: _url, search: q, job: job_id, minRating, folder, favorite, ...filter } = opts;
   const page = await connect(opts, "library:read").list({
-    ...filter,
-    q,
-    job_id,
-    min_rating: minRating,
-    folder_id: folder,
-    favorite: favorite ? "true" : undefined,
+    ...filterFields(opts),
+    collection_id: opts.collection,
+    limit: opts.limit,
+    cursor: opts.cursor,
   });
   print(page, [
     ...(page.assets.length ? page.assets.map(assetLine) : ["No files."]),
@@ -270,25 +255,13 @@ export function registerLibraryCommands(program: Command): void {
     .description("Show whether a bucket is connected, how many files there are, and limits")
     .option(...URL_OPTION)
     .action(status);
-  library
-    .command("list")
-    .description("List or search files, newest first")
-    .option(...URL_OPTION)
-    .option("-q, --search <words>", "Words in the file name, tags, model, command or project")
-    .option("--kind <kind>", "image, video, audio, document, model (3D) or other")
-    .option("--source <source>", "generated, synced or uploaded")
-    .option("--provider <name>", "Provider that made the file")
-    .option("--model <name>", "Model that made the file")
-    .option("--project <label>", "Project label")
-    .option("--favorite", "Only favorites")
-    .option("--min-rating <1-5>", "This rating or higher")
-    .option("--color <color>", "red, orange, yellow, green, blue, purple or gray")
-    .option("--review <state>", "needs_review, approved, rejected or none")
-    .option("--tags <a,b>", "Files with all of these tags")
-    .option("--folder <id>", "Files directly in this folder; none: in no folder")
-    .option("--from <date>", "Created on or after this UTC date, such as 2026-01-31")
-    .option("--to <date>", "Created on or before this UTC date")
-    .option("--job <id>", "Files of one server job")
+  addFilterOptions(
+    library
+      .command("list")
+      .description("List or search files, newest first")
+      .option(...URL_OPTION)
+      .option("--collection <id>", "Files of this collection"),
+  )
     .option("--limit <n>", "Files per page, 1-100 (default 50)")
     .option("--cursor <cursor>", "next_cursor of the previous page")
     .action(list);
@@ -315,6 +288,7 @@ export function registerLibraryCommands(program: Command): void {
     .action(upload);
 
   registerOrganiseCommands(library);
+  registerGroupCommands(library);
 
   const sync = library
     .command("sync")

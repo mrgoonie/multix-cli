@@ -9,9 +9,15 @@ export const LIBRARY_ERRORS = {
   bad_request: 400,
   not_found: 404,
   folder_not_found: 404,
-  /** A folder with this name is already in the same place. */
+  project_not_found: 404,
+  collection_not_found: 404,
+  /** A folder cannot be moved into itself or into a folder inside it. */
+  folder_cycle: 409,
+  /** Files are not put into a smart collection by hand, and only a smart one has a filter. */
+  wrong_collection_kind: 409,
+  /** This name is already used in the same place. */
   name_taken: 409,
-  /** The account has as many folders as it can have. */
+  /** The account has as many folders, projects or collections as it can have. */
   limit_reached: 409,
   /** The file would have more tags than a file can have. */
   too_many_tags: 409,

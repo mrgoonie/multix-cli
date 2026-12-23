@@ -136,13 +136,18 @@ Cả bốn cách đều cho cùng danh sách file với cùng id. Các bộ lọ
 | `q` | Các từ trong tên, thẻ, model, lệnh hoặc dự án; không phân biệt hoa thường và dấu. |
 | `kind` | `image`, `video`, `audio`, `document`, `model` (3D) hoặc `other`. |
 | `source` | `generated` (do job trên server tạo), `synced` (đồng bộ) hoặc `uploaded` (tải lên). |
-| `provider`, `model`, `project`, `job_id` | Khớp chính xác. |
+| `provider`, `model`, `job_id` | Khớp chính xác. |
+| `project` | File của dự án này: id hoặc tên dự án, hoặc `none` cho file không thuộc dự án nào. |
 | `favorite` | `true` hoặc `false`. |
 | `min_rating` | Từ điểm này trở lên, 1 đến 5. |
 | `color` | `red`, `orange`, `yellow`, `green`, `blue`, `purple` hoặc `gray`. |
 | `review` | `needs_review` (cần duyệt), `approved` (đã duyệt), `rejected` (từ chối), hoặc `none` cho file chưa duyệt. |
 | `tags` | File có đủ các thẻ này, cách nhau bằng dấu phẩy. |
 | `folder_id` | File nằm ngay trong thư mục này, hoặc `none` cho file không ở thư mục nào. |
+| `collection_id` | File của [bộ sưu tập](#bộ-sưu-tập) này. |
+| `cost` | `known` hoặc `unknown`: đã biết hay chưa biết chi phí của lượt chạy tạo ra file. |
+| `min_cost_usd`, `max_cost_usd` | Chi phí đã biết của lượt chạy đó, tính bằng đô la Mỹ. File chưa rõ chi phí không bao giờ khớp. |
+| `used` | `known`: đã được mở hoặc tải xuống qua multix. `unknown`: chưa ghi nhận lần dùng nào. |
 | `from`, `to` | Tạo trong khoảng ngày này (UTC). `to` gồm trọn ngày đó. |
 | `limit`, `cursor` | Tối đa 100 file mỗi trang (mặc định 50), mới nhất trước. Truyền `next_cursor` để lấy trang tiếp theo. |
 
@@ -159,6 +164,14 @@ không bao giờ lâu hơn
 [thời hạn liên kết](/vi/guides/mcp-server/#thời-hạn-liên-kết-và-lưu-giữ) của bạn.
 Trong thời gian đó ai có liên kết cũng mở được file, nên hãy giữ nó như mật
 khẩu.
+
+Có hai thông tin có thể chưa rõ, và multix không bao giờ đoán:
+
+- **Chi phí** là chi phí của cả lượt chạy tại lúc kết thúc, nên các file của cùng
+  một lượt chạy có cùng số tiền. Khi không biết giá, file ghi là chưa rõ, không bao
+  giờ ghi $0.
+- **Mở lần cuối** được ghi khi file được mở hoặc tải xuống qua multix. File chưa có
+  thông tin này vẫn có thể đang được dùng ở đâu đó, ví dụ qua một liên kết cũ.
 
 `status` cho biết file có mở được không:
 
@@ -206,8 +219,55 @@ curl -X POST https://mcp.multix.zuey.me/api/v1/library/assets/edit \
 
 Câu trả lời có một kết quả cho mỗi file, nên hãy xem `failed`. File đổi tên vẫn
 giữ phần đuôi, và `original_name` vẫn cho biết tên cũ. Thư mục có thể nằm trong
-thư mục khác, tổng cộng tối đa 500. Xóa thư mục không bao giờ xóa file: những gì
-trong đó chuyển lên một cấp.
+thư mục khác, tổng cộng tối đa 500. Bạn có thể chuyển một thư mục vào thư mục khác
+(`multix library folders move fld_… --in fld_…`), nhưng không thể chuyển vào chính
+nó hoặc thư mục con của nó. Xóa thư mục không bao giờ xóa file: những gì trong đó
+chuyển lên một cấp. Liên kết và ref tới file vẫn dùng được trong mọi trường hợp.
+
+## Dự án
+
+Một file thuộc một dự án hoặc không thuộc dự án nào. Job hoặc lần tải lên có nhãn dự
+án (`project`) đưa file vào dự án cùng tên và tạo dự án nếu chưa có, nên bạn hiếm khi
+phải tự tạo:
+
+```bash
+multix library projects
+multix library projects create "Ra mắt mùa xuân"
+multix library edit med_… --project prj_…
+multix library list --project "Ra mắt mùa xuân"
+```
+
+Sau khi bạn đổi tên dự án, file đến sau với nhãn cũ vẫn vào đúng dự án đó. Xóa dự án
+vẫn giữ lại file. Mỗi tài khoản có tối đa 500 dự án.
+
+## Bộ sưu tập
+
+Bộ sưu tập gom file từ bất kỳ thư mục hay dự án nào. Một file có thể ở nhiều bộ sưu
+tập mà vẫn chỉ được lưu một lần.
+
+```bash
+multix library collections create "Bộ ảnh báo chí"
+multix library edit med_… med_… --add-to col_…
+multix library list --collection col_…
+```
+
+**Bộ sưu tập thông minh** giữ bộ lọc thay vì danh sách file: mọi file khớp, kể cả
+file được tạo ngày mai, sẽ tự có trong đó.
+
+```bash
+multix library collections create "Ảnh chính đã duyệt" --smart \
+  --kind image --review approved --tags hero
+```
+
+Trong Dashboard, hãy lọc file rồi chọn **Giữ bộ lọc này thành bộ
+sưu tập**. Bạn có thể đổi bộ lọc sau;
+`multix library collections show` liệt kê các bộ lọc cũ. Không thể tự thêm file vào
+bộ sưu tập thông minh, và nó không thể lọc theo một bộ sưu tập khác. Xóa bộ sưu tập
+vẫn giữ lại file. Mỗi tài khoản có tối đa 500 bộ sưu tập.
+
+Trợ lý AI làm được các việc này bằng `multix_library_organize`, còn REST có
+`/library/projects` và `/library/collections`
+([mọi route](/vi/guides/rest-api/)).
 
 ## Quyền truy cập
 

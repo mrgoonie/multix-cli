@@ -469,8 +469,8 @@ describe("dashboard browser", () => {
     expect((await open(w)).html).toContain("Sách &#38; ảnh");
     const again = await send(["intent", "create"], ["name", "sách & ảnh"]);
     expect(again.status).toBe(409);
-    expect(await again.text()).toContain("already a folder with this name");
-    await send(["intent", "rename"], ["folder_id", id], ["name", "Mới"]);
+    expect(await again.text()).toContain("This name is already used");
+    await send(["intent", "update"], ["folder_id", id], ["name", "Mới"]);
     expect((await open(w, `?folder_id=${id}`)).html).toContain("Change Mới");
     const gone = await send(["intent", "delete"], ["folder_id", id], ["back", `folder_id=${id}`]);
     expect(gone.headers.get("location")).toBe("/dashboard/library?notice=folder-deleted");

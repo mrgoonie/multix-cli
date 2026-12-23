@@ -1,18 +1,19 @@
 /** The detail pane of the library page: one file, its labels and where it came from. */
 
 import { escapeHtml } from "../http-responses.js";
-import type { FolderView } from "../library/library-organiser.js";
 import { COLORS, MAX_RATING, REVIEW_STATES } from "../library/library-types.js";
 import type { AssetView } from "../library/library-views.js";
 import { copyField } from "./copy-button.js";
 import type { LibraryMessages } from "./i18n-library-en.js";
 import type { Lang } from "./i18n.js";
+import { folderOptions } from "./library-folders.js";
+import type { LibraryPlaces } from "./library-groups.js";
 import { thumbnail } from "./library-items.js";
 import { LIBRARY_PATH, type LibraryQuery, libraryHref, queryText } from "./library-query.js";
-import { bytesText, durationText, timeText } from "./usage-format.js";
+import { bytesText, durationText, money, timeText } from "./usage-format.js";
 import { hidden, selectOptions } from "./usage-shell.js";
 
-type Option = readonly [value: string, label: string];
+export type Option = readonly [value: string, label: string];
 
 export const ratingOptions = (m: LibraryMessages): Option[] =>
   Array.from({ length: MAX_RATING }, (_, i) => [String(i + 1), m.stars(i + 1)] as const);
@@ -21,21 +22,20 @@ export const colorOptions = (m: LibraryMessages): Option[] =>
 export const reviewOptions = (m: LibraryMessages): Option[] =>
   REVIEW_STATES.map((state) => [state, m.reviews[state]] as const);
 
-/** Folders in tree order, each named with its parents: `Campaigns / Summer`. */
-export function folderOptions(folders: FolderView[]): Option[] {
-  const walk = (parent: string | null, before: string): Option[] =>
-    folders
-      .filter((folder) => folder.parent_id === parent)
-      .flatMap((folder) => {
-        const path = `${before}${folder.name}`;
-        return [[folder.id, path] as const, ...walk(folder.id, `${path} / `)];
-      });
-  return walk(null, "");
-}
+export const projectOptions = ({ projects }: LibraryPlaces): Option[] =>
+  projects.map(({ id, name }) => [id, name] as const);
+/** Collections files can be put in by hand, without those in `except`. */
+export const collectionOptions = (
+  { collections }: LibraryPlaces,
+  except: string[] = [],
+): Option[] =>
+  collections
+    .filter(({ id, kind }) => kind === "manual" && !except.includes(id))
+    .map(({ id, name }) => [id, name] as const);
 
 export interface DetailContext {
   query: LibraryQuery;
-  folders: FolderView[];
+  places: LibraryPlaces;
   csrf: string;
   m: LibraryMessages;
   lang: Lang;
@@ -44,6 +44,9 @@ export interface DetailContext {
 function facts(asset: AssetView, m: LibraryMessages): string {
   const f = m.facts;
   const { origin } = asset;
+  const usd = origin.run_cost_usd;
+  const cost =
+    usd === null ? m.costUnknown : m.runCost(money(usd), origin.run_cost_estimated === true);
   const rows: [string, string | null][] = [
     [f.kind, [m.kindOne[asset.kind], asset.mime].filter(Boolean).join(" · ")],
     [f.size, bytesText(asset.bytes)],
@@ -56,6 +59,11 @@ function facts(asset: AssetView, m: LibraryMessages): string {
     [f.model, origin.model],
     [f.project, origin.project],
     [f.job, origin.job_id],
+    [f.cost, cost],
+    [
+      f.lastUsed,
+      asset.last_used_at ? `${timeText(Date.parse(asset.last_used_at))} UTC` : m.useUnknown,
+    ],
   ];
   return `<dl class="facts">${rows
     .filter(([, value]) => value)
@@ -64,13 +72,20 @@ function facts(asset: AssetView, m: LibraryMessages): string {
 }
 
 export function detailHtml(asset: AssetView, ctx: DetailContext, problem?: string): string {
-  const { query, m, csrf, lang } = ctx;
+  const { query, places, m, csrf, lang } = ctx;
   const back = libraryHref(query, { file: undefined });
   const ready = asset.status === "ready";
   const none = ["none", m.none] as const;
   const field = (label: string, control: string) => `<label>${escapeHtml(label)}${control}</label>`;
   const choose = (name: string, options: Option[], value: string) =>
     `<select name="${name}">${selectOptions([none, ...options], value)}</select>`;
+  const memberships = places.collections
+    .filter(({ id }) => asset.collection_ids.includes(id))
+    .map(
+      ({ id, name }) =>
+        `<label class="lib-check"><input type="checkbox" name="remove_from_collections" value="${id}"> ${escapeHtml(m.takeOutOf(name))}</label>`,
+    )
+    .join("");
   return `<div class="lib-detail-head"><h2 id="lib-detail-title" tabindex="-1">${escapeHtml(asset.name)}</h2><a class="btn secondary small" data-close href="${escapeHtml(back)}">${escapeHtml(m.close)}</a></div>
 <div class="lib-large">${thumbnail(asset, m)}</div>
 ${ready ? "" : `<p class="unknown">${escapeHtml(asset.status === "missing" ? m.missing : m.disconnected)}</p>`}
@@ -81,7 +96,10 @@ ${field(m.columns.name, `<input type="text" name="name" value="${escapeHtml(asse
 <div class="lib-two">${field(m.rating, choose("rating", ratingOptions(m), String(asset.rating ?? "none")))}
 ${field(m.color, choose("color", colorOptions(m), asset.color ?? "none"))}
 ${field(m.review, choose("review", reviewOptions(m), asset.review ?? "none"))}
-${field(m.folder, choose("folder_id", folderOptions(ctx.folders), asset.folder_id ?? "none"))}</div>
+${field(m.folder, choose("folder_id", folderOptions(places.folders), asset.folder_id ?? "none"))}
+${field(m.project, choose("project_id", projectOptions(places), asset.project_id ?? "none"))}
+${places.collections.length > 0 ? field(m.addToCollection, `<select name="add_to_collections">${selectOptions([["", m.keep], ...collectionOptions(places, asset.collection_ids)], "")}</select>`) : ""}</div>
+${memberships}
 ${field(m.tags, `<input type="text" name="tags" value="${escapeHtml(asset.tags.join(", "))}" maxlength="1200" list="lib-tags" aria-describedby="lib-tags-help">`)}
 <small id="lib-tags-help" class="muted">${escapeHtml(m.tagsHelp)}</small>
 ${hidden("favorite", "false")}<label class="lib-check"><input type="checkbox" name="favorite" value="true"${asset.favorite ? " checked" : ""}> ${escapeHtml(m.favorite)}</label>
