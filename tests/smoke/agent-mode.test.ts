@@ -169,9 +169,14 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       // A fake `codex` that only answers `codex login status`; the dry run stops before exec.
       const bin = path.join(tmp, "bin");
       fs.mkdirSync(bin);
-      fs.writeFileSync(path.join(bin, "codex"), "#!/bin/sh\necho 'Logged in using ChatGPT'\n", {
-        mode: 0o755,
-      });
+      fs.writeFileSync(
+        path.join(bin, "codex"),
+        `#!/bin/sh
+echo "$*" >> "$TMPDIR/codex-calls"
+echo 'Logged in using ChatGPT'
+`,
+        { mode: 0o755 },
+      );
       const result = await run(
         [
           "openai",
@@ -180,6 +185,9 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
           "https://y.example/w?v=PLAINQ https://x.example.com/a.png?auth=SECRET",
           "--driver",
           "codex",
+          // The prompt includes this path twice. Keep it below the dry-run preview limit.
+          "--output",
+          "/tmp/multix-codex-dry-run-image.png",
           "--dry-run",
           "--json",
         ],
@@ -187,10 +195,12 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       );
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const out = envelope(result.stdout);
+      expect(fs.readFileSync(path.join(tmp, "codex-calls"), "utf8")).toBe("login status\n");
       expect(out.request).toMatchObject({ method: "EXEC", url: "codex" });
       const args = JSON.stringify(out.request.body);
       expect(args).not.toContain("SECRET");
       expect(args).not.toContain("PLAINQ");
+      expect(args).toContain("https://y.example/w?[redacted]");
       expect(args).toContain("https://x.example.com/a.png?[redacted]");
     },
   );
