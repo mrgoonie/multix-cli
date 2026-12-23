@@ -34,7 +34,7 @@ import {
   deletePasswordLink,
   passwordLinkAccount,
 } from "../accounts/password-link.js";
-import { type AppContext, sameOriginPost } from "../app-context.js";
+import { type AppContext, type AppDeps, sameOriginPost, usageLedgerFor } from "../app-context.js";
 import { sessionCookie } from "../auth/signed-cookies.js";
 import { html, redirect, text } from "../http-responses.js";
 import { messagesFor } from "../pages/i18n.js";
@@ -42,6 +42,7 @@ import { localLoginPage, setPasswordPage, setupPage } from "../pages/local-auth-
 import { messagePage } from "../pages/page-layout.js";
 import { resolvePreferences, withPreferenceCookies } from "../pages/preferences.js";
 import { logEvent } from "../redaction.js";
+import { recordActivity } from "../usage/record-activity.js";
 import { safeReturnTo } from "./github-sign-in-routes.js";
 
 export const LOCAL_LOGIN_PATH = "/dashboard/login";
@@ -51,6 +52,22 @@ export const SET_PASSWORD_PATH = PASSWORD_LINK_PATH;
 function field(form: FormData, name: string): string {
   const value = form.get(name);
   return typeof value === "string" ? value : "";
+}
+
+/** Start the dashboard session of an account that just proved itself, and log it in Activities. */
+async function signInAs(
+  ctx: AppContext,
+  deps: AppDeps,
+  accountId: string,
+  login: string,
+  returnTo = "/dashboard",
+): Promise<Response> {
+  await recordActivity(usageLedgerFor(ctx.env, deps, accountId), {
+    actor: `dashboard:${accountId}`,
+    kind: "auth.sign_in",
+    meta: { login },
+  });
+  return redirect(returnTo, { "set-cookie": await sessionCookie(ctx.sessionSecret, accountId) });
 }
 
 async function renderLogin(
@@ -89,7 +106,11 @@ export function showLocalLogin(
   return renderLogin(ctx, request, 200, safeReturnTo(returnTo), {}, headers);
 }
 
-export async function finishLocalLogin(ctx: AppContext, request: Request): Promise<Response> {
+export async function finishLocalLogin(
+  ctx: AppContext,
+  deps: AppDeps,
+  request: Request,
+): Promise<Response> {
   if (!sameOriginPost(ctx, request)) return text(403, "Forbidden");
   const form = await request.formData();
   const returnTo = safeReturnTo(field(form, "return_to"));
@@ -113,7 +134,7 @@ export async function finishLocalLogin(ctx: AppContext, request: Request): Promi
   }
   await ctx.accounts.upsertLocal(account.id, username);
   logEvent("info", "local_sign_in", { user: account.id });
-  return redirect(returnTo, { "set-cookie": await sessionCookie(ctx.sessionSecret, account.id) });
+  return signInAs(ctx, deps, account.id, username, returnTo);
 }
 
 export async function showSetup(ctx: AppContext, request: Request): Promise<Response> {
@@ -122,7 +143,11 @@ export async function showSetup(ctx: AppContext, request: Request): Promise<Resp
   return html(200, setupPage({ prefs: preferences.prefs }), withPreferenceCookies(preferences));
 }
 
-export async function finishSetup(ctx: AppContext, request: Request): Promise<Response> {
+export async function finishSetup(
+  ctx: AppContext,
+  deps: AppDeps,
+  request: Request,
+): Promise<Response> {
   if (!sameOriginPost(ctx, request)) return text(403, "Forbidden");
   const kv = ctx.env.ACCOUNTS_KV;
   if (await isBootstrapDone(kv)) return text(404, "Not Found");
@@ -160,9 +185,7 @@ export async function finishSetup(ctx: AppContext, request: Request): Promise<Re
   });
   if (!createdId) return text(404, "Not Found");
   logEvent("info", "bootstrap_admin_created", { user: createdId });
-  return redirect("/dashboard", {
-    "set-cookie": await sessionCookie(ctx.sessionSecret, createdId),
-  });
+  return signInAs(ctx, deps, createdId, username);
 }
 
 function invalidLink(request: Request): Response {
@@ -198,7 +221,11 @@ export async function showSetPassword(
  * Use a set-password link: give its account a username and password and sign
  * in. A rejected form keeps the link valid; a successful one deletes it.
  */
-export async function finishSetPassword(ctx: AppContext, request: Request): Promise<Response> {
+export async function finishSetPassword(
+  ctx: AppContext,
+  deps: AppDeps,
+  request: Request,
+): Promise<Response> {
   if (!sameOriginPost(ctx, request)) return text(403, "Forbidden");
   const kv = ctx.env.ACCOUNTS_KV;
   const form = await request.formData();
@@ -241,5 +268,5 @@ export async function finishSetPassword(ctx: AppContext, request: Request): Prom
   if (outcome === "invalid") return invalidLink(request);
   if (outcome === "taken") return reject(409, m.usernameTaken);
   logEvent("info", "owner_password_set", { user: outcome });
-  return redirect("/dashboard", { "set-cookie": await sessionCookie(ctx.sessionSecret, outcome) });
+  return signInAs(ctx, deps, outcome, username);
 }

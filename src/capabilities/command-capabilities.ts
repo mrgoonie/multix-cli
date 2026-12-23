@@ -225,6 +225,7 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "history list",
   "history show",
   "history stats",
+  "history sync",
   "rerun",
   "wavespeed models",
   "wavespeed status",

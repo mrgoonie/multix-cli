@@ -78,6 +78,10 @@ export const PROJECT_ENV_EXCLUDED: ReadonlySet<string> = new Set([
   "MULTIX_OPERATION_ID",
   // Decides which ffmpeg or interpreter runs; `media verify` hands it to custom rules.
   "PATH",
+  // `history sync`: a repository must not pick the server that receives the
+  // account API key and the run history, nor supply that key.
+  "MULTIX_REMOTE_URL",
+  "MULTIX_API_KEY",
 ]);
 
 /** The documented MULTIX_* settings a project may choose. */

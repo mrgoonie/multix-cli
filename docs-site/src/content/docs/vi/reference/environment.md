@@ -38,6 +38,11 @@ cùng `MULTIX_HISTORY_FILE` (nơi ghi ledger lịch sử chạy), bị từ ch�
 không được nới rộng những gì nó có thể làm với key của bạn, chọn nơi ghi lịch sử
 chạy, hay kéo theo credential trong các file `.claude` ở thư mục home.
 
+`MULTIX_API_KEY` (API key của tài khoản trên một multix server) và
+`MULTIX_REMOTE_URL` (origin của server, mặc định `https://multix.zuey.me`) chỉ
+được [`multix history sync`](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli)
+dùng và cũng bị từ chối.
+
 `MULTIX_OPERATION_ID` cũng bị từ chối. Biến này đặt tên cho thao tác logic mà
 [biên nhận chi phí](/vi/reference/for-ai-agents/#biên-nhận-chi-phí) của lần chạy
 thuộc về, để nhiều lần chạy (submit, poll trạng thái, tải file, webhook gửi lại)

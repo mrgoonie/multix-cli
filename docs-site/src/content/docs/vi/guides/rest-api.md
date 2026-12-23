@@ -53,6 +53,9 @@ trong `security`.
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
+| `usage` | Đọc `/usage`, `/budgets`, `/activities` và `/balances`, và xuất dữ liệu. |
+| `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
+| `usage:manage` | Mọi thay đổi khác dưới `/usage`, `/budgets` và `/balances`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -60,8 +63,11 @@ tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
 `workflows:authorize` không bao giờ được tick sẵn. Chỉ cấp nó cho key bạn tự
 dùng, không cho key giao cho agent hay CI: có nó, một key cũng phát hành được
 skill có thể tự duyệt workflow do chính nó viết. Key tạo trước khi có scope giữ
-mọi scope trừ `workflows:authorize`; muốn cấp quyền workflow, hãy tạo key mới có
+`account`, `jobs`, `skills` và `workflows`; muốn có quyền khác, hãy tạo key mới có
 scope đó.
+
+[Các scope về sử dụng](/vi/guides/usage-and-budgets/#rest-api) cũng không được
+tick sẵn. Đừng cấp `usage:manage` cho agent đang bị ngân sách giới hạn chi tiêu.
 
 ## Xác thực
 
@@ -110,6 +116,16 @@ Mọi path đều tương đối với `/api/v1`.
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
 | `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`), không bao giờ có chính key. |
 | `DELETE` | `/api-keys/{id}` | Thu hồi một API key. Một key có thể tự thu hồi chính nó. |
+| `GET` | `/usage/summary` | [Mức sử dụng](/vi/guides/usage-and-budgets/) của một khoảng thời gian: tổng, chuỗi theo thời gian và phân tích. Bộ lọc: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
+| `GET` | `/usage/events`, `/usage/events/{id}` | Các lượt chạy đã ghi, mới nhất trước, và một lượt chạy kèm thời gian từng bước và điều chỉnh. |
+| `POST` | `/usage/events/{id}/adjustments` | Ghi khoản hoàn tiền, chỉnh sửa hoặc số tiền trên hóa đơn của một lượt chạy. |
+| `GET` | `/usage/export` | Các lượt chạy theo bộ lọc dưới dạng CSV hoặc JSON (tối đa 10.000). |
+| `POST` | `/usage/import` | Nhập lịch sử CLI; đây là dữ liệu `multix history sync` gửi. |
+| `DELETE` | `/usage?confirm=delete-all-usage` | Xóa mọi bản ghi sử dụng. |
+| `GET` `POST` | `/budgets` | Các ngân sách kèm chi tiêu hiện tại và dự báo; tạo ngân sách. |
+| `PATCH` `DELETE` | `/budgets/{id}` | Thay đổi hoặc xóa một ngân sách. |
+| `GET` | `/activities`, `/activities/verify` | Nhật ký hoạt động của tài khoản, và bước kiểm tra chuỗi mã băm. |
+| `GET`, `POST` | `/balances`, `/balances/refresh` | Số dư nhà cung cấp đã lưu; đọc lại từ nhà cung cấp. |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
 | `POST` | `/events/subscriptions` | Đăng ký một callback URL nhận sự kiện job; trả về secret ký một lần duy nhất. |
@@ -535,6 +551,7 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 |---|---|---|
 | `400` | `bad_request` | JSON, trường hoặc giá trị không hợp lệ, tên provider key không hợp lệ, hoặc lệnh, option hay input mà `multix_run` sẽ từ chối. Khi bị từ chối vì ngân sách, lỗi có thêm `error.reason`: `BUDGET_REQUIRED`, `BUDGET_UNPROVEN` hoặc `BUDGET_EXCEEDED` ([ý nghĩa](/vi/guides/mcp-server/)). |
 | `401` | `unauthorized` | Thiếu API key, sai định dạng, không tồn tại hoặc đã bị thu hồi. |
+| `402` | `budget_exceeded` | `POST /jobs` bị từ chối trước khi chạy: một [ngân sách](/vi/guides/usage-and-budgets/#ngân-sách) ở chế độ chặn sẽ bị vượt, hoặc không định giá được job. |
 | `403` | `forbidden` | Tài khoản không còn trong danh sách được phép đăng nhập, hoặc lần chạy workflow không có quyền khớp. |
 | `403` | `insufficient_scope` | API key thiếu [scope](#scope) mà route cần (nêu trong `WWW-Authenticate`). |
 | `404` | `not_found` | Path, job, API key, subscription sự kiện, skill, bản nháp, revision, file, workflow hoặc lần chạy workflow không tồn tại, hoặc thuộc tài khoản khác. |

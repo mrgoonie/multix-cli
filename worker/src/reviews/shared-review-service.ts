@@ -15,7 +15,7 @@
  * - Readers never see who wrote a record (only `mine`), and the job behind a
  *   verified review is shown to its author only. Text stays user-written
  *   data: every payload carries the `user_content` notice.
- * - The server keeps no usage ledger: the usage view says so instead of
+ * - Usage per offering is not joined to the account ledger yet: the usage view says so instead of
  *   inventing rows. It is filled once the remote ledger exists.
  */
 
@@ -525,9 +525,9 @@ export async function recommendView(
 }
 
 /**
- * The usage view. The server keeps no usage ledger yet (the account-scoped
- * remote ledger is a separate piece of work), so it returns no rows and says
- * where usage is counted today instead of guessing from job records.
+ * The usage view. The account's usage ledger counts runs, cost and latency by
+ * provider, model and command, not by catalog offering yet, so this view
+ * returns no rows and says where usage is counted instead of guessing.
  */
 export function usageView(by: string | undefined): Record<string, unknown> {
   const group = by ?? "offering";
@@ -543,7 +543,7 @@ export function usageView(by: string | undefined): Record<string, unknown> {
     ledger: {
       available: false,
       reason:
-        "This server keeps no usage ledger yet; multix catalog usage counts the runs in the run ledger on your machine.",
+        "Usage is not grouped by offering on this server yet. multix_usage, GET /api/v1/usage/summary and the dashboard show what your account used and spent; multix catalog usage counts the runs in the run ledger on your machine.",
     },
   };
 }

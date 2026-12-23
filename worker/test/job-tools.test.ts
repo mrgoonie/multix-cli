@@ -73,6 +73,9 @@ const succeeded = (spec: JobSpec): JobView => ({
 
 /** In-memory JobQuota with the real slot rules, keyed by account plus one server-wide set. */
 class FakeQuota implements JobQuota {
+  async blockingBudget(): Promise<boolean> {
+    return false;
+  }
   readonly slots = new Map<string, Record<string, number>>();
   readonly released: string[] = [];
 

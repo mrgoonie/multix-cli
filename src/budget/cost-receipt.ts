@@ -278,6 +278,44 @@ export function operationIdFor(opts: {
   return `run:${opts.runId}`;
 }
 
+/** The part of a receipt a usage ledger needs: identity, outcome and price, no free text. */
+export interface CompactReceipt {
+  operation_id: string;
+  role: CostRole;
+  status: CostStatus;
+  actual_usd?: number;
+  actual_source?: string;
+  credits?: number;
+  estimate_usd?: number;
+  rate_id?: string;
+  rate_source?: string;
+  rate_checked?: string;
+}
+
+/** Reduce a stored receipt; undefined when it is not one. Unknown figures are left out, never 0. */
+export function compactReceipt(value: unknown): CompactReceipt | undefined {
+  const r = value as Partial<CostReceipt> | undefined;
+  if (!r || typeof r !== "object" || typeof r.operation_id !== "string") return undefined;
+  if (typeof r.role !== "string" || typeof r.status !== "string") return undefined;
+  const number = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? n : undefined);
+  const text = (t: unknown) => (typeof t === "string" && t ? t : undefined);
+  const fields = {
+    actual_usd: number(r.actual_usd),
+    actual_source: text(r.actual_source),
+    credits: number(r.provider_reported?.credits),
+    estimate_usd: number(r.estimate?.expected_usd),
+    rate_id: text(r.estimate?.rate_id),
+    rate_source: text(r.estimate?.source),
+    rate_checked: text(r.estimate?.last_checked),
+  };
+  return {
+    operation_id: r.operation_id,
+    role: r.role,
+    status: r.status,
+    ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)),
+  };
+}
+
 export interface CostAdjustment {
   operation_id: string;
   kind: "refund" | "correction";

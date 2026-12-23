@@ -368,10 +368,10 @@ They also serve three server views:
   price and the team and public rating. The server has no run ledger and no
   private reviews, so reliability, your own ratings and your notes are absent
   there (`evidence` in the payload says so).
-- `usage`: the server keeps no usage ledger yet, so `usage` is an empty list
-  with `ledger.available: false` and the reason. Usage through multix is
-  counted on your machine (`multix catalog usage`). An account-scoped remote
-  ledger is separate work; when it exists, this view will read it.
+- `usage`: the server does not count usage per offering yet, so `usage` is an
+  empty list with `ledger.available: false` and the reason. What your account
+  used and spent there is in [Usage, costs and budgets](/guides/usage-and-budgets/);
+  usage per offering is counted on your machine (`multix catalog usage`).
 
 ## Team and public reviews
 

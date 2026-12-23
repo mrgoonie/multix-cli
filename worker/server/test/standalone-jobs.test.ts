@@ -100,6 +100,7 @@ async function start(): Promise<Running> {
   const db = openDatabase(join(dir, "multix.sqlite"));
   const app = await createStandaloneApp({
     database: db,
+    sqlDir: join(dir, "accounts"),
     vars,
     jobs: {
       stateDir,
@@ -281,6 +282,7 @@ describe("standalone multix-server job execution", () => {
         ["name", "ci"],
         ["scope", "account"],
         ["scope", "jobs"],
+        ["scope", "usage"],
       ]),
     });
     apiKey = /mxk_[A-Za-z0-9_-]+/.exec(await created.text())?.[0] ?? "";
@@ -407,7 +409,7 @@ describe("standalone multix-server job execution", () => {
     expect(String(answered.body.error)).toMatch(INTERRUPTED);
     expect(jobRecord(String(jobId)).view).toMatchObject({ status: "failed", interrupted: true });
     expect(processGone(pid)).toBe(true);
-    expect(seen.join("\n")).not.toMatch(/job_slot_release_failed|job_events_publish_failed/);
+    expect(seen.join("\n")).not.toMatch(/job_slot_release_failed|job_final_delivery_failed/);
 
     // A restart never runs the job again; its slots were freed at shutdown.
     await start();
@@ -480,8 +482,30 @@ describe("standalone multix-server job execution", () => {
     expect(outputs[0]?.url).toMatch(new RegExp(`^${R2.publicBaseUrl}/multix/`));
   });
 
+  it("records every job once in the usage ledger, restarts and refusals included", async () => {
+    await until(async () => {
+      const { body } = await api("GET", "/usage/summary");
+      return (body.ingestion as { running: number }).running === 0;
+    }, "every finished job in the ledger");
+    const { body } = await api("GET", "/usage/events?limit=100");
+    const items = body.items as Record<string, unknown>[];
+    const ids = items.map((e) => e.jobId);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Every job the runner saw is there with a final status, and nothing is priced at $0 by default.
+    for (const id of runnerCalls) {
+      const event = items.find((e) => e.jobId === id);
+      expect(event, id).toBeDefined();
+      expect(event?.status).not.toBe("submitted");
+    }
+    const statuses = items.map((e) => e.status);
+    expect(statuses).toEqual(
+      expect.arrayContaining(["succeeded", "canceled", "failed", "rejected"]),
+    );
+  });
+
   it("never writes or returns a provider key or an R2 credential", async () => {
     const secrets = [GEMINI_KEY, R2.secretAccessKey, R2.accessKeyId];
+    const ledgers = join(dir, "accounts", "MULTIX_USAGE");
     const files = jobFiles();
     expect(files.length).toBeGreaterThan(3);
     const db = (current as Running).db.db;
@@ -493,6 +517,7 @@ describe("standalone multix-server job execution", () => {
     const stored = [
       ...files.map((name) => readFileSync(join(stateDir, name), "utf8")),
       ...rows.map((row) => row.v ?? ""),
+      ...readdirSync(ledgers).map((name) => readFileSync(join(ledgers, name), "latin1")),
       ...seen,
     ];
     for (const secret of secrets) {

@@ -371,10 +371,11 @@ Chúng còn phục vụ ba view của server:
   rating team và public. Server không có run ledger và không có review
   private, nên độ tin cậy, rating và ghi chú của riêng bạn không có ở đó
   (`evidence` trong payload nói rõ điều này).
-- `usage`: server chưa có ledger usage, nên `usage` là danh sách rỗng kèm
-  `ledger.available: false` và lý do. Usage qua multix được đếm trên máy của
-  bạn (`multix catalog usage`). Ledger từ xa theo từng account là một phần việc
-  riêng; khi có, view này sẽ đọc nó.
+- `usage`: server chưa đếm usage theo từng offering, nên `usage` là danh sách
+  rỗng kèm `ledger.available: false` và lý do. Tài khoản của bạn đã dùng và chi
+  bao nhiêu trên server thì xem
+  [Sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/); usage theo
+  offering được đếm trên máy của bạn (`multix catalog usage`).
 
 ## Review team và public
 

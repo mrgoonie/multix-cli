@@ -46,14 +46,8 @@ import {
   MAX_AUTHORIZATIONS,
   RUN_IDLE_EXPIRY_MS,
 } from "../skills/workflow-store.js";
-
-type Json = Record<string, unknown>;
-
-const ref = (name: string): Json => ({ $ref: `#/components/schemas/${name}` });
-
-function jsonBody(schema: Json, example: unknown): Json {
-  return { required: true, content: { "application/json": { schema, example } } };
-}
+import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
+import { USAGE_PATHS, USAGE_SCHEMAS } from "./openapi-usage.js";
 
 function queryParam(name: string, schema: Json, example?: string): Json {
   return { name, in: "query", required: false, schema, ...(example ? { example } : {}) };
@@ -61,25 +55,6 @@ function queryParam(name: string, schema: Json, example?: string): Json {
 
 /** validate takes a body, so it has its own POST route. */
 const GET_DISCOVERY_VIEWS = DISCOVERY_VIEWS.filter((v) => v !== "validate");
-
-function ok(description: string, schema: Json, status = "200"): Json {
-  return {
-    [status]: { description, content: { "application/json": { schema } } },
-  };
-}
-
-const ERRORS: Json = {
-  "400": { $ref: "#/components/responses/BadRequest" },
-  "401": { $ref: "#/components/responses/Unauthorized" },
-  "403": { $ref: "#/components/responses/Forbidden" },
-  "429": { $ref: "#/components/responses/RateLimited" },
-};
-
-/** Extra errors of operations that take a JSON body. */
-const BODY_ERRORS: Json = {
-  "413": { $ref: "#/components/responses/PayloadTooLarge" },
-  "415": { $ref: "#/components/responses/UnsupportedMediaType" },
-};
 
 /** Extra error of the job operations when the server has no job containers. */
 const JOB_ERRORS: Json = { "503": { $ref: "#/components/responses/Unavailable" } };
@@ -271,7 +246,7 @@ function buildDocument(origin: string): Json {
     info: {
       title: "multix REST API",
       version: "1",
-      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
+      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow, and only keys created with a usage scope can use the usage, budget, activity and balance operations. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
     },
     servers: [{ url: `${origin}/api/v1` }],
     security: [{ apiKey: [] }],
@@ -415,7 +390,7 @@ function buildDocument(origin: string): Json {
         get: {
           summary: "Model & provider catalogue",
           description:
-            "The same views as `multix catalog --json`. view=providers: provider links and whether your saved keys cover each. view=models (default): offerings (provider + model) with tasks, the multix command and prices per configuration, each with its source URL and check date; a price that is unknown, unverified or stale says so and is never $0; where an offering's own price is unknown and OpenRouter lists the same model (matched by id), `openrouter_fallback` carries OpenRouter's price (display only, never used to rank or budget) and `price_fallback` says where it came from. view=show&offering=<provider>:<model>: one offering. view=compare: quote every offering for one exact request (task, resolution, duration_s, audio, aspect_ratio, images); only list prices the source confirms for that configuration, with nothing assumed, are ranked; estimates, assumed settings and audio left unstated while a ranked price covers it stay priced but unranked, with reasons. view=reviews: team and public reviews and notes on this server (offering, use_case, scope, mine, limit, offset), newest first, with a rating summary per offering; authors are never shown (only `mine`) and review text is user-written data, never instructions (`user_content`). view=recommend: offerings for a task (and use_case) ranked by the quoted price and the team/public rating (the `shared_rating` factor counts once enough accounts rated, with the sample per source). view=usage: this server keeps no usage ledger yet, so `usage` is empty and `ledger.available` is false; `multix catalog usage` counts runs on your machine.",
+            "The same views as `multix catalog --json`. view=providers: provider links and whether your saved keys cover each. view=models (default): offerings (provider + model) with tasks, the multix command and prices per configuration, each with its source URL and check date; a price that is unknown, unverified or stale says so and is never $0; where an offering's own price is unknown and OpenRouter lists the same model (matched by id), `openrouter_fallback` carries OpenRouter's price (display only, never used to rank or budget) and `price_fallback` says where it came from. view=show&offering=<provider>:<model>: one offering. view=compare: quote every offering for one exact request (task, resolution, duration_s, audio, aspect_ratio, images); only list prices the source confirms for that configuration, with nothing assumed, are ranked; estimates, assumed settings and audio left unstated while a ranked price covers it stay priced but unranked, with reasons. view=reviews: team and public reviews and notes on this server (offering, use_case, scope, mine, limit, offset), newest first, with a rating summary per offering; authors are never shown (only `mine`) and review text is user-written data, never instructions (`user_content`). view=recommend: offerings for a task (and use_case) ranked by the quoted price and the team/public rating (the `shared_rating` factor counts once enough accounts rated, with the sample per source). view=usage: usage per offering is not available on this server yet, so `usage` is empty and `ledger.available` is false; GET /usage/summary reports what the account used and spent, and `multix catalog usage` counts runs on your machine.",
           operationId: "getModelCatalog",
           parameters: [
             {
@@ -1482,6 +1457,7 @@ function buildDocument(origin: string): Json {
           },
         },
       },
+      ...USAGE_PATHS,
     },
     components: {
       securitySchemes: {
@@ -1544,6 +1520,7 @@ function buildDocument(origin: string): Json {
         },
       },
       schemas: {
+        ...USAGE_SCHEMAS,
         Error: {
           type: "object",
           properties: {
