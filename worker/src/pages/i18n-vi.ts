@@ -6,6 +6,7 @@ import { HISTORY_VI } from "./i18n-history-vi.js";
 import { LIBRARY_VI } from "./i18n-library-vi.js";
 import { RUN_VI } from "./i18n-run-vi.js";
 import { SHARE_VI } from "./i18n-share-vi.js";
+import { TRASH_VI } from "./i18n-trash-vi.js";
 import { USAGE_VI } from "./i18n-usage-vi.js";
 
 /** Thời hạn link theo đơn vị nguyên lớn nhất, ví dụ "7 ngày" hoặc "90 phút". */
@@ -414,6 +415,7 @@ export const VI: Messages = {
   run: RUN_VI,
   history: HISTORY_VI,
   share: SHARE_VI,
+  trash: TRASH_VI,
   notices: {
     "balances-refreshed": "Đã làm mới số dư.",
     "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
@@ -434,6 +436,11 @@ export const VI: Messages = {
     "project-deleted": "Đã bỏ dự án. Các file vẫn ở trong thư viện.",
     "collection-saved": "Đã lưu bộ sưu tập.",
     "collection-deleted": "Đã bỏ bộ sưu tập. Các file vẫn ở trong thư viện.",
+    "library-trashed": "Đã chuyển vào thùng rác. Bạn có thể khôi phục từ đó.",
+    "library-restored": "Đã khôi phục vào thư viện.",
+    "library-purged": "Đã xóa hẳn.",
+    "library-policy-saved": "Đã lưu quy tắc.",
+    "library-checking": "Đang kiểm tra bucket. Việc này có thể mất vài phút.",
     "share-revoked": "Đã tắt liên kết. Liên kết này không còn mở được gì nữa.",
     "usage-deleted": "Đã xóa dữ liệu sử dụng.",
     "usage-not-confirmed": "Chưa xóa gì: hãy đánh dấu ô xác nhận trước.",

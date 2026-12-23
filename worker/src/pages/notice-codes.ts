@@ -73,6 +73,11 @@ const NOTICE_CODES = [
   "collection-saved",
   "collection-deleted",
   "share-revoked",
+  "library-trashed",
+  "library-restored",
+  "library-purged",
+  "library-policy-saved",
+  "library-checking",
   ...WARNINGS,
 ] as const;
 

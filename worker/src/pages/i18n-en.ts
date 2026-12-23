@@ -9,6 +9,7 @@ import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
 import { RUN_EN } from "./i18n-run-en.js";
 import { SHARE_EN } from "./i18n-share-en.js";
+import { TRASH_EN } from "./i18n-trash-en.js";
 import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
 
@@ -423,6 +424,7 @@ export const EN = {
   run: RUN_EN,
   history: HISTORY_EN,
   share: SHARE_EN,
+  trash: TRASH_EN,
   notices: {
     "balances-refreshed": "Balances refreshed.",
     "balances-failed": "Balances could not be refreshed. Try again later.",
@@ -442,6 +444,11 @@ export const EN = {
     "project-deleted": "Project removed. Its files are still in your library.",
     "collection-saved": "Collection saved.",
     "collection-deleted": "Collection removed. Its files are still in your library.",
+    "library-trashed": "Moved to the trash. You can restore it from there.",
+    "library-restored": "Restored. It is back in your library.",
+    "library-purged": "Deleted for good.",
+    "library-policy-saved": "Rules saved.",
+    "library-checking": "Your bucket is being checked. This can take a few minutes.",
     "share-revoked": "The link is turned off. It no longer opens anything.",
     "usage-deleted": "Usage records deleted.",
     "usage-not-confirmed": "Nothing was deleted: tick the confirmation first.",
