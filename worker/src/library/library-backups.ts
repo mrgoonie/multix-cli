@@ -38,6 +38,7 @@ import { LIBRARY_SNAPSHOT_FORMAT } from "./library-types.js";
 import { newId } from "./names.js";
 import { parseProjectId } from "./organise-input.js";
 import { OLDEST_BACKUP_SCHEMA } from "./snapshot-tables.js";
+import { checkValues } from "./snapshot-values.js";
 
 /** Every part is a request or two, and Workers allow 1,000 of them for one call. */
 const MAX_PARTS = 400;
@@ -345,14 +346,17 @@ export class LibraryBackups {
     if (body.byteLength !== bytes || (await sha256Of(body)) !== sha256) {
       throw corrupt(`${name} is not the file that was written`);
     }
+    let json: string;
+    let part: SnapshotPart;
     try {
-      const json = await seal.open(name, body);
-      const part = JSON.parse(json) as SnapshotPart;
-      if (part.table === table && part.rows.length === rows) return { ...part, json };
+      json = await seal.open(name, body);
+      part = JSON.parse(json) as SnapshotPart;
+      if (part.table !== table || part.rows.length !== rows) throw new Error("another part");
     } catch {
-      // Answered below.
+      throw corrupt(`${name} cannot be read`);
     }
-    throw corrupt(`${name} cannot be read`);
+    checkValues(part);
+    return { ...part, json };
   }
 
   /**

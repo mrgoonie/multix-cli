@@ -33,7 +33,7 @@ import {
   uncappedReason,
 } from "./run-option-caps.js";
 import { runPrice } from "./run-price.js";
-import { type RunTarget, runTarget } from "./run-target.js";
+import { type RunTarget, positionalTarget, runTarget } from "./run-target.js";
 
 export type RunOptionValue = string | number | boolean | string[];
 
@@ -297,7 +297,7 @@ export function prepareRun(
   }
   if (positionals.length > 0) argv.push("--", ...positionals);
   const uncappedSpend = uncappedReason(policy, options, values, limits);
-  const target = runTarget(group, options, values);
+  const target = runTarget(group, options, values) ?? positionalTarget(path, group, positionals);
   const costOptions = pricedOptions(request.options, values, given);
   return {
     command: path,
@@ -308,7 +308,13 @@ export function prepareRun(
     request: { ...request, command: path },
     settings: settingsOf(policy, options, values, resolved.paths),
     ...(options.has("model") && !target ? { openModel: true } : {}),
-    price: runPrice({ ...request, command: path, keyGroups, uncappedSpend }),
+    price: runPrice({
+      ...request,
+      options: costOptions ?? request.options,
+      command: path,
+      keyGroups,
+      uncappedSpend,
+    }),
     ...(request.media?.length ? { media: request.media } : {}),
     ...(mediaArgs.length > 0 ? { mediaArgs } : {}),
     ...(costOptions ? { costOptions } : {}),

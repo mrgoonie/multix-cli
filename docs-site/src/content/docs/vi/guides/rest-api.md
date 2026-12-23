@@ -49,7 +49,7 @@ trong `security`.
 | Scope | Cho phép |
 |---|---|
 | `account` | `/provider-keys`, `/storage` và `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` và `/events` (tiêu credit provider). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/routes`, `/jobs` và `/events` (tiêu credit provider). |
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
@@ -110,7 +110,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `PUT` | `/storage` | Kiểm tra quyền truy cập bucket, rồi lưu cấu hình lưu trữ. |
 | `DELETE` | `/storage` | Xóa cấu hình lưu trữ. |
 | `GET` | `/catalog[?group=&task=&model=]` | Các lệnh CLI server chạy được; cùng payload và bộ lọc với `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=&provider=&since=`; cần scope `usage` để có dòng dữ liệu), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). `view=quotes` và `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) đọc [giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba), chỉ để hiển thị; trả `503` khi người vận hành đã tắt. Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=&provider=&since=`; cần scope `usage` để có dòng dữ liệu), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
 | `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Các model media mà fal, Atlas Cloud và WaveSpeedAI đang niêm yết, và multix có chạy được không; cùng payload với `multix_model_discovery`. `view` là `models` (mặc định), `schema` (kèm `model`), `changes` hoặc `sources`. `503` `unavailable` khi chưa từng đọc được danh sách nào. Xem [Khám phá model provider đang niêm yết](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết). |
 | `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: kiểm tra input theo schema của model. Miễn phí, không khởi chạy job; `valid: false` liệt kê các lỗi. |
 | `POST` | `/model-reviews` | Lưu [review team hoặc public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering (một review cho mỗi offering và use case); cùng các trường với `multix_model_review`. |
@@ -120,6 +120,9 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Các [preset model](/vi/guides/model-presets/) của bạn và preset mặc định; `PATCH` `{ "default": "<name>" \| null }` đặt hoặc bỏ preset mặc định. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | Một preset: đọc, tạo hoặc thay thế (`{ "models", "description"?, "default"? }`), xóa. Cùng kho lưu với `multix_presets`. |
 | `POST` | `/jobs` | Chạy một lệnh CLI; cùng input với `multix_run`. |
+| `GET` | `/routes` | Các model portable cho [định tuyến provider](/vi/guides/provider-routing/) và cam kết của từng provider. |
+| `POST` | `/routes/plan` | So sánh các route provider của đúng một request; cùng các trường với `multix_route`. Không gửi gì. Lượt chạy trước đây của bạn chỉ được tính khi key cũng có scope `usage`. |
+| `POST` | `/routes/run` | Chạy request đó trên một route được duyệt; cùng các trường với `multix_route_run`. Trả lời như `POST /jobs`, thêm `plan`, `routing` và `trace_id`. |
 | `GET` | `/jobs/{id}` | Trạng thái job, output, stdout và phần cuối stderr. |
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
 | `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`), không bao giờ có chính key. |
@@ -216,9 +219,11 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` | `/workflows?uri=` | [Workflow](#workflow) của một skill: các bước, input, revision và digest, và bạn đã cấp quyền cho nó chưa. |
 | `GET` `POST` | `/workflow-authorizations` | Các quyền chạy workflow của bạn; cấp quyền: `{ "uri", "revision", "digest", "max_cost_usd"?, "cost_policy"? }` (`201`). |
 | `DELETE` | `/workflow-authorizations/{owner}/{skill}` | Thu hồi một quyền (`{owner}` là id tài khoản của chính bạn với skill riêng tư). |
-| `GET` `POST` | `/workflow-runs` | Các lần chạy và các quyền của bạn; bắt đầu một lần chạy: `{ "uri", "inputs"? }` (`201`). |
+| `POST` | `/workflows/plan` | Chạy thử: `{ "uri", "inputs"?, "max_cost_usd"?, "cost_policy"? }` trả về từng bước kèm giá, và liệu lần chạy có bắt đầu được không. |
+| `GET` `POST` | `/workflow-runs` | Các lần chạy và các quyền của bạn; bắt đầu một lần chạy: `{ "uri", "inputs"?, "idempotency_key"?, "reuse"? }` (`201`, hoặc `200` kèm `replayed: true` khi key được gửi lại). |
 | `GET` | `/workflow-runs/{id}` | Đọc một lần chạy; việc đọc làm nó tiến lên. |
-| `POST` | `/workflow-runs/{id}/cancel` | Dừng một lần chạy và job hiện tại của nó. |
+| `GET` | `/workflow-runs/{id}/record` | Những gì lần chạy đã làm, để lưu lại: digest, model, hash, biên nhận và chi phí. |
+| `POST` | `/workflow-runs/{id}/cancel` | Dừng một lần chạy và các job của nó. |
 
 Tên provider key là tên biến môi trường mà CLI đọc (ví dụ `GEMINI_API_KEY`),
 cùng các tên của Cloudflare Workers AI; `GET /provider-keys` liệt kê tất cả.
@@ -592,7 +597,7 @@ curl -s -X POST https://multix.zuey.me/api/v1/skills/brand-voice/publish \
 Các route `/workflows`, `/workflow-authorizations` và `/workflow-runs` chạy
 `multix.workflow.json` của một skill bằng cùng đoạn code với `multix_workflow`;
 [hướng dẫn MCP](/vi/guides/mcp-server/#workflow-của-skill) giải thích manifest
-và các quy tắc. Chỉ cấp quyền được qua REST, bằng key có
+và các quy tắc, còn [hướng dẫn Workflow](/vi/guides/workflows/) giải thích đồ thị. Chỉ cấp quyền được qua REST, bằng key có
 [scope `workflows:authorize`](#scope): xem lại workflow, rồi cấp quyền
 cho đúng `revision` và `digest` mà `GET /workflows` trả về (giá trị khác trả về
 `409`). Revision mới cần được cấp quyền lại.
@@ -608,12 +613,17 @@ curl -s -X POST https://multix.zuey.me/api/v1/workflow-authorizations \
 curl -s -X POST https://multix.zuey.me/api/v1/workflow-runs \
   -H "Authorization: Bearer $MULTIX_API_KEY" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: bicycle-1" \
   -d '{"uri":"'"$URI"'","inputs":{"subject":"a red bicycle"}}'
 ```
 
+`POST /workflows/plan` với cùng `uri` và `inputs` cho xem giá trước và không khởi
+động gì. Hãy gửi `idempotency_key` trong body, hoặc header `Idempotency-Key`, mỗi
+khi bắt đầu: gửi lại sẽ trả về đúng lần chạy đó thay vì một lần trả phí thứ hai.
+
 Poll `GET /workflow-runs/{id}` đến khi `status` là `succeeded`, `failed` hoặc
-`canceled`: mỗi lần đọc thu output của bước đã xong và khởi động bước tiếp
-theo, bước này chạy như một job bình thường với cùng giới hạn và cách kiểm tra
+`canceled`: mỗi lần đọc thu output của các bước đã xong và khởi động các bước
+đang chờ chúng. Mỗi bước chạy như một job bình thường với cùng giới hạn và cách kiểm tra
 như `POST /jobs`.
 
 ## Lỗi
@@ -636,8 +646,8 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `413` | `payload_too_large` | Body lớn hơn 64 KiB (khoảng 11 MiB với `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body không gửi dưới dạng `application/json`. |
 | `409` | `limit_reached` | Tài khoản đã có 10 subscription sự kiện đang hoạt động. |
-| `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, hoặc quyền workflow nêu revision hay digest mà skill không phục vụ. |
 | `404` | `folder_not_found`, `project_not_found`, `collection_not_found`, `alert_not_found` | Không có thư mục, dự án, bộ sưu tập hay cảnh báo chi phí này trong thư viện media, hoặc của tài khoản khác. |
+| `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, quyền workflow nêu revision hay digest mà skill không phục vụ, hoặc idempotency key đã dùng cho một lần chạy workflow khác. |
 | `409` | `name_taken` | Một thư mục khác ở cùng chỗ, dự án hay bộ sưu tập khác trong thư viện media đã có tên này. |
 | `409` | `folder_cycle` | Không thể chuyển thư mục vào chính nó hoặc thư mục con của nó. |
 | `409` | `wrong_collection_kind` | Không thể tự thêm file vào bộ sưu tập thông minh, và chỉ bộ sưu tập thông minh có bộ lọc. |

@@ -460,7 +460,10 @@ export const TRASH_SCHEMAS: Record<string, Json> = {
         description: "null: something is in the way, or nothing is left to delete",
       },
       purged: integer,
-      failed: { type: "integer", description: "Still in the trash" },
+      failed: {
+        type: "integer",
+        description: "Not deleted: still in the trash, or restored meanwhile",
+      },
       blocked: integer,
       bytes: { type: "integer", description: "Freed; in a preview, what would be" },
       results: list({

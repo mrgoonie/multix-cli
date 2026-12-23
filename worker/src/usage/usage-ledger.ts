@@ -22,6 +22,7 @@ import { type RunPrice, costOutcome, parseRunCost } from "./run-cost.js";
 import type { SqlPort } from "./sql-port.js";
 import { Adjustments } from "./usage-adjustments.js";
 import { importCliEntries } from "./usage-import.js";
+import { UsagePlans } from "./usage-plans.js";
 import { type EventRow, toEvent } from "./usage-rows.js";
 import { settledRun } from "./usage-runs.js";
 import { migrate } from "./usage-schema.js";
@@ -57,7 +58,9 @@ export const DEBUG_CAPTURE_MS = 7 * DAY;
 const NOT_STARTED_RE = /could not be started|refused|invalid job/i;
 
 /** Whether a finished job can have sent a provider request; undefined when nobody can tell. */
-function reachedProvider(input: SettleInput): boolean | undefined {
+export function reachedProvider(
+  input: Pick<SettleInput, "run" | "timings" | "exitCode" | "error">,
+): boolean | undefined {
   if (input.run?.http) return input.run.http.requests > 0;
   if (input.run) return undefined;
   if (input.timings) return input.timings.cliMs > 0;
@@ -101,6 +104,7 @@ export class UsageLedger {
   readonly activities: ActivityLog;
   readonly budgets: BudgetEngine;
   readonly adjustments: Adjustments;
+  readonly plans: UsagePlans;
 
   constructor(
     readonly sql: SqlPort,
@@ -111,11 +115,13 @@ export class UsageLedger {
     this.activities = new ActivityLog(sql, now);
     this.budgets = new BudgetEngine(sql, now, this.activities);
     this.adjustments = new Adjustments(this.store, this.activities, this.budgets);
+    this.plans = new UsagePlans(sql, now, this.budgets, this.activities);
   }
 
   /** Record a remote job about to start and apply blocking budgets to it. */
   begin(input: BeginInput): BeginResult {
     return this.sql.transaction(() => {
+      this.plans.take(input.jobId);
       const existing = this.store.row(input.jobId);
       const refused = existing?.status === "rejected";
       if (existing && !refused) return this.replayBegin(existing);
@@ -203,6 +209,17 @@ export class UsageLedger {
       row.id,
     )[0];
     return { ok: true, reservedUsd: held?.amount_usd ?? null };
+  }
+
+  /**
+   * A planned job that found no free slot: it is released, and what it held
+   * waits under `nextId` for its next try, with no moment in between.
+   */
+  postpone(jobId: string, nextId: string, code: string, reason: string): void {
+    this.sql.transaction(() => {
+      this.plans.again(jobId, nextId);
+      this.release(jobId, code, reason);
+    });
   }
 
   /** A job that definitely never ran: no free slot, or the server refused it. Its hold is given back. */
@@ -416,6 +433,7 @@ export class UsageLedger {
       this.sql.exec("DELETE FROM balance_snapshots WHERE observed_at < ?", cutoff);
       this.activities.prune(cutoff);
       this.sql.exec("DELETE FROM debug_logs WHERE expires_at <= ?", at);
+      this.plans.prune(at - STALE_HOLD_MS);
       this.sql.exec(
         "UPDATE reservations SET state = 'uncertain', updated_at = ? WHERE state = 'held' AND created_at < ?",
         at,
@@ -439,6 +457,7 @@ export class UsageLedger {
         "usage_events",
         "adjustments",
         "reservations",
+        "planned_jobs",
         "debug_logs",
         "budget_alerts",
         "balances",

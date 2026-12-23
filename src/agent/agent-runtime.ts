@@ -65,6 +65,7 @@ const TOOLING_GROUPS = [
   "catalog",
   "presets",
   "library",
+  "workflow",
 ];
 /** Commands that are themselves agent tooling or setup: not recorded in history. */
 const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b`);
@@ -290,6 +291,12 @@ function jobEndedByProvider(info: ErrorInfo, error: unknown): boolean {
 }
 
 /** Build the envelope, record history, print it (JSON) or the hint (text). Returns the exit code. */
+/** `<id>#<attempt>` from the routed run that started this process. */
+function routedRun(value: string | undefined): { routed?: { id: string; attempt: number } } {
+  const match = /^(r_[a-z0-9]{6,40})#([1-9])$/.exec(value ?? "");
+  return match?.[1] ? { routed: { id: match[1], attempt: Number(match[2]) } } : {};
+}
+
 export function finalizeRun(input: FinalizeInput): number {
   if (run.finalized) return input.exitCode;
   run.finalized = true;
@@ -367,7 +374,10 @@ export function finalizeRun(input: FinalizeInput): number {
 
   // Help output and --version never reach an action; parse errors are kept (they measure misuse).
   const recorded =
-    Boolean(run.command) && !UNRECORDED.test(run.command) && (run.actionStarted || failed);
+    !run.delegated &&
+    Boolean(run.command) &&
+    !UNRECORDED.test(run.command) &&
+    (run.actionStarted || failed);
   const historyId = recorded ? newHistoryId(run.startedAt) : undefined;
   const optionModel =
     typeof run.options.model === "string" ? run.options.model : run.positionalModel;
@@ -390,7 +400,9 @@ export function finalizeRun(input: FinalizeInput): number {
     : undefined;
   const phases = httpPhases();
   const duration = Date.now() - run.startedAt;
-  const cost = costReceiptFor({ failed, notSent, historyId, model, usage });
+  const cost = run.delegated
+    ? run.delegated.cost
+    : costReceiptFor({ failed, notSent, historyId, model, usage });
 
   // Files saved before a later request failed are kept: ask only for the rest, never a full
   // rerun. A temporary failure gets that run first; any other is fixed first (key, quota, input).
@@ -408,6 +420,7 @@ export function finalizeRun(input: FinalizeInput): number {
   }
   // With a job in flight, a rerun would submit (and bill) it a second time.
   const next = [
+    ...(run.delegated?.next ?? []),
     ...(inFlight ? [inFlight.resume] : []),
     ...(rest && info?.retryable ? [rest] : []),
     ...(info
@@ -417,7 +430,7 @@ export function finalizeRun(input: FinalizeInput): number {
       : []),
     ...suggestedCommands([...run.stdout, ...run.stderr], run.command, knownGroups),
     ...(rest && !info?.retryable ? [rest] : []),
-  ].filter((cmd) => !inFlight || !cmd.startsWith("multix rerun "));
+  ].filter((cmd) => !(inFlight || run.delegated) || !cmd.startsWith("multix rerun "));
   if (info?.code === "BUDGET_EXCEEDED" || info?.code === "BUDGET_UNPROVEN") {
     next.unshift(
       `multix ${redactArgv(withoutCostLimit(run.argv)).map(shellQuote).join(" ")} --estimate`,
@@ -451,7 +464,15 @@ export function finalizeRun(input: FinalizeInput): number {
       exit_code: exitCode,
       ...(dryRun ? { dry_run: true } : {}),
       ...(estimateOnly ? { estimate_only: true } : {}),
-      ...(info ? { error: { code: info.code, message: info.message.slice(0, 500) } } : {}),
+      ...(info
+        ? {
+            error: {
+              code: info.code,
+              message: info.message.slice(0, 500),
+              ...(info.http_status ? { http_status: info.http_status } : {}),
+            },
+          }
+        : {}),
       ...(outputs.length
         ? {
             outputs: outputs.map((o) => ({
@@ -467,6 +488,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(http ? { http: { ...http, ...(phases ? { phases } : {}) } } : {}),
       ...(run.scenes.size === 1 ? { scene: [...run.scenes][0] } : {}),
       ...(run.ids.length ? { provider_ids: run.ids } : {}),
+      ...routedRun(process.env.MULTIX_ROUTE_RUN),
       ...(run.mediaInputs.length ? { media_inputs: run.mediaInputs } : {}),
       ...(cost ? { cost } : {}),
     });
@@ -482,6 +504,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(run.group ? { provider: run.group } : {}),
       ...(run.route ? { route: { ...run.route, args: redactArgv(run.route.args) } } : {}),
       ...(run.preset ? { preset: run.preset } : {}),
+      ...(run.routing ? { routing: run.routing } : {}),
       ...(model ? { model } : {}),
       model_requested: modelRequested ?? null,
       model_resolved: modelResolved,
@@ -607,9 +630,10 @@ export function installAgentRuntime(
       await resolveMediaReferences(action, names.join(" "));
       run.options = action.opts();
     }
-    // Throws BudgetError (classified, nothing sent) when --max-cost refuses. The limit of
-    // `library rerun` is for a run on the server, which prices it.
-    if (names[0] !== "library" && (await preflightCost(action.processedArgs))) {
+    // Throws BudgetError (classified, nothing sent) when --max-cost refuses. The limits of
+    // `library rerun` and `workflow` are for a run on the server, which prices it.
+    const remote = names[0] === "library" || names[0] === "workflow";
+    if (!remote && (await preflightCost(action.processedArgs))) {
       realExit(finalizeRun({ exitCode: 0, estimateOnly: true }));
     }
     // After the cost preflight, which prices by what the environment really holds.

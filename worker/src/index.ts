@@ -40,9 +40,11 @@ import {
 } from "./app-context.js";
 import { type WorkerEnv, serverSettings } from "./config.js";
 import { eventsContextFor } from "./events/events-context.js";
+import { FAVICON_PATH, faviconResponse } from "./favicon.js";
 import { html, json, text } from "./http-responses.js";
 import { jobsContextFor } from "./jobs/job-context.js";
 import { serverDiscovery } from "./jobs/server-discovery.js";
+import { serverPriceFeed } from "./jobs/server-price-feed.js";
 import { libraryServiceFor } from "./library/library-service.js";
 import { handleMcpRequest } from "./mcp-api-handler.js";
 import { apiDocsPage } from "./pages/api-docs-page.js";
@@ -135,6 +137,7 @@ async function handleAuthenticatedMcp(
     presets,
     library,
     discovery: serverDiscovery(env, app.fetch as typeof fetch),
+    priceFeed: serverPriceFeed(env, app.fetch as typeof fetch),
   });
 }
 
@@ -146,6 +149,12 @@ async function handleDefault(request: Request, env: WorkerEnv, deps: AppDeps): P
       return text(405, "Method Not Allowed", { allow: "GET, HEAD" });
     }
     return json(200, { ok: true });
+  }
+  if (pathname === FAVICON_PATH) {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return text(405, "Method Not Allowed", { allow: "GET, HEAD" });
+    }
+    return faviconResponse();
   }
   const isDashboard = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
   const isApi = pathname === API_PREFIX || pathname.startsWith(`${API_PREFIX}/`);

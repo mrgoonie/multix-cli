@@ -112,6 +112,7 @@ describe("protocol negotiation", () => {
     expect(list.result.tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "multix_catalog",
       "multix_model_catalog",
+      "multix_route",
       "multix_skills",
     ]);
     const call = await modernRpc(fullEnv(), "tools/call", {

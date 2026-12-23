@@ -27,6 +27,9 @@
  *   POST   /api/v1/jobs                        run a CLI command (same input as multix_run)
  *   GET    /api/v1/jobs/{id}                   job status and outputs
  *   POST   /api/v1/jobs/{id}/cancel            stop a job
+ *   GET    /api/v1/routes                      portable models and provider guarantees for routing
+ *   POST   /api/v1/routes/plan                 compare the provider routes of one request (free)
+ *   POST   /api/v1/routes/run                  run it on an approved route (same as multix_route_run)
  *   GET    /api/v1/events                      job events the server publishes
  *   GET    /api/v1/events/subscriptions        the account's webhook subscriptions (no secrets)
  *   POST   /api/v1/events/subscriptions        subscribe a callback URL (secret shown once)
@@ -46,11 +49,13 @@
  *   GET|POST /api/v1/skill-shares              list or add a team skill shared with you
  *   DELETE /api/v1/skill-shares/{owner}/{name} stop listing it
  *   GET    /api/v1/workflows?uri=              a skill's workflow and whether you authorized it
+ *   POST   /api/v1/workflows/plan              what a run would do and cost; starts nothing
  *   GET|POST /api/v1/workflow-authorizations    list or authorize a workflow revision
  *   DELETE /api/v1/workflow-authorizations/{owner}/{name} withdraw an authorization
  *   GET|POST /api/v1/workflow-runs              list runs or start one
  *   GET    /api/v1/workflow-runs/{id}          read a run (advances it)
  *   POST   /api/v1/workflow-runs/{id}/cancel   stop a run
+ *   GET    /api/v1/workflow-runs/{id}/record   what the run did, for keeping
  *   GET    /api/v1/api-keys                    the account's API keys (no values)
  *   DELETE /api/v1/api-keys/{id}               revoke an API key
  *   GET    /api/v1/usage/summary               KPIs, time series and breakdowns
@@ -93,6 +98,7 @@ import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
 import { serverDiscovery } from "../jobs/server-discovery.js";
+import { serverPriceFeed } from "../jobs/server-price-feed.js";
 import { libraryServiceFor } from "../library/library-service.js";
 import { PresetStore } from "../presets/preset-store.js";
 import type { ProviderKeys } from "../provider-secret-names.js";
@@ -128,6 +134,7 @@ import { routeLibrary } from "./library-api-handlers.js";
 import { openApiDocument } from "./openapi-document.js";
 import { routeModelPresets } from "./preset-api-handlers.js";
 import { routeModelNotes, routeModelReviews } from "./review-api-handlers.js";
+import { routeRoutes } from "./route-api-handlers.js";
 import { routeSkillShares, routeSkills, skillManager } from "./skill-api-handlers.js";
 import {
   createBudget,
@@ -272,7 +279,11 @@ async function route(
     if (method !== "GET") methodNotAllowed("GET");
     // Reading usage takes its own scope; the rest of the catalogue does not.
     const usage = caller.scopes.includes("usage") ? caller.usage : undefined;
-    return getModelCatalog(keys, url, reviewsFor(app, deps, caller, keys), usage);
+    return getModelCatalog(keys, url, {
+      reviews: reviewsFor(app, deps, caller, keys),
+      feed: serverPriceFeed(app.env, app.fetch as typeof fetch),
+      usage,
+    });
   }
 
   if (resource === "model-discovery") {
@@ -314,6 +325,24 @@ async function route(
     }
   }
 
+  if (resource === "routes") {
+    const jobs = jobsContextFor(app.env, app, userId, keys, deps, {
+      source: "rest",
+      clientId: `api_key:${caller.keyId}`,
+      scopes: caller.scopes,
+    });
+    const routeDeps = {
+      keys,
+      limits: limitsFrom(toolEnvFor(serverSettings(app.env), keys)),
+      // Success rates and costs are usage data, so a key without that scope gets none.
+      ...(caller.scopes.includes("usage")
+        ? { usage: usageLedgerFor(app.env, deps, userId) }
+        : { noEvidence: "this API key lacks the usage scope" }),
+      reviews: reviewsFor(app, deps, caller, keys),
+    };
+    return routeRoutes(routeDeps, jobs, request, parts.slice(1));
+  }
+
   if (resource === "events") {
     return routeEvents(app, deps, caller, request, parts.slice(1));
   }
@@ -327,7 +356,12 @@ async function route(
   }
 
   if (resource === "workflows") {
-    return routeWorkflows(workflowManager(app, deps, userId, keys), request, parts.slice(1), url);
+    // A plan reads library files, which the key has to be allowed to.
+    const manager = workflowManager(app, deps, userId, keys, {
+      source: "unknown",
+      scopes: caller.scopes,
+    });
+    return routeWorkflows(manager, request, parts.slice(1), url);
   }
 
   if (resource === "workflow-authorizations") {
@@ -514,13 +548,15 @@ export async function handleApi(
         "www-authenticate": `Bearer realm="multix", error="insufficient_scope", scope="${needed}"`,
       });
     }
-    // Only the catalogs, jobs, workflow runs and file actions use the decrypted keys; the other routes
+    // Only the catalogs, jobs, routes, workflow plans and runs, and file actions use the decrypted keys; the other routes
     // must keep working (e.g. to revoke an API key) even if a stored key cannot be decrypted.
     const needsKeys =
       routeName === "catalog" ||
       routeName === "model-catalog" ||
       routeName === "jobs" ||
+      routeName === "routes" ||
       routeName === "workflow-runs" ||
+      (routeName === "workflows" && parts[3] === "plan") ||
       // Which commands can take a file now depends on the keys that are saved.
       (routeName === "library" && /^(?:actions|rerun|rerun-preview)$/.test(parts[3] ?? ""));
     const keys: ProviderKeys = needsKeys ? await app.accounts.providerKeys(caller.account.id) : {};

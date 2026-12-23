@@ -9,6 +9,7 @@
 
 import type { CliOption } from "./cli-catalog-types.js";
 import type { OptionValues } from "./run-option-caps.js";
+import { POSITIONAL_MODEL_COMMANDS } from "./run-price.js";
 
 export interface RunTarget {
   provider: string;
@@ -47,4 +48,14 @@ export function runTarget(
   if (flag && prefixed && flag !== prefixed) return undefined;
   const provider = flag || prefixed;
   return provider && model ? { provider, model } : undefined;
+}
+
+/** The target of a pass-through run that takes its model as the first positional. */
+export function positionalTarget(
+  command: string,
+  group: string,
+  positionals: readonly string[],
+): RunTarget | undefined {
+  const model = POSITIONAL_MODEL_COMMANDS.has(command) ? positionals[0] : undefined;
+  return model ? { provider: group, model } : undefined;
 }

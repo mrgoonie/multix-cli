@@ -15,6 +15,7 @@ import { RemoteCosts } from "./remote-costs.js";
 import { RemoteLineage } from "./remote-lineage.js";
 import { RemoteSharing } from "./remote-sharing.js";
 import { RemoteTrash } from "./remote-trash.js";
+import { RemoteWorkflows } from "./remote-workflows.js";
 
 export interface LibraryAsset {
   id: string;
@@ -216,6 +217,8 @@ export class RemoteLibrary {
   );
   /** Encrypted copies of the library and restoring them. */
   readonly backups = new RemoteBackups((path, options) => this.call(path, options));
+  /** Workflows of the account's skills, on the same server. */
+  readonly workflows = new RemoteWorkflows((path, options) => this.call(path, options));
 
   /** Descriptions and tags by an AI model. */
   readonly ai = new RemoteAi((path, options) => this.call(path, options));

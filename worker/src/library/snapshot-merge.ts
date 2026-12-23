@@ -34,7 +34,6 @@ export interface MergeOptions {
 }
 
 type Row = Record<string, SqlValue>;
-const ID_RE = /^[\w.:-]{1,200}$/;
 
 function sample<T>(list: T[], item: T): void {
   if (list.length < SAMPLES) list.push(item);
@@ -74,7 +73,7 @@ export class SnapshotMerge {
     }
   }
 
-  /** The parts have to come in the order of SNAPSHOT_TABLES. */
+  /** The parts have to come in the order of SNAPSHOT_TABLES, with values checkValues accepts. */
   add(part: SnapshotPart): void {
     const known = SNAPSHOT_TABLES[part.table]?.columns;
     if (!known || !Array.isArray(part.rows)) throw corrupt("it has a table nobody knows");
@@ -85,13 +84,6 @@ export class SnapshotMerge {
     });
     for (const values of part.rows) {
       const row = Object.fromEntries(at.map(([name, index]) => [name, values[index] ?? null]));
-      for (const [name, value] of Object.entries(row)) {
-        const plain = value === null || typeof value === "string" || typeof value === "number";
-        const id = name === "id" || name.endsWith("_id");
-        if (!plain || (id && value !== null && !ID_RE.test(String(value)))) {
-          throw corrupt(`${part.table}.${name} has a value that cannot be there`);
-        }
-      }
       this.count(part.table).in_backup++;
       this.count(part.table)[this.merge(part.table, row)]++;
     }
@@ -286,10 +278,16 @@ export class SnapshotMerge {
 
   private insert(table: string, row: Row): void {
     const names = Object.keys(row);
-    this.sql.exec(
-      `INSERT INTO ${table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
-      ...names.map((name) => row[name] ?? null),
-    );
+    try {
+      this.sql.exec(
+        `INSERT INTO ${table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+        ...names.map((name) => row[name] ?? null),
+      );
+    } catch (error) {
+      // A value that has to be there is not, or one that is there once comes twice.
+      if (!/constraint failed/i.test(String(error))) throw error;
+      throw corrupt(`a row of ${table} does not fit in the library`);
+    }
   }
 }
 

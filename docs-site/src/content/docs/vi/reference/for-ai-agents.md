@@ -406,6 +406,14 @@ chạy với `--preview`; khi gặp `storage_map_needed`, hãy hỏi file đang 
 `--map`. Khôi phục `partial` thoát với mã `1`: hãy báo còn thiếu gì. Xem
 [Sao lưu thư viện](/vi/guides/library-backups/).
 
+Khi nhiều bước trả phí phụ thuộc nhau, hãy dùng
+[workflow](/vi/guides/workflows/) trên server thay vì một chuỗi lệnh:
+`multix workflow plan <skill> --input name=value` cho xem từng bước và giá của cả
+lần chạy mà không khởi động gì. Hãy đưa kế hoạch cho người dùng và để họ cấp quyền
+cho đúng revision và digest; đừng cấp quyền thay họ. Sau `multix workflow run`, bước
+nằm trong `unresolved_steps` có thể đã tốn tiền: báo cho người dùng và kiểm tra job
+của nó trước khi chạy lại bất cứ thứ gì.
+
 `multix catalog usage` nhóm cùng ledger này theo offering, provider, model, task
 hoặc lệnh, còn `multix catalog compare` báo giá đúng một request trên nhiều
 offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
@@ -420,6 +428,7 @@ offering trước khi chạy; xem [Danh mục](/vi/commands/catalog/).
 | Nhu cầu | Bắt đầu từ |
 | --- | --- |
 | So sánh provider, model và giá cho đúng một request; usage, rating và ghi chú của bạn | [Danh mục](/vi/commands/catalog/) |
+| So sánh hoặc chọn provider của cùng model và tier theo chính sách của bạn (`routing` trong envelope) | [Định tuyến provider](/vi/guides/provider-routing/) |
 | Phân tích hoặc transcribe file | [Gemini](/vi/commands/gemini/) |
 | Speech từ mọi provider TTS: so sánh model theo ngôn ngữ, một kiểu request | [Speech](/vi/commands/speech/) |
 | Sinh/sửa ảnh, speech hoặc transcription | [OpenAI](/vi/commands/openai/) |
