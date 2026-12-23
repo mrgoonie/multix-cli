@@ -81,6 +81,7 @@ export function parseRunCost(value: unknown): RunCost | undefined {
   if (typeof raw.rate_checked === "string" && DATE_RE.test(raw.rate_checked)) {
     out.rate_checked = raw.rate_checked.slice(0, 10);
   }
+  if (typeof raw.at === "string" && Number.isFinite(Date.parse(raw.at))) out.at = raw.at;
   return out;
 }
 

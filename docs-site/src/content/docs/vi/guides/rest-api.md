@@ -53,9 +53,9 @@ trong `security`.
 | `skills` | `/skills` và `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, liệt kê và rút lại `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: cho một workflow của skill chi tiêu qua provider key của bạn. |
-| `usage` | Đọc `/usage`, `/budgets`, `/activities` và `/balances`, và xuất dữ liệu. |
+| `usage` | Đọc `/usage` (kèm số dư nhà cung cấp), `/budgets` và `/activities`, và xuất dữ liệu. |
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
-| `usage:manage` | Mọi thay đổi khác dưới `/usage`, `/budgets` và `/balances`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
+| `usage:manage` | Mọi thay đổi khác dưới `/usage` và `/budgets`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -102,7 +102,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `PUT` | `/storage` | Kiểm tra quyền truy cập bucket, rồi lưu cấu hình lưu trữ. |
 | `DELETE` | `/storage` | Xóa cấu hình lưu trữ. |
 | `GET` | `/catalog[?group=&task=&model=]` | Các lệnh CLI server chạy được; cùng payload và bộ lọc với `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). `view=quotes` và `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) đọc [giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba), chỉ để hiển thị; trả `503` khi người vận hành đã tắt. Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=`), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offering, giá theo từng cấu hình và so sánh; cùng payload với `multix_model_catalog`. `view` mặc định là `models`; `models` và `show` thêm giá của OpenRouter khi chưa rõ giá của chính offering (`openrouter_fallback`, `price_fallback`; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). Xem [Danh mục](/vi/commands/catalog/). `view=quotes` và `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) đọc [giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba), chỉ để hiển thị; trả `503` khi người vận hành đã tắt. Còn có `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` và `view=usage` (`&by=&provider=&since=`; cần scope `usage` để có dòng dữ liệu), xem [Truy cập từ xa](/vi/commands/catalog/#truy-cập-từ-xa). |
 | `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Các model media mà fal, Atlas Cloud và WaveSpeedAI đang niêm yết, và multix có chạy được không; cùng payload với `multix_model_discovery`. `view` là `models` (mặc định), `schema` (kèm `model`), `changes` hoặc `sources`. `503` `unavailable` khi chưa từng đọc được danh sách nào. Xem [Khám phá model provider đang niêm yết](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết). |
 | `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: kiểm tra input theo schema của model. Miễn phí, không khởi chạy job; `valid: false` liệt kê các lỗi. |
 | `POST` | `/model-reviews` | Lưu [review team hoặc public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering (một review cho mỗi offering và use case); cùng các trường với `multix_model_review`. |
@@ -119,16 +119,17 @@ Mọi path đều tương đối với `/api/v1`.
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
 | `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`), không bao giờ có chính key. |
 | `DELETE` | `/api-keys/{id}` | Thu hồi một API key. Một key có thể tự thu hồi chính nó. |
-| `GET` | `/usage/summary` | [Mức sử dụng](/vi/guides/usage-and-budgets/) của một khoảng thời gian: tổng, chuỗi theo thời gian và phân tích. Bộ lọc: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `source`, `status`, `q`. |
+| `GET` | `/usage/summary` | [Mức sử dụng](/vi/guides/usage-and-budgets/) của một khoảng thời gian: tổng, chuỗi theo thời gian và phân tích. Bộ lọc: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
 | `GET` | `/usage/events`, `/usage/events/{id}` | Các lượt chạy đã ghi, mới nhất trước, và một lượt chạy kèm thời gian từng bước và điều chỉnh. |
 | `POST` | `/usage/events/{id}/adjustments` | Ghi khoản hoàn tiền, chỉnh sửa hoặc số tiền trên hóa đơn của một lượt chạy. |
 | `GET` | `/usage/export` | Các lượt chạy theo bộ lọc dưới dạng CSV hoặc JSON (tối đa 10.000). |
+| `GET` | `/usage/runs` | Các lượt chạy ở dạng rút gọn mà `multix catalog usage --remote` đếm, mới nhất trước (`since`, `provider`, `limit` tối đa 1.000, `cursor`). |
 | `POST` | `/usage/import` | Nhập lịch sử CLI; đây là dữ liệu `multix history sync` gửi. |
 | `DELETE` | `/usage?confirm=delete-all-usage` | Xóa mọi bản ghi sử dụng. |
 | `GET` `POST` | `/budgets` | Các ngân sách kèm chi tiêu hiện tại và dự báo; tạo ngân sách. |
 | `PATCH` `DELETE` | `/budgets/{id}` | Thay đổi hoặc xóa một ngân sách. |
 | `GET` | `/activities`, `/activities/verify` | Nhật ký hoạt động của tài khoản, và bước kiểm tra chuỗi mã băm. |
-| `GET`, `POST` | `/balances`, `/balances/refresh` | Số dư nhà cung cấp đã lưu; đọc lại từ nhà cung cấp. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Số dư gần nhất của nhà cung cấp kèm đơn vị, thời điểm đọc và chi tiêu chưa rõ nguồn; đọc lại từ nhà cung cấp. Xem [Số dư nhà cung cấp](/vi/guides/usage-and-budgets/#số-dư-nhà-cung-cấp). |
 | `GET` | `/events` | Danh mục sự kiện: tên, mô tả và JSON Schema của `data` cho từng sự kiện. |
 | `GET` | `/events/subscriptions` | Các subscription webhook của tài khoản, cả đang hoạt động lẫn không. Không bao giờ liệt kê secret. |
 | `POST` | `/events/subscriptions` | Đăng ký một callback URL nhận sự kiện job; trả về secret ký một lần duy nhất. |

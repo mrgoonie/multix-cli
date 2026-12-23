@@ -7,13 +7,14 @@
  * adjustments, deletions, budget and balance changes).
  */
 
+import { USAGE_RUNS_SCHEMA } from "../../../src/catalog/usage-run.js";
 import type { AppContext, AppDeps } from "../app-context.js";
 import { usageLedgerFor } from "../app-context.js";
 import { SECURITY_HEADERS, json } from "../http-responses.js";
 import { PROJECT_RE } from "../jobs/job-runner.js";
 import type { AccountUsageStub } from "../usage/account-usage.js";
 import { MAX_ACTIVITY_PAGE } from "../usage/activity-log.js";
-import { fetchProviderBalances } from "../usage/provider-balances.js";
+import { readAccountBalances } from "../usage/balance-refresh.js";
 import {
   FilterError,
   MAX_EVENT_PAGE,
@@ -21,8 +22,10 @@ import {
   parseUsageFilter,
   toCsv,
 } from "../usage/usage-queries.js";
+import { MAX_RUN_PAGE } from "../usage/usage-runs.js";
 import type { Result } from "../usage/usage-service.js";
 import type { UsageFilter } from "../usage/usage-types.js";
+import { isDateMs } from "../usage/usage-values.js";
 import type { ApiCaller } from "./account-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 
@@ -81,7 +84,7 @@ function timeParam(url: URL, name: string): number | undefined {
   const raw = url.searchParams.get(name);
   if (raw === null || raw === "") return undefined;
   const n = /^\d{1,16}$/.test(raw) ? Number(raw) : Date.parse(raw);
-  if (!Number.isFinite(n)) badRequest(`${name} must be a date or epoch milliseconds`);
+  if (!isDateMs(n)) badRequest(`${name} must be a date or epoch milliseconds`);
   return n;
 }
 
@@ -99,6 +102,17 @@ export async function listUsageEvents(usage: AccountUsageStub, url: URL): Promis
   if (cursor !== null && cursor.length > 200) badRequest("cursor is not valid");
   const limit = intParam(url, "limit", 1, MAX_EVENT_PAGE);
   return json(200, unwrap(await usage.events(filter, cursor, limit)));
+}
+
+/** GET /usage/runs: what `multix catalog usage --remote` adds to the local ledger, newest first. */
+export async function listUsageRuns(usage: AccountUsageStub, url: URL): Promise<Response> {
+  const provider = url.searchParams.get("provider") || undefined;
+  if (provider && !/^[a-z0-9-]{1,64}$/.test(provider)) badRequest("provider is not valid");
+  const cursor = url.searchParams.get("cursor") || null;
+  if (cursor !== null && cursor.length > 200) badRequest("cursor is not valid");
+  const limit = intParam(url, "limit", 1, MAX_RUN_PAGE);
+  const page = await usage.usageRuns({ since: timeParam(url, "since"), provider }, cursor, limit);
+  return json(200, { schema: USAGE_RUNS_SCHEMA, ...unwrap(page) });
 }
 
 export async function getUsageEvent(usage: AccountUsageStub, id: string): Promise<Response> {
@@ -241,14 +255,14 @@ export async function listBalances(usage: AccountUsageStub): Promise<Response> {
   return json(200, { balances: await usage.balances() });
 }
 
-/** POST /balances/refresh: read live balances with the account's saved keys, then store them. */
+/** POST /usage/balances/refresh: read live balances with the account's saved keys, then store them. */
 export async function refreshBalances(
   app: AppContext,
   usage: AccountUsageStub,
   caller: ApiCaller,
 ): Promise<Response> {
-  const keys = await app.accounts.providerKeys(caller.account.id);
-  const balances = await fetchProviderBalances(keys, app.fetch, Date.now());
-  await usage.saveBalances(balances, actorOf(caller));
-  return json(200, { balances });
+  const now = Date.now();
+  const readings = await readAccountBalances(app.accounts, app.fetch, caller.account.id, now);
+  await usage.saveBalances(readings, actorOf(caller), now);
+  return listBalances(usage);
 }

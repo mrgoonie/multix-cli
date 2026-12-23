@@ -8,7 +8,7 @@
 
 import type { SqlPort } from "./sql-port.js";
 
-const MIGRATIONS: readonly string[][] = [
+export const MIGRATIONS: readonly string[][] = [
   [
     `CREATE TABLE usage_events (
       id TEXT PRIMARY KEY,
@@ -23,6 +23,7 @@ const MIGRATIONS: readonly string[][] = [
       op_role TEXT NOT NULL DEFAULT 'charge',
       command TEXT NOT NULL,
       task TEXT,
+      scene TEXT,
       provider TEXT NOT NULL,
       model_requested TEXT,
       model_resolved TEXT,
@@ -149,6 +150,31 @@ const MIGRATIONS: readonly string[][] = [
       expires_at INTEGER NOT NULL
     )`,
     "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+  ],
+  [
+    // One row per successful balance check. `balances` keeps only the state of the
+    // latest check; a balance is never spend, so neither is joined to usage_events.
+    `CREATE TABLE balance_snapshots (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      unit TEXT NOT NULL,
+      value REAL NOT NULL,
+      used REAL,
+      limit_value REAL,
+      observed_at INTEGER NOT NULL,
+      source TEXT,
+      key_saved_at INTEGER
+    )`,
+    "CREATE INDEX balance_snapshots_provider ON balance_snapshots (provider, observed_at)",
+    `INSERT INTO balance_snapshots (provider, kind, unit, value, used, limit_value, observed_at)
+      SELECT provider, kind, unit, remaining, used, limit_value, checked_at FROM balances
+      WHERE status = 'ok' AND kind IS NOT NULL AND unit IS NOT NULL AND remaining IS NOT NULL`,
+  ],
+  [
+    // The run as `multix catalog usage` counts it (src/catalog/usage-run.ts); null when
+    // nothing was sent or the run was recorded before this column existed.
+    "ALTER TABLE usage_events ADD COLUMN run_json TEXT",
   ],
 ];
 

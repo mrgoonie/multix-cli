@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CostReceipt } from "../budget/cost-receipt.js";
-import type { JobIdentity, UsageSummary } from "./run-state.js";
+import type { HttpPhases, JobIdentity, UsageSummary } from "./run-state.js";
 
 export interface HistoryEntry {
   v: 1;
@@ -41,7 +41,9 @@ export interface HistoryEntry {
     duration_s?: number;
   }>;
   usage?: UsageSummary;
-  http?: { requests: number; errors: number; ms: number };
+  http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
+  /** The one scene a `scene render` run worked on; absent when it covered several. */
+  scene?: string;
   provider_ids?: string[];
   /** Set on the runs of `multix generate --route`: runs of one request share the id. */
   routed?: { id: string; attempt: number };
@@ -200,15 +202,4 @@ export function findHistory(ref: string, entries = readHistory()): HistoryEntry 
   return [...entries].reverse().find((e) => e.id === ref || e.id.startsWith(ref));
 }
 
-/** Parse "30m", "12h", "7d" into a cutoff timestamp (ms). */
-export function parseSince(value: string, now = Date.now()): number {
-  const m = value.trim().match(/^(\d+(?:\.\d+)?)\s*([smhdw])$/i);
-  if (!m) {
-    const t = Date.parse(value);
-    if (Number.isNaN(t))
-      throw new Error(`Invalid --since: ${value}. Use 30m, 12h, 7d or an ISO date.`);
-    return t;
-  }
-  const unit = { s: 1e3, m: 6e4, h: 3.6e6, d: 8.64e7, w: 6.048e8 }[m[2]?.toLowerCase() as "s"];
-  return now - Number(m[1]) * unit;
-}
+export { parseSince } from "../core/parse-since.js";

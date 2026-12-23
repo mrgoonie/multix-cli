@@ -46,7 +46,7 @@ import {
   stripAnsi,
   suggestedCommands,
 } from "./result-envelope.js";
-import { jobIdentity, run, summarizeUsage } from "./run-state.js";
+import { httpPhases, jobIdentity, run, summarizeUsage } from "./run-state.js";
 
 /**
  * Top-level groups that are agent tooling or setup: never recorded in history,
@@ -395,6 +395,7 @@ export function finalizeRun(input: FinalizeInput): number {
         ms: run.calls.reduce((s, c) => s + c.ms, 0),
       }
     : undefined;
+  const phases = httpPhases();
   const duration = Date.now() - run.startedAt;
   const cost = run.delegated
     ? run.delegated.cost
@@ -480,7 +481,8 @@ export function finalizeRun(input: FinalizeInput): number {
           }
         : {}),
       ...(usage ? { usage } : {}),
-      ...(http ? { http } : {}),
+      ...(http ? { http: { ...http, ...(phases ? { phases } : {}) } } : {}),
+      ...(run.scenes.size === 1 ? { scene: [...run.scenes][0] } : {}),
       ...(run.ids.length ? { provider_ids: run.ids } : {}),
       ...routedRun(process.env.MULTIX_ROUTE_RUN),
       ...(cost ? { cost } : {}),

@@ -166,6 +166,7 @@ describe("container job runner", () => {
       command: "gemini generate",
       provider: "gemini",
       model: "gemini-2.5-flash-[redacted]",
+      modelResolved: null,
       ok: false,
       exitCode: 3,
       durationMs: 1234,
@@ -175,7 +176,8 @@ describe("container job runner", () => {
         cost_usd: 0.0012,
         metrics: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`m${i}`, i])),
       },
-      http: { requests: 2, errors: 1, ms: 88 },
+      http: { requests: 2, errors: 1, ms: 88, phases: { submit: [1, 40] } },
+      scene: "s01",
       providerIds: ["op-[redacted]", ...Array.from({ length: 9 }, (_, i) => `id-${i}`)],
       outputs: [
         {
@@ -275,6 +277,7 @@ describe("container job runner", () => {
       expect(await readRunSummary(good, clean)).toEqual({
         command: "x",
         provider: "y",
+        modelResolved: null,
         ok: true,
         exitCode: 0,
         durationMs: 1,

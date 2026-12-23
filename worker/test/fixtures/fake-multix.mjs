@@ -74,7 +74,13 @@ if (argv.includes("--history")) {
       credits: Number.NaN,
       metrics: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`m${i}`, i])),
     },
-    http: { requests: 2, errors: 1, ms: 87.6 },
+    http: {
+      requests: 2,
+      errors: 1,
+      ms: 87.6,
+      phases: { submit: [1.4, 40], poll: [9, 2], other: [0, 1] },
+    },
+    scene: "s01",
     provider_ids: [
       `op-${key}`,
       "x".repeat(200),

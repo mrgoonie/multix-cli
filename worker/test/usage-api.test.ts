@@ -137,6 +137,32 @@ describe("usage import", () => {
     expect(events.items[0]).toMatchObject({ source: "cli", project: "website" });
   });
 
+  it("rejects runs outside the date range, so the export keeps working", async () => {
+    const { a } = await setup();
+    const tooLong = entry({ duration_ms: 1e20 });
+    const future = entry({ ts: new Date(Date.now() + 2 * 86_400_000).toISOString() });
+    const farFuture = entry({ ts: "+200000-01-01T00:00:00.000Z" });
+    const good = entry();
+    const response = await post(a.browser, a.key, "/usage/import", {
+      entries: [tooLong, future, farFuture, good],
+    });
+    expect(await body(response)).toEqual({
+      accepted: 1,
+      duplicates: 0,
+      rejected: [
+        { id: tooLong.id, reason: "starts or ends in the future" },
+        { id: future.id, reason: "starts or ends in the future" },
+        { id: farFuture.id, reason: "invalid ts" },
+      ],
+    });
+    for (const format of ["csv", "json"]) {
+      const exported = await api(a.browser, a.key, `/usage/export?format=${format}`);
+      expect(exported.status).toBe(200);
+    }
+    const outOfRange = await api(a.browser, a.key, "/usage/summary?from=99999999999999990");
+    expect(outOfRange.status).toBe(400);
+  });
+
   it("takes a full sync batch above the default body limit and rejects malformed bodies", async () => {
     const { a } = await setup();
     const batch = Array.from({ length: 500 }, () => entry());
@@ -264,7 +290,7 @@ describe("usage reads", () => {
 
   it("answers 503 when the server keeps no usage ledger", async () => {
     const { a } = await setup({ MULTIX_USAGE: undefined });
-    for (const path of ["/usage/summary", "/budgets", "/activities", "/balances"]) {
+    for (const path of ["/usage/summary", "/budgets", "/activities", "/usage/balances"]) {
       const response = await api(a.browser, a.key, path);
       expect(response.status, path).toBe(503);
       expect(await body(response)).toMatchObject({ error: { code: "unavailable" } });
@@ -311,6 +337,31 @@ describe("budgets and activities", () => {
     expect(invalid.status).toBe(400);
     expect((await post(a.browser, a.key, "/budgets", { name: "" })).status).toBe(400);
 
+    // Turning an alert budget into a blocking one fails closed unless the call says otherwise.
+    const blocking = await post(
+      a.browser,
+      a.key,
+      `/budgets/${budget.id}`,
+      { mode: "block" },
+      "PATCH",
+    );
+    expect(await body(blocking)).toMatchObject({ mode: "block", unknownPrice: "block" });
+
+    for (const window of [
+      { windowStart: 1e17, windowEnd: 2e17 },
+      { windowStart: 0, windowEnd: 1e17 },
+      { windowStart: -1, windowEnd: 10 },
+    ]) {
+      const custom = await post(a.browser, a.key, "/budgets", {
+        name: "Custom",
+        scope: "account",
+        period: "custom",
+        limitUsd: 5,
+        ...window,
+      });
+      expect(custom.status, JSON.stringify(window)).toBe(400);
+    }
+
     const removed = await api(a.browser, a.key, `/budgets/${budget.id}`, { method: "DELETE" });
     expect(removed.status).toBe(204);
     expect(await removed.text()).toBe("");
@@ -320,7 +371,12 @@ describe("budgets and activities", () => {
     const kinds = (await usage.service("gh-1").activities({ kind: "budget." })).items.map(
       (i) => i.kind,
     );
-    expect(kinds.sort()).toEqual(["budget.created", "budget.deleted", "budget.updated"]);
+    expect(kinds.sort()).toEqual([
+      "budget.created",
+      "budget.deleted",
+      "budget.updated",
+      "budget.updated",
+    ]);
   });
 
   it("lists and verifies the activity log, with key changes logged by name only", async () => {
@@ -386,8 +442,8 @@ describe("balances", () => {
       },
       "PATCH",
     );
-    expect(await body(await api(a.browser, a.key, "/balances"))).toEqual({ balances: [] });
-    const refreshed = await api(a.browser, a.key, "/balances/refresh", { method: "POST" });
+    expect(await body(await api(a.browser, a.key, "/usage/balances"))).toEqual({ balances: [] });
+    const refreshed = await api(a.browser, a.key, "/usage/balances/refresh", { method: "POST" });
     expect(refreshed.status).toBe(200);
     const text = await refreshed.clone().text();
     const { balances } = await body(refreshed);
@@ -396,8 +452,18 @@ describe("balances", () => {
       ["gemini", "unsupported"],
       ["openrouter", "ok"],
     ]);
-    expect(balances[2]).toMatchObject({ kind: "cash", unit: "USD", remaining: 15, used: 5 });
-    const stored = await api(a.browser, a.key, "/balances");
+    expect(balances[2]).toMatchObject({
+      kind: "cash",
+      unit: "USD",
+      remaining: 15,
+      used: 5,
+      observedAt: balances[2].checkedAt,
+      source: "openrouter.ai/api/v1/credits",
+      reconciliation: null,
+    });
+    // A provider that never answered has no amount, not a zero.
+    expect(balances[0]).toMatchObject({ remaining: null, unit: null, observedAt: null });
+    const stored = await api(a.browser, a.key, "/usage/balances");
     expect((await body(stored)).balances).toEqual(balances);
 
     const activities = JSON.stringify(await usage.service("gh-1").activities({ limit: 100 }));
@@ -422,7 +488,7 @@ describe("API key scopes", () => {
     const budget = { name: "b", scope: "account", period: "day", limitUsd: 1 };
 
     const plain = await createApiKey(a.browser, "plain", DEFAULT_API_KEY_SCOPES);
-    for (const path of ["/usage/summary", "/budgets", "/activities", "/balances"]) {
+    for (const path of ["/usage/summary", "/budgets", "/activities", "/usage/balances"]) {
       expect(await status(plain, path), path).toBe(403);
     }
     expect(await status(plain, "/usage/import", "POST", { entries: [] })).toBe(403);
@@ -440,6 +506,58 @@ describe("API key scopes", () => {
     const manager = await createApiKey(a.browser, "manager", ["usage:manage"]);
     expect(await status(manager, "/budgets", "POST", budget)).toBe(201);
     expect(await status(manager, "/budgets")).toBe(403);
+  });
+});
+
+describe("runs and the catalogue's usage view", () => {
+  it("serve the account's own runs, only to a key that may read usage", async () => {
+    const { a, account } = await setup();
+    const run = entry({ model_resolved: "gemini-3-pro-image", provider_ids: ["resp-1"] });
+    await post(a.browser, a.key, "/usage/import", { entries: [run] });
+
+    const page = await body(await api(a.browser, a.key, "/usage/runs"));
+    expect(page).toMatchObject({ schema: "multix.usage-runs/v1", next: null });
+    expect(page.runs).toEqual([
+      expect.objectContaining({ id: run.id, model: "gemini-3-pro-image", cost_usd: 0.04 }),
+    ]);
+    const catalog = "/model-catalog?view=usage&by=offering&since=7d";
+    expect(await body(await api(a.browser, a.key, catalog))).toMatchObject({
+      schema: "multix.catalog/v1",
+      by: "offering",
+      usage: [{ key: "gemini:gemini-3-pro-image", requests: 1, cost: { known_usd: 0.04 } }],
+      ledger: { available: true, runs: 1, truncated: false },
+    });
+    expect((await api(a.browser, a.key, "/model-catalog?view=usage&since=soon")).status).toBe(400);
+    expect((await api(a.browser, a.key, "/usage/runs?cursor=x")).status).toBe(400);
+    expect((await post(a.browser, a.key, "/usage/runs", {})).status).toBe(405);
+
+    const plain = await createApiKey(a.browser, "plain", DEFAULT_API_KEY_SCOPES);
+    expect((await api(a.browser, plain, "/usage/runs")).status).toBe(403);
+    expect(await body(await api(a.browser, plain, catalog))).toMatchObject({
+      usage: [],
+      ledger: { available: false },
+    });
+
+    const b = await account(HUBOT);
+    expect((await body(await api(b.browser, b.key, "/usage/runs"))).runs).toEqual([]);
+    expect((await body(await api(b.browser, b.key, catalog))).usage).toEqual([]);
+  });
+
+  it("keep no URL, key or prompt an import carries", async () => {
+    const { a } = await setup();
+    const dirty = {
+      ...entry({
+        model_resolved: "https://cdn.example.com/x?sig=SIGNED",
+        provider_ids: ["https://cdn.example.com/y?sig=SIGNED"],
+      }),
+      argv: ["PROMPT"],
+      prompt: "PROMPT",
+      error: { code: "X", message: "PROMPT" },
+    };
+    await post(a.browser, a.key, "/usage/import", { entries: [dirty] });
+    const text = await (await api(a.browser, a.key, "/usage/runs")).text();
+    expect(JSON.parse(text).runs).toHaveLength(1);
+    expect(text).not.toMatch(/SIGNED|PROMPT|https/);
   });
 });
 

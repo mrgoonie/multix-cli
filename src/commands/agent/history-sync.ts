@@ -11,9 +11,11 @@
 
 import path from "node:path";
 import { type HistoryEntry, parseSince, readHistory } from "../../agent/history-store.js";
+import type { HttpPhases } from "../../agent/run-state.js";
 import { type CompactReceipt, compactReceipt } from "../../budget/cost-receipt.js";
 import { ConfigError, HttpError, ProviderError, ValidationError } from "../../core/errors.js";
 import { fetchJson } from "../../core/fetch-json.js";
+import { SCENE_ID } from "../scene/script-parser.js";
 
 export const DEFAULT_REMOTE_URL = "https://multix.zuey.me";
 export const SYNC_BATCH_SIZE = 500;
@@ -29,6 +31,8 @@ export interface CliImportEntry {
   command: string;
   provider: string;
   model?: string;
+  /** The model the provider reported running; null when it reported none. */
+  model_resolved?: string | null;
   ok: boolean;
   exit_code: number;
   error_code?: string;
@@ -45,8 +49,12 @@ export interface CliImportEntry {
     credits?: number;
     metrics?: Record<string, number>;
   };
-  http?: { requests: number; errors: number; ms: number };
+  http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
+  /** Id of the one scene a `scene render` run worked on. */
+  scene?: string;
   provider_ids?: string[];
+  /** Provider job of the run, and how many sends it took. */
+  job?: { id: string; attempt: number };
   /** Operation id, cost and price of the run, so the server counts each operation once. */
   cost?: CompactReceipt;
 }
@@ -93,6 +101,18 @@ function numberRecord(v: unknown): Record<string, number> | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** The timed phases with two finite offsets each. */
+function phasesOf(v: unknown): HttpPhases | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const out: HttpPhases = {};
+  for (const name of ["submit", "poll", "download"] as const) {
+    const phase = (v as Record<string, unknown>)[name];
+    if (Array.isArray(phase) && isNum(phase[0]) && isNum(phase[1]))
+      out[name] = [phase[0], phase[1]];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /** Lowercase file extension without the dot, when it is a plain short one. */
 export function outputExt(file: unknown): string | undefined {
   if (typeof file !== "string") return undefined;
@@ -121,6 +141,7 @@ export function toImportEntry(e: HistoryEntry): CliImportEntry | undefined {
     command: e.command,
     provider: e.provider,
     ...(isStr(model) ? { model } : {}),
+    model_resolved: isStr(e.model_resolved) ? e.model_resolved : null,
     ok: e.ok,
     exit_code: e.exit_code,
     ...(isStr(e.error?.code) ? { error_code: e.error.code } : {}),
@@ -156,12 +177,22 @@ export function toImportEntry(e: HistoryEntry): CliImportEntry | undefined {
 
   const h = e.http;
   if (h && isNum(h.requests) && isNum(h.errors) && isNum(h.ms)) {
-    out.http = { requests: h.requests, errors: h.errors, ms: h.ms };
+    const phases = phasesOf(h.phases);
+    out.http = {
+      requests: h.requests,
+      errors: h.errors,
+      ms: h.ms,
+      ...(phases ? { phases } : {}),
+    };
   }
+  if (isStr(e.scene) && SCENE_ID.test(e.scene)) out.scene = e.scene;
 
   if (Array.isArray(e.provider_ids)) {
     const ids = e.provider_ids.filter(isStr);
     if (ids.length > 0) out.provider_ids = ids;
+  }
+  if (isStr(e.job?.id) && isNum(e.job?.attempt)) {
+    out.job = { id: e.job.id, attempt: e.job.attempt };
   }
   const cost = compactReceipt(e.cost);
   if (cost) out.cost = cost;

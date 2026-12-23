@@ -60,6 +60,7 @@
  *   GET    /api/v1/usage/events                usage events, newest first (cursor paging)
  *   GET    /api/v1/usage/events/{id}           one event with its adjustments
  *   POST   /api/v1/usage/events/{id}/adjustments  record a refund, correction or billed amount
+ *   GET    /api/v1/usage/runs                  runs as `multix catalog usage` counts them
  *   GET    /api/v1/usage/export                CSV or JSON export
  *   POST   /api/v1/usage/import                import `multix history sync` entries
  *   DELETE /api/v1/usage?confirm=delete-all-usage  delete every usage record
@@ -69,8 +70,8 @@
  *   DELETE /api/v1/budgets/{id}                delete a budget
  *   GET    /api/v1/activities                  account activity log
  *   GET    /api/v1/activities/verify           check the activity log's hash chain
- *   GET    /api/v1/balances                    last stored provider balances
- *   POST   /api/v1/balances/refresh            read live balances with the saved keys
+ *   GET    /api/v1/usage/balances              last known provider balances
+ *   POST   /api/v1/usage/balances/refresh      read live balances with the saved keys
  *
  * Every authenticated request checks the key, the per-account rate limit
  * shared with /mcp, the sign-in allowlist and then the key's scopes
@@ -141,6 +142,7 @@ import {
   listBalances,
   listBudgets,
   listUsageEvents,
+  listUsageRuns,
   postAdjustment,
   refreshBalances,
   updateBudget,
@@ -269,11 +271,14 @@ async function route(
 
   if (resource === "model-catalog" && !id) {
     if (method !== "GET") methodNotAllowed("GET");
+    // Reading usage takes its own scope; the rest of the catalogue does not.
+    const usage = caller.scopes.includes("usage") ? caller.usage : undefined;
     return getModelCatalog(
       keys,
       url,
       reviewsFor(app, deps, caller, keys),
       serverPriceFeed(app.env, app.fetch as typeof fetch),
+      usage,
     );
   }
 
@@ -388,6 +393,18 @@ async function routeUsage(
       if (method !== "GET") methodNotAllowed("GET");
       return first === "summary" ? getUsageSummary(usage, url) : exportUsage(usage, caller, url);
     }
+    if (first === "runs" && !second) {
+      if (method !== "GET") methodNotAllowed("GET");
+      return listUsageRuns(usage, url);
+    }
+    if (first === "balances" && (!second || (second === "refresh" && !third))) {
+      if (second) {
+        if (method !== "POST") methodNotAllowed("POST");
+        return refreshBalances(app, usage, caller);
+      }
+      if (method !== "GET") methodNotAllowed("GET");
+      return listBalances(usage);
+    }
     if (first === "import" && !second) {
       if (method !== "POST") methodNotAllowed("POST");
       return importUsage(usage, caller, request);
@@ -422,17 +439,6 @@ async function routeUsage(
   if (resource === "activities" && !second && (!first || first === "verify")) {
     if (method !== "GET") methodNotAllowed("GET");
     return first ? verifyActivities(usage) : listActivities(usage, url);
-  }
-
-  if (resource === "balances" && !second) {
-    if (!first) {
-      if (method !== "GET") methodNotAllowed("GET");
-      return listBalances(usage);
-    }
-    if (first === "refresh") {
-      if (method !== "POST") methodNotAllowed("POST");
-      return refreshBalances(app, usage, caller);
-    }
   }
 
   throw new ApiError(404, "not_found", "Not found");

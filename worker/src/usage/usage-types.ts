@@ -7,6 +7,7 @@
  * have charged at all.
  */
 
+import type { HttpPhases } from "../../../src/agent/run-state.js";
 import type { RunCost, RunPrice } from "./run-cost.js";
 
 export const USAGE_SCHEMA_VERSION = 1;
@@ -77,6 +78,8 @@ export interface UsageEvent {
   command: string;
   /** Task the command serves (capabilities catalogue), e.g. `speech`; null for utilities. */
   task: string | null;
+  /** The one scene a `scene render` run worked on; null for every other run. */
+  scene: string | null;
   provider: string;
   modelRequested: string | null;
   modelResolved: string | null;
@@ -169,13 +172,18 @@ export interface SettleInput {
     command: string;
     provider: string;
     model?: string;
+    /** The model the provider reported running, null when none; absent from an older container. */
+    modelResolved?: string | null;
     ok: boolean;
     exitCode: number;
     durationMs: number;
     errorCode?: string;
     usage?: RunUsage;
-    http?: { requests: number; errors: number; ms: number };
+    http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
+    scene?: string;
     providerIds?: string[];
+    /** Provider job of the run and its sends. */
+    job?: { id: string; attempt: number };
     /** The CLI's cost receipt; absent from a container older than receipts. */
     cost?: RunCost;
     outputs?: Array<{
@@ -199,6 +207,8 @@ export interface CliImportEntry {
   command: string;
   provider: string;
   model?: string;
+  /** The model the provider reported running, null when none; absent from an older CLI. */
+  model_resolved?: string | null;
   ok: boolean;
   exit_code: number;
   error_code?: string;
@@ -210,8 +220,11 @@ export interface CliImportEntry {
     duration_s?: number;
   }>;
   usage?: RunUsage;
-  http?: { requests: number; errors: number; ms: number };
+  http?: { requests: number; errors: number; ms: number; phases?: HttpPhases };
+  scene?: string;
   provider_ids?: string[];
+  /** Provider job of the run and its sends. */
+  job?: { id: string; attempt: number };
   cost?: RunCost;
 }
 
@@ -315,6 +328,37 @@ export interface ProviderBalance {
   used: number | null;
   limit: number | null;
   detail: string | null;
+  /** When the amounts were read; older than checkedAt when the latest check failed. */
+  observedAt: number | null;
+  /** The endpoint the amounts came from, without a scheme or parameters. */
+  source: string | null;
+}
+
+/** One provider's answer to a balance check. A failed check carries no amounts. */
+export interface BalanceReading extends ProviderBalance {
+  /** When the key that read it was saved: amounts read with different keys are never compared. */
+  keySavedAt: number | null;
+}
+
+/** Balance movement next to the spend recorded in the same time, over the last 30 days. */
+export interface BalanceReconciliation {
+  from: number;
+  to: number;
+  unit: string;
+  /** How much the balance went down between the compared snapshots. */
+  spent: number;
+  /** Spend recorded by the ledger in the same time; null when it does not record this unit. */
+  recorded: number | null;
+  /** spent - recorded: use of the key outside this ledger, or runs with an unknown cost. */
+  unattributed: number | null;
+  /** Runs in the same time that may have cost something and recorded no amount in this unit. */
+  unknownRuns: number;
+  /** Times left out because the balance went up (a top-up or a quota reset). */
+  topUps: number;
+}
+
+export interface BalanceView extends ProviderBalance {
+  reconciliation: BalanceReconciliation | null;
 }
 
 /** Filters shared by summaries, event lists and exports. */
@@ -329,6 +373,7 @@ export interface UsageFilter {
   status?: UsageStatus;
   command?: string;
   task?: string;
+  scene?: string;
   /** Substring of command, model, provider or error code, or an exact run, trace, job, operation or history id. */
   q?: string;
 }
@@ -405,7 +450,15 @@ export interface UsageSummary {
   kpis: UsageKpis;
   series: UsageBucket[];
   breakdown: Record<
-    "provider" | "model" | "task" | "command" | "source" | "client" | "project" | "status",
+    | "provider"
+    | "model"
+    | "task"
+    | "scene"
+    | "command"
+    | "source"
+    | "client"
+    | "project"
+    | "status",
     UsageBreakdownRow[]
   >;
 }

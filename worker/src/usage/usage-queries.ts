@@ -24,6 +24,7 @@ import {
   type UsageStatus,
   type UsageSummary,
 } from "./usage-types.js";
+import { isDateMs } from "./usage-values.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -49,13 +50,13 @@ function parseTime(value: string | null, name: string, tzMinutes: number): numbe
     if (Number.isFinite(midnight)) return midnight - tzMinutes * 60_000;
   }
   const n = /^\d+$/.test(value) ? Number(value) : Date.parse(value);
-  if (!Number.isFinite(n)) throw new FilterError(`${name} must be a date or epoch milliseconds`);
+  if (!isDateMs(n)) throw new FilterError(`${name} must be a date or epoch milliseconds`);
   return n;
 }
 
 /**
  * Filters from query parameters (`from`, `to`, `provider`, `model`, `source`,
- * `project`, `client`, `status`, `command`, `task`, `q`). Default: the last 30 days.
+ * `project`, `client`, `status`, `command`, `task`, `scene`, `q`). Default: the last 30 days.
  * A date-only `to` (YYYY-MM-DD) includes that whole day. Date-only values are
  * days at `tzMinutes` east of UTC.
  */
@@ -68,7 +69,15 @@ export function parseUsageFilter(params: URLSearchParams, now: number, tzMinutes
   if (to - from > MAX_RANGE_DAYS * DAY)
     throw new FilterError(`range is at most ${MAX_RANGE_DAYS} days`);
   const filter: UsageFilter = { from, to };
-  for (const key of ["provider", "model", "project", "client", "command", "task"] as const) {
+  for (const key of [
+    "provider",
+    "model",
+    "project",
+    "client",
+    "command",
+    "task",
+    "scene",
+  ] as const) {
     const value = params.get(key);
     if (!value) continue;
     if (!FILTER_VALUE_RE.test(value)) throw new FilterError(`${key} has unsupported characters`);
@@ -107,6 +116,7 @@ export function filterParams(filter: UsageFilter): URLSearchParams {
     "status",
     "command",
     "task",
+    "scene",
     "q",
   ] as const) {
     const value = filter[key];
@@ -126,6 +136,7 @@ function where(filter: UsageFilter): { sql: string; params: SqlValue[] } {
     ["status", "e.status"],
     ["command", "e.command"],
     ["task", "e.task"],
+    ["scene", "e.scene"],
   ];
   for (const [key, column] of eq) {
     const value = filter[key];
@@ -269,6 +280,17 @@ export class UsageQueries {
       .map((r) => ({ provider: String(r.provider), credits: round(num(r.credits)) }));
   }
 
+  /** Whether any run was recorded or started since a time. */
+  activeSince(since: number): boolean {
+    return (
+      this.sql.exec(
+        "SELECT 1 FROM usage_events WHERE started_at >= ? OR recorded_at >= ? LIMIT 1",
+        since,
+        since,
+      ).length > 0
+    );
+  }
+
   /** Whether finished jobs reach the ledger. */
   ingestion(now: number): IngestionStatus {
     const row =
@@ -360,6 +382,7 @@ export class UsageQueries {
       source: "source",
       command: "command",
       task: "coalesce(task, '(none)')",
+      scene: "coalesce(scene, '(none)')",
       client: "coalesce(client_id, '(none)')",
       project: "coalesce(project, '(none)')",
       status: "status",
@@ -398,6 +421,7 @@ export class UsageQueries {
       "provider",
       "model",
       "task",
+      "scene",
       "command",
       "source",
       "client",
@@ -478,6 +502,7 @@ export const CSV_COLUMNS = [
   "project",
   "operation_id",
   "task",
+  "scene",
   "command",
   "provider",
   "model",
@@ -519,6 +544,7 @@ export function toCsv(events: UsageEvent[]): string {
         e.project,
         e.operationId,
         e.task,
+        e.scene,
         e.command,
         e.provider,
         e.modelResolved ?? e.modelRequested,

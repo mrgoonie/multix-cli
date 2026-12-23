@@ -12,8 +12,8 @@
  *
  * Server-only views (SERVER_VIEWS): `reviews` (team and public reviews and
  * notes of this server), `recommend` (the CLI's ranking with the shared
- * rating as a factor) and `usage` (no rows: the usage ledger does not count
- * by offering yet). Private and project reviews and the local run ledger stay on the
+ * rating as a factor) and `usage` (the account's own runs on this server,
+ * counted like `multix catalog usage`). Private and project reviews and the local run ledger stay on the
  * caller's machine and are not served.
  */
 
@@ -40,8 +40,9 @@ import {
   type SharedViewQuery,
   recommendView,
   reviewsView,
-  usageView,
 } from "../reviews/shared-review-service.js";
+import type { AccountUsageStub } from "../usage/account-usage.js";
+import { type UsageViewQuery, usageView } from "../usage/catalog-usage-view.js";
 import { hasGroupKeys } from "./catalog-view.js";
 import { GROUP_KEYS } from "./cli-command-policy.js";
 import { openRouterPrices } from "./openrouter-prices.js";
@@ -55,7 +56,7 @@ export type ModelCatalogView = (typeof MODEL_CATALOG_VIEWS)[number];
 export type ModelCatalogQuery = Omit<CatalogQuery, "view"> &
   SharedViewQuery &
   Omit<FeedQuery, "view"> &
-  RecommendQuery & { view: ModelCatalogView; by?: string };
+  RecommendQuery & { view: ModelCatalogView } & UsageViewQuery;
 
 export function modelCatalogPayload(
   keys: ProviderKeys,
@@ -71,6 +72,7 @@ export async function modelCatalogPayloadAsync(
   fetchFn?: typeof fetch,
   reviews?: ReviewsContext,
   feed?: PriceFeedDeps,
+  usage?: AccountUsageStub,
 ): Promise<Record<string, unknown>> {
   const ready = (provider: string) => hasGroupKeys(provider, keys);
   switch (query.view) {
@@ -79,7 +81,7 @@ export async function modelCatalogPayloadAsync(
     case "recommend":
       return recommendView(reviews, ready, query);
     case "usage":
-      return usageView(query.by);
+      return usageView(usage, query);
   }
   if (isFeedView(query.view)) {
     if (!feed)

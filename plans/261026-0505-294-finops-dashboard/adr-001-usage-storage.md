@@ -60,12 +60,28 @@ storage, same pattern as `AccountEvents` and `AccountJobQuota`.
 - **What a blocking budget guarantees.** Concurrent jobs cannot reserve more
   than the limit. Actual spend stays under it only when every quote is proven;
   the dashboard and docs say so instead of promising a hard cap.
-- **Rejected: hosted D1 rollups and `usage` rows by catalog offering.** Reads
-  over the indexed events are fast enough, and jobs do not record the offering
-  id yet.
+- **Rejected: hosted D1 rollups.** Reads over the indexed events are fast
+  enough.
+- **Catalogue usage counts stored runs with the CLI's code.** Each event keeps
+  the run in the reduced form `src/catalog/usage-run.ts` defines, and both
+  `multix catalog usage` and the server's usage view feed it to
+  `aggregateUsage`. Rebuilding rows in SQL would have been a second set of
+  counting rules. Amounts entered by hand stay out of it, because the CLI
+  cannot know them.
 - **Generation does not depend on the ledger unless a budget needs it.** The
   account's job-slot object, which every job already uses, keeps one flag:
   whether a blocking budget exists. The ledger raises it before such a budget
   is created and lowers it only after the last one is gone. When the ledger
   cannot answer, a job is refused if the flag is set or unreadable, and runs
   otherwise.
+- **Provider balances.** `balance_snapshots` holds every successful reading and
+  `balances` the state of the latest check, so a failure never replaces an
+  amount. Neither is joined to `usage_events`: a balance is not spend. The
+  comparison with recorded spend is computed on read. The housekeeping alarm
+  reads balances with the account's saved keys, hourly while the account has
+  runs and daily otherwise, and only for an account that may still sign in.
+- **Imported runs are the caller's word.** A `usage:import` key may only add. A
+  figure from an uploaded status read can raise the cost of an operation this
+  server submitted, but it never lowers it, frees its hold or moves the cost to
+  an uploaded run. The provider's answer to a job of this server, or an amount
+  the owner enters, settles it.

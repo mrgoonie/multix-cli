@@ -9,6 +9,7 @@ import { MAX_ACTIVITY_PAGE } from "../usage/activity-log.js";
 import { MAX_BUDGETS } from "../usage/budget-engine.js";
 import { MAX_IMPORT_ENTRIES } from "../usage/usage-import.js";
 import { MAX_EVENT_PAGE, MAX_EXPORT_ROWS } from "../usage/usage-queries.js";
+import { MAX_RUN_PAGE } from "../usage/usage-runs.js";
 import { USAGE_SOURCES, USAGE_STATUSES } from "../usage/usage-types.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
 import { DELETE_CONFIRMATION, MAX_IMPORT_BODY_BYTES } from "./usage-api-handlers.js";
@@ -39,7 +40,7 @@ const USAGE_FILTERS: Json[] = [
     description:
       "End (exclusive): ISO date or time, or epoch ms; a date-only value includes that day. Default: now",
   },
-  ...["provider", "model", "project", "client", "command", "task"].map((name) => ({
+  ...["provider", "model", "project", "client", "command", "task", "scene"].map((name) => ({
     name,
     in: "query",
     required: false,
@@ -97,7 +98,7 @@ export const USAGE_PATHS: Record<string, Json> = {
     get: {
       summary: "Usage summary",
       description:
-        "KPIs, a time series (hour, day or week buckets picked from the range) and breakdowns by provider, model, task, command, source, client, project and status, plus `ingestion`: whether finished jobs reach the ledger. An operation is counted once however many runs submitted, polled or downloaded it. A cost nobody measured counts in `unknownCostRuns`, never as $0. Default range: the last 30 days.",
+        "KPIs, a time series (hour, day or week buckets picked from the range) and breakdowns by provider, model, task, scene, command, source, client, project and status, plus `ingestion`: whether finished jobs reach the ledger. An operation is counted once however many runs submitted, polled or downloaded it. A cost nobody measured counts in `unknownCostRuns`, never as $0. Default range: the last 30 days.",
       operationId: "getUsageSummary",
       parameters: [...USAGE_FILTERS, TZ_PARAM],
       responses: { ...ok("Summary", ref("UsageSummary")), ...ERRORS, ...USAGE_ERRORS },
@@ -377,19 +378,46 @@ export const USAGE_PATHS: Record<string, Json> = {
       },
     },
   },
-  "/balances": {
+  "/usage/runs": {
     get: {
-      summary: "Stored provider balances",
-      description: "The balances saved by the last refresh.",
+      summary: "Runs for the catalogue's usage count",
+      description:
+        "The account's runs that sent something, newest first, in the reduced form `multix catalog usage --remote` adds to the local run ledger. No prompts, arguments, paths or URLs.",
+      operationId: "listUsageRuns",
+      parameters: [
+        {
+          name: "since",
+          in: "query",
+          required: false,
+          description: "Only runs started at or after this date or epoch milliseconds",
+          schema: { type: "string" },
+        },
+        { name: "provider", in: "query", required: false, schema: { type: "string" } },
+        { name: "cursor", in: "query", required: false, schema: { type: "string" } },
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, maximum: MAX_RUN_PAGE, default: MAX_RUN_PAGE },
+        },
+      ],
+      responses: { ...ok("Runs", ref("UsageRunPage")), ...ERRORS, ...USAGE_ERRORS },
+    },
+  },
+  "/usage/balances": {
+    get: {
+      summary: "Provider balances",
+      description:
+        "The last known balance per provider, with the time it was read. The server reads them again hourly while the account has runs, daily otherwise, and on refresh. A failed check changes `status` and `checkedAt` and keeps the last amounts with their `observedAt`.",
       operationId: "listBalances",
       responses: { ...ok("Balances", ref("BalanceList")), ...ERRORS, ...USAGE_ERRORS },
     },
   },
-  "/balances/refresh": {
+  "/usage/balances/refresh": {
     post: {
       summary: "Refresh provider balances",
       description:
-        "Reads live balances with your saved keys (OpenRouter credits, ElevenLabs character quota) and stores them. Other providers you have a key for are listed as `unsupported`; a refused key is `forbidden`.",
+        "Reads live balances with your saved keys and stores them: ElevenLabs, fal, Fish Audio, HeyGen, OpenRouter, Runway, Sume, TopView, VieNeu and WaveSpeed. Other providers you have a key for are listed as `unsupported`; a refused key is `forbidden`.",
       operationId: "refreshBalances",
       responses: { ...ok("Balances", ref("BalanceList")), ...ERRORS, ...USAGE_ERRORS },
     },
@@ -416,6 +444,10 @@ export const USAGE_SCHEMAS: Json = {
       attempt: { type: "integer" },
       command: { type: "string" },
       task: { type: ["string", "null"], enum: [...TASKS, null] },
+      scene: {
+        ...nullable("string"),
+        description: "The scene a `scene render` run worked on, when it was only one",
+      },
       provider: { type: "string" },
       modelRequested: nullable("string"),
       modelResolved: nullable("string"),
@@ -459,6 +491,19 @@ export const USAGE_SCHEMAS: Json = {
         enum: ["provider_reported", "estimated", "billed", "unknown"],
       },
       chargeState: { type: "string", enum: ["charged", "uncertain", "no_charge", "pending"] },
+      spans: {
+        type: "array",
+        description:
+          "Timeline: queue, inputs, cli, upload; inside cli, the provider phases submit, poll and download when the run timed them",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            start: { type: "integer", description: "Epoch ms" },
+            end: { type: "integer", description: "Epoch ms" },
+          },
+        },
+      },
     },
   },
   UsageEventDetail: {
@@ -520,7 +565,7 @@ export const USAGE_SCHEMAS: Json = {
       breakdown: {
         type: "object",
         description:
-          "Top rows by provider, model, task, command, source, client, project and status",
+          "Top rows by provider, model, task, scene, command, source, client, project and status",
       },
     },
   },
@@ -547,7 +592,12 @@ export const USAGE_SCHEMAS: Json = {
             error_code: { type: "string" },
             outputs: { type: "array", items: { type: "object" } },
             usage: { type: "object" },
-            http: { type: "object" },
+            http: {
+              type: "object",
+              description:
+                "requests, errors, ms and optional phases (submit, poll, download: [start, end] ms from the run's start)",
+            },
+            scene: { type: "string", description: "Id of the one scene a scene render worked on" },
             provider_ids: { type: "array", items: { type: "string" } },
             cost: {
               type: "object",
@@ -650,6 +700,42 @@ export const USAGE_SCHEMAS: Json = {
       hash: { type: "string" },
     },
   },
+  UsageRunPage: {
+    type: "object",
+    properties: {
+      schema: { type: "string", enum: ["multix.usage-runs/v1"] },
+      runs: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "CLI history id, or the job id" },
+            ts: { type: "string" },
+            duration_ms: { type: "number" },
+            command: { type: "string" },
+            provider: { type: "string" },
+            model: { type: "string", description: "Absent when the provider reported none" },
+            ok: { type: "boolean" },
+            error_code: { type: "string" },
+            outputs: { type: "integer" },
+            http_requests: { type: "integer" },
+            provider_ids: { type: "array", items: { type: "string" } },
+            job: {
+              type: "object",
+              properties: { id: { type: "string" }, attempt: { type: "integer" } },
+            },
+            cost_usd: { type: "number" },
+            credits: { type: "number" },
+            cost: {
+              type: "object",
+              description: "Cost receipt: operation id, role, status and amounts",
+            },
+          },
+        },
+      },
+      next: nullable("string"),
+    },
+  },
   BalanceList: {
     type: "object",
     properties: {
@@ -673,6 +759,36 @@ export const USAGE_SCHEMAS: Json = {
             used: nullable("number"),
             limit: nullable("number"),
             detail: nullable("string"),
+            observedAt: {
+              ...nullable("integer"),
+              description: "When the amounts were read; null when no check has succeeded yet",
+            },
+            source: {
+              ...nullable("string"),
+              description: "The provider endpoint the amounts came from",
+            },
+            reconciliation: {
+              type: ["object", "null"],
+              description:
+                "How far the balance went down in the last 30 days, next to the spend this ledger recorded in the same time. Null until two readings with the same key exist.",
+              properties: {
+                from: { type: "integer" },
+                to: { type: "integer" },
+                unit: { type: "string" },
+                spent: { type: "number", description: "How much the balance went down" },
+                recorded: nullable("number"),
+                unattributed: {
+                  ...nullable("number"),
+                  description:
+                    "`spent` minus `recorded`; null when the ledger does not record this unit. No usage event is changed.",
+                },
+                unknownRuns: { type: "integer" },
+                topUps: {
+                  type: "integer",
+                  description: "Times left out because the balance went up",
+                },
+              },
+            },
           },
         },
       },

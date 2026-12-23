@@ -25,6 +25,7 @@ export interface EventRow extends SqlRow {
   op_role: string;
   command: string;
   task: string | null;
+  scene: string | null;
   provider: string;
   model_requested: string | null;
   model_resolved: string | null;
@@ -69,6 +70,7 @@ export interface EventRow extends SqlRow {
   recorded_at: number | null;
   created_at: number;
   updated_at: number;
+  run_json: string | null;
 }
 
 /** Columns in insert order; the ledger writes every column on insert. */
@@ -85,6 +87,7 @@ export const EVENT_COLUMNS = [
   "op_role",
   "command",
   "task",
+  "scene",
   "provider",
   "model_requested",
   "model_resolved",
@@ -129,6 +132,7 @@ export const EVENT_COLUMNS = [
   "recorded_at",
   "created_at",
   "updated_at",
+  "run_json",
 ] as const satisfies readonly (keyof EventRow)[];
 
 function parse<T>(json: string | null, fallback: T): T {
@@ -164,6 +168,7 @@ export function toEvent(row: EventRow, adjustmentUsd = 0): UsageEvent {
     operationId: row.operation_id,
     command: row.command,
     task: row.task,
+    scene: row.scene,
     provider: row.provider,
     modelRequested: row.model_requested,
     modelResolved: row.model_resolved,
