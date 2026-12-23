@@ -29,14 +29,18 @@ export interface FolderTreeContext {
 
 export function folderTree({ query, folders, csrf, m }: FolderTreeContext): string {
   const current = query.filter.folder_id;
+  const { project, collection_id } = query.filter;
+  /** Without an id: every file, so out of the project and the collection as well. */
   const link = (id: string | undefined, name: string, files?: number) => {
+    const wider = id ? {} : { project: undefined, collection_id: undefined };
     const href = libraryHref(query, {
-      filter: { ...query.filter, folder_id: id },
+      filter: { ...query.filter, ...wider, folder_id: id },
       cursor: undefined,
       file: undefined,
       editing: undefined,
     });
-    const here = id === current ? ' aria-current="page"' : "";
+    const open = id === current && (id || !(project || collection_id));
+    const here = open ? ' aria-current="page"' : "";
     const number =
       files === undefined ? "" : `<small class="muted">${escapeHtml(count(files))}</small>`;
     return `<a href="${escapeHtml(href)}"${here}><span>${escapeHtml(name)}</span>${number}</a>`;

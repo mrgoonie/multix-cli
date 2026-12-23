@@ -454,7 +454,11 @@ describe("dashboard", () => {
     expect(detail).toContain("Take out of Press");
     expect(detail).toContain("<dt>Cost</dt><dd>Not known</dd>");
     expect(detail).toContain("<dt>Last opened</dt><dd>Not known</dd>");
-    expect(await page(`?collection_id=${press?.id}`)).toContain("Take out of this collection");
+    const inPress = await page(`?collection_id=${press?.id}`);
+    expect(inPress).toContain("Take out of this collection");
+    // "All files" leaves the collection, and is not the place that is open while in it.
+    expect(inPress).toContain('<a href="/dashboard/library"><span>All files</span>');
+    expect(await page()).toContain('<a href="/dashboard/library" aria-current="page"><span>All');
     await post("edit", ["id", id], ["quick", `remove_from_collections:${press?.id}`]);
     expect(index.get(id)?.collectionIds).toEqual([]);
 
