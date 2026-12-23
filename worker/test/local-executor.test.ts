@@ -424,6 +424,35 @@ describe("local executor", () => {
     }
   });
 
+  it("repeats a failed onFinal on a timer, without the receivers that already acknowledged", async () => {
+    const run = controlledRun();
+    let ledgerDown = true;
+    const got: string[] = [];
+    const ex = await create({
+      stateDir: await stateDir(),
+      runJob: run.runJob,
+      sweepIntervalMs: 20,
+      onFinal: async (_id: string, _view: Any, _owner: Any, acks: Any) => {
+        if (!acks.has("library")) {
+          got.push("library");
+          await acks.add("library");
+        }
+        if (ledgerDown) throw new Error("ledger down");
+        got.push("ledger");
+      },
+    });
+    await ex.start(ID1, spec(ID1), "u");
+    await until(() => run.calls.length === 1);
+    run.first().finish(RESULT);
+    await until(() => got.length === 1);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(got).toEqual(["library"]);
+    ledgerDown = false;
+    await until(() => got.length === 2);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(got).toEqual(["library", "ledger"]);
+  });
+
   it("repeats onFinal on the next start until it succeeds, then never again", async () => {
     const dir = await stateDir();
     const run = controlledRun();

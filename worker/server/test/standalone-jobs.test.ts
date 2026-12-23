@@ -409,7 +409,7 @@ describe("standalone multix-server job execution", () => {
     expect(String(answered.body.error)).toMatch(INTERRUPTED);
     expect(jobRecord(String(jobId)).view).toMatchObject({ status: "failed", interrupted: true });
     expect(processGone(pid)).toBe(true);
-    expect(seen.join("\n")).not.toMatch(/job_slot_release_failed|job_events_publish_failed/);
+    expect(seen.join("\n")).not.toMatch(/job_slot_release_failed|job_final_delivery_failed/);
 
     // A restart never runs the job again; its slots were freed at shutdown.
     await start();

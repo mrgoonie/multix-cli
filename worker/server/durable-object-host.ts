@@ -395,7 +395,23 @@ export class DurableObjectNamespaceShim {
   getByName(name: string): never {
     if (typeof name !== "string" || name.length === 0)
       throw new TypeError("Durable Object name must be a non-empty string");
-    const inst = this.instance(name);
+    let inst: Instance;
+    try {
+      inst = this.instance(name);
+    } catch (error) {
+      // As on Cloudflare: an object that cannot start fails its calls, not getByName.
+      return new Proxy(
+        {},
+        {
+          get: (_target, prop) =>
+            prop === "then" || typeof prop !== "string"
+              ? undefined
+              : async () => {
+                  throw error;
+                },
+        },
+      ) as never;
+    }
     const host = this.host;
     return new Proxy(
       {},

@@ -226,6 +226,19 @@ describe("DurableObjectHost", () => {
     await second.host.stop(100);
   });
 
+  it("fails the calls of an object that cannot start, not getByName", async () => {
+    class Broken {
+      constructor() {
+        throw new Error("database is corrupt");
+      }
+    }
+    const { db } = tempDb();
+    const stub = new DurableObjectHost(db, () => ({}), log)
+      .namespace("BROKEN", Broken as never)
+      .getByName("acct-1") as unknown as { read(): Promise<unknown> };
+    await expect(stub.read()).rejects.toThrow("database is corrupt");
+  });
+
   it("undoes every write of a failed SQL transaction, nested ones included", () => {
     const sql = new ObjectSql(undefined, "X", "a");
     sql.exec("CREATE TABLE t (n INTEGER)");
