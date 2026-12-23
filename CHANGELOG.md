@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.11](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.10...v1.37.0-beta.11) (2026-12-23)
+
+
+### Added
+
+* **routing:** compare and run approved provider routes with a proven-safe fallback ([021c9ff](https://github.com/mrgoonie/multix-cli/commit/021c9ff9c74e55f4543a747f42d4ff75f0338db9))
+
 ## [1.37.0-beta.10](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.9...v1.37.0-beta.10) (2026-12-23)
 
 
