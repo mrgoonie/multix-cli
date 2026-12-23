@@ -16,7 +16,7 @@ import { assetView } from "./library-views.js";
 import { FILTER_FIELDS, type FilterInput, parseFilter } from "./organise-input.js";
 
 export const MAX_SEARCH_RESULTS = 50;
-const DEFAULT_SEARCH_RESULTS = 10;
+export const DEFAULT_SEARCH_RESULTS = 10;
 export const SEARCH_FIELDS = ["limit", ...FILTER_FIELDS] as const;
 
 export interface SearchInput extends FilterInput {

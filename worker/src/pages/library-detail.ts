@@ -22,6 +22,7 @@ import {
   previewPath,
   queryText,
 } from "./library-query.js";
+import { similarHref } from "./library-search-page.js";
 import { shareForm } from "./library-shares.js";
 import { TRASH_PATH } from "./library-trash.js";
 import { RUN_PATH } from "./run-pages.js";
@@ -88,7 +89,7 @@ function facts(asset: AssetView, m: LibraryMessages): string {
 
 /** The file in the pane: video and audio with the browser's own controls, which need no script. */
 function preview(asset: AssetView, m: LibraryMessages, lang: Lang): string {
-  const { run, history: t } = messagesFor(lang);
+  const { run, history: t, search } = messagesFor(lang);
   const family = previewOf(asset)?.family;
   const source = escapeHtml(previewPath(asset));
   const name = escapeHtml(asset.name);
@@ -109,7 +110,7 @@ function preview(asset: AssetView, m: LibraryMessages, lang: Lang): string {
     asset.status === "ready"
       ? `<a class="btn secondary small" href="${RUN_PATH}?file=${asset.id}">${escapeHtml(run.useFile)}</a>`
       : "";
-  const history = `<a class="btn secondary small" href="${historyHref(asset.id)}">${escapeHtml(t.link)}</a>${asset.origin.run_id ? `<a class="btn secondary small" href="${escapeHtml(againHref(asset.id, asset.version))}">${escapeHtml(t.again)}</a>` : ""}`;
+  const history = `<a class="btn secondary small" href="${historyHref(asset.id)}">${escapeHtml(t.link)}</a><a class="btn secondary small" href="${similarHref(asset.id)}">${escapeHtml(search.similarLink)}</a>${asset.origin.run_id ? `<a class="btn secondary small" href="${escapeHtml(againHref(asset.id, asset.version))}">${escapeHtml(t.again)}</a>` : ""}`;
   const open =
     asset.status === "ready"
       ? `<a class="btn${family ? " secondary" : ""} small" href="${LIBRARY_PATH}/${asset.id}/open" target="_blank" rel="noopener">${escapeHtml(m.open)}</a>`

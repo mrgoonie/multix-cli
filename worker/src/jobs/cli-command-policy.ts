@@ -148,6 +148,8 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   // by themselves.
   "library status",
   "library list",
+  "library search",
+  "library similar",
   "library get",
   "library resolve",
   "library actions",

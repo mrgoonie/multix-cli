@@ -34,6 +34,7 @@ import {
   param,
 } from "./openapi-library-parts.js";
 import { REFERENCE_PATHS, REFERENCE_SCHEMAS } from "./openapi-library-references.js";
+import { SEARCH_PATHS, SEARCH_SCHEMAS } from "./openapi-library-search.js";
 import { SHARING_PATHS, SHARING_SCHEMAS } from "./openapi-library-sharing.js";
 import { TRASH_PATHS, TRASH_SCHEMAS } from "./openapi-library-trash.js";
 
@@ -69,6 +70,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
   ...COST_PATHS,
   ...BACKUP_PATHS,
   ...AI_PATHS,
+  ...SEARCH_PATHS,
   ...SHARING_PATHS,
   ...TRASH_PATHS,
   "/library": {
@@ -83,7 +85,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
   "/library/assets": {
     get: {
       summary: "List and search files",
-      description: `Newest first, at most ${MAX_ASSET_PAGE} per page. Pass \`next_cursor\` back as \`cursor\` for the next page. Details nobody recorded are null.`,
+      description: `Searches words and sends nothing anywhere. Newest first, at most ${MAX_ASSET_PAGE} per page. Pass \`next_cursor\` back as \`cursor\` for the next page. Details nobody recorded are null.`,
       operationId: "listLibraryAssets",
       parameters: [
         ...FILTER_PARAMS,
@@ -315,6 +317,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...COST_SCHEMAS,
   ...BACKUP_SCHEMAS,
   ...AI_SCHEMAS,
+  ...SEARCH_SCHEMAS,
   ...SHARING_SCHEMAS,
   ...TRASH_SCHEMAS,
   LibraryAsset: {

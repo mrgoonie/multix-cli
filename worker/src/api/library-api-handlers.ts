@@ -9,6 +9,8 @@
  *   GET  /library/assets/{id}           one file
  *   GET  /library/assets/{id}/download  a fresh link to it
  *   GET  /library/assets/{id}/actions   commands that take it as an input
+ *   GET  /library/assets/{id}/similar   files like it, and files with the same content
+ *   POST /library/search                find files by meaning; needs library:ai, as it is sent to the provider
  *   GET  /library/resolve?ref=          the file a reference names now, and a reference to that version
  *   PATCH /library/assets/{id}          change its name, tags, rating, folder, …
  *   POST /library/assets/edit           the same change to several files
@@ -193,6 +195,14 @@ export async function routeLibrary(
       allow(request, "GET");
       return json(200, await library.actions(id, query(url)));
     }
+    if (action === "similar") {
+      allow(request, "GET");
+      return json(200, await library.search.similar(id, query(url)));
+    }
+  }
+  if (collection === "search" && !id) {
+    allow(request, "POST");
+    return json(200, await library.search.files(await readJsonObject(request), "rest"));
   }
   if (collection === "resolve" && !id) {
     allow(request, "GET");

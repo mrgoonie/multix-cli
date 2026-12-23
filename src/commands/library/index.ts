@@ -4,7 +4,7 @@
  * ids, cursors and error codes; organise.ts has the commands that
  * label and sort, lineage.ts those about how files were made, costs.ts those
  * about costs, shares.ts those for public links, trash.ts those for the trash
- * and cleanups, backups.ts those about backups, ai.ts
+ * and cleanups, search.ts those that find files by meaning, backups.ts those about backups, ai.ts
  * those for descriptions by AI models. `upload` sends files you name;
  * `sync` (off unless turned on) sends the outputs of local runs.
  */
@@ -33,9 +33,17 @@ import { registerCostCommands } from "./costs.js";
 import { type FilterOptions, addFilterOptions, filterFields } from "./filter-options.js";
 import { checkGivenValues } from "./given-values.js";
 import { registerGroupCommands } from "./groups.js";
-import { type ServerOptions, URL_OPTION, connect, megabytes, print } from "./library-client.js";
+import {
+  type ServerOptions,
+  URL_OPTION,
+  assetLine,
+  connect,
+  megabytes,
+  print,
+} from "./library-client.js";
 import { registerLineageCommands } from "./lineage.js";
 import { registerOrganiseCommands } from "./organise.js";
+import { registerSearchCommands } from "./search.js";
 import { registerShareCommands } from "./shares.js";
 import { registerTrashCommands } from "./trash.js";
 
@@ -99,9 +107,6 @@ async function status(opts: ServerOptions): Promise<void> {
     ...(indexing.pending_jobs ? [`${indexing.pending_jobs} job(s) still being added.`] : []),
   ]);
 }
-
-const assetLine = (a: LibraryAsset): string =>
-  `${a.id}  ${a.created_at.slice(0, 16).replace("T", " ")}  ${a.kind}  ${megabytes(a.bytes)}  ${a.name}${a.status === "ready" ? "" : `  (${a.status})`}`;
 
 interface ListOptions extends ServerOptions, FilterOptions {
   collection?: string;
@@ -296,6 +301,7 @@ export function registerLibraryCommands(program: Command): void {
     .option("--limit <n>", "Files per page, 1-100 (default 50)")
     .option("--cursor <cursor>", "next_cursor of the previous page")
     .action(list);
+  registerSearchCommands(library);
   library
     .command("get <id>")
     .description("Show one file by id (med_…) or reference (multix://media/med_…, @project/alias)")

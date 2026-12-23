@@ -1,7 +1,12 @@
-/** The part of the media library client about AI descriptions. Runtime-neutral, like remote-library.ts. */
+/** The part of the media library client about AI descriptions and search by meaning. Runtime-neutral, like remote-library.ts. */
+
+import type { LibraryAsset } from "./remote-library.js";
 
 export interface AiSettings {
   enabled: boolean;
+  /** Search by meaning. */
+  semantic_search: boolean;
+  embedding_model: string;
   provider: string;
   model: string;
   content: string[];
@@ -54,6 +59,15 @@ export interface AiStatus {
   key_saved: boolean;
   month: AiMonth;
   models: { provider: string; model: string; image: boolean }[];
+  /** Search by meaning, and how many files it can find. */
+  search: {
+    enabled: boolean;
+    sends_to: string;
+    key_saved: boolean;
+    prepared: number;
+    files: number;
+    models: { provider: string; model: string }[];
+  };
   jobs: AiJob[];
 }
 
@@ -80,6 +94,25 @@ export interface AiPreview {
   sample: { id: string; version: number; name: string; text: string; image: boolean } | null;
 }
 
+/** Files found by meaning, or by words when `fallback` says why. */
+export interface LibrarySearch {
+  query: string;
+  by: "meaning" | "words";
+  fallback: { reason: string; detail: string | null } | null;
+  results: { asset: LibraryAsset; score: number | null; words: boolean }[];
+  compared: number;
+  not_compared: number;
+  cost_usd: number | null;
+}
+
+/** `similar` is a guess; `copies` have the very same content. */
+export interface SimilarFiles {
+  id: string;
+  problem: string | null;
+  similar: { asset: LibraryAsset; score: number | null }[];
+  copies: LibraryAsset[];
+}
+
 /** Which files: `ids`, or the filters of the file list. */
 export type AiRequest = Record<string, string | string[] | boolean | number | undefined>;
 
@@ -102,6 +135,11 @@ export class RemoteAi {
   /** Free: nothing is sent to a model. */
   preview(request: AiRequest): Promise<AiPreview> {
     return this.call("/library/ai/preview", { method: "POST", body: request });
+  }
+
+  /** Sends the text of the search to the AI provider the owner turned on. */
+  search(request: AiRequest): Promise<LibrarySearch> {
+    return this.call("/library/search", { method: "POST", body: request });
   }
 
   start(request: AiRequest): Promise<AiJob> {

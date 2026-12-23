@@ -9,7 +9,7 @@ import { ConfigError, HttpError, ProviderError } from "../core/errors.js";
 import { type FetchLike, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
-import { RemoteAi } from "./remote-ai.js";
+import { RemoteAi, type SimilarFiles } from "./remote-ai.js";
 import { RemoteBackups } from "./remote-backups.js";
 import { RemoteCosts } from "./remote-costs.js";
 import { RemoteLineage } from "./remote-lineage.js";
@@ -305,6 +305,12 @@ export class RemoteLibrary {
   async actions(id: string, task?: string): Promise<LibraryActions> {
     const { path } = await this.filePath(id);
     return this.call(`${path}/actions${task ? `?task=${encodeURIComponent(task)}` : ""}`);
+  }
+
+  /** Files like this one, compared by what was prepared for search by meaning. */
+  async similar(id: string, limit?: string): Promise<SimilarFiles> {
+    const { path } = await this.filePath(id);
+    return this.call(`${path}/similar${limit ? `?limit=${encodeURIComponent(limit)}` : ""}`);
   }
 
   /** The link opens the file for anyone who has it: never log it. */

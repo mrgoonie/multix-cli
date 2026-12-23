@@ -71,9 +71,9 @@ const actions: Record<AiAction, string> = {
 };
 
 export const AI_EN = {
-  title: "AI descriptions",
+  title: "AI descriptions and search",
   link: "AI descriptions",
-  lede: "An AI model can write a short description and tags for your files, so you find them by what they show. It is off until you turn it on.",
+  lede: "An AI model can write a short description and tags for your files, so you find them by what they show, and can let you search by meaning. It is off until you turn it on.",
   back: "Back to the library",
   settings: "What you allow",
   settingsHelp: (host: string) =>
@@ -93,7 +93,7 @@ export const AI_EN = {
   addKey: "Add a key",
   month: (spent: string, limit: string) => `${spent} of ${limit} used this month.`,
   monthUnknown: "This server keeps no usage records, so jobs cannot start.",
-  describe: "Describe files",
+  describe: "Send files to the model",
   describeHelp: "Look first: a preview is free, and nothing is sent until you start.",
   oneFile: (name: string) => `Only this file: ${name}`,
   allFiles: "Choose from all files",
@@ -127,7 +127,7 @@ export const AI_EN = {
   reload: "Jobs go on by themselves. Reload this page to see how far they are.",
   clear: "Take back what AI wrote",
   clearHelp:
-    "Removes every description and tag a model wrote. What you wrote or edited stays, and so do the costs.",
+    "Removes every description and tag a model wrote, and what was prepared for search by meaning. What you wrote or edited stays, and so do the costs.",
   clearButton: "Remove AI descriptions and tags",
   // On a file.
   description: "Description",

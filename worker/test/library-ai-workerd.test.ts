@@ -1,5 +1,5 @@
 /**
- * AI descriptions on the real Workers runtime: two Durable Objects (library and
+ * AI descriptions and search by meaning on the real Workers runtime: two Durable Objects (library and
  * usage ledger), the alarm that sends files, and the picture on its way from
  * the bucket to the provider. Both live in the entry module, so nothing leaves
  * the process.
@@ -34,7 +34,13 @@ const sent = [];
 globalThis.fetch = async (input, init) => {
   const { host } = new URL(String(input));
   if (host !== "generativelanguage.googleapis.com") return s3.fetch(input, init);
-  const { contents } = JSON.parse(init.body);
+  const { contents, content } = JSON.parse(init.body);
+  if (content) {
+    const said = content.parts[0].text;
+    sent.push([said.startsWith("task: search result") ? "search" : "file"]);
+    const values = Array.from({ length: 768 }, (_, i) => (i === (/fox|cáo/i.test(said) ? 1 : 0) ? 1 : 0.01));
+    return Response.json({ embedding: { values }, usageMetadata: { promptTokenCount: 20 } });
+  }
   sent.push(contents[0].parts.map((part) => (part.text ? "text" : atob(part.inlineData.data))));
   const text = JSON.stringify({ description: "A red fox.", tags: ["fox"] });
   return Response.json({
@@ -62,6 +68,9 @@ const actions = {
   },
   async ai(env, method, ...args) {
     return libraryServiceFor(await resolveAppContext(env, {}), {}, USER).ai[method](...args);
+  },
+  async search(env, method, ...args) {
+    return libraryServiceFor(await resolveAppContext(env, {}), {}, USER).search[method](...args);
   },
   async costs(env, id) {
     return libraryServiceFor(await resolveAppContext(env, {}), {}, USER).costs.ofFile(id);
@@ -170,5 +179,25 @@ describe("AI descriptions on workerd", () => {
     const { month } = await call("ai", "status");
     expect(month.committed_usd).toBeCloseTo(enrichment.known_usd * 2, 8);
     await expect(call("ai", "start", { max_usd: 1 }, "rest")).rejects.toThrow("ai_nothing_to_do");
+  });
+
+  it("prepares files from the alarm and finds them by meaning", async () => {
+    const before = (await call("sent")).length;
+    expect(await call("search", "files", { q: "con cáo" }, "rest")).toMatchObject({
+      by: "words",
+      fallback: { reason: "off" },
+    });
+    await call("ai", "updateSettings", { semantic_search: true });
+    const job = await call("ai", "start", { work: "embed", max_usd: 0.1 }, "rest");
+    await until(async () => (await call("ai", "job", job.id)).state === "done", "the job");
+    const found = await call("search", "files", { q: "con cáo" }, "rest");
+    expect(found).toMatchObject({ by: "meaning", fallback: null, compared: 2 });
+    expect(found.results).toHaveLength(2);
+    expect(await call("search", "files", { q: "con cáo" }, "rest")).toMatchObject({ cost_usd: 0 });
+    expect((await call("sent")).slice(before)).toEqual([["file"], ["file"], ["search"]]);
+    const { id } = found.results[0].asset;
+    expect((await call("search", "similar", id, {})).similar).toHaveLength(1);
+    await call("ai", "updateSettings", { semantic_search: false });
+    expect((await call("ai", "status")).search).toMatchObject({ enabled: false, prepared: 0 });
   });
 });

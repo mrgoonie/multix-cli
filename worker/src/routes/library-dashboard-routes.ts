@@ -12,6 +12,7 @@
  *   GET  /dashboard/library/costs          what files cost (library-costs-dashboard.ts)
  *   GET  /dashboard/library/backups        see library-backups-dashboard.ts
  *   GET  /dashboard/library/ai             see library-ai-dashboard.ts
+ *   GET  /dashboard/library/search         see library-search-dashboard.ts
  *
  * Same service and error codes as /api/v1/library; the page says what a code
  * means in the visitor's language. Changes are in library-dashboard-posts.ts.
@@ -31,6 +32,7 @@ import { detailHtml } from "../pages/library-detail.js";
 import type { LibraryPlaces } from "../pages/library-groups.js";
 import { type LibraryPageView, itemsPart, libraryPage } from "../pages/library-page.js";
 import { LIBRARY_PATH, type LibraryQuery, readQuery } from "../pages/library-query.js";
+import { SEARCH_PATH } from "../pages/library-search-page.js";
 import { SHARES_PATH, type SharesView, sharesPage } from "../pages/library-shares.js";
 import { CLEANUP_PATH, TRASH_PATH } from "../pages/library-trash.js";
 import { withPreferenceCookies } from "../pages/preferences.js";
@@ -40,6 +42,7 @@ import { aiResponse } from "./library-ai-dashboard.js";
 import { backupsResponse } from "./library-backups-dashboard.js";
 import { costsResponse } from "./library-costs-dashboard.js";
 import { previewResponse } from "./library-preview.js";
+import { searchResponse } from "./library-search-dashboard.js";
 import { cleanupResponse, trashResponse } from "./library-trash-routes.js";
 import { usagePageContext } from "./usage-dashboard-routes.js";
 
@@ -47,7 +50,8 @@ const FILE_RE = /^\/dashboard\/library\/([^/]+)\/(open|preview|history)$/;
 
 export function isLibraryGet(pathname: string): boolean {
   const pages = [LIBRARY_PATH, COMPARE_PATH, SHARES_PATH, TRASH_PATH, CLEANUP_PATH];
-  return [...pages, COSTS_PATH, BACKUPS_PATH, AI_PATH].includes(pathname) || FILE_RE.test(pathname);
+  const more = [COSTS_PATH, BACKUPS_PATH, AI_PATH, SEARCH_PATH];
+  return [...pages, ...more].includes(pathname) || FILE_RE.test(pathname);
 }
 
 /** What the page shows instead of plain success. */
@@ -242,6 +246,7 @@ export async function handleLibraryGet(
   const [, id, action] = FILE_RE.exec(pathname) ?? [];
   const query = readQuery(searchParams);
   if (pathname === AI_PATH) return aiResponse(ctx, deps, request, signedIn);
+  if (pathname === SEARCH_PATH) return searchResponse(ctx, deps, request, signedIn);
   if (pathname === BACKUPS_PATH) return backupsResponse(ctx, deps, request, signedIn);
   if (pathname === COSTS_PATH) return costsResponse(ctx, deps, request, signedIn);
   if (pathname === COMPARE_PATH || action === "history") {

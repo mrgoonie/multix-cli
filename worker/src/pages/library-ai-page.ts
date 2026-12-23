@@ -1,10 +1,17 @@
 /** What the owner allows an AI model to do with the library, and its jobs. Links and forms only. */
 
 import { escapeHtml } from "../http-responses.js";
-import { AI_CONTENT, AI_ITEM_STATES, AI_LANGUAGES, AI_SKIPS } from "../library/ai-types.js";
+import {
+  AI_CONTENT,
+  AI_ITEM_STATES,
+  AI_LANGUAGES,
+  AI_SKIPS,
+  AI_WORKS,
+} from "../library/ai-types.js";
 import type { AiJobView, AiPreviewView, AiStatusView } from "../library/library-ai.js";
 import { MEDIA_KINDS } from "../library/library-types.js";
 import type { AiMessages } from "./i18n-ai-en.js";
+import type { SearchMessages } from "./i18n-search-en.js";
 import { type Lang, messagesFor } from "./i18n.js";
 import { LIBRARY_PATH } from "./library-query.js";
 import { count, money, timeText } from "./usage-format.js";
@@ -16,12 +23,13 @@ export const AI_PREVIEW_PATH = `${AI_PATH}/preview`;
 /** The files a preview form asked for; every value is text of a form. */
 export interface AiChoice {
   ids?: string;
+  work?: string;
   kind?: string;
   project?: string;
   limit?: string;
   again?: string;
 }
-export const AI_CHOICES = ["ids", "kind", "project", "limit", "again"] as const;
+export const AI_CHOICES = ["work", "ids", "kind", "project", "limit", "again"] as const;
 
 export interface AiPageView {
   status: AiStatusView;
@@ -36,7 +44,12 @@ const e = escapeHtml;
 const check = (name: string, value: string, label: string, on: boolean) =>
   `<label class="ai-check"><input type="checkbox" name="${name}" value="${e(value)}"${on ? " checked" : ""}> ${e(label)}</label>`;
 
-function settingsCard({ status, projects }: AiPageView, csrf: string, t: AiMessages): string {
+function settingsCard(
+  { status, projects }: AiPageView,
+  csrf: string,
+  t: AiMessages,
+  s: SearchMessages,
+): string {
   const { settings, month } = status;
   const models = status.models.map(({ provider, model, image }): [string, string] => [
     `${provider}/${model}`,
@@ -57,8 +70,13 @@ function settingsCard({ status, projects }: AiPageView, csrf: string, t: AiMessa
   return `<section class="card" id="settings"><h2>${e(t.settings)}</h2><p class="card-intro">${e(t.settingsHelp(status.sends_to))}</p>${key}
 <form method="post" action="${AI_PATH}">${hidden("csrf", csrf)}${hidden("intent", "settings")}
 ${check("enabled", "true", t.enabled, settings.enabled)}
+${check("semantic_search", "true", s.allow, settings.semantic_search)}<p class="muted small">${e(s.allowHelp)}</p>
 <fieldset><legend>${e(t.content)}</legend>${AI_CONTENT.map((kind) => check("content", kind, t.contents[kind], settings.content.includes(kind))).join("")}</fieldset>
 <div class="form-grid"><label>${e(t.model)}<select name="model">${selectOptions(models, chosen)}</select></label>
+<label>${e(s.model)}<select name="embedding_model" aria-describedby="search-model-help">${selectOptions(
+    status.search.models.map(({ model }) => [model, model] as const),
+    settings.embedding_model,
+  )}</select><small id="search-model-help" class="muted">${e(s.modelHelp)}</small></label>
 <label>${e(t.language)}<select name="language">${selectOptions(
     AI_LANGUAGES.map((lang) => [lang, t.languages[lang]] as const),
     settings.language,
@@ -71,14 +89,19 @@ ${excluded.length ? `<fieldset><legend>${e(t.excluded)}</legend>${excluded.join(
 
 function chooseCard(view: AiPageView, csrf: string, t: AiMessages, lang: Lang): string {
   const { file, choice, projects, status } = view;
-  const { kinds } = messagesFor(lang).library;
+  const { library, search: s } = messagesFor(lang);
+  const { kinds } = library;
+  const work = `<div class="form-grid"><label>${e(s.what)}<select name="work">${selectOptions(
+    AI_WORKS.map((name) => [name, s.works[name]] as const),
+    choice.work,
+  )}</select></label></div>`;
   const what = file
     ? `<p>${e(t.oneFile(file.name))} · <a href="${AI_PATH}">${e(t.allFiles)}</a></p>${hidden("ids", file.id)}`
     : `<div class="form-grid"><label>${e(t.kind)}<select name="kind">${selectOptions([["", t.anyKind], ...MEDIA_KINDS.map((kind) => [kind, kinds[kind]] as const)], choice.kind)}</select></label>
 <label>${e(t.project)}<select name="project">${selectOptions([["", t.anyProject], ...projects.map(({ id, name }) => [id, name] as const)], choice.project)}</select></label>
 <label>${e(t.limit)}<input type="number" name="limit" min="1" max="500" value="${e(choice.limit ?? String(status.settings.batch_size))}"></label></div>`;
   return `<section class="card" id="describe"><h2>${e(t.describe)}</h2><p class="card-intro">${e(t.describeHelp)}</p>
-<form method="post" action="${AI_PREVIEW_PATH}#preview">${hidden("csrf", csrf)}${what}${check("again", "true", t.again, choice.again === "true")}<button class="btn small">${e(t.preview)}</button></form>
+<form method="post" action="${AI_PREVIEW_PATH}#preview">${hidden("csrf", csrf)}${work}${what}${check("again", "true", t.again, choice.again === "true")}<button class="btn small">${e(t.preview)}</button></form>
 ${view.preview ? previewPart(view.preview, choice, csrf, t) : ""}</section>`;
 }
 
@@ -116,10 +139,10 @@ function actionsOf({ state, reason, counts }: AiJobView) {
   return rest > 0 ? (["retry"] as const) : [];
 }
 
-function jobItem(job: AiJobView, csrf: string, t: AiMessages): string {
+function jobItem(job: AiJobView, csrf: string, t: AiMessages, s: SearchMessages): string {
   const badge = { running: "", paused: " unknown", done: " ok", canceled: "" }[job.state];
   const started = timeText(Date.parse(job.created_at));
-  const facts = [job.model, t.upTo(money(job.max_usd))];
+  const facts = [s.works[job.work], job.model, t.upTo(money(job.max_usd))];
   const found = AI_ITEM_STATES.filter((name) => job.counts[name] > 0).map(
     (name) =>
       `<li${name === "failed" || name === "uncertain" ? ' class="unknown"' : ""}>${e(t.items[name](count(job.counts[name])))}</li>`,
@@ -144,15 +167,15 @@ const STYLES = `
 
 export function libraryAiPage(ctx: UsagePageContext, view: AiPageView | null): string {
   const { csrf, prefs } = ctx;
-  const t = messagesFor(prefs.lang).ai;
+  const { ai: t, search: s } = messagesFor(prefs.lang);
   const before = `<p><a href="${LIBRARY_PATH}">\u2190 ${e(t.back)}</a></p>`;
-  const jobs = view?.status.jobs.map((job) => jobItem(job, csrf, t)) ?? [];
+  const jobs = view?.status.jobs.map((job) => jobItem(job, csrf, t, s)) ?? [];
   return usageShell(
     ctx,
     "library",
     { title: t.title, lede: t.lede, before },
     view
-      ? `<style>${STYLES}</style><div class="ai">${settingsCard(view, csrf, t)}
+      ? `<style>${STYLES}</style><div class="ai">${settingsCard(view, csrf, t, s)}
 ${chooseCard(view, csrf, t, prefs.lang)}
 <section class="card" id="jobs"><h2>${e(t.jobs)}</h2><p class="muted">${e(jobs.length ? t.reload : t.noJobs)}</p>${jobs.join("")}</section>
 <section class="card" id="clear"><h2>${e(t.clear)}</h2><p>${e(t.clearHelp)}</p><form method="post" action="${AI_PATH}">${hidden("csrf", csrf)}${hidden("intent", "clear")}<button class="btn danger small">${e(t.clearButton)}</button></form></section></div>`

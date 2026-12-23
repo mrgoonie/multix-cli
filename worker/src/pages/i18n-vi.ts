@@ -8,6 +8,7 @@ import type { Messages } from "./i18n-en.js";
 import { HISTORY_VI } from "./i18n-history-vi.js";
 import { LIBRARY_VI } from "./i18n-library-vi.js";
 import { RUN_VI } from "./i18n-run-vi.js";
+import { SEARCH_VI } from "./i18n-search-vi.js";
 import { SHARE_VI } from "./i18n-share-vi.js";
 import { TRASH_VI } from "./i18n-trash-vi.js";
 import { USAGE_VI } from "./i18n-usage-vi.js";
@@ -190,7 +191,7 @@ export const VI: Messages = {
       "library:purge":
         "xóa hẳn tệp trong thùng rác của thư viện khỏi bucket; đừng cấp cho khóa của agent",
       "library:ai":
-        "chạy mô tả bằng AI cho tệp trong thư viện, trong ngân sách bạn đặt: gửi nội dung tệp cho nhà cung cấp AI và tiêu tín dụng ở đó",
+        "chạy mô tả bằng AI và tìm theo ý nghĩa trong thư viện, trong ngân sách bạn đặt: gửi nội dung tệp và câu tìm cho nhà cung cấp AI và tiêu tín dụng ở đó",
     },
   },
   clients: {
@@ -422,6 +423,7 @@ export const VI: Messages = {
   costs: COSTS_VI,
   backups: BACKUPS_VI,
   ai: AI_VI,
+  search: SEARCH_VI,
   share: SHARE_VI,
   trash: TRASH_VI,
   notices: {
