@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ValidationError } from "../../src/core/errors.js";
 import { limitsFrom } from "../src/config.js";
 import { catalogPayload } from "../src/jobs/catalog-view.js";
+import { CatalogIndex } from "../src/jobs/cli-catalog.js";
+import { COMMAND_POLICIES } from "../src/jobs/cli-command-policy.js";
 import { jobEnv } from "../src/jobs/job-runner.js";
 import { type RunRequest, prepareRun } from "../src/jobs/run-argv-builder.js";
 import { safeFileName } from "../src/jobs/run-input-files.js";
@@ -307,6 +309,69 @@ describe("prepareRun: argv", () => {
       /reference/,
     );
   }, 120_000);
+
+  it("prices every option the server sets as the argv sends it, for each command that has one", () => {
+    const strict = limitsFrom({
+      MULTIX_MCP_ALLOWED_RESOLUTIONS: "480p",
+      MULTIX_MCP_MAX_VIDEO_SECONDS: "4",
+      MULTIX_MCP_MAX_AUDIO_SECONDS: "7",
+    });
+    const index = new CatalogIndex();
+    const checked: string[] = [];
+    for (const [command, policy] of Object.entries(COMMAND_POLICIES)) {
+      const entry = index.find(command);
+      if (!entry) continue;
+      const required = entry.command.options.filter((o) => o.required).map((o) => o.long.slice(2));
+      const files = new Set([
+        ...Object.keys(policy.fileOptions ?? {}),
+        ...(policy.filePositionals ?? []),
+      ]);
+      const plain = entry.command.positionals.filter((p) => p.required && !files.has(p.name));
+      const needed = [
+        ...required,
+        ...entry.command.positionals.filter((p) => p.required).map((p) => p.name),
+      ];
+      const request: RunRequest = {
+        command,
+        args: plain.map(() => "x"),
+        options: Object.fromEntries(
+          required.filter((name) => !files.has(name)).map((name) => [name, "x"]),
+        ),
+        inputs: Object.fromEntries(
+          needed.filter((n) => files.has(n)).map((n) => [n, "https://cdn.example.com/a.png"]),
+        ),
+      };
+      let prepared: ReturnType<typeof prepareRun>;
+      try {
+        prepared = prepareRun(request, strict);
+      } catch {
+        continue; // needs values this generic request does not have, or the caps refuse it
+      }
+      const sent = prepared.argv
+        .filter((a) => a.startsWith("--") && a.includes("=") && !a.startsWith("--output-dir="))
+        .map((a) => [a.slice(2, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] as const)
+        .filter(([name]) => !(name in (request.options ?? {})) && !files.has(name));
+      if (sent.length === 0) {
+        expect(prepared.costOptions, command).toBeUndefined();
+        continue;
+      }
+      checked.push(command);
+      expect(prepared.costOptions, command).toEqual({
+        ...request.options,
+        ...Object.fromEntries(sent),
+      });
+    }
+    expect(checked).toEqual(
+      expect.arrayContaining([
+        "byteplus video",
+        "byteplus image-to-video",
+        "gemini generate-video",
+        "openai generate",
+        "elevenlabs music",
+        "elevenlabs sfx",
+      ]),
+    );
+  });
 
   it("sends an allowed resolution when a BytePlus video run omits it", () => {
     const video = run({ command: "byteplus video", options: { prompt: "p" } });
