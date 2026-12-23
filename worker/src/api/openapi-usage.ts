@@ -9,6 +9,7 @@ import { MAX_ACTIVITY_PAGE } from "../usage/activity-log.js";
 import { MAX_BUDGETS } from "../usage/budget-engine.js";
 import { MAX_IMPORT_ENTRIES } from "../usage/usage-import.js";
 import { MAX_EVENT_PAGE, MAX_EXPORT_ROWS } from "../usage/usage-queries.js";
+import { MAX_RUN_PAGE } from "../usage/usage-runs.js";
 import { USAGE_SOURCES, USAGE_STATUSES } from "../usage/usage-types.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
 import { DELETE_CONFIRMATION, MAX_IMPORT_BODY_BYTES } from "./usage-api-handlers.js";
@@ -377,6 +378,32 @@ export const USAGE_PATHS: Record<string, Json> = {
       },
     },
   },
+  "/usage/runs": {
+    get: {
+      summary: "Runs for the catalogue's usage count",
+      description:
+        "The account's runs that sent something, newest first, in the reduced form `multix catalog usage --remote` adds to the local run ledger. No prompts, arguments, paths or URLs.",
+      operationId: "listUsageRuns",
+      parameters: [
+        {
+          name: "since",
+          in: "query",
+          required: false,
+          description: "Only runs started at or after this date or epoch milliseconds",
+          schema: { type: "string" },
+        },
+        { name: "provider", in: "query", required: false, schema: { type: "string" } },
+        { name: "cursor", in: "query", required: false, schema: { type: "string" } },
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, maximum: MAX_RUN_PAGE, default: MAX_RUN_PAGE },
+        },
+      ],
+      responses: { ...ok("Runs", ref("UsageRunPage")), ...ERRORS, ...USAGE_ERRORS },
+    },
+  },
   "/usage/balances": {
     get: {
       summary: "Provider balances",
@@ -671,6 +698,42 @@ export const USAGE_SCHEMAS: Json = {
       target: nullable("string"),
       meta: { type: "object" },
       hash: { type: "string" },
+    },
+  },
+  UsageRunPage: {
+    type: "object",
+    properties: {
+      schema: { type: "string", enum: ["multix.usage-runs/v1"] },
+      runs: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "CLI history id, or the job id" },
+            ts: { type: "string" },
+            duration_ms: { type: "number" },
+            command: { type: "string" },
+            provider: { type: "string" },
+            model: { type: "string", description: "Absent when the provider reported none" },
+            ok: { type: "boolean" },
+            error_code: { type: "string" },
+            outputs: { type: "integer" },
+            http_requests: { type: "integer" },
+            provider_ids: { type: "array", items: { type: "string" } },
+            job: {
+              type: "object",
+              properties: { id: { type: "string" }, attempt: { type: "integer" } },
+            },
+            cost_usd: { type: "number" },
+            credits: { type: "number" },
+            cost: {
+              type: "object",
+              description: "Cost receipt: operation id, role, status and amounts",
+            },
+          },
+        },
+      },
+      next: nullable("string"),
     },
   },
   BalanceList: {
