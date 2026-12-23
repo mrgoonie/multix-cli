@@ -25,6 +25,10 @@ export const MAX_IMPORT_ENTRIES = 500;
 const HISTORY_ID_RE = /^h_[A-Za-z0-9_-]{1,64}$/;
 const EXT_RE = /^[a-z0-9]{1,10}$/;
 
+/** Far above any single run; a larger figure would only shut a blocking budget by mistake. */
+const MAX_RUN_USD = 10_000;
+const MAX_RUN_CREDITS = 1e9;
+
 /** How far ahead of this server a client's clock may run. */
 const MAX_CLOCK_SKEW_MS = 3_600_000;
 
@@ -41,6 +45,10 @@ function importProblem(e: Partial<CliImportEntry>, now: number): string | null {
   const durationMs = nonNegative(e.duration_ms);
   if (durationMs === null) return "invalid duration_ms";
   if (startedAt + durationMs > now + MAX_CLOCK_SKEW_MS) return "starts or ends in the future";
+  const amounts = [e.usage?.cost_usd, e.cost?.actual_usd, e.cost?.estimate_usd];
+  if (amounts.some((usd) => typeof usd === "number" && usd > MAX_RUN_USD)) return "cost too large";
+  const credits = [e.usage?.credits, e.cost?.credits];
+  if (credits.some((n) => typeof n === "number" && n > MAX_RUN_CREDITS)) return "credits too large";
   if (e.outputs !== undefined && (!Array.isArray(e.outputs) || e.outputs.length > 100)) {
     return "invalid outputs";
   }
