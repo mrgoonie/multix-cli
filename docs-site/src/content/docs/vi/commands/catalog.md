@@ -96,8 +96,8 @@ trong `compare` hay `recommend`. Giá trong danh sách chỉ để hiển thị:
 `--max-cost` vẫn từ chối lần chạy mà multix không chứng minh được giá.
 
 `catalog validate` kiểm tra input theo schema của provider: trường bắt buộc,
-kiểu dữ liệu, giá trị cho phép, khoảng giá trị, độ dài và trường lạ. Khi input
-hợp lệ, lệnh in ra lần chạy tương ứng, với chi phí không rõ. Khi schema từ chối,
+kiểu dữ liệu, giá trị cho phép, khoảng giá trị và độ dài. Lệnh cảnh báo về những
+gì schema không trả lời được, như một trường nó không nêu. Khi input hợp lệ, lệnh in ra lần chạy tương ứng, với chi phí không rõ. Khi schema từ chối,
 lệnh liệt kê mọi vấn đề và thất bại với `INVALID_INPUT`. Vượt qua bước kiểm tra
 không chứng minh provider sẽ chấp nhận request: quy tắc mà provider chỉ nêu
 trong văn bản không có trong schema.

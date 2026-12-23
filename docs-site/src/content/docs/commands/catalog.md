@@ -96,8 +96,8 @@ model, a default or a rate card, and it is not a candidate in `compare` or
 run whose price multix cannot prove.
 
 `catalog validate` checks the input against the provider's schema: required
-fields, types, allowed values, ranges, lengths and unknown fields. When the
-input passes, it prints the run it is for, with cost unknown. When the schema
+fields, types, allowed values, ranges and lengths. It warns about what the
+schema does not settle, such as a field it does not name. When the input passes, it prints the run it is for, with cost unknown. When the schema
 refuses it, the command lists every problem and fails with `INVALID_INPUT`. A
 passing check does not prove that the provider will accept the request: rules
 that a provider states only in prose are not in its schema.
