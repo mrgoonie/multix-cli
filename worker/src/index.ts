@@ -45,6 +45,7 @@ import { serverDiscovery } from "./jobs/server-discovery.js";
 import { libraryServiceFor } from "./library/library-service.js";
 import { handleMcpRequest } from "./mcp-api-handler.js";
 import { apiDocsPage } from "./pages/api-docs-page.js";
+import { FAVICON_PATH, faviconResponse } from "./pages/favicon.js";
 import { resolvePreferences, withPreferenceCookies } from "./pages/preferences.js";
 import { PresetStore } from "./presets/preset-store.js";
 import { logEvent } from "./redaction.js";
@@ -142,6 +143,12 @@ async function handleDefault(request: Request, env: WorkerEnv, deps: AppDeps): P
       return text(405, "Method Not Allowed", { allow: "GET, HEAD" });
     }
     return json(200, { ok: true });
+  }
+  if (pathname === FAVICON_PATH) {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return text(405, "Method Not Allowed", { allow: "GET, HEAD" });
+    }
+    return faviconResponse();
   }
   const isDashboard = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
   const isApi = pathname === API_PREFIX || pathname.startsWith(`${API_PREFIX}/`);
