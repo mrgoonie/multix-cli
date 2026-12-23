@@ -7,7 +7,8 @@
  * - the whole graph is held in the account's budgets before its first step;
  * - a step's job id follows from the run, the step and its attempt, and is
  *   saved under a lease before the job starts. A job is started once per id,
- *   so starting it again finds the same job;
+ *   so starting it again finds the same job. A job whose record is gone is
+ *   not started again when the ledger shows that it ran;
  * - every change is saved against the stored version and applied again to the
  *   newer run when another reader was first;
  * - a job that failed after it may have reached the provider is never started
@@ -43,12 +44,15 @@ import {
 } from "./workflow-outputs.js";
 import { type GraphQuote, plannedJobs, quoteGraph } from "./workflow-plan.js";
 import {
+  LOST_JOB_ERROR,
+  type PreparedStep,
   STEP_LEASE_MS,
   type WorkflowContext,
   WorkflowError,
   assertAuthorized,
   prepareStep,
   routeAttempts,
+  startedBefore,
 } from "./workflow-step.js";
 import {
   type StepOutput,
@@ -66,11 +70,22 @@ const MAX_SAVES = 25;
 const FAILED: ReadonlySet<StepStatus> = new Set(["failed", "timed_out", "canceled"]);
 const usd = (n: number) => Math.round(n * 1e6) / 1e6;
 
-/** What a step counts against the run's cap: its price once it was started, unless it proved free. */
+/**
+ * What a step counts against the run's cap: its price once it was started,
+ * unless it proved free. Until its job has a price, that is the planned one.
+ */
 export function countedUsd(step: StepState): number {
   if (step.status === "pending") return step.plannedUsd ?? 0;
   if (step.status === "skipped" || step.charge === "none") return 0;
+  if (step.status === "starting") return step.estimateUsd ?? step.plannedUsd ?? 0;
   return step.estimateUsd ?? 0;
+}
+
+/** What one step may still cost beside all the others; undefined without a cap. */
+function remainingUsd(run: WorkflowRun, id: string): number | undefined {
+  if (run.maxCostUsd === undefined) return undefined;
+  const others = run.steps.filter((s) => s.id !== id).reduce((sum, s) => sum + countedUsd(s), 0);
+  return usd(Math.max(0, run.maxCostUsd - others));
 }
 
 const started = (step: StepState) => step.status !== "pending" && step.status !== "skipped";
@@ -208,7 +223,19 @@ export class GraphScheduler {
       judgeAttempt(attempt).may_fall_back;
     if (!again) return;
     // Proven: nothing was bought. The next approved route gets a job of its own.
-    Object.assign(step, { status: "pending", jobId: undefined, estimateUsd: undefined });
+    Object.assign(step, {
+      status: "pending",
+      jobId: undefined,
+      estimateUsd: undefined,
+      // What the refused try left behind says nothing about the next one; `routes` keeps it.
+      charge: undefined,
+      actualUsd: undefined,
+      receipts: undefined,
+      outputs: undefined,
+      files: undefined,
+      error: undefined,
+      finishedAt: undefined,
+    });
     step.attempt = (step.attempt ?? 1) + 1;
     step.note = `${attempt.offering} refused the request; the next approved route is tried`;
   }
@@ -328,17 +355,20 @@ export class GraphScheduler {
     return { run: saved, claims };
   }
 
-  /** Change one step, as long as this request still holds its lease and the run goes on. */
+  /**
+   * Change one step, as long as this request still holds its lease and the run
+   * goes on. False when it does not, or when `change` answers false to save nothing.
+   */
   private async updateStep(
     run: WorkflowRun,
     claim: Claim,
-    change: (step: StepState, run: WorkflowRun) => void,
+    change: (step: StepState, run: WorkflowRun) => unknown,
   ): Promise<boolean> {
     let mine = false;
     await this.update(run, (next) => {
       const step = find(next, claim.id);
       mine = !isFinished(next) && step.lease?.id === claim.leaseId;
-      if (mine) change(step, next);
+      if (mine) mine = change(step, next) !== false;
       return mine;
     });
     return mine;
@@ -354,8 +384,14 @@ export class GraphScheduler {
         await this.record(run, claim, known);
         return;
       }
+      if (claim.retry && (await startedBefore(this.ctx, jobId))) {
+        await this.recordLost(run, claim);
+        return;
+      }
       await assertAuthorized(this.ctx, run);
-      const work = await this.prepare(run, claim.id);
+      const work = await this.price(run, claim);
+      // Canceled, or taken over by another request, which starts the same job.
+      if (!work) return;
       const meta: RunMeta = {
         traceId: run.id,
         step: claim.id,
@@ -370,21 +406,39 @@ export class GraphScheduler {
         }
         meta.reuse = result.miss;
       }
-      const requestSha256 = await requestHash(work.prepared.request);
-      const mine = await this.updateStep(run, claim, (step) => {
-        if (step.lease) step.lease.estimateUsd = work.price.highUsd;
-        Object.assign(step, { provider: work.provider, model: work.model, requestSha256 });
-        step.command = work.prepared.command;
-        step.estimateUsd = work.price.highUsd;
-      });
-      // Canceled, or taken over by another request, which starts the same job.
-      if (!mine) return;
       submitted = true;
       const payload = await this.runner.run(work.prepared, 0, jobId, meta);
       await this.record(run, claim, payload);
     } catch (error) {
       await this.recordProblem(run, claim, error, submitted);
     }
+  }
+
+  /**
+   * Prepare a step and save its price. Steps start side by side, each priced
+   * from the run as it saw it, so the price is held against the cap again in
+   * the save itself: a step that no longer fits is prepared anew.
+   */
+  private async price(run: WorkflowRun, claim: Claim): Promise<PreparedStep | undefined> {
+    let current = run;
+    for (let i = 0; i < MAX_SAVES; i++) {
+      const work = await this.prepare(current, claim.id);
+      const requestSha256 = await requestHash(work.prepared.request);
+      let late = false;
+      const mine = await this.updateStep(current, claim, (step, next) => {
+        const remaining = remainingUsd(next, claim.id);
+        late = remaining !== undefined && (work.price.highUsd ?? 0) > remaining;
+        if (late) return false;
+        if (step.lease) step.lease.estimateUsd = work.price.highUsd;
+        Object.assign(step, { provider: work.provider, model: work.model, requestSha256 });
+        step.command = work.prepared.command;
+        step.estimateUsd = work.price.highUsd;
+        return true;
+      });
+      if (!late) return mine ? work : undefined;
+      current = await this.reload(current);
+    }
+    throw new Error("the prices of the other steps kept changing");
   }
 
   private prepare(run: WorkflowRun, id: string) {
@@ -397,7 +451,6 @@ export class GraphScheduler {
     const kinds = Object.fromEntries(
       run.steps.map((s) => [s.id, s.files?.map((f) => f.kind) ?? []]),
     );
-    const others = run.steps.filter((s) => s.id !== id).reduce((sum, s) => sum + countedUsd(s), 0);
     return prepareStep(
       this.ctx,
       node.definition,
@@ -413,8 +466,7 @@ export class GraphScheduler {
           : {}),
       },
       {
-        remaining:
-          run.maxCostUsd === undefined ? undefined : usd(Math.max(0, run.maxCostUsd - others)),
+        remaining: remainingUsd(run, id),
         costPolicy: run.costPolicy,
         freeCommands: true,
       },
@@ -433,6 +485,21 @@ export class GraphScheduler {
       if (error instanceof JobNotFoundError) return undefined;
       throw error;
     }
+  }
+
+  /** The job was started and its record is gone since: it may have been paid for, so it is not bought again. */
+  private async recordLost(run: WorkflowRun, claim: Claim): Promise<void> {
+    await this.updateStep(run, claim, (step, next) => {
+      Object.assign(step, {
+        status: "failed",
+        jobId: claim.jobId,
+        charge: "unknown",
+        error: LOST_JOB_ERROR,
+        lease: undefined,
+        finishedAt: this.now(),
+      });
+      settle(next);
+    });
   }
 
   private async record(run: WorkflowRun, claim: Claim, payload: Record<string, unknown>) {
@@ -515,7 +582,10 @@ export class GraphScheduler {
       await this.updateStep(run, claim, (step, next) => {
         const message = this.safe(error.message);
         step.status = "failed";
-        step.error = step.error ? `${step.error}; ${message}` : message;
+        const refused = step.routes?.at(-1)?.error;
+        step.error = refused
+          ? `${this.safe(refused.message ?? refused.code)}; ${message}`
+          : message;
         step.charge = "none";
         step.lease = undefined;
         step.finishedAt = this.now();

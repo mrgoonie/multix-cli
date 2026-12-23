@@ -11,8 +11,9 @@
  * Each step is one multix_run job: same command policy, caps, URL guard,
  * spend guard and cost check. A run advances when it is read: the reader
  * collects the finished step's outputs and starts the next step. A running
- * run not updated (advanced) for RUN_IDLE_EXPIRY_MS fails when the account's runs are
- * listed or a new run starts, so abandoned runs do not hold the active slots.
+ * run not updated (advanced) for RUN_IDLE_EXPIRY_MS fails when it is read, the account's
+ * runs are listed or a new run starts: abandoned runs do not hold the active slots, and
+ * no step is started again after the records of its job are gone.
  */
 
 import { type CostPolicy, parseCostPolicy } from "../../../src/budget/command-cost.js";
@@ -117,7 +118,10 @@ function matches(auth: WorkflowAuthorization | null, loaded: LoadedWorkflow): bo
 /** Stop every step that is not done: what runs is canceled, what waits is left out. */
 function stopSteps(run: WorkflowRun): void {
   if (!run.graph) {
-    (run.steps[run.step] as StepState).status = "canceled";
+    const step = run.steps[run.step] as StepState;
+    step.status = "canceled";
+    step.jobId ??= run.lease?.jobId;
+    if (step.jobId) step.charge = "unknown";
     return;
   }
   for (const step of run.steps) {
@@ -553,8 +557,14 @@ export class WorkflowManager {
     return runRecord(run, trace, scrubList(keys ?? {}, null));
   }
 
-  /** Move a run on, and once it has finished, settle what was left open. */
-  private async refresh(run: WorkflowRun): Promise<WorkflowRun> {
+  /** Move a run on, unless it was idle for too long, and once it has finished, settle what was left open. */
+  private async refresh(initial: WorkflowRun): Promise<WorkflowRun> {
+    let run = initial;
+    const cutoff = this.now() - RUN_IDLE_EXPIRY_MS;
+    if (!isFinished(run) && run.updatedAt < cutoff) {
+      await this.expire(run.id, cutoff);
+      run = await this.getRun(run.id);
+    }
     if (!isFinished(run)) return this.advance(run, this.runner());
     if (!run.graph || !this.ctx.jobs) return run;
     const scheduler = new GraphScheduler(this.ctx, this.own, this.runner());
@@ -602,7 +612,7 @@ export class WorkflowManager {
       const hours = Math.round(RUN_IDLE_EXPIRY_MS / 3_600_000);
       stopSteps(run);
       run.status = "failed";
-      run.error = `expired: the run did not advance for ${hours} hours (a run advances only when read) while step "${step?.id}" was current, so it was stopped to free its active-run slot; start it again`;
+      run.error = `expired: the run did not advance for ${hours} hours (a run advances only when read) while step "${step?.id}" was current, so it was stopped to free its active-run slot; ${jobs.length > 0 ? "a job of it may have been paid for, so check your usage before you start it again" : "start it again"}`;
       run.updatedAt = this.now();
       run.lease = undefined;
       const saved = await this.own.saveWorkflowRun(this.me, run);

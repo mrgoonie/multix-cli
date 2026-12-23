@@ -178,6 +178,11 @@ export class DrivenBackend implements JobBackend {
     if (settled) this.settle(settled as SettleInput);
   }
 
+  /** The job's record is dropped, as when the time it is kept is over. */
+  forget(jobId: string): void {
+    this.views.delete(jobId);
+  }
+
   /** End every job that runs now. */
   endAll(): void {
     for (const id of this.running()) this.end(id);

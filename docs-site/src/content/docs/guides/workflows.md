@@ -139,8 +139,9 @@ run and its jobs.
 
 A connection can break just as a paid step starts or ends. multix does not try
 such a step again as a new purchase. If the job turns out to exist, the run picks
-it up. If nobody can tell whether it cost money, the step is listed in
-`unresolved_steps`, and the steps after it do not start. Open its job in
+it up. If your usage shows that the job ran but its record is gone, the step fails.
+If nobody can tell whether it cost money, the step is listed in `unresolved_steps`,
+and the steps after it do not start. Open its job in
 [your usage](/guides/usage-and-budgets/), or check at the provider, before you run
 the workflow again.
 
@@ -214,4 +215,5 @@ are linked in the same way.
 
 On a [self-hosted server](/guides/self-hosted-server/), runs need job execution
 (`MULTIX_LOCAL_JOBS=true` or the Kubernetes executor). An account has at most 5
-active and 50 stored runs. A run that has not moved on for 24 hours expires.
+active and 50 stored runs. A run that has not moved on for 24 hours expires: the
+next read, list or start ends it as `failed`, and no more steps start.

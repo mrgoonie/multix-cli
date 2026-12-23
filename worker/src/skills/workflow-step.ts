@@ -22,6 +22,7 @@ import {
 import { noRouteError } from "../../../src/routing/route-plan.js";
 import type { RouteBody, RouteCandidate } from "../../../src/routing/route-types.js";
 import type { Limits } from "../config.js";
+import { JOB_RETENTION_SECONDS } from "../jobs/job-protocol.js";
 import type { JobToolsContext } from "../jobs/job-runner.js";
 import { type RouteInput, planRoute, prepareRoute } from "../jobs/route-runner.js";
 import { type PreparedRun, type RunRequest, prepareRun } from "../jobs/run-argv-builder.js";
@@ -96,6 +97,22 @@ export async function assertAuthorized(ctx: WorkflowContext, run: WorkflowRun): 
       "not_authorized",
     );
   }
+}
+
+export const LOST_JOB_ERROR =
+  "the start had no clear answer and the job's record is gone, so it may have been paid for; check your usage before you run it again";
+
+/**
+ * Whether a job without a record was started all the same, as the usage ledger
+ * tells: it saw the job end, or begin longer ago than job records are kept. A
+ * younger job without a record never ran, or is found under its id when it is
+ * started again.
+ */
+export async function startedBefore(ctx: WorkflowContext, jobId: string): Promise<boolean> {
+  const event = (await ctx.jobs?.usage?.event(jobId))?.event;
+  if (!event || event.status === "rejected") return false;
+  const age = (ctx.now ?? Date.now)() - event.startedAt;
+  return event.finishedAt !== null || age >= JOB_RETENTION_SECONDS * 1000;
 }
 
 /** What a step is made from. */

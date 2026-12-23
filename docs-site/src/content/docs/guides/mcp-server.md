@@ -908,9 +908,8 @@ at most 5 active runs (`busy` otherwise) and 50 stored runs; the oldest
 finished ones are dropped first. A running run that has not been updated for
 24 hours expires (a run is updated when it advances, that is when a read
 collects a finished step or starts the next job; a read that only finds the
-current job still running does not count): when your runs are listed or a new
-run starts,
-it fails with an `expired: …` error, its current job is canceled and its active
+current job still running does not count): when it is read, your runs are listed
+or a new run starts, it fails with an `expired: …` error, its current job is canceled and its active
 slot is free again. An expired run is not resumed; start it again. Tool errors start with `INVALID_INPUT`,
 `NOT_FOUND`, `NOT_AUTHORIZED`, `CONFLICT`, `busy` or `UNAVAILABLE`.
 

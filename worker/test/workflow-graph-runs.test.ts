@@ -402,6 +402,92 @@ describe("workflow graphs after a crash or a repeat", () => {
     expect(w.backend.submitted).toHaveLength(2);
   });
 
+  it.each([
+    [2, { steps: [music("a"), local("b", { needs: ["a"] })] }],
+    [1, { steps: [music("a"), local("b")] }],
+  ])("never buys a step again after its job's record is gone (version %i)", async (version, m) => {
+    const w = graphSetup();
+    await w.ready({ version, ...m });
+    const lose = async () => {
+      w.backend.next = ["unanswered"];
+      // A list passes the lost answer on to the caller of its first start.
+      await w
+        .manager()
+        .start(URI)
+        .catch(() => undefined);
+      const run_id = (await w.manager().list()).runs[0]?.run_id as string;
+      const id = w.backend.submitted.at(-1) as string;
+      w.backend.end(id);
+      w.backend.forget(id);
+      return { run_id, id };
+    };
+    // Read again within the day: the ledger knows that the job ended.
+    const soon = await lose();
+    w.advance(STEP_LEASE_MS + 1);
+    const failed = (await w.manager().status(soon.run_id)) as View;
+    expect(failed).toMatchObject({ status: "failed", error: /may have been paid for/ });
+    expect(failed.steps[0]).toMatchObject({ status: "failed", job_id: soon.id });
+    // Read again after the time jobs are kept: the run has expired.
+    const late = await lose();
+    w.advance(8 * 86_400_000);
+    const expired = (await w.manager().status(late.run_id)) as View;
+    expect(expired).toMatchObject({ status: "failed", error: /^expired.*check your usage/ });
+    expect(expired.steps[0]).toMatchObject({ status: "canceled", job_id: late.id });
+    expect(w.backend.submitted).toEqual([soon.id, late.id]);
+    // Graphs learn from the ledger what the job cost.
+    if (version === 2) {
+      for (const { run_id } of [soon, late]) {
+        const { steps } = (await w.manager().status(run_id)) as View;
+        expect(steps[0]).toMatchObject({ charge: "charged", actual_usd: 0.1 });
+      }
+    }
+    expect((await w.manager().record(late.run_id)).cost.unresolved_steps).toEqual(
+      version === 2 ? [] : ["a"],
+    );
+  });
+
+  it("waits with an unanswered start while the ledger cannot say what became of it", async () => {
+    const w = graphSetup();
+    const away = new Proxy(w.jobs.usage as object, {
+      get: () => async () => {
+        throw new Error("ledger away");
+      },
+    }) as never;
+    for (const version of [1, 2]) {
+      await w.ready({ version, steps: [music("a"), local("b")] });
+      w.backend.next = ["unanswered"];
+      await w
+        .manager()
+        .start(URI)
+        .catch(() => undefined);
+      const run_id = (await w.manager().list()).runs[0]?.run_id as string;
+      const id = w.backend.submitted.find((j) => w.backend.running().includes(j)) as string;
+      const before = w.backend.submitted.length;
+      w.backend.end(id);
+      w.backend.forget(id);
+      w.advance(STEP_LEASE_MS + 1);
+      const view = (await w.manager({ usage: away }).status(run_id)) as View;
+      expect(view.steps[0].status).toBe("starting");
+      expect(w.backend.submitted).toHaveLength(before);
+    }
+  });
+
+  it("starts a list's step again under the same id when its start was lost", async () => {
+    const w = graphSetup();
+    await w.ready({ version: 1, steps: [music("a")] });
+    w.backend.next = ["lost"];
+    await expect(w.manager().start(URI)).rejects.toThrow("connection lost");
+    const run_id = (await w.manager().list()).runs[0]?.run_id as string;
+    const [begun] = w.ledger.exportEvents(
+      { from: 0, to: Number.MAX_SAFE_INTEGER },
+      "t",
+      "json",
+    ).items;
+    w.advance(STEP_LEASE_MS + 1);
+    expect(await w.manager().status(run_id)).toMatchObject({ status: "running" });
+    expect(w.backend.submitted).toEqual([begun?.id]);
+  });
+
   it("reports a failure the provider may have charged, never retries it, and learns the charge", async () => {
     const w = graphSetup();
     await w.ready(graph([music("a"), local("b", { needs: ["a"] })]));

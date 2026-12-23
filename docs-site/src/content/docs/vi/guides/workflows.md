@@ -141,8 +141,9 @@ khi có bước đã thành công; output của chúng vẫn nằm trong lần c
 
 Kết nối có thể đứt đúng lúc một bước trả phí bắt đầu hoặc kết thúc. multix không
 thử lại bước đó như một lần mua mới. Nếu job thật ra đã tồn tại, lần chạy sẽ dùng
-tiếp job đó. Nếu không ai biết chắc nó có tốn tiền hay không, bước đó được nêu
-trong `unresolved_steps`, và các bước sau nó không khởi động. Hãy mở job của nó
+tiếp job đó. Nếu phần sử dụng cho thấy job đã chạy nhưng bản ghi của nó không còn,
+bước đó thất bại. Nếu không ai biết chắc nó có tốn tiền hay không, bước đó được
+nêu trong `unresolved_steps`, và các bước sau nó không khởi động. Hãy mở job của nó
 trong [phần sử dụng](/vi/guides/usage-and-budgets/), hoặc kiểm tra ở provider,
 trước khi chạy lại workflow.
 
@@ -217,4 +218,5 @@ một lần chạy cũng được liên kết như vậy.
 Trên [server tự vận hành](/vi/guides/self-hosted-server/), lần chạy cần tính năng
 chạy job (`MULTIX_LOCAL_JOBS=true` hoặc executor Kubernetes). Mỗi tài khoản có tối
 đa 5 lần chạy đang hoạt động và 50 lần chạy được lưu. Lần chạy không tiến lên
-trong 24 giờ sẽ hết hạn.
+trong 24 giờ sẽ hết hạn: lần đọc, liệt kê hoặc khởi động tiếp theo kết thúc nó với
+trạng thái `failed`, và không bước nào được khởi động thêm.

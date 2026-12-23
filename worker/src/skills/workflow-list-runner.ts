@@ -17,13 +17,15 @@ import { LibraryError } from "../library/library-errors.js";
 import { sanitizeText } from "../redaction.js";
 import type { SkillAuthoringStub } from "./account-skills.js";
 import {
+  LOST_JOB_ERROR,
   STEP_LEASE_MS,
   type WorkflowContext,
   WorkflowError,
   assertAuthorized,
   prepareStep,
+  startedBefore,
 } from "./workflow-step.js";
-import type { StepState, StepStatus, WorkflowRun } from "./workflow-store.js";
+import type { StepLease, StepState, StepStatus, WorkflowRun } from "./workflow-store.js";
 
 export class ListRunner {
   private readonly now: () => number;
@@ -96,7 +98,7 @@ export class ListRunner {
    * Start the current step's job under a lease, so two readers of the same
    * run cannot both start it. The lease records the job id before the job
    * starts: a reader that finds it expired adopts that job when it exists and
-   * starts the step again only when it never did. A busy job slot leaves the
+   * starts the step again, under the same id, only when it never did. A busy job slot leaves the
    * step pending.
    */
   private async startStep(run: WorkflowRun): Promise<WorkflowRun> {
@@ -106,12 +108,21 @@ export class ListRunner {
     if (run.lease) {
       const adopted = await this.adopt(run, run.lease);
       if (adopted) return adopted;
+      let lost: boolean;
+      try {
+        lost = await startedBefore(this.ctx, run.lease.jobId);
+      } catch {
+        // Without the ledger's answer nothing is bought; the next read asks again.
+        return run;
+      }
+      if (lost) return this.failLost(run, run.lease);
     }
     const leasing = structuredClone(run);
     const lease = {
       id: crypto.randomUUID(),
       until: now + STEP_LEASE_MS,
-      jobId: crypto.randomUUID(),
+      // The id of an unanswered start is kept: a job is started once per id.
+      jobId: run.lease?.jobId ?? crypto.randomUUID(),
       estimateUsd: null as number | null,
     };
     leasing.lease = lease;
@@ -190,11 +201,20 @@ export class ListRunner {
     return this.reload(run);
   }
 
+  /** The job was started and its record is gone since: it may have been paid for, so it is not bought again. */
+  private async failLost(run: WorkflowRun, lease: StepLease): Promise<WorkflowRun> {
+    const next = structuredClone(run);
+    const state = next.steps[next.step] as StepState;
+    Object.assign(state, { jobId: lease.jobId, estimateUsd: lease.estimateUsd, charge: "unknown" });
+    next.spentUsd += lease.estimateUsd ?? 0;
+    next.lease = undefined;
+    next.updatedAt = this.now();
+    this.fail(next, state, "failed", LOST_JOB_ERROR);
+    return (await this.own.saveWorkflowRun(this.ctx.userId, next)) ?? (await this.reload(run));
+  }
+
   /** Record the job an expired lease started; null when it never started. */
-  private async adopt(
-    run: WorkflowRun,
-    lease: NonNullable<WorkflowRun["lease"]>,
-  ): Promise<WorkflowRun | null> {
+  private async adopt(run: WorkflowRun, lease: StepLease): Promise<WorkflowRun | null> {
     let payload: Record<string, unknown>;
     try {
       payload = await this.runner.status(lease.jobId);
