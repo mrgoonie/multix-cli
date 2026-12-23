@@ -115,6 +115,7 @@ describe("local executor", () => {
     await until(async () => (await ex.status(ID1))?.status === "succeeded");
     // The final view is visible once its file is renamed; the slot is freed after the directory fsync.
     await until(() => ex.activeJobs() === 0);
+    await until(() => finals.length === 1);
     expect(finals).toEqual([
       expect.objectContaining({ id: ID1, owner: { userId: "user-a", command: "image generate" } }),
     ]);
@@ -231,7 +232,8 @@ describe("local executor", () => {
     });
     expect(finals).toEqual([ID1]);
     expect(run.calls).toHaveLength(0);
-    expect((await readdir(dir)).filter((n) => n.endsWith(".tmp"))).toEqual([]);
+    // Acknowledging the final view rewrites the record through its own temporary file.
+    await until(async () => !(await readdir(dir)).some((n) => n.endsWith(".tmp")));
   });
 
   it("close() records running jobs as interrupted, stops them and frees the lock", async () => {
