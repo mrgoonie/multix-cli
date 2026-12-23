@@ -35,6 +35,10 @@ export function atlasDefaultModel(key: AtlasDefaultModelKey): string {
   return resolveKey(ATLAS_MODEL_ENV[key])?.trim() || ATLAS_DEFAULT_MODELS[key];
 }
 
+export function hasAtlasKey(): boolean {
+  return Boolean(resolveRoutedKey(ATLAS_ROUTING));
+}
+
 export function requireAtlasKey(): string {
   return requireKey(
     "ATLASCLOUD_API_KEY",

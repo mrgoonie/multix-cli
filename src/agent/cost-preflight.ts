@@ -31,6 +31,7 @@ import { parseJsonInput } from "../core/json-input.js";
 import {
   atlasDefaultModel,
   createAtlasClientFromEnv,
+  hasAtlasKey,
 } from "../providers/atlascloud/commands/env.js";
 import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
 import { BYTEPLUS_DEFAULTS } from "../providers/byteplus/models.js";
@@ -292,8 +293,10 @@ async function atlasDefaults(
   args: readonly unknown[],
   priceAnyway: boolean,
 ): Promise<{ defaults: CommandDefaults; priced: boolean }> {
-  // Not the provider request: kept out of --dry-run and the run's calls; a dry run only reads the cache.
-  const read = () => atlas3dPriceSnapshot({ fetchFn: untrackedFetch(), cacheOnly: run.dryRun });
+  // Not the provider request: kept out of --dry-run and the run's calls; a dry run only reads the
+  // cache, and so does a run about to stop on its missing key, unless it asks for a price.
+  const cacheOnly = run.dryRun || (!priceAnyway && !hasAtlasKey());
+  const read = () => atlas3dPriceSnapshot({ fetchFn: untrackedFetch(), cacheOnly });
   if (command === "atlas 3d") {
     const flag = typeof options.model === "string" ? options.model.trim() : "";
     const refs = Array.isArray(options.ref) ? options.ref : [];
