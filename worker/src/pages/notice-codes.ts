@@ -64,6 +64,9 @@ const NOTICE_CODES = [
   "adjusted",
   "usage-deleted",
   "library-added",
+  "library-saved",
+  "folder-saved",
+  "folder-deleted",
   ...WARNINGS,
 ] as const;
 

@@ -57,7 +57,7 @@ trong `security`.
 | `usage:import` | Chỉ `POST /usage/import` (`multix history sync` dùng route này). |
 | `usage:manage` | Mọi thay đổi khác dưới `/usage` và `/budgets`: ngân sách, điều chỉnh, làm mới số dư và xóa dữ liệu. |
 | `library:read` | Đọc `/library`: liệt kê file và lấy liên kết để mở. |
-| `library:write` | Các thay đổi dưới `/library`: tải file lên và quét file cũ. |
+| `library:write` | Các thay đổi dưới `/library`: tải lên, gắn nhãn, sắp xếp file và quét file cũ. |
 
 `GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
 tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
@@ -133,8 +133,13 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET` | `/activities`, `/activities/verify` | Nhật ký hoạt động của tài khoản, và bước kiểm tra chuỗi mã băm. |
 | `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Số dư gần nhất của nhà cung cấp kèm đơn vị, thời điểm đọc và chi tiêu chưa rõ nguồn; đọc lại từ nhà cung cấp. Xem [Số dư nhà cung cấp](/vi/guides/usage-and-budgets/#số-dư-nhà-cung-cấp). |
 | `GET` | `/library` | Trạng thái [thư viện media](/vi/guides/media-library/): số file, job đang được thêm, file không tới được bucket. |
-| `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. Bộ lọc: `q`, `kind`, `source`, `provider`, `project`, `job_id`, `limit`, `cursor`. |
+| `GET` | `/library/assets`, `/library/assets/{id}` | File của bạn, mới nhất trước, và một file. [Mọi bộ lọc](/vi/guides/media-library/#tìm-và-mở-file), cùng `limit` và `cursor`. |
 | `GET` | `/library/assets/{id}/download` | Liên kết mới tới file (`expires_seconds`, mặc định 3600). |
+| `PATCH` | `/library/assets/{id}` | Sửa một file: `name`, `favorite`, `rating`, `color`, `review`, `folder_id`, `tags`, `add_tags`, `remove_tags`. `null` xóa giá trị. |
+| `POST` | `/library/assets/edit` | Cùng `changes` cho tối đa 100 `ids`, mỗi file một kết quả. |
+| `GET` | `/library/tags` | Các thẻ đang dùng và số file của mỗi thẻ. |
+| `GET` `POST` | `/library/folders` | Các thư mục của bạn; tạo thư mục (`name`, `parent_id`). |
+| `PATCH` `DELETE` | `/library/folders/{id}` | Đổi tên thư mục; xóa thư mục. File và thư mục con chuyển lên một cấp. |
 | `POST` | `/library/uploads` | Báo trước một file (`name`, `bytes`, và tùy chọn `sha256`, `mime`, `project`). Gửi file bằng liên kết `PUT` trong `send`; nếu thư viện đã có file với `sha256` đó, `state` là `done` ngay. |
 | `GET` `POST` | `/library/uploads/{id}` | Trạng thái của một lần tải lên; một liên kết mới để tiếp tục. |
 | `POST` | `/library/uploads/{id}/finish` | Kiểm tra file trong bucket rồi thêm vào thư viện. Lặp lại không sao. |
@@ -573,6 +578,9 @@ Lỗi là JSON có `code` cố định và thông báo không bao giờ chứa g
 | `415` | `unsupported_media_type` | Body không gửi dưới dạng `application/json`. |
 | `409` | `limit_reached` | Tài khoản đã có 10 subscription sự kiện đang hoạt động. |
 | `409` | `conflict` | Digest bản nháp hoặc revision đang phục vụ của skill khác với `expected_digest` hoặc `expected_revision` đã gửi, hoặc quyền workflow nêu revision hay digest mà skill không phục vụ. |
+| `404` | `folder_not_found` | Không có thư mục này trong thư viện media, hoặc của tài khoản khác. |
+| `409` | `name_taken` | Một thư mục khác ở cùng chỗ trong thư viện media đã có tên này. |
+| `409` | `limit_reached`, `too_many_tags` | Thư viện media đã có 500 thư mục, hoặc file sẽ có quá 30 thẻ. |
 | `409` | `storage_not_configured` | [Thư viện media](/vi/guides/media-library/) cần nơi lưu đầu ra nhưng chưa cấu hình. |
 | `409` | `storage_disconnected` | File trong thư viện nằm ở bucket không còn là bucket đang kết nối. |
 | `410` | `file_missing` | Bucket không còn file này. |

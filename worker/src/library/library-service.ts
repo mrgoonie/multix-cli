@@ -12,20 +12,19 @@ import { libraryIndexFor } from "../app-context.js";
 import { outputLinkMaxSecondsFrom } from "../config.js";
 import { R2Client, R2RequestError } from "../storage/r2-client.js";
 import type { AccountLibraryStub } from "./account-library.js";
+import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
 import { LibraryError } from "./library-errors.js";
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE, isAssetCursor } from "./library-index.js";
+import { LibraryOrganiser } from "./library-organiser.js";
 import type { ConnectedStorage } from "./library-reconciler.js";
 import {
-  ASSET_ID_RE,
-  ASSET_SOURCES,
   type Asset,
-  type AssetFilter,
   type Backfill,
   LIBRARY_SNAPSHOT_FORMAT,
-  MEDIA_KINDS,
-  MEDIA_REF_PREFIX,
   type Upload,
 } from "./library-types.js";
+import { type AssetView, assetIdOf, assetView } from "./library-views.js";
+import { type FilterInput, parseFilter } from "./organise-input.js";
 import { accountFolder, outputDirectories, storageBindingOf } from "./storage-binding.js";
 import {
   MAX_DIRECT_UPLOAD_BYTES,
@@ -41,8 +40,6 @@ export const DOWNLOAD_LINK_SECONDS = 3_600;
 export const UPLOAD_LINK_SECONDS = 3_600;
 const UPLOAD_ID_RE = /^up_[0-9a-f]{32}$/;
 const MIN_LINK_SECONDS = 60;
-const MAX_FILTER_CHARS = 128;
-const MAX_QUERY_CHARS = 200;
 const MAX_EXTRA_DIRECTORIES = 5;
 const STORAGE_TIMEOUT_MS = 30_000;
 
@@ -58,37 +55,6 @@ export interface LibraryServiceDeps {
 }
 
 const iso = (time: number): string => new Date(time).toISOString();
-
-export function assetView(asset: Asset, storage: ConnectedStorage | null) {
-  const connected = storage?.binding.id === asset.bindingId;
-  return {
-    id: asset.id,
-    ref: `${MEDIA_REF_PREFIX}${asset.id}`,
-    name: asset.name,
-    kind: asset.kind,
-    mime: asset.mime,
-    bytes: asset.bytes,
-    sha256: asset.sha256,
-    duration_s: asset.durationS,
-    source: asset.source,
-    version: asset.version,
-    created_at: iso(asset.createdAt),
-    indexed_at: iso(asset.indexedAt),
-    /** `ready`, `disconnected` (kept in another bucket) or `missing` (deleted from the bucket). */
-    status: !connected ? "disconnected" : asset.missingAt !== null ? "missing" : "ready",
-    /** The bucket is also served at a public URL, so access checks here do not protect the file; null when unknown. */
-    public: connected ? Boolean(storage?.settings.publicBaseUrl) : null,
-    origin: {
-      job_id: asset.jobId,
-      command: asset.command,
-      provider: asset.provider,
-      model: asset.model,
-      project: asset.project,
-    },
-  };
-}
-
-export type AssetView = ReturnType<typeof assetView>;
 
 function backfillView(run: Backfill) {
   return {
@@ -108,58 +74,7 @@ function backfillView(run: Backfill) {
   };
 }
 
-function bad(message: string): never {
-  throw new LibraryError("bad_request", message);
-}
-
-function text(value: unknown, name: string, max: number): string | undefined {
-  if (value === undefined || value === null || value === "") return undefined;
-  if (typeof value !== "string" || value.length > max) {
-    bad(`${name} must be text of at most ${max} characters`);
-  }
-  return value as string;
-}
-
-function oneOf<T extends string>(
-  value: unknown,
-  name: string,
-  values: readonly T[],
-): T | undefined {
-  if (value === undefined || value === null || value === "") return undefined;
-  if (!values.includes(value as T)) bad(`${name} must be one of: ${values.join(", ")}`);
-  return value as T;
-}
-
-function wholeNumber(
-  value: unknown,
-  name: string,
-  min: number,
-  max: number,
-  fallback: number,
-): number {
-  if (value === undefined || value === null || value === "") return fallback;
-  const n = typeof value === "string" && /^\d{1,9}$/.test(value) ? Number(value) : value;
-  if (typeof n !== "number" || !Number.isInteger(n) || n < min || n > max) {
-    bad(`${name} must be a whole number from ${min} to ${max}`);
-  }
-  return n as number;
-}
-
-/** Asset id from an id or a `multix://media/<id>` reference. */
-export function assetIdOf(value: unknown): string {
-  const raw = typeof value === "string" ? value.trim() : "";
-  const id = raw.startsWith(MEDIA_REF_PREFIX) ? raw.slice(MEDIA_REF_PREFIX.length) : raw;
-  if (!ASSET_ID_RE.test(id)) throw new LibraryError("not_found", "File not found");
-  return id;
-}
-
-export interface ListInput {
-  kind?: unknown;
-  source?: unknown;
-  provider?: unknown;
-  project?: unknown;
-  job_id?: unknown;
-  q?: unknown;
+export interface ListInput extends FilterInput {
   cursor?: unknown;
   limit?: unknown;
 }
@@ -167,9 +82,12 @@ export interface ListInput {
 export class LibraryService {
   private readonly now: () => number;
   private connected: Promise<ConnectedStorage | null> | undefined;
+  /** Edits, folders and tags. */
+  readonly organise: LibraryOrganiser;
 
   constructor(private readonly deps: LibraryServiceDeps) {
     this.now = deps.now ?? Date.now;
+    this.organise = new LibraryOrganiser(deps.index, () => this.storage());
   }
 
   /** Read the settings once per request. */
@@ -217,19 +135,14 @@ export class LibraryService {
   }
 
   async list(input: ListInput) {
-    const cursor = text(input.cursor, "cursor", MAX_FILTER_CHARS) ?? null;
+    const cursor = text(input.cursor, "cursor", 128) ?? null;
     if (cursor !== null && !isAssetCursor(cursor)) {
       bad("cursor is not valid: pass next_cursor of the previous page unchanged");
     }
-    const filter: AssetFilter = {
-      kind: oneOf(input.kind, "kind", MEDIA_KINDS),
-      source: oneOf(input.source, "source", ASSET_SOURCES),
-      provider: text(input.provider, "provider", MAX_FILTER_CHARS),
-      project: text(input.project, "project", MAX_FILTER_CHARS),
-      jobId: text(input.job_id, "job_id", MAX_FILTER_CHARS),
-      query: text(input.q, "q", MAX_QUERY_CHARS),
-    };
-    const limit = wholeNumber(input.limit, "limit", 1, MAX_ASSET_PAGE, DEFAULT_ASSET_PAGE);
+    const filter = parseFilter(input);
+    const limit = isEmpty(input.limit)
+      ? DEFAULT_ASSET_PAGE
+      : wholeNumber(input.limit, "limit", 1, MAX_ASSET_PAGE);
     const [page, storage] = await Promise.all([
       this.deps.index.list(filter, cursor, limit),
       this.storage(),
@@ -258,15 +171,8 @@ export class LibraryService {
     return Math.min(wanted, max);
   }
 
-  /** A fresh link to the file. The link is a bearer credential: never log or store it. */
-  async download(id: unknown, input: { expires_seconds?: unknown } = {}) {
-    const wanted = wholeNumber(
-      input.expires_seconds,
-      "expires_seconds",
-      MIN_LINK_SECONDS,
-      604_800,
-      DOWNLOAD_LINK_SECONDS,
-    );
+  /** The file and its bucket, if that bucket is the one connected now. */
+  private async stored(id: unknown): Promise<{ asset: Asset; storage: ConnectedStorage }> {
     const asset = await this.find(id);
     const storage = await this.requireStorage();
     if (storage.binding.id !== asset.bindingId) {
@@ -275,14 +181,35 @@ export class LibraryService {
         "This file is in a bucket that is no longer connected: connect that bucket again to open it",
       );
     }
+    return { asset, storage };
+  }
+
+  /** The stored bytes, for a page of this server to show; whoever sends them on decides how. */
+  async read(id: unknown): Promise<{ asset: AssetView; body: Response }> {
+    const { asset, storage } = await this.stored(id);
+    try {
+      const body = await storage.client.getObject(storage.binding.bucket, asset.key);
+      return { asset: assetView({ ...asset, missingAt: null }, storage), body };
+    } catch (error) {
+      if (!(error instanceof R2RequestError)) throw error;
+      if (error.status !== 404) throw new LibraryError("storage_error", error.message);
+      if (asset.missingAt === null) await this.deps.index.markMissing(asset.id, true);
+      throw fileMissing();
+    }
+  }
+
+  /** A fresh link to the file. The link is a bearer credential: never log or store it. */
+  async download(id: unknown, input: { expires_seconds?: unknown } = {}) {
+    const wanted = isEmpty(input.expires_seconds)
+      ? DOWNLOAD_LINK_SECONDS
+      : wholeNumber(input.expires_seconds, "expires_seconds", MIN_LINK_SECONDS, 604_800);
+    const { asset, storage } = await this.stored(id);
     const { bucket } = storage.binding;
     const head = await storageCall(() => storage.client.headObject(bucket, asset.key));
     if ((head === null) !== (asset.missingAt !== null)) {
       await this.deps.index.markMissing(asset.id, head === null);
     }
-    if (head === null) {
-      throw new LibraryError("file_missing", "The bucket no longer has this file");
-    }
+    if (head === null) throw fileMissing();
     const seconds = this.linkSeconds(storage, wanted);
     const url = await storage.client.presignGet(bucket, asset.key, seconds, asset.name);
     return {
@@ -469,6 +396,7 @@ const mismatch = () =>
     "content_mismatch",
     "What arrived is not the announced file, so it was not added: start the upload again",
   );
+const fileMissing = () => new LibraryError("file_missing", "The bucket no longer has this file");
 const expired = () =>
   new LibraryError("upload_expired", "This upload was given up: start it again");
 

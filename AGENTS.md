@@ -150,6 +150,11 @@ npm run check:mcp    # when worker/ or a client it imports changed
   `metadata.tasks` with task ids from `src/capabilities/capability-types.ts`;
   add a new task skill to `extra-files` in both `release-please-config.json`
   and `release-please-beta-config.json` (a worker test checks this).
+- Scripts that run in the Dashboard live in `worker/client/` (browser TypeScript,
+  no CDN). `npm run client` in `worker/` bundles them into a gitignored JSON that
+  the Worker serves itself; `npm run generate` runs it together with `skills`,
+  and the same npm scripts run it first. A page works without its script, and
+  only its own CSP allows it.
 - `worker/server/` is the self-hosted Node runtime (`multix-server`): it runs
   the Worker's own handler with Node adapters for its bindings (SQLite KV and
   Durable Object storage, in-memory rate limits, a public-only `fetch`) and

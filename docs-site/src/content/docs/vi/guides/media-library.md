@@ -1,6 +1,6 @@
 ---
 title: Thư viện media
-description: Tìm mọi file mà tài khoản trên multix server đã tạo trong một danh sách tìm kiếm được, mở bằng liên kết mới, và thêm file từ máy của bạn hoặc từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
+description: Duyệt, tìm và sắp xếp mọi file mà tài khoản trên multix server đã tạo, mở bằng liên kết mới, và thêm file từ máy của bạn hoặc từ trước khi có thư viện. Dùng chính bucket R2 hoặc tương thích S3 của bạn.
 ---
 
 Multix server ([bản hosted](/vi/guides/mcp-server/) hoặc
@@ -101,8 +101,14 @@ Thiết lập áp dụng cho máy này và cho tài khoản của key trong `MUL
 
 ## Tìm và mở file
 
-**Trong Dashboard**, mở **Thư viện media**: tìm theo tên, lọc theo loại, và chọn
-một file để mở. Bạn cũng có thể thêm file tối đa 15 MB tại đó.
+**Trong Dashboard**, mở **Thư viện media**. Xem file dạng lưới, danh sách, tường
+ảnh hoặc theo ngày, tìm và lọc, rồi chọn một file để xem chi tiết. Bạn cũng có
+thể thêm file tối đa 15 MB tại đó. Ảnh (PNG, JPEG, WebP, GIF và AVIF tối đa
+15 MB) có hình xem trước; các file khác hiện loại file.
+
+Với bàn phím: phím mũi tên để di chuyển, Enter mở chi tiết, Space để chọn, Shift
+cùng mũi tên để chọn nhiều file, `F` đánh dấu yêu thích, `0` đến `5` chấm điểm,
+và Esc đóng chi tiết hoặc bỏ chọn.
 
 **Từ terminal**, với API key trong `MULTIX_API_KEY`:
 
@@ -127,10 +133,17 @@ Cả bốn cách đều cho cùng danh sách file với cùng id. Các bộ lọ
 
 | Tham số | Tác dụng |
 |---|---|
-| `q` | Các từ trong tên file; không phân biệt hoa thường và dấu. |
+| `q` | Các từ trong tên, thẻ, model, lệnh hoặc dự án; không phân biệt hoa thường và dấu. |
 | `kind` | `image`, `video`, `audio`, `document`, `model` (3D) hoặc `other`. |
 | `source` | `generated` (do job trên server tạo), `synced` (đồng bộ) hoặc `uploaded` (tải lên). |
-| `provider`, `project`, `job_id` | Khớp chính xác. |
+| `provider`, `model`, `project`, `job_id` | Khớp chính xác. |
+| `favorite` | `true` hoặc `false`. |
+| `min_rating` | Từ điểm này trở lên, 1 đến 5. |
+| `color` | `red`, `orange`, `yellow`, `green`, `blue`, `purple` hoặc `gray`. |
+| `review` | `needs_review` (cần duyệt), `approved` (đã duyệt), `rejected` (từ chối), hoặc `none` cho file chưa duyệt. |
+| `tags` | File có đủ các thẻ này, cách nhau bằng dấu phẩy. |
+| `folder_id` | File nằm ngay trong thư mục này, hoặc `none` cho file không ở thư mục nào. |
+| `from`, `to` | Tạo trong khoảng ngày này (UTC). `to` gồm trọn ngày đó. |
 | `limit`, `cursor` | Tối đa 100 file mỗi trang (mặc định 50), mới nhất trước. Truyền `next_cursor` để lấy trang tiếp theo. |
 
 Mỗi file có một `id` không bao giờ đổi và một `ref` dạng `multix://media/med_…`.
@@ -159,10 +172,48 @@ khẩu.
 (`public_base_url`). Kiểm tra quyền của thư viện không bảo vệ được file mà bucket
 cho mọi người xem.
 
+## Sắp xếp file
+
+Bạn có thể đổi tên file, đánh dấu yêu thích, chấm từ 1 đến 5 điểm, gắn màu,
+trạng thái duyệt và tối đa 30 thẻ, và xếp file vào thư mục. File trong bucket
+không bao giờ bị đổi tên, di chuyển hay sửa, nên liên kết và ref vẫn dùng được.
+
+**Trong Dashboard**, mở một file để sửa chi tiết, hoặc chọn nhiều file và sửa
+cùng lúc, tối đa 100 file mỗi lần. Nếu vài file không sửa được, các file còn lại
+vẫn được sửa; file bị lỗi vẫn được chọn và cho biết lý do.
+
+**Từ terminal**, với key có scope `library:write`:
+
+```bash
+multix library folders create "Chiến dịch xuân"
+multix library edit med_… med_… --folder fld_… --add-tags logo,blue --rating 5
+multix library edit med_… --name "Logo cuối" --review approved
+multix library list --folder fld_… --review approved
+multix library tags
+```
+
+**Từ trợ lý AI**, chỉ cần yêu cầu, ví dụ "gắn thẻ final cho ba logo hôm nay".
+Trợ lý dùng tool `multix_library_organize`.
+
+**Qua REST:**
+
+```bash
+curl -X POST https://mcp.multix.zuey.me/api/v1/library/assets/edit \
+  -H "Authorization: Bearer $MULTIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "ids": ["med_…"], "changes": { "favorite": true, "add_tags": ["logo"] } }'
+```
+
+Câu trả lời có một kết quả cho mỗi file, nên hãy xem `failed`. File đổi tên vẫn
+giữ phần đuôi, và `original_name` vẫn cho biết tên cũ. Thư mục có thể nằm trong
+thư mục khác, tổng cộng tối đa 500. Xóa thư mục không bao giờ xóa file: những gì
+trong đó chuyển lên một cấp.
+
 ## Quyền truy cập
 
 API key cần [scope](/vi/guides/rest-api/#scope) `library:read` để liệt kê và mở
-file, và `library:write` để tải file lên hoặc bắt đầu quét. Cả hai không được tick sẵn, và key tạo
+file, và `library:write` để tải lên, gắn
+nhãn, sắp xếp file hoặc bắt đầu quét. Cả hai không được tick sẵn, và key tạo
 trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ thấy file của mình.
 
 ## Tắt thư viện

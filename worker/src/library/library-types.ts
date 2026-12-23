@@ -25,6 +25,16 @@ export type MediaKind = (typeof MEDIA_KINDS)[number];
 export const ASSET_SOURCES = ["generated", "synced", "uploaded"] as const;
 export type AssetSource = (typeof ASSET_SOURCES)[number];
 
+export const COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
+export type Color = (typeof COLORS)[number];
+
+/** Where a file stands in review; a file nobody reviewed has none of these. */
+export const REVIEW_STATES = ["needs_review", "approved", "rejected"] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+
+export const MAX_RATING = 5;
+export const FOLDER_ID_RE = /^fld_[0-9a-f]{32}$/;
+
 /** Where a bucket is, without credentials, directory or public URL. */
 export interface StorageBinding {
   /** `sb_` + 32 hex characters derived from the fields below: the same bucket always gets the same id. */
@@ -63,7 +73,17 @@ export interface ObjectRecord extends Provenance {
 
 export interface Asset {
   id: string;
+  /** What people call it; the stored object keeps its own key. */
   name: string;
+  /** Its name when it was added, once it was renamed. */
+  originalName: string | null;
+  favorite: boolean;
+  /** 1 to MAX_RATING; null when nobody rated it. */
+  rating: number | null;
+  color: Color | null;
+  review: ReviewState | null;
+  tags: string[];
+  folderId: string | null;
   kind: MediaKind;
   source: AssetSource;
   createdAt: number;
@@ -91,8 +111,62 @@ export interface AssetFilter {
   provider?: string;
   project?: string;
   jobId?: string;
-  /** Words that must all appear in the name, model, provider, command or project. */
+  /** Words that must all appear in the name, tags, model, provider, command or project. */
   query?: string;
+  model?: string;
+  favorite?: boolean;
+  /** This rating or a higher one. */
+  minRating?: number;
+  color?: Color;
+  /** `none`: files nobody reviewed. */
+  review?: ReviewState | "none";
+  /** Every one of these tags. */
+  tags?: string[];
+  /** Files directly in this folder; `none`: files in no folder. */
+  folderId?: string;
+  /** Created from `from` up to and not including `to` (epoch ms). */
+  from?: number;
+  to?: number;
+}
+
+/** What to change about files; what is left out stays. Null clears a value. */
+export interface AssetChange {
+  name?: string;
+  favorite?: boolean;
+  rating?: number | null;
+  color?: Color | null;
+  review?: ReviewState | null;
+  folderId?: string | null;
+  /** The complete list of tags. */
+  tags?: string[];
+  addTags?: string[];
+  removeTags?: string[];
+}
+
+export type EditProblem = "not_found" | "too_many_tags";
+
+/** What became of one file of an edit; the others are not affected by its problem. */
+export interface EditResult {
+  id: string;
+  /** The file as it is now; null when it could not be changed. */
+  asset: Asset | null;
+  problem: EditProblem | null;
+}
+
+export interface Folder {
+  id: string;
+  parentId: string | null;
+  name: string;
+  /** Files directly in it. */
+  files: number;
+  createdAt: number;
+}
+
+export type FolderProblem = "folder_not_found" | "name_taken" | "limit_reached";
+
+export interface TagCount {
+  tag: string;
+  files: number;
 }
 
 export interface AssetPage {

@@ -140,7 +140,8 @@ describe("one library, every client", () => {
     expect((await cli("list")).data).toEqual(rest);
     const { html } = await page();
     for (const file of rest.assets) {
-      expect(html).toContain(`/dashboard/library/${file.id}/open`);
+      expect(html).toContain(`data-id="${file.id}"`);
+      expect((await page(`?file=${file.id}`)).html).toContain(`/dashboard/library/${file.id}/open`);
       const same = (await a.call(`/library/assets/${file.id}`)).body;
       expect((await mcp("multix_library", { action: "get", id: file.ref })).data).toEqual(same);
       expect((await cli("get", file.ref)).data).toEqual(same);
@@ -237,7 +238,7 @@ describe("one library, every client", () => {
     await a.connect(OTHER_BUCKET);
     expect(await codes(id)).toEqual(all("storage_disconnected", 409));
     expect((await cli("list")).data.assets[0].status).toBe("disconnected");
-    expect((await page()).html).not.toContain(`/dashboard/library/${id}/open`);
+    expect((await page(`?file=${id}`)).html).not.toContain(`/dashboard/library/${id}/open`);
 
     await a.connect(SETTINGS);
     s3.objects.clear();

@@ -6,9 +6,9 @@
  *
  * An asset is the thing people name and organise; each of its versions is one
  * immutable stored object. Later features add to these tables by asset id:
- * `folder_id` and `trashed_at` are reserved for folders and the trash, new
- * versions are rows of `asset_versions`, and tags and lineage edges get their
- * own tables keyed by asset id (and version). None of them moves an object.
+ * `trashed_at` is reserved for the trash, new versions are rows of
+ * `asset_versions`, and tags and lineage edges have their own tables keyed by
+ * asset id (and version). None of them moves an object.
  */
 
 import type { SqlPort } from "../usage/sql-port.js";
@@ -148,22 +148,49 @@ const MIGRATIONS: readonly string[][] = [
     "CREATE INDEX uploads_due ON uploads (due_at) WHERE due_at IS NOT NULL",
     "CREATE INDEX uploads_updated ON uploads (updated_at)",
   ],
+  [
+    // What people say about a file. `name` is what they call it; the object keeps its key.
+    "ALTER TABLE assets ADD COLUMN original_name TEXT",
+    "ALTER TABLE assets ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE assets ADD COLUMN rating INTEGER",
+    "ALTER TABLE assets ADD COLUMN color TEXT",
+    "ALTER TABLE assets ADD COLUMN review TEXT",
+    "CREATE INDEX assets_folder ON assets (folder_id, created_at, id) WHERE trashed_at IS NULL",
+    "CREATE INDEX assets_favorite ON assets (created_at, id) WHERE trashed_at IS NULL AND favorite = 1",
+    "CREATE INDEX assets_review ON assets (review, created_at, id) WHERE trashed_at IS NULL",
+    `CREATE TABLE asset_tags (
+      asset_id TEXT NOT NULL,
+      tag TEXT NOT NULL,
+      PRIMARY KEY (asset_id, tag)
+    )`,
+    "CREATE INDEX asset_tags_tag ON asset_tags (tag, asset_id)",
+    // Folders exist only here: moving a file between them moves no object.
+    `CREATE TABLE folders (
+      id TEXT PRIMARY KEY,
+      parent_id TEXT,
+      name TEXT NOT NULL,
+      name_key TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    "CREATE UNIQUE INDEX folders_name ON folders (ifnull(parent_id, ''), name_key)",
+  ],
 ];
 
 export const LIBRARY_SCHEMA_VERSION = MIGRATIONS.length;
 
-/** Bring the database up to the latest schema; a no-op once it is there. */
-export function migrateLibrary(sql: SqlPort): void {
+/** Bring the database up to the latest schema, or to `target`; a no-op once it is there. */
+export function migrateLibrary(sql: SqlPort, target = MIGRATIONS.length): void {
   sql.exec("CREATE TABLE IF NOT EXISTS library_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   const row = sql.exec<{ value: string }>(
     "SELECT value FROM library_meta WHERE key = 'schema_version'",
   )[0];
   const current = Number(row?.value ?? 0);
-  if (current >= MIGRATIONS.length) return;
+  if (current >= target) return;
   sql.transaction(() => {
-    for (const statement of MIGRATIONS.slice(current).flat()) sql.exec(statement);
+    for (const statement of MIGRATIONS.slice(current, target).flat()) sql.exec(statement);
     const set = "INSERT OR REPLACE INTO library_meta (key, value) VALUES (?, ?)";
-    sql.exec(set, "schema_version", String(MIGRATIONS.length));
+    sql.exec(set, "schema_version", String(target));
     sql.exec(set, "snapshot_format", LIBRARY_SNAPSHOT_FORMAT);
   });
 }

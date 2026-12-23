@@ -6,21 +6,27 @@
 
 import type { R2Settings } from "../accounts/r2-settings.js";
 import type { SqlPort } from "../usage/sql-port.js";
+import { AssetEditor } from "./asset-editor.js";
 import { BackfillStore } from "./backfill-store.js";
 import { CaptureQueue } from "./capture-queue.js";
+import { type FolderResult, FolderStore } from "./folder-store.js";
 import { LibraryIndex } from "./library-index.js";
 import { type ConnectedStorage, LibraryReconciler } from "./library-reconciler.js";
 import { LIBRARY_SCHEMA_VERSION } from "./library-schema.js";
 import type {
   Asset,
+  AssetChange,
   AssetFilter,
   AssetPage,
   Backfill,
+  EditResult,
+  Folder,
   JobCompletionReport,
   JobRegistration,
   LibraryStats,
   StorageBinding,
   StoredUpload,
+  TagCount,
   Upload,
   UploadRequest,
 } from "./library-types.js";
@@ -43,6 +49,13 @@ export interface LibraryApi {
   list(filter?: AssetFilter, cursor?: string | null, limit?: number): AssetPage;
   get(id: string): Asset | null;
   markMissing(id: string, missing: boolean): void;
+  /** One result per id; null when the folder to move them to does not exist. */
+  editAssets(ids: string[], change: AssetChange): EditResult[] | null;
+  tags(): TagCount[];
+  folders(): Folder[];
+  createFolder(name: string, parentId: string | null): FolderResult;
+  renameFolder(id: string, name: string): FolderResult;
+  removeFolder(id: string): FolderResult;
   /** See UploadStore.begin; `asset` is set when the file is in the library already. */
   beginUpload(
     binding: StorageBinding,
@@ -78,6 +91,8 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   const now = options.now ?? Date.now;
   const index = new LibraryIndex(sql, now);
   const userId = rememberName(sql, options.name);
+  const editor = new AssetEditor(index);
+  const folders = new FolderStore(sql, now);
   const captures = new CaptureQueue(sql, now);
   const backfills = new BackfillStore(sql, now);
   const uploads = new UploadStore(sql, now, index);
@@ -104,6 +119,15 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     list: (filter, cursor, limit) => index.list(filter, cursor, limit),
     get: (id) => index.get(id),
     markMissing: (id, missing) => index.markMissing(id, missing),
+    editAssets(ids, change) {
+      if (change.folderId && !folders.get(change.folderId)) return null;
+      return editor.edit(ids, change);
+    },
+    tags: () => editor.tags(),
+    folders: () => folders.list(),
+    createFolder: (name, parentId) => folders.create(name, parentId),
+    renameFolder: (id, name) => folders.rename(id, name),
+    removeFolder: (id) => folders.remove(id),
     beginUpload(binding, request) {
       index.saveBinding(binding);
       const begun = uploads.begin(request);
