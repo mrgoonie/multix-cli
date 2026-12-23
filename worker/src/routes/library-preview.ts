@@ -7,16 +7,17 @@
 
 import { LibraryError } from "../library/library-errors.js";
 import type { LibraryService } from "../library/library-service.js";
-import { previewType } from "../pages/library-query.js";
+import { MAX_PREVIEW_BYTES, previewType } from "../pages/library-query.js";
+import { storedBody } from "./stored-body.js";
 
 export async function previewResponse(library: LibraryService, id: string): Promise<Response> {
   const type = previewType(await library.get(id));
   if (!type) throw new LibraryError("not_found", "There is no preview of this file");
-  const { asset, body } = await library.read(id);
-  return new Response(body.body, {
+  const { stream, length } = await storedBody((await library.read(id)).body, MAX_PREVIEW_BYTES);
+  return new Response(stream, {
     headers: {
       "content-type": type,
-      "content-length": String(asset.bytes),
+      ...(length === null ? {} : { "content-length": String(length) }),
       "content-disposition": "inline",
       "content-security-policy": "default-src 'none'; sandbox",
       "cross-origin-resource-policy": "same-origin",
