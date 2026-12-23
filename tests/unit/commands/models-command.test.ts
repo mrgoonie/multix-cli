@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.stubEnv("MULTIX_CACHE_DIR", tmp);
   vi.stubEnv("FAL_KEY", "");
   vi.stubEnv("OPENROUTER_API_KEY", "");
+  vi.stubEnv("WAVESPEED_API_KEY", "");
   // Gemini lists models per key: no key here unless a test sets one.
   for (const k of Object.keys(process.env)) {
     if (k.startsWith("GEMINI_API_KEY")) vi.stubEnv(k, "");
@@ -86,7 +87,11 @@ function stubCatalogs(down: string[] = []) {
             ],
             has_more: false,
           }
-        : { data: [{ id: "vendor/or-tts", name: "OR TTS", supported_voices: ["a"] }] };
+        : host.includes("atlascloud.ai")
+          ? {
+              data: [{ model: "vendor/atlas-tts", type: "Audio", categories: ["text-to-speech"] }],
+            }
+          : { data: [{ id: "vendor/or-tts", name: "OR TTS", supported_voices: ["a"] }] };
     return new Response(JSON.stringify(body), { status: 200 });
   });
   return calls;
@@ -168,7 +173,13 @@ describe("multix models --live", () => {
     // Gemini's list needs GEMINI_API_KEY: without one it is unavailable, not empty.
     expect(
       live.sources.map((s: { provider: string; state: string }) => `${s.provider}:${s.state}`),
-    ).toEqual(["fal:fresh", "openrouter:fresh", "gemini:unavailable"]);
+    ).toEqual([
+      "fal:fresh",
+      "openrouter:fresh",
+      "gemini:unavailable",
+      "atlas:fresh",
+      "wavespeed:unavailable",
+    ]);
     const byId = Object.fromEntries(live.models.map((m: { model: string }) => [m.model, m]));
     expect(byId["elevenlabs/tts/eleven-v4"]).toMatchObject({
       verified: true,
@@ -186,17 +197,20 @@ describe("multix models --live", () => {
       command: "openrouter tts",
       voices: 1,
     });
-    expect(calls).toHaveLength(2);
+    expect(byId["vendor/atlas-tts"]).toMatchObject({ provider: "atlas", verified: false });
+    expect(calls).toHaveLength(3);
 
     const again = (await models("--task", "speech", "--live")) as Json;
     expect(again.sources.map((s: { state: string }) => s.state)).toEqual([
       "cached",
       "cached",
       "unavailable",
+      "cached",
+      "unavailable",
     ]);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     await models("--task", "speech", "--refresh");
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
   });
 
   it("lists the Gemini media models a key can use, verified or not, and no text models", async () => {
@@ -213,9 +227,11 @@ describe("multix models --live", () => {
   });
 
   it("offline with no cache: catalogs are unavailable and nothing is claimed listed", async () => {
-    stubCatalogs(["fal.ai", "openrouter.ai"]);
+    stubCatalogs(["fal.ai", "openrouter.ai", "atlascloud.ai"]);
     const live = (await models("--task", "speech", "--live")) as Json;
     expect(live.sources.map((s: { state: string }) => s.state)).toEqual([
+      "unavailable",
+      "unavailable",
       "unavailable",
       "unavailable",
       "unavailable",
