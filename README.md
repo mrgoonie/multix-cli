@@ -113,6 +113,7 @@ multix models --task video --ready            # which command and model serve a 
 multix models --model google/gemini-3.8-flash-tts  # a verified model's inputs, voices, formats, how to run it
 multix models --task speech --live            # plus what provider catalogs list now (cached)
 multix catalog discover -t image-to-video     # models fal, Atlas Cloud and WaveSpeedAI list now, and whether multix can run them
+multix catalog quotes -q "seedance 2.0"       # third-party price quotes across providers (display only, never used for budgets)
 multix models --task video --live --json      # every generate provider for the task, with its models
 multix generate video "waves" --provider atlas --image frame.png --dry-run --json  # one request shape, any provider
 multix models --task image --live --sort released   # newest first by provider-listed date; undated last

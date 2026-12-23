@@ -126,6 +126,11 @@ npm run check:mcp    # when worker/ or a client it imports changed
   as an adapter in `adapters/` that reads its official list and schema, with
   fixture tests (paging, rate limit, removal, no schema); models become verified
   only through the registry above.
+- Third-party prices (`src/catalog/feeds/`) are display only: nothing in
+  `src/budget`, `compare`, `recommend` or a provider may import them (a test
+  checks this), every payload keeps the feed's attribution, and a rate card
+  changes only after someone reads the provider's own page. Before adding a
+  feed, verify its licence and record it with the source commit.
 - Keep provider HTTP clients free of `node:*` imports (take `fetch`, `apiKey`
   and `baseUrl` as inputs) so they can be reused by non-Node runtimes such as a
   Cloudflare Worker. File-system, env loading and downloads stay in the command

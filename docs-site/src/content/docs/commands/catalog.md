@@ -192,6 +192,67 @@ with OpenRouter's `meta/muse-image-2`. The web page, `/models.json`,
   before); the server keeps them for an hour. `--no-price-fallback` or
   `MULTIX_OPENROUTER_FALLBACK=off` skips the read.
 
+## Third-party price quotes
+
+`multix catalog quotes` shows what a third party reports that image and video
+APIs cost at many providers, including ones multix does not run. The prices are
+collected by [Jutsu Studio](https://github.com/jutsuhq/ai-media-api-prices)
+(jutsustudio.com) and shared under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). multix changes their
+form, not their values: it restructures the rows, adds a provider's model id when
+the source page names it, and leaves out USD figures converted from another
+currency. Every answer carries this credit in `feed.attribution`; keep it if you
+publish the data.
+
+```bash
+multix catalog quotes -q "seedance 2.0" -p fal                 # find the exact model version
+multix catalog quotes --feed-model seedance-2-0 --mode generate \
+  --resolution 1080p --audio on --duration 10                   # rank one exact request
+multix catalog quotes --changes --since 2026-12-01              # what changed between reads
+```
+
+These quotes are for research only. multix has not verified them, and
+`compare`, `recommend`, `--estimate`, `--max-cost`, budgets and receipts never
+use them. A quote does not mean that multix can run the model: a model without a
+multix rate card still has an unknown cost, and a strict limit still refuses it.
+
+`price.status` says what the figure is:
+
+| Status | Meaning |
+|---|---|
+| `stated` | The provider's own USD price per second of video or per image. |
+| `converted` | Worked out by the feed from tokens, credits, clips or megapixels. |
+| `starting` | The lowest configuration; others cost more. |
+| `unknown` | Another currency, or no price wording. `usd` is null, never 0. `original` keeps the provider's words. |
+
+With `--feed-model` (the `feed_model` of a quote, one exact model version) the
+quotes are compared for one request. Only a `stated` price for exactly the
+resolution, audio, quality and mode you asked for gets a `price_rank`, and only
+when its page was confirmed in the last 30 days. Every other quote is listed
+after them with its `reasons`, such as another audio setting, tier or
+resolution. The rank is about price only.
+
+`quotes --changes` lists price increases and decreases, additions and removals
+since multix first read the feed on this machine, each with the provider's page.
+`check_official: true` marks a removal or a move of 5% or more at a provider
+multix runs: check that page before you rely on the new price. Nothing here
+updates a multix rate card.
+
+multix reads the feed at most once a day (`--refresh` asks again) and downloads
+it only when it changed. When a read fails, the last good copy is shown with
+`feed.state: "stale"` for up to seven days. `feed.fetched_at` is when multix read
+it, `feed.feed_updated` is the feed's own date, `feed.feed_is_old` marks a feed
+not updated for over a week, and `evidence_date` is when each price was last
+confirmed. `MULTIX_PRICE_FEED=off` stops the reads.
+
+`catalog show` adds `external_quotes`: the quotes for the same provider and exact
+model id, with the multix rate card for the same configuration beside a quote
+when there is one (`--no-quotes` leaves them out). With `--json`, `data` of
+`catalog quotes` carries `schema: "multix.price-feed/v1"`. The MCP tool
+`multix_model_catalog` and `GET /api/v1/model-catalog` return the same payload in
+the views `quotes` and `quote_changes`, and `/models` lists the quotes under
+"third-party prices" when you open a row.
+
 ## Compare
 
 `compare` quotes every matching offering for one exact request (`--task`,
@@ -351,9 +412,9 @@ JSON).
 
 The [remote MCP server](/guides/mcp-server/) tool `multix_model_catalog` and the
 [REST API](/guides/rest-api/) endpoint `GET /api/v1/model-catalog` serve the
-views `providers`, `models`, `show` and `compare`. For `providers`, `models` and
-`compare` the payload is the same as the `data` of `multix catalog <view> --json`;
-`show` there returns the offering alone, without the local usage, ratings, reviews
+views `providers`, `models`, `show`, `compare`, `quotes` and `quote_changes`. For
+all of them but `show` the payload is the same as the `data` of `multix catalog <view> --json`;
+`show` there returns the offering and its third-party quotes, without the local usage, ratings, reviews
 and notes that the CLI adds. Readiness there reflects the keys you
 saved on the server. Your local usage and your `private` and `project` reviews
 and notes stay on your machine and are not served.

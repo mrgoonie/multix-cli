@@ -191,6 +191,67 @@ và `GET /api/v1/model-catalog` (view `models` và `show`) đều dùng cùng m�
   giữ trong một giờ. `--no-price-fallback` hoặc `MULTIX_OPENROUTER_FALLBACK=off`
   bỏ qua bước đọc này.
 
+## Báo giá từ bên thứ ba
+
+`multix catalog quotes` cho biết một bên thứ ba ghi nhận API ảnh và video có giá
+bao nhiêu ở nhiều provider, kể cả provider mà multix không chạy. Giá do
+[Jutsu Studio](https://github.com/jutsuhq/ai-media-api-prices) (jutsustudio.com)
+thu thập và chia sẻ theo
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). multix chỉ đổi hình
+thức, không đổi giá trị: sắp xếp lại các dòng, thêm id model của provider khi
+trang nguồn nêu rõ, và bỏ số USD được quy đổi từ tiền tệ khác. Mọi câu trả lời
+đều kèm phần ghi công này trong `feed.attribution`; hãy giữ nó nếu bạn công bố lại
+dữ liệu.
+
+```bash
+multix catalog quotes -q "seedance 2.0" -p fal                 # tìm đúng phiên bản model
+multix catalog quotes --feed-model seedance-2-0 --mode generate \
+  --resolution 1080p --audio on --duration 10                   # xếp hạng cho đúng một request
+multix catalog quotes --changes --since 2026-12-01              # những gì đổi giữa các lần đọc
+```
+
+Các báo giá này chỉ để tham khảo. multix chưa verify chúng, và `compare`,
+`recommend`, `--estimate`, `--max-cost`, ngân sách và biên nhận không bao giờ dùng
+chúng. Có báo giá không có nghĩa là multix chạy được model: model chưa có bảng giá
+multix vẫn có chi phí không rõ, và giới hạn nghiêm ngặt vẫn từ chối nó.
+
+`price.status` cho biết con số đó là gì:
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| `stated` | Giá USD do chính provider ghi, theo giây video hoặc theo ảnh. |
+| `converted` | Feed tự tính từ token, credit, clip hoặc megapixel. |
+| `starting` | Cấu hình thấp nhất; cấu hình khác đắt hơn. |
+| `unknown` | Tiền tệ khác, hoặc không có câu chữ về giá. `usd` là null, không bao giờ là 0. `original` giữ nguyên lời của provider. |
+
+Với `--feed-model` (`feed_model` của một báo giá, đúng một phiên bản model), các
+báo giá được so sánh cho một request. Chỉ giá `stated` cho đúng độ phân giải, âm
+thanh, chất lượng và mode bạn yêu cầu mới có `price_rank`, và chỉ khi trang của nó
+được xác nhận trong 30 ngày gần nhất. Các báo giá khác được liệt kê phía sau kèm
+`reasons`, chẳng hạn khác thiết lập âm thanh, khác hạng hoặc khác độ phân giải. Thứ
+hạng chỉ nói về giá.
+
+`quotes --changes` liệt kê giá tăng, giá giảm, mục thêm và mục bị bỏ kể từ lần đầu
+multix đọc feed trên máy này, mỗi mục kèm trang của provider.
+`check_official: true` đánh dấu mục bị bỏ hoặc giá đổi từ 5% trở lên ở provider mà
+multix chạy: hãy kiểm tra trang đó trước khi dựa vào giá mới. Không gì ở đây cập
+nhật bảng giá multix.
+
+multix đọc feed tối đa một lần mỗi ngày (`--refresh` để hỏi lại) và chỉ tải về khi
+feed đổi. Khi đọc lỗi, bản tốt gần nhất được hiển thị với `feed.state: "stale"`
+trong tối đa bảy ngày. `feed.fetched_at` là lúc multix đọc, `feed.feed_updated` là
+ngày của chính feed, `feed.feed_is_old` đánh dấu feed hơn một tuần chưa cập nhật,
+và `evidence_date` là lần cuối từng giá được xác nhận. `MULTIX_PRICE_FEED=off`
+ngừng việc đọc.
+
+`catalog show` thêm `external_quotes`: các báo giá của cùng provider và đúng id
+model, kèm bảng giá multix cho cùng cấu hình bên cạnh báo giá khi có
+(`--no-quotes` để bỏ). Với `--json`, `data` của `catalog quotes` mang
+`schema: "multix.price-feed/v1"`. MCP tool `multix_model_catalog` và
+`GET /api/v1/model-catalog` trả về cùng payload ở view `quotes` và
+`quote_changes`, còn `/models` liệt kê các báo giá trong mục "giá bên thứ ba" khi
+bạn mở một dòng.
+
 ## So sánh
 
 `compare` báo giá mọi offering phù hợp cho đúng một request (`--task`,
@@ -354,9 +415,9 @@ nó hiển thị `quote not ranked` kèm giá và lý do (`unranked_quote` trong
 
 Tool `multix_model_catalog` của [MCP server từ xa](/vi/guides/mcp-server/) và
 endpoint `GET /api/v1/model-catalog` của [REST API](/vi/guides/rest-api/) phục vụ
-các view `providers`, `models`, `show` và `compare`. Với `providers`, `models` và
-`compare`, payload giống phần `data` của `multix catalog <view> --json`; còn `show`
-ở đó chỉ trả về offering, không kèm usage, rating, review và ghi chú cục bộ mà CLI
+các view `providers`, `models`, `show`, `compare`, `quotes` và `quote_changes`. Trừ
+`show`, payload giống phần `data` của `multix catalog <view> --json`; còn `show`
+ở đó chỉ trả về offering và các báo giá bên thứ ba, không kèm usage, rating, review và ghi chú cục bộ mà CLI
 thêm vào. Trạng thái sẵn sàng ở đó dựa trên các
 key bạn đã lưu trên server. Usage cục bộ cùng review và ghi chú `private` và
 `project` của bạn vẫn nằm trên máy của bạn và không được phục vụ.
