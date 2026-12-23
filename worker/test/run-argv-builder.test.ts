@@ -46,6 +46,17 @@ describe("prepareRun: argv", () => {
     expect(parsed.opts.verbose).toBeUndefined();
   }, 120_000);
 
+  it("runs VieNeu on the hosted API only: a caller cannot reach a self-hosted server", () => {
+    expect(run({ command: "vieneu tts", options: { text: "Xin chào" } }).argv).toContain(
+      "--mode=cloud",
+    );
+    for (const command of ["vieneu tts", "vieneu status", "vieneu voices list"]) {
+      rejects({ command, options: { mode: "local" } }, /--mode must be cloud/);
+    }
+    rejects({ command: "vieneu tts", options: { text: "x", "top-k": 5 } }, /--top-k is not avail/);
+    rejects({ command: "vieneu voices clone" }, /vieneu voices clone/);
+  });
+
   it("downloads file inputs to server-chosen paths and passes repeatable options once per file", async () => {
     const prepared = run({
       command: "gemini analyze",

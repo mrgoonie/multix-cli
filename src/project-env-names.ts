@@ -54,7 +54,7 @@ import {
   TOPVIEW_ROUTING,
   TOPVIEW_UID_ENV,
 } from "./providers/topview/models.js";
-import { VIENEU_ROUTING } from "./providers/vieneu/models.js";
+import { VIENEU_LOCAL_ROUTING, VIENEU_ROUTING } from "./providers/vieneu/models.js";
 import { WAVESPEED_ROUTING } from "./providers/wavespeed/models.js";
 
 /**
@@ -163,6 +163,7 @@ const ROUTING = [
   ITERACOMPUTE_ROUTING,
   META_ROUTING,
   VIENEU_ROUTING,
+  VIENEU_LOCAL_ROUTING,
 ];
 
 /** Every fixed name a project `.env` may set (numbered Gemini keys are matched by pattern). */

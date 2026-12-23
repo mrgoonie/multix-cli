@@ -144,6 +144,12 @@ export class PartFile {
     fs.writeSync(this.fd, chunk);
   }
 
+  /** Overwrite bytes already written, e.g. a header whose lengths were not known yet. */
+  patch(offset: number, bytes: Uint8Array): void {
+    if (this.fd === null) throw new Error("stream file already closed");
+    fs.writeSync(this.fd, bytes, 0, bytes.byteLength, offset);
+  }
+
   commit(): string {
     this.close();
     fs.renameSync(this.part, this.dest);

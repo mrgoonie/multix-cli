@@ -78,7 +78,7 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | [Cloudflare](https://multix.zuey.me/commands/cloudflare/) | Workers AI image and speech, AI Gateway-routed Replicate video | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` |
 | [ElevenLabs](https://multix.zuey.me/commands/elevenlabs/) | TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment | `ELEVENLABS_API_KEY` |
 | [Fish Audio](https://multix.zuey.me/commands/fish/) | Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design and cloning | `FISH_API_KEY` |
-| [VieNeu](https://multix.zuey.me/commands/vieneu/) | Vietnamese TTS on the hosted Cloud API v4: sync, pcm/ulaw streaming, resumable async jobs, v4 voices | `VIENEU_API_KEY` |
+| [VieNeu](https://multix.zuey.me/commands/vieneu/) | Vietnamese TTS on the hosted Cloud API v4: sync, pcm/ulaw streaming, resumable async jobs, v4 voices; or your own v3 Turbo server with `--mode local` | `VIENEU_API_KEY` (not for `--mode local`) |
 | [fal.ai](https://multix.zuey.me/commands/fal/) | Any fal model, plus image, video, TTS and 3D shortcuts | `FAL_KEY` |
 | [Atlas Cloud](https://multix.zuey.me/commands/atlascloud/) | Any model: image, image edit, video, audio, 3D, with resumable predictions | `ATLASCLOUD_API_KEY` |
 | [Replicate](https://multix.zuey.me/commands/replicate/) | Any Replicate model, plus image and video, with prediction status and cancel | `REPLICATE_API_TOKEN` |
