@@ -108,7 +108,7 @@ multix sume video --model topaz-video --video clip.mp4 --duration 30 \
 ```
 
 - `--resolution` selects the output billing tier. Choose `720p`, `1080p` or `4K` (default). Set `upscale.factor` to scale each side by 1–4 (decimals allowed, default 2).
-- `upscale.model` selects a profile from the Topaz catalog constraints. Sume can reject a profile such as `Gaia CG` even when its quote succeeds. Omit this parameter to use the default Proteus profile.
+- `upscale.model` takes only the profiles in the model's catalog constraints (currently Proteus). Any other profile, such as `Gaia CG`, is refused before upload. Omit this parameter to use the default Proteus profile.
 - Set `upscale.fps` to a whole number from 16 to 60 or omit it to keep the source rate. Local pricing requires an explicit rate of 16–30 fps. For higher or inherited rates, `--estimate` returns an unknown price and `--max-cost` blocks the run. Use `multix sume estimate` with an HTTPS video URL for a provider quote.
 - For a local file, `--dry-run` shows the upload request. Remove it to submit the job.
 

@@ -110,7 +110,7 @@ multix sume video --model topaz-video --video clip.mp4 --duration 30 \
 ```
 
 - `--resolution` chọn mức giá đầu ra theo `720p`, `1080p` hoặc `4K` (mặc định). `upscale.factor` là hệ số phóng mỗi chiều từ 1 đến 4, nhận cả số thập phân và mặc định là 2.
-- `upscale.model` chọn cấu hình trong danh mục Topaz. Sume có thể từ chối một cấu hình như `Gaia CG` ngay cả khi đã báo giá thành công. Bỏ tham số này để dùng cấu hình mặc định Proteus.
+- `upscale.model` chỉ nhận các cấu hình có trong ràng buộc của mô hình trên danh mục (hiện chỉ có Proteus). Cấu hình khác, ví dụ `Gaia CG`, bị từ chối trước khi tải tệp lên. Bỏ tham số này để dùng cấu hình mặc định Proteus.
 - Đặt `upscale.fps` là số nguyên từ 16 đến 60 hoặc bỏ qua để giữ tốc độ khung hình gốc. CLI chỉ tính được giá khi bạn chỉ định từ 16 đến 30 fps. Nếu đặt cao hơn hoặc dùng tốc độ gốc, `--estimate` trả về giá chưa xác định và `--max-cost` chặn lệnh. Dùng `multix sume estimate` với URL video HTTPS để lấy báo giá từ Sume.
 - Với tệp cục bộ, `--dry-run` hiển thị yêu cầu tải lên. Bỏ cờ này để gửi tác vụ.
 

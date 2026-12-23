@@ -15,6 +15,10 @@ const row = {
     resolutions: ["720p", "1080p", "4K"],
     duration_seconds: { min: 2, max: 60 },
   },
+  constraints: [
+    "upscale.factor 1–4 (default 2); upscale.fps 16–60 interpolates frames",
+    "upscale.model one of Proteus (default Proteus)",
+  ],
   request_fields: { prompt: { omit: true } },
   pricing: {
     currency: "USD",
@@ -36,14 +40,14 @@ const make = (param: string[], target = model) =>
   planSumeRequest({ command: "video", model: target, flags: { ...flags, param } });
 
 describe("Sume Topaz Video", () => {
-  it("sends numeric controls and the animation profile in a single nested object", () => {
-    const plan = make(["upscale.factor=2.5", "upscale.fps=24", "upscale.model=Gaia CG"]);
+  it("sends numeric controls and the listed profile in a single nested object", () => {
+    const plan = make(["upscale.factor=2.5", "upscale.fps=24", "upscale.model=Proteus"]);
     expect(withMedia(plan, new Map())).toEqual({
       model: row.id,
       video_url: flags.video,
       duration: 30,
       resolution: "1080p",
-      upscale: { factor: 2.5, fps: 24, model: "Gaia CG" },
+      upscale: { factor: 2.5, fps: 24, model: "Proteus" },
     });
     expect(make([]).body).not.toHaveProperty("upscale");
   });
@@ -57,9 +61,25 @@ describe("Sume Topaz Video", () => {
     "fps=61",
     "fps=29.97",
     "model=bad",
+    "model=Gaia CG",
     "other=3",
   ])("rejects invalid upscale.%s", (p) => {
     expect(() => make([`upscale.${p}`])).toThrow(/upscale/);
+  });
+
+  it("takes the profiles from the row's constraints and falls back to Proteus", () => {
+    const listing = (constraints?: string[]) => parse({ ...row, constraints });
+    const wide = listing(["upscale.model one of Proteus, Nyx Fast, Gaia CG (default Proteus)"]);
+    expect(make(["upscale.model=Gaia CG"], wide).body).toMatchObject({
+      upscale: { model: "Gaia CG" },
+    });
+    expect(() => make(["upscale.model=Nyx"], wide)).toThrow(/Use one of: Proteus, Nyx Fast, Gaia/);
+    for (const none of [listing(), listing(["upscale.factor 1–4"])]) {
+      expect(make(["upscale.model=Proteus"], none).body).toMatchObject({
+        upscale: { model: "Proteus" },
+      });
+      expect(() => make(["upscale.model=Gaia CG"], none)).toThrow(/Use one of: Proteus$/);
+    }
   });
 
   it("requires the clip duration before upload", () => {
