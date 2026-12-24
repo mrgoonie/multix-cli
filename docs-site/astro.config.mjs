@@ -182,6 +182,27 @@ export default defineConfig({
               translations: { vi: "Preset model" },
               slug: "guides/model-presets",
             },
+            {
+              label: "Usage and budgets",
+              translations: { vi: "Sử dụng và ngân sách" },
+              slug: "guides/usage-and-budgets",
+            },
+            {
+              label: "Media library",
+              translations: { vi: "Thư viện media" },
+              slug: "guides/media-library",
+            },
+            {
+              label: "Library backups",
+              translations: { vi: "Sao lưu thư viện" },
+              slug: "guides/library-backups",
+            },
+            {
+              label: "Provider routing",
+              translations: { vi: "Định tuyến provider" },
+              slug: "guides/provider-routing",
+            },
+            { label: "Workflows", translations: { vi: "Workflow" }, slug: "guides/workflows" },
           ],
         },
         {

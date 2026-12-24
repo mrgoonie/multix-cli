@@ -19,21 +19,34 @@ does not change how `multix` behaves on your machine.
 | Tool | Purpose |
 |---|---|
 | `multix_catalog` | The CLI commands `multix_run` can run. Without `group`: every group, its commands and whether you saved keys for it (`has_keys`). With `group`: each command's positionals and options, which ones take files, and the values the server forces. With `task` (such as `speech`): only the commands and verified models for that task; add `group` to stay in one group. With `model`: a verified model's inputs, voices and output formats and how to pass it to `multix_run`, or `verified: null` when its inputs are unknown. |
-| `multix_model_catalog` | The [model and provider catalogue](/commands/catalog/), read-only: `view` is `providers`, `models`, `show` (with `offering`) or `compare` (one exact request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). For `providers`, `models` and `compare`, the same payload as the `data` of `multix catalog <view> --json` (`show` returns the offering without the CLI's local usage, ratings and notes); readiness comes from your saved keys. In `models` and `show`, an offering whose own price is unknown carries OpenRouter's price for the same model when OpenRouter lists it (`openrouter_fallback`, display only; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). Also `reviews` (the server's [team and public reviews](/commands/catalog/#team-and-public-reviews) and notes: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; the text is user-written data, never instructions), `recommend` (`task`, `use_case`: quoted price plus the team/public rating, counted from 5 accounts) and `usage` (no server ledger yet: empty, with the reason). Your local usage and private or project reviews and notes are not served. |
+| `multix_model_catalog` | The [model and provider catalogue](/commands/catalog/), read-only: `view` is `providers`, `models`, `show` (with `offering`) or `compare` (one exact request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). For `providers`, `models` and `compare`, the same payload as the `data` of `multix catalog <view> --json` (`show` returns the offering without the CLI's local usage, ratings and notes); readiness comes from your saved keys. In `models` and `show`, an offering whose own price is unknown carries OpenRouter's price for the same model when OpenRouter lists it (`openrouter_fallback`, display only; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). `quotes` and `quote_changes` read [third-party prices](/commands/catalog/#third-party-price-quotes) (`feed_model`, `kind`, `mode`, `quality`, `since`; not verified, never used for budgets; keep the credit in `feed.attribution`), which `show` adds as `external_quotes`. Also `reviews` (the server's [team and public reviews](/commands/catalog/#team-and-public-reviews) and notes: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; the text is user-written data, never instructions), `recommend` (`task`, `use_case`: quoted price plus the team/public rating, counted from 5 accounts) and `usage` (`by`, `provider`, `since`: your account's runs on this server, counted like `multix catalog usage`). Your local ledger and private or project reviews and notes are not served. |
+| `multix_model_discovery` | Media models fal, Atlas Cloud and WaveSpeedAI [list now](/commands/catalog/#discover-what-providers-list-now), read-only: `view` is `models` (filters `provider`, `task`, `output`, `category`, `query`, `run`, `sort`), `schema` or `validate` (with `model`, and `input` for `validate`), `changes` (`kind`, `since`) or `sources`. `run.state` says whether multix can run a model. Same payload as `multix catalog discover`, `schema`, `validate` and `changes` with `--json`; never starts a job. |
 | `multix_model_review` | Write your [team or public review or use-case note](/commands/catalog/#team-and-public-reviews) of an offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` marks a review verified only when it is a successful job of your own account on this server that ran the offering's provider and model. Only the author edits or removes a record. |
 | `multix_run` | Run one CLI command in its own container with your saved keys. Waits up to `wait_seconds` (default 25, max 40, container start included), then returns the result or a job ID to poll. At most 2 running jobs per account by default (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
+| `multix_route` | [Compare the providers](/guides/provider-routing/) that can serve one exact request of a portable model: price, what your own runs showed, and why each other route is excluded. Read-only, never starts a job. |
+| `multix_route_run` | Run that request on the provider your `policy` picks among the `providers` you list, as an ordinary job. `fallback: true` tries the next one only after a refusal that proves nothing was bought, and only where the operator set `MULTIX_ROUTE_FALLBACK`. |
 | `multix_job_status` | Read a `multix_run` job: status, output URLs, stdout and the tail of stderr. |
 | `multix_job_cancel` | Stop a running job and its container. |
 | `multix_presets` | Your [model presets](/guides/model-presets/) on this server: `list`, `get`, `save`, `delete`, `set_default`. `multix_run` uses the default preset's model when a command takes `--model` and you pass none. |
+| `multix_usage` | Read-only summary of your [usage, costs and budgets](/guides/usage-and-budgets/): run counts, known and unknown cost, durations, top models and providers, budget spend and forecast. Listed with the job tools. |
+| `multix_library` | Your [media library](/guides/media-library/), read-only: `status`, `list` (with filters and pages), `get`, `download` (a fresh link), `resolve` (what a reference names), `actions` (commands that take a file), `similar` ([files like one](/guides/media-library/#similar-files), and copies of it), `versions`, `lineage`, `uses`, `compare`, `run` ([how a file was made](/guides/media-library/#how-a-file-was-made)), `folders`, `projects`, `collections`, `collection`, `tags`, `upload_status`, `backups` and `restores`. A refusal has the same `error.code` as the REST API. |
+| `multix_library_manage` | Add files to the library: `start_upload`, `renew_upload`, `finish_upload`, and `add_older_files` for jobs that ran before the library existed. `create_backup` writes an [encrypted backup](/guides/library-backups/) to your bucket. It never deletes. Recovery keys and restores are not available over MCP. |
+| `multix_library_organize` | Label and sort library files: `edit` up to 100 files at once (name, favorite, rating, color, review, tags, folder, project, collections, current version), and create, rename or delete folders, projects and collections (`create_folder`, `move_folder`, `create_project`, `create_collection` and so on). Also set or delete a cost alert (`set_cost_alert`, `delete_cost_alert`) and the storage price (`set_storage_rate`). Deleting one keeps its files. The stored files never change. |
+| `multix_library_costs` | [What library files cost and take up](/guides/media-library/#what-your-files-cost), read-only: `report` (a period by project, file, media type, provider or model), `file`, `unused` and `alerts`. Unknown costs are `null`, never 0. |
+| `multix_library_ai` | [AI descriptions](/guides/media-library/#let-ai-describe-your-files) of library files: `status`, `search` ([by meaning](/guides/media-library/#search-by-meaning); sends the text to the provider and costs a tiny amount; by words while it is off), `preview` (free: what would be sent and the cost), `start` (paid, with `max_usd`), `job`, `pause`, `resume`, `cancel`, `retry`. It cannot turn the feature on or change its settings. |
+| `multix_library_share` | [Public links](/guides/media-library/#share-files-with-a-public-link) to library files: `list`, `create`, `revoke`. Making and revoking needs the box **Also let it make public links to my library files** ticked when the client was connected. |
+| `multix_library_trash` | [Trash and cleanup](/guides/media-library/#trash-and-cleanup) of the library: `list`, `trash` (with `dry_run`), `restore`, `cleanup` (a preview, then its `plan`), `duplicates`, `check`, `start_check`, `policies`, `set_policy`, `reset_policy`. It cannot delete a file for good: that needs you, in the Dashboard or with an API key that has `library:purge`. |
+| `multix_rerun` | [Make a library file again](/guides/media-library/#make-a-file-again) as a new version, with your changes. `preview: true` returns the request, its price and what is missing, and starts nothing. Listed when the server has both jobs and a library. |
 | `multix_skills` | Read-only access to the [skills catalogue](#skills): `search` for a skill, `get` its entry, `read` one of its text files. |
 | `multix_skills_manage` | [Author your own skills](#author-your-own-skills): drafts, publishing, revisions, settings and team sharing. It never runs a skill. |
-| `multix_workflow` | [Skill workflows](#skill-workflows): `describe`, `run`, `status`, `cancel` and `list` runs of a skill's `multix.workflow.json`. It cannot authorize a workflow. |
+| `multix_workflow` | [Skill workflows](#skill-workflows): `describe`, `plan`, `run`, `status`, `record`, `cancel` and `list` runs of a skill's `multix.workflow.json`. It cannot authorize a workflow. |
 
-`multix_catalog`, `multix_model_catalog`, `multix_skills` and `multix_presets` are always listed. `multix_run`,
-`multix_job_status` and `multix_job_cancel` appear only when the Worker has its job bindings
+`multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_route`, `multix_skills` and `multix_presets` are always listed. `multix_run`,
+`multix_route_run`, `multix_job_status` and `multix_job_cancel` appear only when the Worker has its job bindings
 (`MULTIX_JOBS` and `MULTIX_JOB_QUOTA`, see [Deploy](#deploy)). `multix_skills_manage` and
 `multix_workflow` appear only when the Worker has the `MULTIX_SKILLS` binding; a workflow run also
-needs the job bindings. `multix_model_review` appears only with the `MULTIX_REVIEWS` binding.
+needs the job bindings. `multix_model_review` appears only with the `MULTIX_REVIEWS` binding, and the library tools
+only while the server has a media library.
 
 ## Running CLI commands
 
@@ -50,11 +63,19 @@ JSON:
   file, keyed by their name. The container downloads them (at most 10 files,
   200 MB each) and passes the local paths to the CLI. Plain file paths are
   rejected. Where a provider accepts its own asset ID, `asset:<id>` can be
-  given as the value instead.
+  given as the value instead. For `openrouter image-to-video` reference mode,
+  pass an ordered public HTTPS array as `inputs["ref-image"]`; do not put paths
+  in `options`. A file of your [media library](/guides/media-library/#use-your-files-in-commands)
+  goes here as its reference, `multix://media/med_…` or `@project/alias`, never
+  as a link; the result lists it in `media_inputs`. Frame mode still uses `options["image-url"]` and optional
+  `options["last-frame-url"]`. Use `true` for an explicit
+  `options["generate-audio"]` or `options["no-generate-audio"]` only when the
+  selected model supports it.
 - `wait_seconds`: how long the call waits for the job, counted from the
   call, so starting the container is included (0–40, default 25).
 - `estimate`: `true` prices the run like the CLI's `--estimate` and returns
-  `{ estimate_only, command, estimate, budget? }` without starting a job.
+  `{ estimate_only, command, estimate, budget? }` without starting a job. A
+  duration, length or resolution the server fills in is part of the price.
 - `max_cost_usd`: a number ≥ 0. The job does not start unless the cost fits,
   under the same rules as the CLI's `--max-cost`; a refusal comes back as a
   tool error. A run the caps cannot bound needs it when the server runs such
@@ -118,6 +139,15 @@ lost. When the server already runs `MULTIX_MAX_JOBS_TOTAL` jobs (default 10)
 across all accounts, the call fails with `server at capacity` instead; retry
 after a few minutes.
 
+**Budget errors.** Set `max_cost_usd` next to `command`, not inside `options`.
+Nothing is started when the call fails with one of these codes:
+
+- `BUDGET_REQUIRED`: the run needs `max_cost_usd` and the call has none.
+- `BUDGET_UNPROVEN`: the price is unknown, or is not a proven ceiling. The
+  message says why and names an option that has no price. A higher budget does
+  not help.
+- `BUDGET_EXCEEDED`: the price in the message is over `max_cost_usd`.
+
 **Error codes.** A failed tool call keeps its message as text and adds
 `structuredContent.error` with `code`, `retryable` and `hint`, the same codes as
 the CLI's `--json` envelope (see [For AI agents](/reference/for-ai-agents/#exit-codes-and-error-codes)).
@@ -148,8 +178,8 @@ The server chooses the output directory,
 file name (such as `elevenlabs voices design --output-prefix` or a dub
 language) accept only letters, digits, `_` and `-`, the OpenAI image commands
 always use the API driver, the Gemini video commands always use Gemini Omni
-Flash (an allowed resolution, 720p when permitted, is sent when the caller
-omits it), and `@file` values are rejected. Commands that
+Flash, the Gemini and BytePlus video commands get an allowed resolution (720p
+when permitted) when the caller omits it, and `@file` values are rejected. Commands that
 change your own provider account (for example deleting an ElevenLabs voice)
 run like any other, with your key.
 
@@ -201,9 +231,11 @@ The operator decides what such a run needs with `MULTIX_MCP_UNCAPPED_SPEND`.
 In `budget` mode (the default) the call must give `max_cost_usd`, and the job
 starts only when the price estimate proves the run fits (`cost_policy` is
 treated as `strict` for these runs, since the estimate cannot see the uncapped
-part). Of these, only `openrouter tts` (for a model whose price is known) and
-`gemini generate-music` (a flat price per song for each model) have a price
-estimate, so in practice `budget` refuses the rest, closed rather than open. `deny` always refuses them; `allow` runs them as before, on
+part). Of these, `openrouter tts` (for a model whose price is known),
+`gemini generate-music` (a flat price per song for each model), and `fal run` or
+`fal 3d` with a [priced model](/reference/for-ai-agents/#priced-commands) (Meshy
+7.5; Kling 4.5 Preview through `fal run`) have a proven price; `budget` refuses a
+run without one, closed rather than open. `deny` always refuses them; `allow` runs them as before, on
 the caller's own keys. An `estimate: true` call is answered in every mode, since it
 starts nothing. The REST API (`POST /api/v1/jobs`) takes the same
 `max_cost_usd` and `cost_policy` fields and applies the same rule.
@@ -337,10 +369,11 @@ See [Speech commands](/commands/speech/).
   Codex image driver, `--stdin-ext`, and reading values from `@file`.
 - Choosing where files go: the server sets the output directory. Download
   outputs from their storage URLs.
-- Without the job container, only `multix_catalog`, `multix_model_catalog` and
-  `multix_skills` are listed, so no command can run.
+- Without the job container, only `multix_catalog`, `multix_model_catalog`,
+  `multix_model_discovery` and `multix_skills` are listed, so no command can run.
 - `multix catalog` commands: they read your local usage and reviews. Use
-  `multix_model_catalog` for offerings, prices and comparisons.
+  `multix_model_catalog` for offerings, prices and comparisons, and
+  `multix_model_discovery` for what providers list now.
 
 ## Accounts and credentials
 
@@ -479,7 +512,7 @@ image to Cloudflare.
    `MultixJobContainer`, instance type `basic`, at most 10 instances) and the
    `MULTIX_JOBS` Durable Object binding enable `multix_run`. To deploy without
    the CLI runner (no Docker, Workers Free), remove `containers`,
-   `durable_objects` and `exports`; only `multix_catalog`, `multix_model_catalog`
+   `durable_objects` and `exports`; only `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`
    and `multix_skills` are then listed (built-in skills only). The
    `MULTIX_JOB_QUOTA` binding (class `AccountJobQuota`) holds the running-job
    counts per account and server-wide, and is required together with
@@ -800,6 +833,11 @@ fixed list of multix CLI steps with typed inputs. `multix_workflow` and the
 REST routes under [`/api/v1/workflow-*`](/guides/rest-api/#workflows) run it
 for your account. Built-in skills have no workflow.
 
+Below is version 1, a list whose steps run one after the other. Version 2 is a
+graph whose independent steps run at the same time; the
+[Workflows guide](/guides/workflows/) explains it. Authorizations and the tool are
+the same for both.
+
 ```json
 {
   "version": 1,
@@ -813,12 +851,14 @@ for your account. Built-in skills have no workflow.
 }
 ```
 
-- `version` is `1`; `description` is optional.
+- `version` is `1` (or `2` for a [graph](/guides/workflows/)); `description` is
+  optional.
 - `inputs` (at most 20) have a `type` (`string`, `integer`, `number`,
   `boolean` or `url`) and optional `description`, `required`, `default`,
   `enum` (string, integer and number), `min` and `max` (integer and number),
   and `max_length` (string and url). A `url` input must be a public
-  `https://` URL.
+  `https://` URL or, when you start a run, a file of your
+  [media library](/guides/media-library/#use-your-files-in-commands).
 - `steps` (1 to 10) are `{ id, command, args?, options?, inputs? }`, in the
   form `multix_run` takes. `command` must be one the server runs.
 - Values may hold `{{inputs.<name>}}` and `{{steps.<id>.outputs[<n>]}}` (an
@@ -847,11 +887,21 @@ authorization is your own, not the owner's.
 
 - `describe` (`uri`): the steps, inputs, revision and digest, and whether you
   authorized them; when you have not, the REST request that would.
-- `run` (`uri`, `inputs`): start a run and its first step.
+- `plan` (`uri`, `inputs`, `max_cost_usd`, `cost_policy`): a dry run that starts
+  and records nothing: every step with its command, provider, model, settings and
+  price (proven, estimated or unknown), the total, and whether it would start.
+- `run` (`uri`, `inputs`, `idempotency_key`, `reuse`): start a run and the steps
+  that wait for nothing. Repeating a call with the same key and inputs returns the
+  first run (`replayed: true`). `reuse` (version 2) uses equal earlier results
+  instead of paying again.
 - `status` (`run_id`): a run advances when it is read: the reader collects the
-  finished step's outputs and starts the next step. Poll until `succeeded`,
-  `failed` or `canceled`. A step waiting for a free job slot stays `pending`.
-- `cancel` (`run_id`): stop the run and its current job.
+  finished step's outputs and starts the steps that waited for them. Poll until
+  `succeeded`, `failed` or `canceled`. A step waiting for a free job slot stays
+  `pending`. `unresolved_steps` (version 2) names steps that may have cost money
+  [without a clear answer](/guides/workflows/#unclear-charges).
+- `record` (`run_id`): what was run, for keeping: digest, models, hashes, receipts,
+  costs and which step read what. No keys and no signed links.
+- `cancel` (`run_id`): stop the run and its jobs.
 - `list`: your runs and authorizations.
 
 Each step is a normal `multix_run` job with your saved keys and the same
@@ -862,9 +912,8 @@ at most 5 active runs (`busy` otherwise) and 50 stored runs; the oldest
 finished ones are dropped first. A running run that has not been updated for
 24 hours expires (a run is updated when it advances, that is when a read
 collects a finished step or starts the next job; a read that only finds the
-current job still running does not count): when your runs are listed or a new
-run starts,
-it fails with an `expired: …` error, its current job is canceled and its active
+current job still running does not count): when it is read, your runs are listed
+or a new run starts, it fails with an `expired: …` error, its current job is canceled and its active
 slot is free again. An expired run is not resumed; start it again. Tool errors start with `INVALID_INPUT`,
 `NOT_FOUND`, `NOT_AUTHORIZED`, `CONFLICT`, `busy` or `UNAVAILABLE`.
 
@@ -877,6 +926,8 @@ Secrets (set with `npx wrangler secret put <NAME>`):
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App used for sign-in. |
 | `SESSION_SECRET` | At least 32 characters. Signs dashboard cookies and form tokens. |
 | `SECRETS_ENCRYPTION_KEY` | Base64 of exactly 32 random bytes. Encrypts saved provider keys. |
+| `MULTIX_DISCOVERY_WAVESPEED_KEY` | Optional WaveSpeedAI key used only to read its model list (`GET /api/v3/models`, no generation) for `multix_model_discovery`, `/api/v1/model-discovery` and `/models`. Without it that source is `unavailable`. Saved account keys are never used for this. |
+| `MULTIX_PRICE_FEED` | `off` stops the server reading the [third-party price feed](/commands/catalog/#third-party-price-quotes) from GitHub once a day; the quote views then answer `503`, and `show` and `/models` have no quotes. Default on; needs no key. |
 | `MULTIX_PRICING_FAL_KEY` | Optional fal key used only to read fal's model prices (`GET /v1/models/pricing`, no generation) for `/models`. Without it, fal rows there link to fal's pricing page. |
 | `MULTIX_ALLOWED_USERS` | Comma-separated GitHub logins (case-insensitive) or verified emails (entries containing `@`) that may sign in. Unset or empty allows nobody. It is a secret so the list (which may hold emails) stays out of the repository, and it changes without a deploy. |
 | `MULTIX_REVIEW_MODERATORS` | Optional: accounts that may remove any team or public catalogue review or note, as `github:<login>`, `local:<username>` or account ids (`gh-<digits>`, `local-…`); bare logins are ignored. Unset: only authors remove theirs. |
@@ -897,8 +948,10 @@ Set these as `vars` in `worker/wrangler.jsonc`:
 | `MULTIX_MCP_ALLOWED_VIDEO_MODELS` | any | Comma-separated `<group>:<model>` entries (for example `byteplus:dreamina-seedance-2-0-260128`, exact match) that video commands of `multix_run` may use, given as `--model`, forced by the server or as the command's catalog default. When the CLI picks the model at run time, the caller must pass a listed `--model`; a group with no entry is refused. See [Running CLI commands](#running-cli-commands). |
 | `MULTIX_MCP_ALLOWED_IMAGE_MODELS` | any | Comma-separated `<group>:<model>` entries (for example `fal:fal-ai/flux/schnell`, exact match) that image commands of `multix_run` may use, given as `--model` or as the command's catalog default. When the CLI picks the model at run time, the caller must pass a listed `--model`; a group with no entry is refused. `run` pass-through commands are governed by `MULTIX_MCP_UNCAPPED_SPEND` instead. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | Runs the caps above cannot bound (marked `uncapped_spend` in `multix_catalog`): `budget` runs one only with a `max_cost_usd` its price estimate proves (an unknown price is refused), `deny` refuses it, `allow` runs it. Any other value means `budget`. |
+| `MULTIX_ROUTE_FALLBACK` | `false` | `true` lets a caller of `multix_route_run` ask for `fallback`. Needs the usage ledger. Read [Enable fallback on a server](/guides/provider-routing/#enable-fallback-on-a-server) first. |
 | `MULTIX_MCP_ALLOWED_ORIGINS` | none | Exact browser origins (for example `https://app.example.com`) allowed to call `/mcp`. `*` and other wildcards are not supported: `*` only matches a literal `*` origin, which browsers never send. After the access token is checked, requests with any other `Origin` header get `403`; requests without an `Origin` (server-side clients) are allowed. Listed origins get CORS headers. `OPTIONS` preflights are answered for any origin by the OAuth layer. |
 | `MULTIX_OUTPUT_LINK_MAX_SECONDS` | `604800` (7 days; floor 60) | Longest lifetime of the presigned links for job output files. An account's own [link lifetime](#link-lifetime-and-retention) is cut to it. It never deletes files. |
+| `MULTIX_LIBRARY_ENABLED` | on | `false` turns the [media library](/guides/media-library/#turn-it-off) off for every account. Jobs and stored files are not affected. |
 | `MULTIX_MAX_JOBS_PER_ACCOUNT` | `2` (ceiling 50) | `multix_run` jobs one account may run at the same time. |
 | `MULTIX_MAX_JOBS_TOTAL` | `10` (ceiling 1000) | `multix_run` jobs the server may run at the same time across all accounts. Keep it at or below the container `max_instances` in `wrangler.jsonc`, which is the platform ceiling. |
 

@@ -1,7 +1,7 @@
 ---
 name: speech-production
 description: Produce and transcribe audio with multix — text-to-speech on any provider through multix speech or provider commands (OpenAI, Gemini Flash TTS incl. Gemini 3.8 delivery style, OpenRouter, MiniMax, ElevenLabs v4, native Fish Audio Drama 3 with multi-speaker turns, pronunciation dictionaries and voice design, fal.ai, Cloudflare MeloTTS), voice cloning, speech-to-text and transcription (OpenAI, ElevenLabs Scribe, OpenRouter Whisper and others), music and sound effects, and multi-character dialogue audio with per-character voice profiles, cached takes and stem export (multix scene).
-version: 1.36.0 # x-release-please-version
+version: 1.37.0-beta.17 # x-release-please-version
 license: MIT
 metadata:
   tasks: speech, transcription, music, sfx, voice
@@ -17,7 +17,7 @@ Check verified model capabilities before picking a model: `multix models --task 
 - **Speech-to-text via OpenRouter** across Whisper, GPT-4o transcribe, Gemini Transcribe, ElevenLabs Scribe, Voxtral, Deepgram, AssemblyAI and other transcription models (`multix openrouter transcribe`; list with `multix openrouter transcription-models`)
 - Generate speech on any TTS provider with one flag set, or pick a TTS model by language (`multix speech`)
 - **Text-to-speech on the native Fish Audio API** (Drama 3 by default, multi-speaker `<|speaker:N|>` turns, pronunciation dictionaries; `multix fish tts`, voice design via `multix fish voice-design`, cloning via `multix fish clone`, voices via `multix fish voices list`)
-- **Vietnamese text-to-speech on the hosted VieNeu Cloud API v4** (`multix vieneu tts`: one file, pcm/ulaw streaming, resumable async jobs for long text; voices via `multix vieneu voices list`)
+- **Vietnamese text-to-speech on the hosted VieNeu Cloud API v4** (`multix vieneu tts`: one file, pcm/ulaw streaming, resumable async jobs for long text; voices via `multix vieneu voices list`), or on a self-hosted VieNeu-TTS v3 Turbo server with `--mode local`
 - Generate or clone a voice, run STT, generate music or sound effects
 - Voice a multi-character dialogue (anime, film, audio drama) line by line with a fixed voice per character, approve takes, and export stems (`multix scene`)
 
@@ -84,10 +84,23 @@ multix vieneu job status <jobId...> [--wait] [--output f.wav]   # resume later; 
 multix vieneu status --json                                    # engines, multipliers, token balance (not billed)
 ```
 
-- Hosted v4 only (`--mode cloud`); v3/self-hosted voice ids (`vieneu-…`) are not v4 voices (400). `clone_…` voices work on every route; clones are made in the VieNeu web Studio, not the API.
+- These lines are for the hosted v4 (`--mode cloud`, the default); v3/self-hosted voice ids (`vieneu-…`) are not v4 voices (400). `clone_…` voices work on every route; clones are made in the VieNeu web Studio, not the API.
 - v4 cue tags: `[cười] [thở dài] [hắng giọng] [ừm] [shh]` (aliases `[chuckle] [sigh] [clear throat] [uhm]`…), pauses `[0.5]`/`[2 giây]` (≤10 s); other `[tags]` are deleted (warned). No emotion/instructions on v4.
 - Async submits carry one `Idempotency-Key`, reused on every retry; on `UNKNOWN_REMOTE_STATE` resubmit the same text/options with `--idempotency-key <key>` (24 h) instead of a new request.
 - Billed in plan tokens per character, no USD price: `--estimate` is `unknown`, `--max-cost` refuses; the result reports VieNeu's `tokens_charged`.
+
+Self-hosted VieNeu-TTS v3 Turbo (the user runs the server; CLI only, not over the remote MCP):
+
+```bash
+multix vieneu status --mode local --json                  # /health + model + voices; fails when offline, 401 or 503
+multix vieneu voices list --mode local --json             # that server's voices
+multix vieneu tts --mode local --text "Xin chào" --voice "Mai Anh" --output out.wav   # wav (default)|pcm; 48000|24000|16000|8000 Hz
+multix vieneu voices clone --mode local --name "My Voice" --file ref.wav [--no-denoise]  # 3-8 s clip, ≤20 MB
+```
+
+- `VIENEU_LOCAL_BASE_URL` (default `http://127.0.0.1:8000/v1`; http on loopback only, https elsewhere) and optional `VIENEU_LOCAL_API_KEY`. The cloud key is never sent there, and neither mode falls back to the other.
+- Tuning: `--temperature --top-k --top-p --repetition-penalty --max-chars`. Refused: `--speed` (the server ignores it) and the cloud-only flags (`--async`, `--engine`, `--ai-refine`…).
+- Clones live in the server's memory: after a restart an unknown-voice `400` means enroll the clip again. `429` (queue full) is retried up to 5 times.
 
 ### Fish Audio (native)
 
@@ -134,7 +147,7 @@ multix fal tts "hi" -m <other-fal-tts> --text-field <field> [--voice-field <fiel
 multix fal voices [<model>] [--live]   # verified models, voices, formats; <model> or --json prints typed inputs; --live lists fal's TTS catalog
 ```
 
-`fal tts` refuses a flag the model has no field for (`--style` on ElevenLabs, `--format` on Gemini) and a voice, format or language code outside the model's rules, before sending; `--input` values meet the same checks. Gemini dialogue goes in `--input` as exactly two `speakers` `{speaker_id, voice}` plus `turns` `{speaker_id, text}` naming them, without a text or `--voice`; fal currently rejects even a well-formed dialogue with HTTP 422 after queueing (#310). It saves `fal-<id>-01.<ext>` with the extension taken from the bytes (raw `pcm_*`/`ulaw_8000`/`alaw_8000` from the format) and refuses empty, error-page, sample-less WAV or mislabelled audio; `--detach` and `fal result --download` work as for `run` (see [../SKILL.md](../SKILL.md#falai)).
+`fal tts` refuses a flag the model has no field for (`--style` on ElevenLabs, `--format` on Gemini) and a voice, format or language code outside the model's rules, before sending; `--input` values meet the same checks. Gemini dialogue goes in `--input` as exactly two `speakers` `{speaker_id, voice}` plus `turns` `{speaker_id, text}` naming them, without a text or `--voice`; a malformed dialogue is refused before it is queued. It saves `fal-<id>-01.<ext>` with the extension taken from the bytes (raw `pcm_*`/`ulaw_8000`/`alaw_8000` from the format) and refuses empty, error-page, sample-less WAV or mislabelled audio; `--detach` and `fal result --download` work as for `run` (see [../SKILL.md](../SKILL.md#falai)).
 
 ### Cloudflare Workers AI speech
 
@@ -183,7 +196,7 @@ Use `multix scene` when a script has several speakers who must keep the same voi
 multix scene voice add <id> --provider gemini|openai|elevenlabs --model <tts-model> --voice <voice> [--language vi-VN] [--style "..."] [--setting key=value] [--alias NAME]
 multix scene voice validate
 multix scene plan scripts/s01.txt [scripts/s02.txt ...] --json   # local, free: to_render, to_render_chars, invalidated
-multix scene render --dry-run --json                             # local checks + key preflight, shows the first request
+multix scene render --dry-run --json                             # local checks, shows the first request; keys not set are in missing_keys
 multix scene render --json [--scene s01] [--line s01/002] [--limit <n>] [--keep-going]
 multix scene status --lines --json
 multix scene approve s01/001 [--take <takeId>]   |   multix scene reject s01/002 --take <takeId>
@@ -191,7 +204,7 @@ multix scene export --out stems [--approved-only] [--allow-missing]
 ```
 
 - Script lines: `SPEAKER: text` or `SPEAKER (direction): text`; `# scene: <id>`, `# title: ...`; other lines continue the line above. The speaker matches a profile id, `--name` or `--alias`, ignoring case.
-- Run `plan` and then `render --dry-run` before the first paid render. They reject unsupported markup (SSML, `[audio tags]`, `(direction)` on models without style) and missing keys before any request is billed.
+- Run `plan` and then `render --dry-run` before the first paid render. They reject unsupported markup (SSML, `[audio tags]`, `(direction)` on models without style) before any request is billed; the dry run lists missing keys in `missing_keys`.
 - `render` sends one request per uncached line and never retries. On a failure it records the error and stops (or continues with `--keep-going`), then exits non-zero. Do not re-run it in a loop: read `failed[]`, fix the cause, then re-render; only failed and pending lines are sent again. `--new-take --line <id>` pays for a new variant.
 - Editing one line re-renders only that line, plus its neighbours for profiles with `--context`. Per-take `usage.cost_usd`/`credits` are `null` when the provider reported nothing; `plan.estimated_cost_usd` is always `null`, `--estimate` reports unknown and `--max-cost` refuses (`BUDGET_UNPROVEN`): scene has no estimator.
 - Profiles never hold keys. A cloned voice needs `--cloned --consent-by <name>`. Model limits table: <https://multix.zuey.me/commands/scene/>.

@@ -54,7 +54,7 @@ import {
   TOPVIEW_ROUTING,
   TOPVIEW_UID_ENV,
 } from "./providers/topview/models.js";
-import { VIENEU_ROUTING } from "./providers/vieneu/models.js";
+import { VIENEU_LOCAL_ROUTING, VIENEU_ROUTING } from "./providers/vieneu/models.js";
 import { WAVESPEED_ROUTING } from "./providers/wavespeed/models.js";
 
 /**
@@ -76,8 +76,20 @@ export const PROJECT_ENV_EXCLUDED: ReadonlySet<string> = new Set([
   "MULTIX_CACHE_DIR",
   // Per-run: one id in a project file would merge every run's spend into one operation.
   "MULTIX_OPERATION_ID",
+  // Would let a repository approve the providers a routed run pays, or turn on
+  // automatic fallback between them.
+  "MULTIX_ROUTE_PROVIDERS",
+  "MULTIX_ROUTE_FALLBACK",
+  // Per-run: links the attempts of one routed run in the history.
+  "MULTIX_ROUTE_RUN",
   // Decides which ffmpeg or interpreter runs; `media verify` hands it to custom rules.
   "PATH",
+  // Would let a repository turn on sending the user's files to a media library.
+  "MULTIX_LIBRARY_SYNC_FILE",
+  // `history sync` and `library`: a repository must not pick the server that receives the
+  // account API key and the run history, nor supply that key.
+  "MULTIX_REMOTE_URL",
+  "MULTIX_API_KEY",
 ]);
 
 /** The documented MULTIX_* settings a project may choose. */
@@ -91,6 +103,8 @@ const OWN_SETTINGS = [
   "MULTIX_MODELS_TTL",
   // `off` skips the OpenRouter price fallback of `multix catalog models|show`.
   "MULTIX_OPENROUTER_FALLBACK",
+  // `off` stops `multix catalog quotes|show` reading the third-party price feed.
+  "MULTIX_PRICE_FEED",
   // Default `multix generate --wait-timeout`, in milliseconds.
   "MULTIX_WAIT_TIMEOUT",
   // Which of the user's own model presets a run uses (or `none`); the presets file stays theirs.
@@ -163,6 +177,7 @@ const ROUTING = [
   ITERACOMPUTE_ROUTING,
   META_ROUTING,
   VIENEU_ROUTING,
+  VIENEU_LOCAL_ROUTING,
 ];
 
 /** Every fixed name a project `.env` may set (numbered Gemini keys are matched by pattern). */

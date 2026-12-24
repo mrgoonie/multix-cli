@@ -19,11 +19,14 @@ import {
   isLegacyRequest,
 } from "@modelcontextprotocol/server";
 import { version } from "../../package.json";
+import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
+import type { PriceFeedDeps } from "../../src/catalog/feeds/price-feed.js";
 import { type Env, MAX_BODY_BYTES, csv } from "./config.js";
 import type { EventsContext } from "./events/events-methods.js";
 import { BodyTooLargeError, originAllowed, readBodyLimited } from "./http-guards.js";
 import { SECURITY_HEADERS, jsonRpcError, text } from "./http-responses.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
+import type { LibraryToolsContext } from "./library/library-tools.js";
 import { createMcpServer } from "./mcp-server.js";
 import type { PresetStore } from "./presets/preset-store.js";
 import type { ReviewsContext } from "./reviews/shared-review-service.js";
@@ -43,6 +46,12 @@ export interface McpDeps {
   reviews?: ReviewsContext;
   /** The caller's model presets (absent = no multix_presets tool, runs use no preset). */
   presets?: PresetStore;
+  /** The caller's media library (absent = its tools not offered). */
+  library?: LibraryToolsContext;
+  /** Provider discovery (absent = no multix_model_discovery tool). */
+  discovery?: DiscoveryDeps;
+  /** Third-party price quotes (absent = turned off). */
+  priceFeed?: PriceFeedDeps;
 }
 
 /**
@@ -124,6 +133,9 @@ export async function handleMcpRequest(
     authoring: deps.authoring,
     reviews: deps.reviews,
     presets: deps.presets,
+    library: deps.library,
+    discovery: deps.discovery,
+    priceFeed: deps.priceFeed,
     era: "legacy",
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -172,6 +184,9 @@ async function handleModern(
         authoring: deps.authoring,
         reviews: deps.reviews,
         presets: deps.presets,
+        library: deps.library,
+        discovery: deps.discovery,
+        priceFeed: deps.priceFeed,
         era: "modern",
       }),
     { legacy: "reject", responseMode: "json", maxRequestBodySize: MAX_BODY_BYTES },

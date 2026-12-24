@@ -5,6 +5,17 @@
  */
 
 import { escapeHtml } from "../http-responses.js";
+import { AI_EN } from "./i18n-ai-en.js";
+import { BACKUPS_EN } from "./i18n-backups-en.js";
+import { COSTS_EN } from "./i18n-costs-en.js";
+import { HISTORY_EN } from "./i18n-history-en.js";
+import { LIBRARY_EN } from "./i18n-library-en.js";
+import { ROUTES_EN } from "./i18n-routes.js";
+import { RUN_EN } from "./i18n-run-en.js";
+import { SEARCH_EN } from "./i18n-search-en.js";
+import { SHARE_EN } from "./i18n-share-en.js";
+import { TRASH_EN } from "./i18n-trash-en.js";
+import { USAGE_EN } from "./i18n-usage-en.js";
 import type { NoticeCode } from "./notice-codes.js";
 
 /** A link lifetime in the largest whole unit, e.g. "7 days" or "90 minutes". */
@@ -48,6 +59,7 @@ export const EN = {
     endpoints: "Endpoints",
     gettingStarted: "Getting started",
     models: "Models & prices",
+    usage: "Usage & budgets",
   },
   account: {
     signedInAs: "Signed in as",
@@ -177,6 +189,18 @@ export const EN = {
       workflows: "describe workflows, start, read and cancel runs, withdraw authorizations",
       "workflows:authorize":
         "authorize a skill workflow to spend through your keys; give it only to a key you use yourself",
+      usage: "read usage, costs, budgets, activities and balances",
+      "usage:import": "add local CLI runs (multix history sync), nothing else",
+      "usage:manage":
+        "change budgets, correct costs, refresh balances and delete usage records; not for an agent's key",
+      "library:read": "list your media library and open its files",
+      "library:write": "add, label and sort files in your media library",
+      "library:share":
+        "make and turn off public links, which let anyone open files of your media library",
+      "library:purge":
+        "delete files of your library's trash from the bucket for good; not for an agent's key",
+      "library:ai":
+        "start AI descriptions of library files and search them by meaning, within the budget you set: sends their content and searches to your AI provider and spends its credits",
     },
   },
   clients: {
@@ -195,6 +219,9 @@ export const EN = {
       "<strong>This sends access to an app on your computer.</strong> Continue only if you just started connecting from it.",
     costs:
       "It will be able to generate images and videos with the provider keys saved in your account, which may cost money at those providers.",
+    share: "Also let it make public links to my library files",
+    shareHelp:
+      "Anyone who has such a link can open the files. You can turn links off in the library.",
     scopes: "Scopes:",
     notYou: (login: string) =>
       `Signed in as <strong>${escapeHtml(login)}</strong>. Not you? <a href="/dashboard">Open the dashboard</a> and sign out first.`,
@@ -227,6 +254,20 @@ export const EN = {
     anyUnit: "Any unit",
     usdLabel: "USD per unit",
     releasedLabel: "Released",
+    runLabel: "multix can run it",
+    anyRun: "Any",
+    listsTitle: "Provider model lists",
+    listsNote:
+      "Models read from the providers' own lists. Being listed does not verify a model: the tag on each row says whether multix can run it. When a read fails, the last good copy is shown for up to 7 days.",
+    listCount: (n: number) => `${n} media models`,
+    listPartial: "incomplete read",
+    quotesTitle: "Third-party prices",
+    quotesNote:
+      "Prices another project collected from the providers' pages. multix has not verified them and does not use them for estimates, budgets or receipts; open a row to see them.",
+    quotesCredit: "Prices by",
+    quotesRead: (at: string) => `read ${at}`,
+    quotesDated: (on: string) => `feed dated ${on}`,
+    quotesOld: "not updated for over a week",
     from: "from",
     to: "to",
     reset: "Clear filters",
@@ -245,6 +286,8 @@ export const EN = {
         "image-to-video": "Image to video",
         "video-edit": "Video editing and dubbing",
         "avatar-video": "Avatar video",
+        lipsync: "Lip-sync",
+        upscale: "Upscaling",
         speech: "Speech (TTS)",
         transcription: "Transcription (STT)",
         music: "Music",
@@ -253,7 +296,18 @@ export const EN = {
         "3d": "3D",
         analysis: "Analysis",
         document: "Documents",
+        other: "Other media models",
       },
+      runs: {
+        verified: "verified by multix",
+        runnable: "runnable, not verified",
+        schema_unread: "schema not read yet",
+        discovery_only: "listed only",
+      },
+      retires: "retires {on}",
+      deprecated: "deprecated",
+      notListed: "no longer listed",
+      schemaHint: "Inputs and limits:",
       meters: {
         output_video_seconds: "second of video",
         characters: "character",
@@ -293,6 +347,16 @@ export const EN = {
       fallbackDetail:
         "The provider's own price is unknown, so these are OpenRouter's figures for the same model, in OpenRouter's units. multix does not use them for budgets or receipts.",
       fallbackPage: "OpenRouter model page:",
+      quotesTag: "third-party prices",
+      quotesDetail: "Not verified by multix, never used for budgets or receipts. Credit:",
+      quotesUnits: { second_of_video: "second of video", image: "image" },
+      quotesConverted: "converted by the feed from: {text}",
+      quotesStarting: "starting price",
+      quotesNoUsd: "no USD price: {text}",
+      quotesAudio: { on: "audio on", off: "audio off", unknown: "audio not stated" },
+      quotesPromo: "promotion",
+      quotesConfirmed: "confirmed {on}",
+      quotesCard: "multix rate card for the same configuration: {usd}",
       listedDetail:
         "Figures from the provider's live model listing, in its own units. multix does not use them for budgets or receipts.",
       commandDetail: "multix runs this through",
@@ -379,7 +443,55 @@ export const EN = {
     notInvitedBody: (login: string) =>
       `The GitHub account ${login} is not on this server's access list.`,
   },
+  usage: USAGE_EN,
+  library: LIBRARY_EN,
+  run: RUN_EN,
+  history: HISTORY_EN,
+  costs: COSTS_EN,
+  backups: BACKUPS_EN,
+  ai: AI_EN,
+  search: SEARCH_EN,
+  share: SHARE_EN,
+  trash: TRASH_EN,
+  routes: ROUTES_EN,
   notices: {
+    "balances-refreshed": "Balances refreshed.",
+    "balances-failed": "Balances could not be refreshed. Try again later.",
+    "budget-created": "Budget created.",
+    "budget-updated": "Budget saved.",
+    "budget-deleted": "Budget deleted.",
+    "budget-not-found": "That budget was not found; it may already be gone.",
+    "debug-on": "Debug capture is on for 7 days.",
+    "debug-off": "Debug capture is off and kept logs were deleted.",
+    adjusted: "Adjustment added.",
+    "library-added": "File added to your library.",
+    "cost-alert-saved": "Alert created.",
+    "cost-alert-deleted": "Alert deleted.",
+    "recovery-key-saved": "Backups use this key now.",
+    "ai-started": "Started. It goes on by itself; reload this page to see how far it is.",
+    "ai-changed": "Done.",
+    "ai-cleared": "Removed what AI wrote. What you wrote is still there.",
+    "backup-created": "Backup made.",
+    "backup-deleted": "Backup deleted. Your media files are untouched.",
+    "backup-restored":
+      "Restored. Your files are being looked up; reload this page to see how far it is.",
+    "restore-checking": "Looking for the files again; reload this page to see how far it is.",
+    "library-saved": "Saved.",
+    "library-not-reused": "There was no equal earlier result to give you, so this is a new run.",
+    "folder-saved": "Folder saved.",
+    "folder-deleted": "Folder removed. What was in it moved one level up.",
+    "project-saved": "Project saved.",
+    "project-deleted": "Project removed. Its files are still in your library.",
+    "collection-saved": "Collection saved.",
+    "collection-deleted": "Collection removed. Its files are still in your library.",
+    "library-trashed": "Moved to the trash. You can restore it from there.",
+    "library-restored": "Restored. It is back in your library.",
+    "library-purged": "Deleted for good.",
+    "library-policy-saved": "Rules saved.",
+    "library-checking": "Your bucket is being checked. This can take a few minutes.",
+    "share-revoked": "The link is turned off. It no longer opens anything.",
+    "usage-deleted": "Usage records deleted.",
+    "usage-not-confirmed": "Nothing was deleted: tick the confirmation first.",
     saved: "Key saved.",
     removed: "Key removed.",
     disconnected: "Client disconnected. It must sign in again to use your account.",

@@ -1,13 +1,15 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { bootstrapTokenValid } from "../../src/accounts/local-auth.js";
 import { CatalogReviews } from "../../src/reviews/catalog-reviews.js";
 import { type ReviewBookStub, reviewBookRefusal } from "../../src/reviews/review-book.js";
+import { AccountUsage, type AccountUsageStub } from "../../src/usage/account-usage.js";
 import { DurableObjectHost, releaseTurnDuring } from "../durable-object-host.js";
 import { type MultixDatabase, SCHEMA_VERSION, openDatabase } from "../sqlite-database.js";
 import { SqliteKvNamespace, sweepExpired } from "../sqlite-kv-namespace.js";
+import { ObjectSql } from "../sqlite-object-sql.js";
 import { prepareBootstrap } from "../standalone-bootstrap.js";
 
 const dirs: string[] = [];
@@ -175,6 +177,102 @@ describe("DurableObjectHost", () => {
       .namespace("COUNTER", Counter as never)
       .getByName("acct-1") as unknown as Counter;
     expect((await again.read()).n).toBe(20);
+  });
+
+  it("keeps each account's usage ledger in its own database file across restarts", async () => {
+    const { path, db } = tempDb();
+    const sqlDir = join(path, "..", "accounts");
+    const ledger = (database: MultixDatabase) => {
+      const host = new DurableObjectHost(database, () => ({}), log, Date.now, sqlDir);
+      const ns = host.namespace("MULTIX_USAGE", AccountUsage as never);
+      return { host, of: (id: string) => ns.getByName(id) as unknown as AccountUsageStub };
+    };
+    const job = (jobId: string) => ({
+      jobId,
+      source: "rest" as const,
+      command: "gemini image",
+      provider: "gemini",
+      price: { free: false, expectedUsd: 0.6, holdUsd: 0.6, upperBound: "estimated" as const },
+      startedAt: Date.now(),
+    });
+    const first = ledger(db);
+    const created = await first
+      .of("alice")
+      .createBudget(
+        { name: "cap", scope: "account", period: "day", limitUsd: 1, mode: "block" },
+        "test",
+      );
+    expect(created.ok).toBe(true);
+    // Two jobs of $0.60 against a $1 cap at the same time: exactly one may start.
+    const results = await Promise.all([
+      first.of("alice").begin(job("job-1")),
+      first.of("alice").begin(job("job-2")),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(await first.of("bob").budgets()).toEqual([]);
+    await first.host.stop(100);
+    db.close();
+    const files = readdirSync(join(sqlDir, "MULTIX_USAGE")).filter((f) => f.endsWith(".sqlite"));
+    expect(files).toHaveLength(2);
+    expect(files.join(" ")).not.toMatch(/alice|bob/);
+
+    const reopened = openDatabase(path);
+    dbs.push(reopened);
+    const second = ledger(reopened);
+    const range = { from: 0, to: Date.now() + 1 };
+    expect((await second.of("alice").summary(range)).kpis).toMatchObject({ jobs: 2, rejected: 1 });
+    expect((await second.of("alice").begin(job("job-3"))).ok).toBe(false);
+    expect((await second.of("bob").summary(range)).kpis.jobs).toBe(0);
+    await second.host.stop(100);
+  });
+
+  it("fails the calls of an object that cannot start, not getByName", async () => {
+    class Broken {
+      constructor() {
+        throw new Error("database is corrupt");
+      }
+    }
+    const { db } = tempDb();
+    const stub = new DurableObjectHost(db, () => ({}), log)
+      .namespace("BROKEN", Broken as never)
+      .getByName("acct-1") as unknown as { read(): Promise<unknown> };
+    await expect(stub.read()).rejects.toThrow("database is corrupt");
+  });
+
+  it("starts, and serves every other account, when one account's file is damaged", async () => {
+    const { path, db } = tempDb();
+    const sqlDir = join(path, "..", "accounts");
+    const open = (database: MultixDatabase) => {
+      const host = new DurableObjectHost(database, () => ({}), log, Date.now, sqlDir);
+      const ns = host.namespace("MULTIX_USAGE", AccountUsage as never);
+      return { host, of: (id: string) => ns.getByName(id) as unknown as AccountUsageStub };
+    };
+    const range = { from: 0, to: Date.now() + 1 };
+    const first = open(db);
+    await first.of("alice").importCli([], undefined, "test"); // stores the daily alarm
+    await first.host.stop(100);
+    const dir = join(sqlDir, "MULTIX_USAGE");
+    for (const f of readdirSync(dir)) writeFileSync(join(dir, f), "not a database".repeat(100));
+
+    const second = open(db);
+    expect(second.host.resumeAlarms()).toBe(0);
+    await expect(second.of("alice").summary(range)).rejects.toThrow(/not a database/);
+    expect((await second.of("bob").summary(range)).kpis.jobs).toBe(0);
+    await second.host.stop(100);
+  });
+
+  it("undoes every write of a failed SQL transaction, nested ones included", () => {
+    const sql = new ObjectSql(undefined, "X", "a");
+    sql.exec("CREATE TABLE t (n INTEGER)");
+    expect(() =>
+      sql.transaction(() => {
+        sql.exec("INSERT INTO t VALUES (1)");
+        sql.transaction(() => sql.exec("INSERT INTO t VALUES (2)"));
+        throw new Error("stop");
+      }),
+    ).toThrow("stop");
+    expect(sql.exec("SELECT count(*) AS n FROM t").toArray()).toEqual([{ n: 0 }]);
+    sql.close();
   });
 
   it("keeps team and public reviews in MULTIX_REVIEWS across restarts", async () => {

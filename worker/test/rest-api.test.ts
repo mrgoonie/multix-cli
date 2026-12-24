@@ -462,10 +462,14 @@ describe("REST API jobs", () => {
 
     const missing = await post({});
     expect(missing.status).toBe(400);
-    expect((await body(missing)).error.message).toContain("Pass max_cost_usd");
+    const missingError = (await body(missing)).error;
+    expect(missingError.message).toContain("Pass max_cost_usd");
+    expect(missingError).toMatchObject({ code: "bad_request", reason: "BUDGET_REQUIRED" });
     const unknown = await post({ max_cost_usd: 1 });
     expect(unknown.status).toBe(400);
-    expect((await body(unknown)).error.message).toMatch(/^Refusing to run: cost of .* is unknown/);
+    const unknownError = (await body(unknown)).error;
+    expect(unknownError.message).toMatch(/^Refusing to run: cost of .* is unknown/);
+    expect(unknownError.reason).toBe("BUDGET_UNPROVEN");
     const text = await post({ max_cost_usd: "1" });
     expect(text.status).toBe(400);
     expect((await body(text)).error.message).toBe(
@@ -475,6 +479,30 @@ describe("REST API jobs", () => {
     expect(loose.status).toBe(400);
     expect((await body(loose)).error.message).toBe("cost_policy must be strict or estimate");
     expect(specs.size).toBe(0);
+  });
+
+  it("checks Muse budgets against the duration passed to the worker", async () => {
+    const { namespace, specs } = fakeNamespace();
+    const { browser } = await signedInBrowser({
+      MULTIX_JOBS: namespace,
+      MULTIX_JOB_QUOTA: fakeQuotaNamespace(),
+    });
+    const key = await createApiKey(browser);
+    const submit = (max: number) =>
+      api(browser, key, "/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          command: "openrouter image-to-video",
+          options: { model: "meta/muse-video-2", prompt: "waves", resolution: "720p" },
+          inputs: { "ref-image": ["https://cdn.example.com/guide.jpg"] },
+          max_cost_usd: max,
+        }),
+      });
+    expect((await submit(0.39)).status).toBe(400);
+    expect(specs.size).toBe(0);
+    const accepted = await submit(0.4);
+    expect(accepted.status).toBe(200);
+    expect(specs.get((await body(accepted)).job_id)?.argv).toContain("--duration=5");
   });
 
   it("reports jobs as unavailable without the job bindings", async () => {
@@ -652,6 +680,8 @@ describe("REST API documentation", () => {
           .replace("{id}", "00000000-0000-4000-8000-000000000000")
           .replace("{skill}", "brand-voice")
           .replace("{revision}", "1")
+          .replace("{scope}", "default")
+          .replace("{action}", "pause")
           .replace("{account}", "gh-2")
           .replace("{owner}", "gh-2");
         const response = await api(browser, key, concrete, {
@@ -668,13 +698,14 @@ describe("REST API documentation", () => {
   });
 
   it("documents the scope each operation needs, and the router enforces exactly it", async () => {
-    const { browser } = await signedInBrowser({ MULTIX_SKILLS: fakeRegistries() });
     const paths = openApiDocument(ORIGIN).paths as Record<string, Record<string, Json>>;
     expect(paths["/workflow-authorizations"]?.post?.security).toEqual([
       { apiKey: ["workflows:authorize"] },
     ]);
     expect(paths["/me"]?.get?.security).toEqual([{ apiKey: [] }]);
     for (const missing of API_KEY_SCOPES) {
+      // There are more scopes than keys an account can hold.
+      const { browser } = await signedInBrowser({ MULTIX_SKILLS: fakeRegistries() });
       const key = await createApiKey(
         browser,
         `without ${missing}`,
@@ -684,12 +715,14 @@ describe("REST API documentation", () => {
         for (const method of ["get", "put", "patch", "post", "delete"]) {
           const operation = item[method];
           if (!operation?.security[0].apiKey) continue;
-          const [needed] = operation.security[0].apiKey;
+          const needed: string[] = operation.security[0].apiKey;
           const concrete = path
             .replace("{name}", "GEMINI_API_KEY")
             .replace("{id}", "00000000-0000-4000-8000-000000000000")
             .replace("{skill}", "brand-voice")
             .replace("{revision}", "1")
+            .replace("{scope}", "default")
+            .replace("{action}", "pause")
             .replace("{account}", "gh-2")
             .replace("{owner}", "gh-2");
           const response = await api(browser, key, concrete, {
@@ -698,7 +731,7 @@ describe("REST API documentation", () => {
           });
           const refused =
             response.status === 403 && (await body(response)).error.code === "insufficient_scope";
-          expect(refused, `${method} ${path} without ${missing}`).toBe(needed === missing);
+          expect(refused, `${method} ${path} without ${missing}`).toBe(needed.includes(missing));
         }
       }
     }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ValidationError } from "../../src/core/errors.js";
 import { limitsFrom } from "../src/config.js";
+import { catalogPayload } from "../src/jobs/catalog-view.js";
+import { CatalogIndex } from "../src/jobs/cli-catalog.js";
+import { COMMAND_POLICIES } from "../src/jobs/cli-command-policy.js";
 import { jobEnv } from "../src/jobs/job-runner.js";
 import { type RunRequest, prepareRun } from "../src/jobs/run-argv-builder.js";
 import { safeFileName } from "../src/jobs/run-input-files.js";
@@ -46,6 +49,17 @@ describe("prepareRun: argv", () => {
     expect(parsed.opts.verbose).toBeUndefined();
   }, 120_000);
 
+  it("runs VieNeu on the hosted API only: a caller cannot reach a self-hosted server", () => {
+    expect(run({ command: "vieneu tts", options: { text: "Xin chào" } }).argv).toContain(
+      "--mode=cloud",
+    );
+    for (const command of ["vieneu tts", "vieneu status", "vieneu voices list"]) {
+      rejects({ command, options: { mode: "local" } }, /--mode must be cloud/);
+    }
+    rejects({ command: "vieneu tts", options: { text: "x", "top-k": 5 } }, /--top-k is not avail/);
+    rejects({ command: "vieneu voices clone" }, /vieneu voices clone/);
+  });
+
   it("downloads file inputs to server-chosen paths and passes repeatable options once per file", async () => {
     const prepared = run({
       command: "gemini analyze",
@@ -66,6 +80,96 @@ describe("prepareRun: argv", () => {
     const parsed = await parseWithCli(prepared.argv, "gemini analyze");
     expect(parsed.opts.files).toEqual(["in/0-My_Clip.mp4", "in/1-b.png"]);
   }, 120_000);
+
+  it("maps hosted OpenRouter video references to ordered sandbox files and preserves explicit silence", async () => {
+    const command = "openrouter image-to-video";
+    const view = catalogPayload({}, "openrouter") as {
+      commands: { command: string; options: unknown[] }[];
+    };
+    expect(view.commands.find((c) => c.command === command)?.options).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "ref-image",
+          multiple: true,
+          input: "file",
+          required: false,
+        }),
+        expect.objectContaining({ name: "image-url", https_url: true, required: false }),
+      ]),
+    );
+    const urls = ["https://cdn.example.com/a/download?sig=secret", "https://cdn.example.com/b.png"];
+    const prepared = run({
+      command,
+      options: { prompt: "waves", "no-generate-audio": true, resolution: "720p", duration: 8 },
+      inputs: { "ref-image": urls },
+    });
+    expect(prepared.inputs).toEqual([
+      { url: urls[0], path: "in/0-download" },
+      { url: urls[1], path: "in/1-b.png" },
+    ]);
+    expect(prepared.argv.join(" ")).not.toContain("secret");
+    const parsed = await parseWithCli(prepared.argv, command);
+    expect(parsed.opts).toMatchObject({
+      refImage: ["in/0-download", "in/1-b.png"],
+      generateAudio: false,
+      resolution: "720p",
+      duration: "8",
+    });
+    expect(parsed.opts.imageUrl).toBeUndefined();
+    expect(prepared.uncappedSpend).toBeUndefined();
+  }, 120_000);
+
+  it("preserves OpenRouter frame URLs and only emits enabled named flags", async () => {
+    const command = "openrouter image-to-video";
+    const first = "https://cdn.example.com/a.jpg";
+    const last = "https://cdn.example.com/b.jpg";
+    for (const enabled of [true, false]) {
+      const prepared = run({
+        command,
+        options: {
+          prompt: "waves",
+          "image-url": first,
+          "last-frame-url": last,
+          "generate-audio": enabled,
+        },
+      });
+      const { opts } = await parseWithCli(prepared.argv, command);
+      expect(opts).toMatchObject({ imageUrl: first, lastFrameUrl: last, refImage: [] });
+      expect(opts.generateAudio).toBe(enabled ? true : undefined);
+    }
+  }, 120_000);
+
+  it("rejects unsafe, mixed and over-cap OpenRouter references before dispatch", () => {
+    const command = "openrouter image-to-video";
+    const options = { prompt: "waves" };
+    const url = "https://cdn.example.com/wave.jpg";
+    const inputs = { "ref-image": url };
+    for (const bad of [
+      "/etc/passwd",
+      "data:image/png;base64,AA==",
+      "http://cdn.example.com/a.png",
+      "https://127.0.0.1/a.jpg",
+    ]) {
+      rejects({ command, options, inputs: { "ref-image": [url, bad] } }, /inputs.ref-image/);
+    }
+    rejects({ command, options: { ...options, "ref-image": "/etc/passwd" } }, /inputs.ref-image/);
+    rejects({ command, options }, /--image-url or at least one --ref-image/);
+    rejects({ command, options: { ...options, "last-frame-url": url } }, /requires --image-url/);
+    rejects({ command, options: { ...options, "image-url": url }, inputs }, /without --image-url/);
+    rejects(
+      {
+        command,
+        options: { ...options, "generate-audio": true, "no-generate-audio": true },
+        inputs,
+      },
+      /Choose either/,
+    );
+    rejects(
+      { command, options: { ...options, duration: limits.maxVideoSeconds + 1 }, inputs },
+      /--duration/,
+    );
+    rejects({ command, options: { ...options, resolution: "4k" }, inputs }, /--resolution/);
+  });
 
   it("downloads the openrouter transcribe input and keeps its extension for the audio format", async () => {
     const prepared = run({
@@ -216,6 +320,79 @@ describe("prepareRun: argv", () => {
       /reference/,
     );
   }, 120_000);
+
+  it("prices every option the server sets as the argv sends it, for each command that has one", () => {
+    const strict = limitsFrom({
+      MULTIX_MCP_ALLOWED_RESOLUTIONS: "480p",
+      MULTIX_MCP_MAX_VIDEO_SECONDS: "4",
+      MULTIX_MCP_MAX_AUDIO_SECONDS: "7",
+    });
+    const index = new CatalogIndex();
+    const checked: string[] = [];
+    for (const [command, policy] of Object.entries(COMMAND_POLICIES)) {
+      const entry = index.find(command);
+      if (!entry) continue;
+      const required = entry.command.options.filter((o) => o.required).map((o) => o.long.slice(2));
+      const files = new Set([
+        ...Object.keys(policy.fileOptions ?? {}),
+        ...(policy.filePositionals ?? []),
+      ]);
+      const plain = entry.command.positionals.filter((p) => p.required && !files.has(p.name));
+      const needed = [
+        ...required,
+        ...entry.command.positionals.filter((p) => p.required).map((p) => p.name),
+      ];
+      const request: RunRequest = {
+        command,
+        args: plain.map(() => "x"),
+        options: Object.fromEntries(
+          required.filter((name) => !files.has(name)).map((name) => [name, "x"]),
+        ),
+        inputs: Object.fromEntries(
+          needed.filter((n) => files.has(n)).map((n) => [n, "https://cdn.example.com/a.png"]),
+        ),
+      };
+      let prepared: ReturnType<typeof prepareRun>;
+      try {
+        prepared = prepareRun(request, strict);
+      } catch {
+        continue; // needs values this generic request does not have, or the caps refuse it
+      }
+      const sent = prepared.argv
+        .filter((a) => a.startsWith("--") && a.includes("=") && !a.startsWith("--output-dir="))
+        .map((a) => [a.slice(2, a.indexOf("=")), a.slice(a.indexOf("=") + 1)] as const)
+        .filter(([name]) => !(name in (request.options ?? {})) && !files.has(name));
+      if (sent.length === 0) {
+        expect(prepared.costOptions, command).toBeUndefined();
+        continue;
+      }
+      checked.push(command);
+      expect(prepared.costOptions, command).toEqual({
+        ...request.options,
+        ...Object.fromEntries(sent),
+      });
+    }
+    expect(checked).toEqual(
+      expect.arrayContaining([
+        "byteplus video",
+        "byteplus image-to-video",
+        "gemini generate-video",
+        "openai generate",
+        "elevenlabs music",
+        "elevenlabs sfx",
+      ]),
+    );
+  });
+
+  it("sends an allowed resolution when a BytePlus video run omits it", () => {
+    const video = run({ command: "byteplus video", options: { prompt: "p" } });
+    expect(video.argv).toContain("--resolution=720p");
+    rejects(
+      { command: "byteplus video", options: { prompt: "p", resolution: "4k" } },
+      /resolution must be one of/,
+    );
+    rejects({ command: "byteplus video", options: { prompt: "p", duration: -1 } }, /duration/);
+  });
 
   it("runs the Gemini Omni video commands with downloaded inputs and capped duration", async () => {
     const generate = run({ command: "gemini generate-video", options: { prompt: "a fox" } });

@@ -5,7 +5,7 @@
  */
 
 import { resolveFirstKey, resolveKey, resolveProviderBaseUrl } from "../../core/env-loader.js";
-import { ConfigError } from "../../core/errors.js";
+import { requireKey } from "../../core/required-key.js";
 import { ReplicateClient } from "./client.js";
 import {
   DEFAULT_REPLICATE_IMAGE_MODEL,
@@ -22,13 +22,11 @@ export function resolveReplicateToken(): { token: string; envUsed: string } | un
 }
 
 export function requireReplicateToken(): string {
-  const resolved = resolveReplicateToken();
-  if (!resolved) {
-    throw new ConfigError(
-      `${REPLICATE_TOKEN_ENV} is not set (${REPLICATE_TOKEN_FALLBACK_ENV} is also accepted). Get one at https://replicate.com/account/api-tokens`,
-    );
-  }
-  return resolved.token;
+  return requireKey(
+    REPLICATE_TOKEN_ENV,
+    resolveReplicateToken()?.token,
+    `${REPLICATE_TOKEN_ENV} is not set (${REPLICATE_TOKEN_FALLBACK_ENV} is also accepted). Get one at https://replicate.com/account/api-tokens`,
+  );
 }
 
 export function replicateBaseUrl(): string {

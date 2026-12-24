@@ -33,7 +33,7 @@ export function fakeNamespace() {
           return done();
         },
         jobStatus: async () => (specs.has(name) ? done() : null),
-        cancelJob: async () => null,
+        cancelJob: async () => (specs.has(name) ? done() : null),
       };
     },
   };
@@ -51,6 +51,15 @@ export function fakeQuotaNamespace(): JobQuotaNamespace {
         const storage = {
           get: async (key: string) => structuredClone(data.get(key)),
           put: async (key: string, value: unknown) => void data.set(key, structuredClone(value)),
+          delete: async (keys: string[]) => keys.filter((key) => data.delete(key)).length,
+          list: async (o: { prefix: string; startAfter: string; limit: number }) =>
+            new Map(
+              [...data]
+                .filter(([key]) => key.startsWith(o.prefix) && key > o.startAfter)
+                .sort(([a], [b]) => (a < b ? -1 : 1))
+                .slice(0, o.limit)
+                .map(([key, value]) => [key, structuredClone(value)]),
+            ),
         };
         quota = new AccountJobQuota({ storage } as never, {} as never);
         objects.set(name, quota);

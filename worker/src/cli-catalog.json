@@ -2554,7 +2554,7 @@
         },
         {
           "command": "openrouter image-to-video",
-          "description": "Generate video from an image via OpenRouter (image-to-video, async); models: Veo, Seedance, Kling — use video-models to list all",
+          "description": "Generate a video from frame URLs or reference images via OpenRouter (async). Input and audio support depend on the model.",
           "positionals": [],
           "options": [
             {
@@ -2570,8 +2570,8 @@
             {
               "long": "--image-url",
               "flags": "--image-url <url>",
-              "description": "First-frame image URL (https)",
-              "required": true,
+              "description": "First-frame image URL (HTTPS), required unless using --ref-image",
+              "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
@@ -2580,12 +2580,43 @@
             {
               "long": "--last-frame-url",
               "flags": "--last-frame-url <url>",
-              "description": "Optional last-frame image URL",
+              "description": "Optional last-frame URL with --image-url",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false
+            },
+            {
+              "long": "--ref-image",
+              "flags": "--ref-image <pathOrUrl>",
+              "description": "Reference image (local path or public HTTPS URL, repeatable in order). Omit both frame flags.",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": []
+            },
+            {
+              "long": "--generate-audio",
+              "flags": "--generate-audio",
+              "description": "Generate a soundtrack (omit both audio flags for the model default)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-generate-audio",
+              "flags": "--no-generate-audio",
+              "description": "Request a silent video",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
             },
             {
               "long": "--model",
@@ -4294,7 +4325,7 @@
         },
         {
           "command": "byteplus video",
-          "description": "Generate a video from a text prompt via BytePlus Seedance 2.0",
+          "description": "Generate a video from a text prompt via BytePlus Seedance",
           "positionals": [],
           "options": [
             {
@@ -4322,18 +4353,17 @@
             {
               "long": "--resolution",
               "flags": "--resolution <r>",
-              "description": "480p|720p|1080p|2k",
+              "description": "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
-              "negatable": false,
-              "default": "1080p"
+              "negatable": false
             },
             {
               "long": "--duration",
               "flags": "--duration <n>",
-              "description": "Duration seconds (4-15)",
+              "description": "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -4458,7 +4488,7 @@
         },
         {
           "command": "byteplus image-to-video",
-          "description": "Generate a video from an image (URL or local) via BytePlus Seedance 2.0",
+          "description": "Generate a video from an image (URL or local) via BytePlus Seedance",
           "positionals": [
             {
               "name": "image",
@@ -4493,18 +4523,17 @@
             {
               "long": "--resolution",
               "flags": "--resolution <r>",
-              "description": "480p|720p|1080p|2k",
+              "description": "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
-              "negatable": false,
-              "default": "1080p"
+              "negatable": false
             },
             {
               "long": "--duration",
               "flags": "--duration <n>",
-              "description": "Duration seconds",
+              "description": "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -4515,13 +4544,12 @@
             {
               "long": "--aspect-ratio",
               "flags": "--aspect-ratio <r>",
-              "description": "Aspect ratio",
+              "description": "Aspect ratio (default 16:9; Seedance 2.5 and 2.6 always keep the first frame's ratio)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
-              "negatable": false,
-              "default": "16:9"
+              "negatable": false
             },
             {
               "long": "--audio",
@@ -4639,7 +4667,7 @@
         },
         {
           "command": "byteplus reference-to-video",
-          "description": "Generate video from multimodal references (≤9 images, ≤3 videos, ≤3 audio; total ≤12). Use path:role syntax (escape literal colons with \\:).",
+          "description": "Generate video from multimodal references (Seedance 2.0: up to 9 images, 3 videos, 3 audio; 2.5 and 2.6: 30/10/10; 2.5 and 2.6 Flash: 10/5/5). Say in the prompt what each one is for (Image 1, Video 1, ...). Escape a colon in a file path as \\:.",
           "positionals": [],
           "options": [
             {
@@ -4700,18 +4728,17 @@
             {
               "long": "--resolution",
               "flags": "--resolution <r>",
-              "description": "480p|720p|1080p|2k",
+              "description": "480p|720p|1080p|4k, by model (default 1080p, or 720p on models without it)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
-              "negatable": false,
-              "default": "1080p"
+              "negatable": false
             },
             {
               "long": "--duration",
               "flags": "--duration <n>",
-              "description": "Duration seconds",
+              "description": "Duration seconds: 4-15 (Seedance 2.0) or 4-30 (2.5, 2.6); -1 lets the model pick",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -6700,7 +6727,7 @@
         },
         {
           "command": "fal 3d",
-          "description": "3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1",
+          "description": "3D via fal.ai: Tripo H3.1, Hi3D v3/v2.1, Hunyuan 3.1 and Meshy v7/v7.1/v7.5",
           "positionals": [
             {
               "name": "prompt",
@@ -12833,7 +12860,7 @@
             {
               "long": "--param",
               "flags": "--param <key=value>",
-              "description": "Another request field the model lists (repeatable)",
+              "description": "Model field (repeatable). For topaz-video use upscale.factor, upscale.fps or upscale.model",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -13181,7 +13208,7 @@
             {
               "long": "--param",
               "flags": "--param <key=value>",
-              "description": "Another request field the model lists (repeatable)",
+              "description": "Model field (repeatable). For topaz-video use upscale.factor, upscale.fps or upscale.model",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16222,17 +16249,17 @@
     },
     {
       "group": "vieneu",
-      "description": "VieNeu Cloud API v4: Vietnamese text-to-speech (sync, pcm/ulaw streaming, async jobs) and voices",
+      "description": "Vietnamese text-to-speech and voices: VieNeu Cloud API v4 (sync, pcm/ulaw streaming, async jobs), or your own VieNeu-TTS v3 Turbo server with --mode local",
       "commands": [
         {
           "command": "vieneu tts",
-          "description": "Vietnamese text-to-speech on the VieNeu Cloud API v4: one file, a pcm/ulaw stream, or an async job for long text",
+          "description": "Vietnamese text-to-speech on the VieNeu Cloud API v4 (one file, a pcm/ulaw stream, or an async job for long text) or, with --mode local, on your own VieNeu-TTS v3 Turbo server",
           "positionals": [],
           "options": [
             {
               "long": "--mode",
               "flags": "--mode <mode>",
-              "description": "Only cloud (hosted VieNeu Cloud API v4); never falls back",
+              "description": "cloud (hosted VieNeu Cloud API v4) or local (your server at VIENEU_LOCAL_BASE_URL); never falls back to the other",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16273,7 +16300,7 @@
             {
               "long": "--voice",
               "flags": "--voice <id>",
-              "description": "v4 voice id or display name (multix vieneu voices list), or your clone_… voice",
+              "description": "v4 voice id or display name (multix vieneu voices list), or your clone_… voice; with --mode local, a voice of that server",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16283,7 +16310,7 @@
             {
               "long": "--format",
               "flags": "--format <fmt>",
-              "description": "Output mp3|wav|opus|pcm|ulaw (default mp3; pcm with --stream; not with --async)",
+              "description": "Output mp3|wav|opus|pcm|ulaw (default mp3; pcm with --stream; not with --async). Self-hosted: wav (default) or pcm",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16293,7 +16320,7 @@
             {
               "long": "--sample-rate",
               "flags": "--sample-rate <hz>",
-              "description": "8000|16000|22050|24000|44100|48000 (opus is always 48000, ulaw 8000, pcm defaults to 24000)",
+              "description": "8000|16000|22050|24000|44100|48000 (opus is always 48000, ulaw 8000, pcm defaults to 24000). Self-hosted: 48000|24000|16000|8000 (default 48000)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16343,7 +16370,7 @@
             {
               "long": "--stream",
               "flags": "--stream [mode]",
-              "description": "Stream pcm/ulaw while it is generated: sse (default; proves the audio is whole) or audio",
+              "description": "Stream pcm/ulaw while it is generated: sse (default; proves the audio is whole) or audio. A self-hosted server always streams, over sse unless you ask for audio",
               "required": false,
               "takesValue": true,
               "valueOptional": true,
@@ -16373,7 +16400,7 @@
             {
               "long": "--wait-timeout",
               "flags": "--wait-timeout <ms>",
-              "description": "Polling timeout in milliseconds",
+              "description": "Polling timeout in milliseconds; on a self-hosted server, the limit for the whole run",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16385,6 +16412,56 @@
               "long": "--idempotency-key",
               "flags": "--idempotency-key <key>",
               "description": "With --async: resubmit an earlier request (same text and options) without paying twice",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--temperature",
+              "flags": "--temperature <n>",
+              "description": "Self-hosted only: sampling temperature, 0 to 2 (server default 0.8)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--top-k",
+              "flags": "--top-k <n>",
+              "description": "Self-hosted only: 1 to 1024 (server default 25)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--top-p",
+              "flags": "--top-p <n>",
+              "description": "Self-hosted only: above 0, up to 1 (server default 0.95)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--repetition-penalty",
+              "flags": "--repetition-penalty <n>",
+              "description": "Self-hosted only: 1 to 2 (server default 1.2)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-chars",
+              "flags": "--max-chars <n>",
+              "description": "Self-hosted only: longest text chunk, 64 to 512 (server default 256)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16483,13 +16560,13 @@
         },
         {
           "command": "vieneu voices list",
-          "description": "List v4 voices with region, gender, kind and engine (your clones too when VIENEU_API_KEY is set)",
+          "description": "List v4 voices with region, gender, kind and engine (your clones too when VIENEU_API_KEY is set), or a self-hosted server's voices with --mode local",
           "positionals": [],
           "options": [
             {
               "long": "--mode",
               "flags": "--mode <mode>",
-              "description": "Only cloud (hosted VieNeu Cloud API v4)",
+              "description": "cloud (hosted v4) or local (your v3 Turbo server)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16500,7 +16577,7 @@
             {
               "long": "--engine",
               "flags": "--engine <engine>",
-              "description": "Engine; only v4",
+              "description": "Engine; only v4 (cloud)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16510,7 +16587,7 @@
             {
               "long": "--kind",
               "flags": "--kind <kind>",
-              "description": "catalog or cloned",
+              "description": "catalog or cloned (cloud)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16530,7 +16607,7 @@
             {
               "long": "--region",
               "flags": "--region <region>",
-              "description": "Filter by region as VieNeu labels it",
+              "description": "Filter by region as VieNeu labels it (cloud)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16561,14 +16638,83 @@
           ]
         },
         {
-          "command": "vieneu status",
-          "description": "VieNeu Cloud engines and features, and the key's token balance when VIENEU_API_KEY is set (not billed)",
+          "command": "vieneu voices clone",
+          "description": "Enroll a voice from a 3-8 second clip on your own VieNeu-TTS server (--mode local); it is lost when that server restarts",
           "positionals": [],
           "options": [
             {
               "long": "--mode",
               "flags": "--mode <mode>",
-              "description": "Only cloud (hosted VieNeu Cloud API v4)",
+              "description": "Must be local: the hosted API has no cloning route",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "cloud"
+            },
+            {
+              "long": "--name",
+              "flags": "--name <name>",
+              "description": "Voice name to use with tts --voice",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file",
+              "flags": "--file <path>",
+              "description": "Reference clip (wav, mp3, flac, ogg, m4a; at most 20 MB; 3-8 seconds of one speaker)",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-denoise",
+              "flags": "--no-denoise",
+              "description": "Keep background noise instead of cleaning the clip first",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--description",
+              "flags": "--description <text>",
+              "description": "Short label shown in the voice list",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "vieneu status",
+          "description": "VieNeu Cloud engines and the key's token balance (not billed), or with --mode local whether your own server is ready",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "cloud (hosted v4) or local (your v3 Turbo server)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -16963,6 +17109,56 @@
               "long": "--wait-timeout",
               "flags": "--wait-timeout <ms>",
               "description": "How long to wait for the result (default: MULTIX_WAIT_TIMEOUT, else the provider command's)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route",
+              "flags": "--route <policy>",
+              "description": "Pick the provider of a portable --model (seedance-2.5|kling-v4.5-preview|kling-v3-pro|kling-v3-standard|kling-v3-4k|tripo-h3.1) among --route-providers: priority|price|latency|reliability. An explicit provider or preset always wins",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-providers",
+              "flags": "--route-providers <list>",
+              "description": "Providers a routed run may use, in order of preference, e.g. fal,atlas (default: MULTIX_ROUTE_PROVIDERS)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-region",
+              "flags": "--route-region <region>",
+              "description": "Use only routes that state this processing region",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-fallback",
+              "flags": "--route-fallback",
+              "description": "Try the next approved provider when one provably refused the request (needs --max-cost and MULTIX_ROUTE_FALLBACK=true)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-attempts",
+              "flags": "--route-attempts <n>",
+              "description": "Most providers to try with --route-fallback, 1 to 3 (default: 2)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -18396,6 +18592,4273 @@
       ]
     },
     {
+      "group": "library",
+      "description": "Media library of your account on a multix server: find, download, upload files and sync local outputs. Key: MULTIX_API_KEY",
+      "commands": [
+        {
+          "command": "library status",
+          "description": "Show whether a bucket is connected, how many files there are, and limits",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library list",
+          "description": "List or search files, newest first",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--collection",
+              "flags": "--collection <id>",
+              "description": "Files of this collection",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--search",
+              "flags": "-q, --search <words>",
+              "description": "Words in the file name, tags, description, model, command or project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "image, video, audio, document, model (3D) or other",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--source",
+              "flags": "--source <source>",
+              "description": "generated, synced or uploaded",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--provider",
+              "flags": "--provider <name>",
+              "description": "Provider that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <name>",
+              "description": "Model that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <project>",
+              "description": "Project id or name; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--favorite",
+              "flags": "--favorite",
+              "description": "Only favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-rating",
+              "flags": "--min-rating <1-5>",
+              "description": "This rating or higher",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--color",
+              "flags": "--color <color>",
+              "description": "red, orange, yellow, green, blue, purple or gray",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--review",
+              "flags": "--review <state>",
+              "description": "needs_review, approved, rejected or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tags",
+              "flags": "--tags <a,b>",
+              "description": "Files with all of these tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--folder",
+              "flags": "--folder <id>",
+              "description": "Files directly in this folder; none: in no folder",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost",
+              "flags": "--cost <state>",
+              "description": "known or unknown: the cost of the run that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-cost",
+              "flags": "--min-cost <usd>",
+              "description": "Known cost of the run, at least",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Known cost of the run, at most",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--used",
+              "flags": "--used <state>",
+              "description": "known: opened or downloaded; unknown: no use on record",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "Created on or after this UTC date, such as 2026-01-31",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Created on or before this UTC date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--job",
+              "flags": "--job <id>",
+              "description": "Files of one server job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Files per page, 1-100 (default 50)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "next_cursor of the previous page",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library search",
+          "description": "Find files by meaning, in any language; sends the text to your AI provider and needs an API key with the library:ai scope. Off until you turn it on: library ai settings",
+          "positionals": [
+            {
+              "name": "text",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--collection",
+              "flags": "--collection <id>",
+              "description": "Files of this collection",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "image, video, audio, document, model (3D) or other",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--source",
+              "flags": "--source <source>",
+              "description": "generated, synced or uploaded",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--provider",
+              "flags": "--provider <name>",
+              "description": "Provider that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <name>",
+              "description": "Model that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <project>",
+              "description": "Project id or name; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--favorite",
+              "flags": "--favorite",
+              "description": "Only favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-rating",
+              "flags": "--min-rating <1-5>",
+              "description": "This rating or higher",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--color",
+              "flags": "--color <color>",
+              "description": "red, orange, yellow, green, blue, purple or gray",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--review",
+              "flags": "--review <state>",
+              "description": "needs_review, approved, rejected or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tags",
+              "flags": "--tags <a,b>",
+              "description": "Files with all of these tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--folder",
+              "flags": "--folder <id>",
+              "description": "Files directly in this folder; none: in no folder",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost",
+              "flags": "--cost <state>",
+              "description": "known or unknown: the cost of the run that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-cost",
+              "flags": "--min-cost <usd>",
+              "description": "Known cost of the run, at least",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Known cost of the run, at most",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--used",
+              "flags": "--used <state>",
+              "description": "known: opened or downloaded; unknown: no use on record",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "Created on or after this UTC date, such as 2026-01-31",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Created on or before this UTC date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--job",
+              "flags": "--job <id>",
+              "description": "Files of one server job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "The most files, 1-50 (default 10)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library similar",
+          "description": "Show files like this one, and files with the very same content; sends nothing",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "The most similar files, 1-50 (default 10)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library get",
+          "description": "Show one file by id (med_…) or reference (multix://media/med_…, @project/alias)",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "This version of the file instead of the current one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library resolve",
+          "description": "Show which file and version a reference names now, and the reference that pins it",
+          "positionals": [
+            {
+              "name": "ref",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library actions",
+          "description": "List the commands that take this file as an input",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--task",
+              "flags": "--task <task>",
+              "description": "Only commands for this task, e.g. image-to-video",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library download",
+          "description": "Save a file from the library, or print a fresh link to it",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "This version of the file instead of the current one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Where to save it (default: its name in the output directory)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--link",
+              "flags": "--link",
+              "description": "Print a link instead; anyone who has it can open the file until it expires",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--expires",
+              "flags": "--expires <seconds>",
+              "description": "With --link: how long it works, 60-604800 (default 3600)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library upload",
+          "description": "Send files to your bucket and add them to the library (at most 500 MB each)",
+          "positionals": [
+            {
+              "name": "files",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <label>",
+              "description": "Project label stored with the files (1-64 of A-Z a-z 0-9 . _ -)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--dry-run",
+              "flags": "--dry-run",
+              "description": "Check the files and show what would be sent without sending anything",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library edit",
+          "description": "Rename, rate, tag or sort files; the stored files stay as they are",
+          "positionals": [
+            {
+              "name": "ids",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--name",
+              "flags": "--name <name>",
+              "description": "New name (one file only)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--description",
+              "flags": "--description <text>",
+              "description": "What the file shows; an empty text removes it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--favorite",
+              "flags": "--favorite",
+              "description": "Add to favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-favorite",
+              "flags": "--no-favorite",
+              "description": "Remove from favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--rating",
+              "flags": "--rating <0-5>",
+              "description": "Rating; 0 removes it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--color",
+              "flags": "--color <color>",
+              "description": "red, orange, yellow, green, blue, purple, gray or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--review",
+              "flags": "--review <state>",
+              "description": "needs_review, approved, rejected or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--folder",
+              "flags": "--folder <id>",
+              "description": "Folder to put them in; none: out of their folder",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tags",
+              "flags": "--tags <a,b>",
+              "description": "Replace all tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--add-tags",
+              "flags": "--add-tags <a,b>",
+              "description": "Add tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--remove-tags",
+              "flags": "--remove-tags <a,b>",
+              "description": "Remove tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Project they belong to; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--alias",
+              "flags": "--alias <name>",
+              "description": "Name for @project/alias references (one file in a project); none: remove it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "Make this version the current one (one file only)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--add-to",
+              "flags": "--add-to <ids>",
+              "description": "Collections to put them in, separated by commas",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--remove-from",
+              "flags": "--remove-from <ids>",
+              "description": "Collections to take them out of",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library tags",
+          "description": "List the tags in use",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library folders list",
+          "description": "Show the folders",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library folders create",
+          "description": "Create a folder",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--in",
+              "flags": "--in <id>",
+              "description": "Folder to create it in",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library folders rename",
+          "description": "Rename a folder",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            },
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library folders move",
+          "description": "Move a folder with everything in it; its id stays the same",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--in",
+              "flags": "--in <id>",
+              "description": "Folder to move it into (default: the top level)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library folders delete",
+          "description": "Remove a folder; its files and folders move one level up",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library projects list",
+          "description": "Show the projects",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library projects create",
+          "description": "Create a project (a new --project label creates its project by itself)",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library projects rename",
+          "description": "Rename a project; later files with the old label still join it",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            },
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library projects delete",
+          "description": "Remove a project; its files stay in the library",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library collections list",
+          "description": "Show the collections",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library collections show",
+          "description": "Show one collection, its number of files and earlier filters",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library collections create",
+          "description": "Create a collection; add files with: multix library edit <ids...> --add-to <id>",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--smart",
+              "flags": "--smart",
+              "description": "Files that match the filters below join by themselves",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--search",
+              "flags": "-q, --search <words>",
+              "description": "Words in the file name, tags, description, model, command or project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "image, video, audio, document, model (3D) or other",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--source",
+              "flags": "--source <source>",
+              "description": "generated, synced or uploaded",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--provider",
+              "flags": "--provider <name>",
+              "description": "Provider that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <name>",
+              "description": "Model that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <project>",
+              "description": "Project id or name; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--favorite",
+              "flags": "--favorite",
+              "description": "Only favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-rating",
+              "flags": "--min-rating <1-5>",
+              "description": "This rating or higher",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--color",
+              "flags": "--color <color>",
+              "description": "red, orange, yellow, green, blue, purple or gray",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--review",
+              "flags": "--review <state>",
+              "description": "needs_review, approved, rejected or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tags",
+              "flags": "--tags <a,b>",
+              "description": "Files with all of these tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--folder",
+              "flags": "--folder <id>",
+              "description": "Files directly in this folder; none: in no folder",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost",
+              "flags": "--cost <state>",
+              "description": "known or unknown: the cost of the run that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-cost",
+              "flags": "--min-cost <usd>",
+              "description": "Known cost of the run, at least",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Known cost of the run, at most",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--used",
+              "flags": "--used <state>",
+              "description": "known: opened or downloaded; unknown: no use on record",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "Created on or after this UTC date, such as 2026-01-31",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Created on or before this UTC date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--job",
+              "flags": "--job <id>",
+              "description": "Files of one server job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library collections update",
+          "description": "Rename a collection, or replace the filters of a smart one",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--name",
+              "flags": "--name <name>",
+              "description": "New name",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--search",
+              "flags": "-q, --search <words>",
+              "description": "Words in the file name, tags, description, model, command or project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "image, video, audio, document, model (3D) or other",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--source",
+              "flags": "--source <source>",
+              "description": "generated, synced or uploaded",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--provider",
+              "flags": "--provider <name>",
+              "description": "Provider that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <name>",
+              "description": "Model that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <project>",
+              "description": "Project id or name; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--favorite",
+              "flags": "--favorite",
+              "description": "Only favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-rating",
+              "flags": "--min-rating <1-5>",
+              "description": "This rating or higher",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--color",
+              "flags": "--color <color>",
+              "description": "red, orange, yellow, green, blue, purple or gray",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--review",
+              "flags": "--review <state>",
+              "description": "needs_review, approved, rejected or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tags",
+              "flags": "--tags <a,b>",
+              "description": "Files with all of these tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--folder",
+              "flags": "--folder <id>",
+              "description": "Files directly in this folder; none: in no folder",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost",
+              "flags": "--cost <state>",
+              "description": "known or unknown: the cost of the run that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-cost",
+              "flags": "--min-cost <usd>",
+              "description": "Known cost of the run, at least",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Known cost of the run, at most",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--used",
+              "flags": "--used <state>",
+              "description": "known: opened or downloaded; unknown: no use on record",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "Created on or after this UTC date, such as 2026-01-31",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Created on or before this UTC date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--job",
+              "flags": "--job <id>",
+              "description": "Files of one server job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library collections delete",
+          "description": "Remove a collection; its files stay in the library",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library versions",
+          "description": "List the versions of a file, newest first",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library lineage",
+          "description": "Show the runs a file was made by and used in, with their inputs and settings",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "This version of the file instead of the current one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--depth",
+              "flags": "--depth <n>",
+              "description": "Runs to follow in each direction, 1-10 (default 5)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library uses",
+          "description": "List the runs that read a file",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "Only runs that read this version",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Runs to show, 1-100 (default 50)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library compare",
+          "description": "Show what differs between two files or versions and how they were made",
+          "positionals": [
+            {
+              "name": "a",
+              "description": "",
+              "required": true,
+              "variadic": false
+            },
+            {
+              "name": "b",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library provenance",
+          "description": "Show the prompt, settings, inputs and cost of a run, by run id or by its file",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library rerun",
+          "description": "Make a file again on the server, as a new version of it: a new paid run with your changes",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "Repeat the run of this version",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--preview",
+              "flags": "--preview",
+              "description": "Only show the request, its price and what is missing",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--set",
+              "flags": "--set <name=value>",
+              "description": "Change an option, e.g. seed=8 (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--unset",
+              "flags": "--unset <name>",
+              "description": "Leave an option out (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--input",
+              "flags": "--input <name=file>",
+              "description": "Use another file: a library reference or https URL (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--arg",
+              "flags": "--arg <value>",
+              "description": "Replace the positionals, in order (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Refuse to start unless the cost is at most this many USD",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost-policy",
+              "flags": "--cost-policy <policy>",
+              "description": "With --max-cost: strict or estimate",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--label",
+              "flags": "--label <project>",
+              "description": "Project label for usage reports and budgets",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--reuse",
+              "flags": "--reuse",
+              "description": "Hand out an equal earlier result instead of paying for a new one",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--idempotency-key",
+              "flags": "--idempotency-key <key>",
+              "description": "Repeating the command with this key starts no second run",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-wait",
+              "flags": "--no-wait",
+              "description": "Return once the job is started",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <seconds>",
+              "description": "How long to wait for the job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "900"
+            }
+          ]
+        },
+        {
+          "command": "library costs",
+          "description": "Show what the files of a period cost by project, asset, media_type, provider or model, or what one file cost to make",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--by",
+              "flags": "--by <group>",
+              "description": "asset, project, media_type, provider or model (default project)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "First UTC date (default: 30 days ago)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Last UTC date (default: now)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows, 1-100 (default 50); the rest is added up",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "With a file: this version of it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library unused",
+          "description": "List files with no use on record; deletes nothing",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--days",
+              "flags": "--days <n>",
+              "description": "Without a use for this many days, 1-400 (default 30)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Files listed, largest first, 1-100 (default 50)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library storage-rate",
+          "description": "Set what a GB costs per month in the connected bucket; default: the list price",
+          "positionals": [
+            {
+              "name": "usd",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library alerts list",
+          "description": "Show the alerts and where they stand",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library alerts create",
+          "description": "Create an alert",
+          "positionals": [
+            {
+              "name": "name",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--metric",
+              "flags": "--metric <metric>",
+              "description": "spend_usd, unknown_runs, storage_bytes, storage_usd (a month) or unused_bytes",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--threshold",
+              "flags": "--threshold <n>",
+              "description": "The alert is passed from this value on",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--days",
+              "flags": "--days <n>",
+              "description": "1-400 (default 30)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library alerts update",
+          "description": "Change an alert",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--name",
+              "flags": "--name <name>",
+              "description": "New name",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--metric",
+              "flags": "--metric <metric>",
+              "description": "spend_usd, unknown_runs, storage_bytes, storage_usd (a month) or unused_bytes",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--threshold",
+              "flags": "--threshold <n>",
+              "description": "New limit",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--days",
+              "flags": "--days <n>",
+              "description": "1-400 (default 30)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project; none: everything",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library alerts delete",
+          "description": "Delete an alert",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups list",
+          "description": "List the backups in the connected bucket and the age of the newest",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups key",
+          "description": "Create the recovery key once, or enter the key of another server",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--save-to",
+              "flags": "--save-to <path>",
+              "description": "Write a new key to this new file instead of showing it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--recovery-key-file",
+              "flags": "--recovery-key-file <path>",
+              "description": "Use the key in this file, - for stdin, instead of a new one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--replace",
+              "flags": "--replace",
+              "description": "Replace the key in use; earlier backups still need the old one",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups create",
+          "description": "Back up the library's records, or those of one project, to the bucket",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project (prj_…)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups download",
+          "description": "Save a backup to a folder; run it again to continue",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--output",
+              "flags": "--output <dir>",
+              "description": "Folder (default: the backup's id in the output directory)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--files",
+              "flags": "--files",
+              "description": "Save the media files it is about as well (not encrypted)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups restore",
+          "description": "Restore a backup from a folder, or by its id from the bucket; safe to repeat",
+          "positionals": [
+            {
+              "name": "backup",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--map",
+              "flags": "--map <where...>",
+              "description": "Made with another bucket: connected (the files are or will be in this one), keep (leave them where they are), or <storage id>=connected|keep",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": true,
+              "negatable": false
+            },
+            {
+              "long": "--path",
+              "flags": "--path <folder>",
+              "description": "Folder of the bucket the backup was copied to",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--recovery-key-file",
+              "flags": "--recovery-key-file <path>",
+              "description": "File with the recovery key, - for stdin (default: the key saved on the server)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--preview",
+              "flags": "--preview",
+              "description": "Only read and verify the backup",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups restores",
+          "description": "Show the last restores, or one",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--check",
+              "flags": "--check",
+              "description": "With an id: look for its missing files again",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library backups delete",
+          "description": "Delete a backup from the bucket; no media file is deleted",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai status",
+          "description": "Show what is allowed, what is left of the budget, and the jobs",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai settings",
+          "description": "Show or change what is allowed. Changing needs an API key with the library:ai and usage:manage scopes",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--on",
+              "flags": "--on",
+              "description": "Allow AI descriptions",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--off",
+              "flags": "--off",
+              "description": "Turn them off, and search by meaning; jobs under way end, and what was prepared for search is deleted",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--semantic-search",
+              "flags": "--semantic-search <on|off>",
+              "description": "Search by meaning; off deletes what was prepared for it",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--embedding-model",
+              "flags": "--embedding-model <id>",
+              "description": "Model for search by meaning; another one means preparing files again",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--provider",
+              "flags": "--provider <name>",
+              "description": "gemini or openai",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <id>",
+              "description": "Model of that provider, as listed by: library ai status --json",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--content",
+              "flags": "--content <a,b>",
+              "description": "What may be sent: details, prompt, image",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--language",
+              "flags": "--language <code>",
+              "description": "Language to write in: en or vi",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--monthly-budget",
+              "flags": "--monthly-budget <usd>",
+              "description": "The most to spend in a calendar month",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--batch-size",
+              "flags": "--batch-size <n>",
+              "description": "The most files per job, 1-500",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--exclude-projects",
+              "flags": "--exclude-projects <ids>",
+              "description": "Projects whose files are never sent; none: no such project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai preview",
+          "description": "Show which files would be sent, what exactly, and the cost; sends nothing",
+          "positionals": [
+            {
+              "name": "ids",
+              "description": "",
+              "required": false,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--work",
+              "flags": "--work <what>",
+              "description": "describe: write a description and tags (default); embed: prepare files for search by meaning",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--collection",
+              "flags": "--collection <id>",
+              "description": "Files of this collection",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--search",
+              "flags": "-q, --search <words>",
+              "description": "Words in the file name, tags, description, model, command or project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "image, video, audio, document, model (3D) or other",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--source",
+              "flags": "--source <source>",
+              "description": "generated, synced or uploaded",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--provider",
+              "flags": "--provider <name>",
+              "description": "Provider that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <name>",
+              "description": "Model that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <project>",
+              "description": "Project id or name; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--favorite",
+              "flags": "--favorite",
+              "description": "Only favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-rating",
+              "flags": "--min-rating <1-5>",
+              "description": "This rating or higher",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--color",
+              "flags": "--color <color>",
+              "description": "red, orange, yellow, green, blue, purple or gray",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--review",
+              "flags": "--review <state>",
+              "description": "needs_review, approved, rejected or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tags",
+              "flags": "--tags <a,b>",
+              "description": "Files with all of these tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--folder",
+              "flags": "--folder <id>",
+              "description": "Files directly in this folder; none: in no folder",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost",
+              "flags": "--cost <state>",
+              "description": "known or unknown: the cost of the run that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-cost",
+              "flags": "--min-cost <usd>",
+              "description": "Known cost of the run, at least",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Known cost of the run, at most",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--used",
+              "flags": "--used <state>",
+              "description": "known: opened or downloaded; unknown: no use on record",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "Created on or after this UTC date, such as 2026-01-31",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Created on or before this UTC date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--job",
+              "flags": "--job <id>",
+              "description": "Files of one server job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "The most files, newest first (default: the batch size)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--again",
+              "flags": "--again",
+              "description": "Also files this model has done already; they cost again",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai start",
+          "description": "Describe files or prepare them for search, by id or filter. Spends money: preview first. Needs an API key with the library:ai scope",
+          "positionals": [
+            {
+              "name": "ids",
+              "description": "",
+              "required": false,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--work",
+              "flags": "--work <what>",
+              "description": "describe: write a description and tags (default); embed: prepare files for search by meaning",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--collection",
+              "flags": "--collection <id>",
+              "description": "Files of this collection",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--search",
+              "flags": "-q, --search <words>",
+              "description": "Words in the file name, tags, description, model, command or project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "image, video, audio, document, model (3D) or other",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--source",
+              "flags": "--source <source>",
+              "description": "generated, synced or uploaded",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--provider",
+              "flags": "--provider <name>",
+              "description": "Provider that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <name>",
+              "description": "Model that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <project>",
+              "description": "Project id or name; none: in no project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--favorite",
+              "flags": "--favorite",
+              "description": "Only favorites",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-rating",
+              "flags": "--min-rating <1-5>",
+              "description": "This rating or higher",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--color",
+              "flags": "--color <color>",
+              "description": "red, orange, yellow, green, blue, purple or gray",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--review",
+              "flags": "--review <state>",
+              "description": "needs_review, approved, rejected or none",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tags",
+              "flags": "--tags <a,b>",
+              "description": "Files with all of these tags",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--folder",
+              "flags": "--folder <id>",
+              "description": "Files directly in this folder; none: in no folder",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost",
+              "flags": "--cost <state>",
+              "description": "known or unknown: the cost of the run that made the file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-cost",
+              "flags": "--min-cost <usd>",
+              "description": "Known cost of the run, at least",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Known cost of the run, at most",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--used",
+              "flags": "--used <state>",
+              "description": "known: opened or downloaded; unknown: no use on record",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--from",
+              "flags": "--from <date>",
+              "description": "Created on or after this UTC date, such as 2026-01-31",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--to",
+              "flags": "--to <date>",
+              "description": "Created on or before this UTC date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--job",
+              "flags": "--job <id>",
+              "description": "Files of one server job",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "The most files, newest first (default: the batch size)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--again",
+              "flags": "--again",
+              "description": "Also files this model has done already; they cost again",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-usd",
+              "flags": "--max-usd <usd>",
+              "description": "The most this job may cost",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai job",
+          "description": "Show a job and its files that are not done",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai pause",
+          "description": "Stop sending files; resume goes on",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai resume",
+          "description": "Go on with a paused job",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai cancel",
+          "description": "End a job; files that are done keep their description",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai retry",
+          "description": "Send files again that failed, got no answer (may have been charged before) or were canceled by you",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library ai clear",
+          "description": "Remove every description and tag a model wrote, and what was prepared for search; yours stay",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library shares list",
+          "description": "Show the public links; the links themselves are never shown again",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library shares create",
+          "description": "Make a public link to a file (id or reference) or a collection",
+          "positionals": [
+            {
+              "name": "file",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--collection",
+              "flags": "--collection <id>",
+              "description": "Share this collection instead of a file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--file-version",
+              "flags": "--file-version <n>",
+              "description": "This version of the file instead of the current one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--title",
+              "flags": "--title <text>",
+              "description": "Heading visitors see (default: the name)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--expires",
+              "flags": "--expires <time>",
+              "description": "How long it works, such as 12h, 7d or 4w, or never",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "7d"
+            },
+            {
+              "long": "--password-file",
+              "flags": "--password-file <path>",
+              "description": "Ask visitors for the password in this file (- = stdin)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--follow",
+              "flags": "--follow",
+              "description": "Show later changes too: the current version, or files added later",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library shares revoke",
+          "description": "End a public link at once",
+          "positionals": [
+            {
+              "name": "id",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library trash list",
+          "description": "Show the trash, newest first",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Files per page",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "next_cursor of the previous page",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library trash add",
+          "description": "Move files (id or multix://media/ reference) to the trash; they stay in your bucket",
+          "positionals": [
+            {
+              "name": "files",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--dry-run",
+              "flags": "--dry-run",
+              "description": "Only show what refers to them",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library trash restore",
+          "description": "Take files out of the trash again, under the same id",
+          "positionals": [
+            {
+              "name": "files",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library trash purge",
+          "description": "Delete files of the trash from your bucket for good; without --plan only a preview. Needs an API key with the library:purge scope",
+          "positionals": [
+            {
+              "name": "files",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--plan",
+              "flags": "--plan <plan>",
+              "description": "The plan the preview printed: delete exactly those files",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--skip-wait",
+              "flags": "--skip-wait",
+              "description": "Also files that have not been in the trash as long as the rules say",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library cleanup",
+          "description": "Find drafts by your rules; with --plan, move them to the trash",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <id>",
+              "description": "Only this project, or \"default\" for files without rules of their own",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--plan",
+              "flags": "--plan <plan>",
+              "description": "The plan the preview printed: move exactly those files",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library duplicates",
+          "description": "Files with the same content, by checksum",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--page",
+              "flags": "--page <n>",
+              "description": "Page of the result",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library check",
+          "description": "Files your bucket no longer has",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--start",
+              "flags": "--start",
+              "description": "Compare the library with the bucket now, in the background",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library policies list",
+          "description": "Show the rules",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library policies set",
+          "description": "Change the rules of a project (id), or \"default\" for all others",
+          "positionals": [
+            {
+              "name": "scope",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--trash-days",
+              "flags": "--trash-days <n>",
+              "description": "Days in the trash before a purge needs no --skip-wait",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--draft-days",
+              "flags": "--draft-days <n>",
+              "description": "Days without use after which unmarked files are drafts, or never",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library policies reset",
+          "description": "Remove the rules of a project, or reset the default",
+          "positionals": [
+            {
+              "name": "scope",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library sync on",
+          "description": "Turn sync on for the account of MULTIX_API_KEY, for runs from now on",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--since",
+              "flags": "--since <age>",
+              "description": "Include earlier runs: 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <label>",
+              "description": "Project label stored with the files (1-64 of A-Z a-z 0-9 . _ -)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library sync off",
+          "description": "Turn sync off; files already sent stay in the library",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "library sync status",
+          "description": "Show whether sync is on and what is waiting (sends nothing)",
+          "positionals": [],
+          "options": []
+        },
+        {
+          "command": "library sync run",
+          "description": "Send what is waiting now",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--dry-run",
+              "flags": "--dry-run",
+              "description": "List the files that would be sent without sending anything",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group": "workflow",
+      "description": "Plan and run the workflows of your skills on a multix server",
+      "commands": [
+        {
+          "command": "workflow describe",
+          "description": "Show the inputs, steps and digest of a skill's workflow",
+          "positionals": [
+            {
+              "name": "skill",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "workflow plan",
+          "description": "Show every step and what a run would cost; starts nothing",
+          "positionals": [
+            {
+              "name": "skill",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--input",
+              "flags": "--input <name=value>",
+              "description": "Input of the workflow; a file as a library reference or https URL (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Check against this cap instead of the authorized one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost-policy",
+              "flags": "--cost-policy <policy>",
+              "description": "strict (proven prices only) or estimate",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "workflow authorize",
+          "description": "Allow your account to run exactly this revision of a workflow",
+          "positionals": [
+            {
+              "name": "skill",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--revision",
+              "flags": "--revision <n>",
+              "description": "Revision you read, from workflow describe",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--digest",
+              "flags": "--digest <sha256>",
+              "description": "Digest you read, from workflow describe",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--max-cost",
+              "flags": "--max-cost <usd>",
+              "description": "Most a whole run may cost",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost-policy",
+              "flags": "--cost-policy <policy>",
+              "description": "With --max-cost: strict (default) or estimate",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "workflow revoke",
+          "description": "Withdraw an authorization; its runs stop before their next step",
+          "positionals": [
+            {
+              "name": "skill",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "workflow run",
+          "description": "Run an authorized workflow and wait for it",
+          "positionals": [
+            {
+              "name": "skill",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--input",
+              "flags": "--input <name=value>",
+              "description": "Input of the workflow; a file as a library reference or https URL (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--reuse",
+              "flags": "--reuse",
+              "description": "Use equal earlier results instead of paying again (version 2)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--idempotency-key",
+              "flags": "--idempotency-key <key>",
+              "description": "Repeating a run with the same key gets the first one",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-wait",
+              "flags": "--no-wait",
+              "description": "Print the started run and go on",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <seconds>",
+              "description": "Longest time to wait",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "1800"
+            }
+          ]
+        },
+        {
+          "command": "workflow status",
+          "description": "Move a run on and show its steps",
+          "positionals": [
+            {
+              "name": "run",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait",
+              "flags": "--wait",
+              "description": "Wait until the run has ended",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--wait-timeout",
+              "flags": "--wait-timeout <seconds>",
+              "description": "Longest time to wait",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "1800"
+            }
+          ]
+        },
+        {
+          "command": "workflow record",
+          "description": "Print what a run did, as JSON: digest, models, hashes, receipts, cost",
+          "positionals": [
+            {
+              "name": "run",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "workflow cancel",
+          "description": "Stop a run and its jobs",
+          "positionals": [
+            {
+              "name": "run",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "workflow list",
+          "description": "List your runs and authorizations",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "group": "history",
       "description": "Review past runs: outcome, outputs, provider usage (tokens, cost, credits), duration. Ledger: ~/.multix/history.jsonl",
       "commands": [
@@ -18527,6 +22990,53 @@
               "description": "Only runs newer than 30m, 12h, 7d or an ISO date",
               "required": false,
               "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "history sync",
+          "description": "Upload the ledger to a multix server for usage reports (opt-in; never sends argv, paths, cwd or error text). Key: MULTIX_API_KEY",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--since",
+              "flags": "--since <age>",
+              "description": "Only runs newer than 30m, 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <label>",
+              "description": "Project label stored with the runs (1-64 of A-Z a-z 0-9 . _ -)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--dry-run",
+              "flags": "--dry-run",
+              "description": "Show counts and one sample entry without sending anything",
+              "required": false,
+              "takesValue": false,
               "valueOptional": false,
               "variadic": false,
               "negatable": false
@@ -18724,6 +23234,16 @@
               "valueOptional": false,
               "variadic": false,
               "negatable": true
+            },
+            {
+              "long": "--no-quotes",
+              "flags": "--no-quotes",
+              "description": "Do not add third-party price quotes (no network read)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
             }
           ]
         },
@@ -18829,7 +23349,7 @@
         },
         {
           "command": "catalog usage",
-          "description": "What went through multix (local run ledger only, not the provider account): requests, operations, retries, success, latency, spend",
+          "description": "What went through multix (your run ledger, plus a multix server's with --remote; not the provider account): requests, operations, retries, success, latency, spend",
           "positionals": [],
           "options": [
             {
@@ -18858,6 +23378,26 @@
               "long": "--since",
               "flags": "--since <age>",
               "description": "Only runs newer than 30m, 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--remote",
+              "flags": "--remote",
+              "description": "Also count the runs your account has on a multix server; needs MULTIX_API_KEY with the usage scope",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server for --remote (default: MULTIX_REMOTE_URL or the hosted one)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -18969,6 +23509,566 @@
               "long": "--images",
               "flags": "--images <n>",
               "description": "Images to return",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog discover",
+          "description": "Media models fal, Atlas Cloud and WaveSpeedAI list now, and whether multix can run each one (verified, runnable, schema_unread, discovery_only). Free: lists only",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--task",
+              "flags": "-t, --task <task>",
+              "description": "Only this task: image, image-edit, video, image-to-video, video-edit, speech, transcription, music, sfx, voice, 3d, analysis, document, avatar-video, lipsync, upscale, any",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-t"
+            },
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <group>",
+              "description": "Only this provider: fal, atlas, wavespeed",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--output",
+              "flags": "--output <modality>",
+              "description": "Only this output: image, video, audio, 3d, text (also finds models whose category names no single task)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--category",
+              "flags": "--category <name>",
+              "description": "Only this provider category, e.g. text-to-audio",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--run",
+              "flags": "--run <state>",
+              "description": "Only this state: verified, runnable, schema_unread, discovery_only",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--query",
+              "flags": "-q, --query <text>",
+              "description": "Text in the id or name",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--sort",
+              "flags": "--sort <field>",
+              "description": "id or released (newest first)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "id"
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows to return (max 200)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "50"
+            },
+            {
+              "long": "--offset",
+              "flags": "--offset <n>",
+              "description": "Rows to skip",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "0"
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the providers again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog schema",
+          "description": "A listed model's input and output schema from the provider (<provider>:<model>): required fields, allowed values, defaults, limits, version",
+          "positionals": [
+            {
+              "name": "model",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the provider again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog validate",
+          "description": "Check a request against a listed model's schema and show the run it is for, without sending anything (free; fails when the schema refuses the input)",
+          "positionals": [
+            {
+              "name": "model",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--input",
+              "flags": "--input <json>",
+              "description": "Model input as JSON, or @path/to/input.json",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the provider again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog changes",
+          "description": "Models that providers added, changed, deprecated or removed since multix first read their lists on this machine",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <group>",
+              "description": "Only this provider: fal, atlas, wavespeed",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "Only added, changed, deprecated, removed",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--since",
+              "flags": "--since <age>",
+              "description": "Only changes newer than 30m, 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--query",
+              "flags": "-q, --query <text>",
+              "description": "Text in the model id",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows to return (max 200)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "50"
+            },
+            {
+              "long": "--offset",
+              "flags": "--offset <n>",
+              "description": "Rows to skip",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "0"
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the providers again instead of using the copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog quotes",
+          "description": "Third-party image and video API prices at many providers (Jutsu Studio, CC BY 4.0): display only, not verified by multix and never used for budgets",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--query",
+              "flags": "-q, --query <text>",
+              "description": "Text in the model, provider or model id",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-q"
+            },
+            {
+              "long": "--provider",
+              "flags": "-p, --provider <name>",
+              "description": "Only this provider (multix group or the feed's name)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-p"
+            },
+            {
+              "long": "--kind",
+              "flags": "--kind <kind>",
+              "description": "Only video or image prices",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--task",
+              "flags": "-t, --task <task>",
+              "description": "Only this task: image, image-edit, video, image-to-video, video-edit, speech, transcription, music, sfx, voice, 3d, analysis, document, avatar-video, lipsync, upscale, any",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-t"
+            },
+            {
+              "long": "--feed-model",
+              "flags": "--feed-model <id>",
+              "description": "One exact model version (feed_model in the output); ranks quotes for the exact request",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--mode",
+              "flags": "--mode <mode>",
+              "description": "Feed mode, e.g. generate, \"video input\", edit",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <res>",
+              "description": "Output resolution, e.g. 1080p, 1k",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--audio",
+              "flags": "--audio <on|off>",
+              "description": "Generated audio on or off",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--quality",
+              "flags": "--quality <tier>",
+              "description": "Image quality tier, e.g. high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--duration",
+              "flags": "-d, --duration <seconds>",
+              "description": "Video length in seconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-d"
+            },
+            {
+              "long": "--images",
+              "flags": "--images <n>",
+              "description": "Images to return",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--changes",
+              "flags": "--changes",
+              "description": "Price changes, additions and removals since multix first read the feed",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--since",
+              "flags": "--since <age>",
+              "description": "With --changes: only those newer than 30m, 12h, 7d or an ISO date",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Rows to return (max 100)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "50"
+            },
+            {
+              "long": "--offset",
+              "flags": "--offset <n>",
+              "description": "Rows to skip",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "0"
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "Read the feed again instead of using today's copy on disk",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "catalog route",
+          "description": "Compare the providers that can serve one exact request of a portable model, with price, your own runs and the reason for each exclusion; sends nothing",
+          "positionals": [
+            {
+              "name": "task",
+              "description": "Task: video|3d",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "--model <id>",
+              "description": "Portable model: seedance-2.5, kling-v4.5-preview, kling-v3-pro, kling-v3-standard, kling-v3-4k, tripo-h3.1",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route",
+              "flags": "--route <policy>",
+              "description": "Order by: priority, price, latency, reliability",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "price"
+            },
+            {
+              "long": "--route-providers",
+              "flags": "--route-providers <list>",
+              "description": "Providers you accept, in order (default: MULTIX_ROUTE_PROVIDERS)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--route-region",
+              "flags": "--route-region <region>",
+              "description": "Only routes that state this processing region",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--image",
+              "flags": "--image <path|url>",
+              "description": "First frame, or the subject of a 3D model",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--duration",
+              "flags": "--duration <s>",
+              "description": "Video length in seconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <res>",
+              "description": "Resolution, e.g. 1080p",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--aspect-ratio",
+              "flags": "--aspect-ratio <ratio>",
+              "description": "Aspect ratio, e.g. 16:9",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--generate-audio",
+              "flags": "--generate-audio",
+              "description": "With sound",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--no-generate-audio",
+              "flags": "--no-generate-audio",
+              "description": "Without sound",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": true
+            },
+            {
+              "long": "--budget",
+              "flags": "--budget <usd>",
+              "description": "Show which routes fit this cap",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cost-policy",
+              "flags": "--cost-policy <policy>",
+              "description": "With a cap or --route price: strict or estimate",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

@@ -9,6 +9,8 @@
 
 import {
   DEFAULT_BYTEPLUS_VIDEO_MODEL,
+  defaultBytePlusResolution,
+  findBytePlusVideoModel,
   resolveBytePlusVideoModel,
 } from "../providers/byteplus/models.js";
 import type { CostEstimate, UnitRange } from "./cost-estimate.js";
@@ -457,13 +459,21 @@ function openaiImage(edit: boolean): Builder {
 /** Output lengths an OpenRouter video model accepts (its /videos/models supported_durations). */
 const OPENROUTER_VIDEO_DURATIONS: Readonly<Record<string, readonly number[]>> = {
   "google/veo-3.1": [4, 6, 8],
+  "meta/muse-video-2": Array.from({ length: 27 }, (_, i) => i + 4),
 };
 
 /** `openrouter image-to-video`: seconds of output at the model's per-second SKU. */
 const openrouterVideo: Builder = (o, d) => {
   const model = (str(o, "model") ?? d.model ?? "google/veo-3.1").trim().toLowerCase();
-  const rate = rateFor("openrouter", model);
-  if (rate instanceof Unpriced) return rate;
+  const listed = rateFor("openrouter", model);
+  if (listed instanceof Unpriced) return listed;
+  // Commander gives generateAudio=false. The hosted runner emits only flags set to true.
+  const silent = o.generateAudio === false || o["no-generate-audio"] === true;
+  if (silent && !listed.usdWithoutAudio) {
+    return new Unpriced("no_price", `No silent video price for ${model}`);
+  }
+  const rate =
+    silent && listed.usdWithoutAudio ? { ...listed, usd: listed.usdWithoutAudio } : listed;
   const res = str(o, "resolution");
   const tier =
     res === undefined
@@ -472,7 +482,7 @@ const openrouterVideo: Builder = (o, d) => {
   const tiers = tiersOf(rate, tier, "--resolution");
   if (tiers instanceof Unpriced) return tiers;
   const allowed = OPENROUTER_VIDEO_DURATIONS[model] ?? [];
-  const assumptions: string[] = [];
+  const assumptions: string[] = silent ? ["Priced without generated audio."] : [];
   if (res === undefined)
     assumptions.push("No --resolution: priced across the model's resolutions.");
   const duration = str(o, "duration");
@@ -505,15 +515,18 @@ const openrouterVideo: Builder = (o, d) => {
 };
 
 /**
- * Seedance 2.0 output frame pixels (width x height) by resolution and aspect
- * ratio, from BytePlus's frame size tables
- * (https://docs.byteplus.com/en/docs/ModelArk/model-pricing, read 2026-12-16).
- * Portrait ratios swap width and height, so they have the same pixel count.
+ * Seedance 2.x output frame pixels (width x height) by resolution and aspect
+ * ratio, from the `ratio` table of BytePlus's create-task API
+ * (https://docs.byteplus.com/en/docs/modelark/create-video-generation-task-api,
+ * read 2026-12-23). Portrait ratios swap width and height, so they have the
+ * same pixel count. The series differ only in 480p 16:9: 864x496 on Seedance
+ * 2.0, 854x480 on 2.5 and 2.6; the smaller one gives the higher ceiling.
  */
 const SEEDANCE_FRAME_PIXELS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  "480p": { "16:9": 864 * 480, "4:3": 736 * 544, "1:1": 640 * 640, "21:9": 960 * 416 },
-  "720p": { "16:9": 1248 * 704, "4:3": 1120 * 832, "1:1": 960 * 960, "21:9": 1504 * 640 },
-  "1080p": { "16:9": 1920 * 1088, "4:3": 1664 * 1248, "1:1": 1440 * 1440, "21:9": 2176 * 928 },
+  "480p": { "16:9": 854 * 480, "4:3": 752 * 560, "1:1": 640 * 640, "21:9": 992 * 432 },
+  "720p": { "16:9": 1280 * 720, "4:3": 1112 * 834, "1:1": 960 * 960, "21:9": 1470 * 630 },
+  "1080p": { "16:9": 1920 * 1080, "4:3": 1664 * 1248, "1:1": 1440 * 1440, "21:9": 2206 * 946 },
+  "4k": { "16:9": 3840 * 2160, "4:3": 3326 * 2494, "1:1": 2880 * 2880, "21:9": 4398 * 1886 },
 };
 
 /** `byteplus video|image-to-video`: seconds of output at BytePlus's per-second price examples. */
@@ -526,17 +539,26 @@ const byteplusVideo: Builder = (o, d) => {
   if (!rate) {
     return new Unpriced("no_price", `multix has no verified BytePlus list price for ${model}`);
   }
-  const tiers = tiersOf(rate, (str(o, "resolution") ?? "1080p").toLowerCase(), "--resolution");
+  const tiers = tiersOf(
+    rate,
+    (str(o, "resolution") ?? defaultBytePlusResolution(model)).toLowerCase(),
+    "--resolution",
+  );
   if (tiers instanceof Unpriced) return tiers;
-  const duration = count(o, "duration", 8, { min: 4, max: 15 });
+  const spec = findBytePlusVideoModel(model);
+  const bounds = { min: spec?.minSeconds ?? 4, max: spec?.maxSeconds ?? 15 };
+  // --duration -1 lets the model pick any length it supports.
+  const auto = Number(str(o, "duration")) === -1;
+  const duration = auto ? bounds.max : count(o, "duration", 8, bounds);
   if (duration instanceof Unpriced) return duration;
+  const units = auto ? { low: bounds.min, expected: duration, high: duration } : exactly(duration);
   const frames = SEEDANCE_FRAME_PIXELS[tiers[0] as string];
   if (!frames) {
     return new Unpriced("no_price", `no BytePlus frame size table for --resolution ${tiers[0]}`);
   }
   const highFactor = Math.max(...Object.values(frames)) / (frames["16:9"] as number);
   return {
-    ...plan("byteplus", model, rate, tiers, exactly(duration), false, [
+    ...plan("byteplus", model, rate, tiers, units, false, [
       "BytePlus bills the video tokens it reports (usage.completion_tokens), which grow with the frame size; the per-second price is its 16:9 example, and the high end is scaled to the largest frame any aspect ratio has at this resolution.",
     ]),
     highFactor,

@@ -22,6 +22,8 @@ export interface MediaRate {
   unit: MediaUnit;
   /** USD per unit by tier ("*" = any tier). */
   usd: Readonly<Record<string, number>>;
+  /** Per-second SKUs for video models that charge less without a soundtrack. */
+  usdWithoutAudio?: Readonly<Record<string, number>>;
   /** Date (YYYY-MM-DD) the price was read from `source`. */
   last_checked: string;
   source: string;
@@ -29,6 +31,7 @@ export interface MediaRate {
 }
 
 const CHECKED = "2026-12-16";
+const SEEDANCE_CHECKED = "2026-12-23";
 
 export const GEMINI_PRICING_PAGE = "https://aistudio.google.com/docs/pricing";
 const MINIMAX_PRICING = "https://platform.minimax.io/docs/guides/pricing";
@@ -44,11 +47,28 @@ const OPENROUTER_VIDEO_MODELS = "https://openrouter.ai/api/v1/videos/models";
 const GEMINI_OMNI_TOKENS_PER_SECOND = { "360p": 1931, "720p": 5792, "1080p": 8688, "4k": 17376 };
 
 /**
- * BytePlus's own Seedance 2.0 price examples: one 5 s 16:9 video per
+ * BytePlus's own Seedance price examples: one 5 s 16:9 video per
  * resolution, without video input, as USD per video. Per second = / 5.
  */
 const perSecondOf5s = (perVideo: Readonly<Record<string, number>>): Record<string, number> =>
   Object.fromEntries(Object.entries(perVideo).map(([tier, usd]) => [tier, usd / 5]));
+
+/** One Seedance model at BytePlus's list price, from its 5 s 16:9 example without video input. */
+const seedanceRate = (
+  slug: string,
+  date: string,
+  perVideo: Readonly<Record<string, number>>,
+  tokenPrice: string,
+): MediaRate => ({
+  id: `byteplus/dreamina-seedance-${slug}@api`,
+  provider: "byteplus",
+  models: [`dreamina-seedance-${slug}-${date}`],
+  unit: "second",
+  usd: perSecondOf5s(perVideo),
+  last_checked: SEEDANCE_CHECKED,
+  source: BYTEPLUS_PRICING,
+  notes: `BytePlus bills video tokens (seconds x width x height x frame rate / 1024) without video input at ${tokenPrice}; the per-second figures are its own 5 s 16:9 price examples, and usage.completion_tokens settles the charge.`,
+});
 
 /** Gemini image output tokens per image by size, from the Gemini pricing page. */
 const GEMINI_31_FLASH_IMAGE_TOKENS = { "0.5K": 747, "1K": 1120, "2K": 1680, "4K": 2520 } as const;
@@ -187,38 +207,55 @@ export const MEDIA_RATES: readonly MediaRate[] = [
       "OpenAI's published output cost per gpt-image-2 image ($30 per 1M image output tokens); text input ($5 per 1M) and image input ($8 per 1M) tokens are billed on top.",
   },
   {
+    id: "openrouter/meta/muse-video-2@api",
+    provider: "openrouter",
+    models: ["meta/muse-video-2"],
+    unit: "second",
+    usd: { "720p": 0.08 },
+    last_checked: "2026-12-17",
+    source: OPENROUTER_VIDEO_MODELS,
+    notes:
+      "video_output_seconds_720p costs $0.08 per second. This command only accepts images, so the video_input_seconds SKU does not apply.",
+  },
+  {
     id: "openrouter/google/veo-3.1@api",
     provider: "openrouter",
     models: ["google/veo-3.1"],
     unit: "second",
     usd: { "720p": 0.4, "1080p": 0.4, "4K": 0.6 },
-    last_checked: CHECKED,
+    usdWithoutAudio: { "720p": 0.2, "1080p": 0.2, "4K": 0.4 },
+    last_checked: "2026-12-17",
     source: OPENROUTER_VIDEO_MODELS,
     notes:
-      "pricing_skus duration_seconds_with_audio $0.40 (4K $0.60) per second; without audio $0.20 (4K $0.40). Veo 3.1 adds audio unless told not to, so the with-audio price is used.",
+      "pricing_skus duration_seconds_with_audio $0.40 (4K $0.60) per second; without audio $0.20 (4K $0.40). Veo 3.1 adds audio unless told not to.",
   },
-  {
-    id: "byteplus/dreamina-seedance-2-0@api",
-    provider: "byteplus",
-    models: ["dreamina-seedance-2-0-260128"],
-    unit: "second",
-    usd: perSecondOf5s({ "480p": 0.35, "720p": 0.76, "1080p": 1.87 }),
-    last_checked: CHECKED,
-    source: BYTEPLUS_PRICING,
-    notes:
-      "BytePlus bills video tokens (seconds x width x height x frame rate / 1024) at $7.00 per 1M tokens (1080p $7.70) without video input; the per-second figures are its own 5 s 16:9 price examples, and usage.completion_tokens settles the charge.",
-  },
-  {
-    id: "byteplus/dreamina-seedance-2-0-fast@api",
-    provider: "byteplus",
-    models: ["dreamina-seedance-2-0-fast-260128"],
-    unit: "second",
-    usd: perSecondOf5s({ "480p": 0.28, "720p": 0.6 }),
-    last_checked: CHECKED,
-    source: BYTEPLUS_PRICING,
-    notes:
-      "BytePlus bills video tokens at $5.60 per 1M tokens without video input (480p and 720p only); the per-second figures are its own 5 s 16:9 price examples.",
-  },
+  seedanceRate(
+    "2-0",
+    "260128",
+    { "480p": 0.35, "720p": 0.76, "1080p": 1.87, "4k": 3.89 },
+    "$7.00 per 1M tokens (1080p $7.70, 4K $4.00)",
+  ),
+  seedanceRate("2-0-fast", "260128", { "480p": 0.28, "720p": 0.6 }, "$5.60 per 1M tokens"),
+  seedanceRate("2-0-mini", "260615", { "480p": 0.18, "720p": 0.38 }, "$3.50 per 1M tokens"),
+  seedanceRate(
+    "2-5",
+    "260628",
+    { "480p": 0.514, "720p": 1.156, "1080p": 2.843, "4k": 4.568 },
+    "$10.70 per 1M tokens (1080p $11.70, 4K $4.70)",
+  ),
+  seedanceRate("2-5-flash", "261115", { "480p": 0.34, "720p": 0.76 }, "$7.00 per 1M tokens"),
+  seedanceRate(
+    "2-6",
+    "261215",
+    { "720p": 1.264, "1080p": 3.11, "4k": 5.054 },
+    "$11.70 per 1M tokens (1080p $12.80, 4K $5.20)",
+  ),
+  seedanceRate(
+    "2-6-flash",
+    "261215",
+    { "480p": 0.25, "720p": 0.508, "1080p": 1.021 },
+    "$5.20 (480p), $4.70 (720p) or $4.20 (1080p) per 1M tokens at list price; BytePlus bills 20% less in a launch offer until 2027-01-14 (individual users) or 2027-01-31 (enterprise users)",
+  ),
   {
     id: "fal/flux-schnell@api",
     provider: "fal",

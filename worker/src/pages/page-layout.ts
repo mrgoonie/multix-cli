@@ -69,6 +69,9 @@ function brand(t: Messages, href = "/dashboard"): string {
   return `<a class="brand" href="${href}"><span class="brand-mark" aria-hidden="true"></span>multix <span class="brand-tag">${escapeHtml(t.brandTag)}</span> <span class="brand-version">v${escapeHtml(version)}</span></a>`;
 }
 
+/** For visitors without an account: no link to pages they cannot open. */
+const PLAIN_BRAND = `<span class="brand"><span class="brand-mark" aria-hidden="true"></span>multix</span>`;
+
 /** The EN/VI and Auto/Light/Dark switches: plain links, so they work without JavaScript. */
 export function preferenceSwitches(prefs: Preferences, here: string): string {
   const t = messagesFor(prefs.lang);
@@ -144,6 +147,25 @@ export function focusPage(
     prefs,
     `<div class="focus">
 <header class="focus-top">${brand(t)}${switches}</header>
+<main id="main">
+${body}
+</main>
+</div>`,
+  );
+}
+
+/** A page for people without an account, such as visitors of a public link. */
+export function publicPage(
+  title: string,
+  body: string,
+  prefs: Preferences,
+  options: { here: string; wide?: boolean },
+): string {
+  return htmlDocument(
+    title,
+    prefs,
+    `<div class="focus${options.wide ? " wide" : ""}">
+<header class="focus-top">${PLAIN_BRAND}${preferenceSwitches(prefs, options.here)}</header>
 <main id="main">
 ${body}
 </main>

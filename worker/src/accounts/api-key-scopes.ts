@@ -6,9 +6,22 @@
  * `workflows:authorize` lets a key authorize a skill workflow for the account,
  * so that runs of it may spend money through the account's provider keys. A
  * key handed to an agent or CI must not be able to approve a workflow it may
- * have published itself, so no key gets this scope unless the user ticks it,
- * and keys created before scopes existed get every other scope
- * (LEGACY_API_KEY_SCOPES).
+ * have published itself, so no key gets this scope unless the user ticks it.
+ *
+ * The usage scopes are opt-in too: `usage` reads costs, budgets, activities
+ * and balances, `usage:import` only adds CLI history (all `multix history
+ * sync` needs), and `usage:manage` changes budgets and records: an agent's
+ * key must not be able to lift the budget that limits it.
+ *
+ * `library:read` lists the account's files and opens them, `library:write`
+ * adds to the library; both are opt-in, so no earlier key gains access.
+ * `library:share` makes and revokes public links, which let people without an
+ * account open files, so `library:write` does not include it. `library:purge`
+ * deletes files of the trash from the bucket, which nothing can undo; no other
+ * scope includes it. `library:ai` sends library content to the AI provider the
+ * owner turned on and spends money there, also for a search by meaning, so no
+ * other scope includes it either. Keys created before scopes existed hold
+ * LEGACY_API_KEY_SCOPES and gain none of these.
  */
 
 export const API_KEY_SCOPES = [
@@ -17,11 +30,19 @@ export const API_KEY_SCOPES = [
   "skills",
   "workflows",
   "workflows:authorize",
+  "usage",
+  "usage:import",
+  "usage:manage",
+  "library:read",
+  "library:write",
+  "library:share",
+  "library:purge",
+  "library:ai",
 ] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
-/** Scopes of a key stored before keys had scopes: everything but workflow authorization. */
+/** Scopes of a key stored before keys had scopes: no workflow authorization, no usage or library access. */
 export const LEGACY_API_KEY_SCOPES: readonly ApiKeyScope[] = [
   "account",
   "jobs",
@@ -74,9 +95,11 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   "api-keys": "account",
   catalog: "jobs",
   "model-catalog": "jobs",
+  "model-discovery": "jobs",
   "model-reviews": "jobs",
   "model-notes": "jobs",
   jobs: "jobs",
+  routes: "jobs",
   "model-presets": "jobs",
   events: "jobs",
   skills: "skills",
@@ -84,7 +107,25 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   workflows: "workflows",
   "workflow-runs": "workflows",
   "workflow-authorizations": "workflows",
+  usage: "usage",
+  budgets: "usage",
+  activities: "usage",
+  library: "library:read",
 };
+
+/**
+ * A second scope a request needs, or null. The settings of AI descriptions
+ * hold a budget, which a key may only change with `usage:manage`.
+ */
+export function alsoRequiredScope(parts: readonly string[], method: string): ApiKeyScope | null {
+  const [resource, id, what] = parts;
+  return resource === "library" && id === "ai" && !what && method === "PATCH"
+    ? "usage:manage"
+    : null;
+}
+
+/** Resources of the usage ledger: reads need `usage`, every change `usage:manage`. */
+export const USAGE_RESOURCES: ReadonlySet<string> = new Set(["usage", "budgets", "activities"]);
 
 /**
  * The scope a request needs, from the path segments after `/api/v1` and the
@@ -104,6 +145,18 @@ export function requiredScope(
   }
   if (resource === "workflow-authorizations" && !id && method === "POST") {
     return "workflows:authorize";
+  }
+  if (resource === "usage" && id === "import") return "usage:import";
+  if (resource && USAGE_RESOURCES.has(resource) && method !== "GET" && method !== "HEAD") {
+    return "usage:manage";
+  }
+  // It takes a body, but only reads. A rerun itself also needs `jobs` and `library:read`.
+  if (resource === "library" && parts[3] === "rerun-preview") return "library:read";
+  if (resource === "library" && id === "ai" && parts[2] === "preview") return "library:read";
+  if (resource === "library" && method !== "GET" && method !== "HEAD") {
+    if (id === "purge") return "library:purge";
+    if (id === "ai" || id === "search") return "library:ai";
+    return id === "shares" ? "library:share" : "library:write";
   }
   const scope =
     resource && Object.hasOwn(RESOURCE_SCOPES, resource) ? RESOURCE_SCOPES[resource] : undefined;

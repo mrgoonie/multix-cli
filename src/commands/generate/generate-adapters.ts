@@ -11,6 +11,7 @@
 
 import type { Task } from "../../capabilities/capability-types.js";
 import { ConfigError, ValidationError } from "../../core/errors.js";
+import { parseMediaReference } from "../../media-library/media-reference.js";
 import { ATLAS_DEFAULT_MODELS } from "../../providers/atlascloud/models.js";
 import {
   BYTEPLUS_3D_MODELS,
@@ -219,7 +220,10 @@ const isUrl = (s: string) => /^https?:\/\//i.test(s);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function requireUrls(label: string, flag: string, values: readonly (string | undefined)[]): void {
-  const bad = values.filter((v): v is string => v !== undefined && !isUrl(v));
+  const bad = values.filter(
+    // The provider command turns a library file into a link.
+    (v): v is string => v !== undefined && !isUrl(v) && !parseMediaReference(v),
+  );
   if (bad.length > 0) {
     throw new ConfigError(
       `${label} takes ${flag} only as an http(s) URL; upload local files first or pick another provider`,
@@ -505,6 +509,7 @@ const openrouter: GenerateAdapter = {
       "resolution",
       "aspectRatio",
       "duration",
+      "generateAudio",
       "async",
       "waitTimeout",
     ]);
@@ -514,6 +519,9 @@ const openrouter: GenerateAdapter = {
     a.opt("--last-frame-url", input.endImage).opt("--model", input.model);
     a.opt("--resolution", input.resolution).opt("--aspect-ratio", input.aspectRatio);
     a.opt("--duration", input.duration);
+    if (input.generateAudio !== undefined) {
+      a.bool(input.generateAudio ? "--generate-audio" : "--no-generate-audio", true);
+    }
     waitUnlessAsync(a, input, "--download").opt("--output", input.output);
     return {
       command: "openrouter image-to-video",

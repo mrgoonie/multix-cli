@@ -25,6 +25,7 @@ import {
 import { ProviderJobFailedError } from "../core/errors.js";
 import { setExternalRunGuard } from "../core/external-run-guard.js";
 import { redactUrlsInText } from "../core/redact.js";
+import { acceptKeyStandIns, missingKeys } from "../core/required-key.js";
 import { costReceiptFor, formatEstimate, formatReceipt, preflightCost } from "./cost-preflight.js";
 import {
   type DryRunRequest,
@@ -33,18 +34,20 @@ import {
   settleTelemetry,
   shortenText,
 } from "./fetch-telemetry.js";
-import { appendHistory, newHistoryId, redactArgv } from "./history-store.js";
+import { appendHistory, historyEnabled, newHistoryId, redactArgv } from "./history-store.js";
+import { resolveMediaReferences } from "./media-references.js";
 import { type OutputFile, type OutputWarning, inspectOutput } from "./output-file-inspect.js";
 import { installOutputFileTracker, producedFiles } from "./output-file-tracker.js";
 import {
   ENVELOPE_SCHEMA,
   type ResultEnvelope,
+  type ResultWarning,
   nextForError,
   stdoutPayload,
   stripAnsi,
   suggestedCommands,
 } from "./result-envelope.js";
-import { jobIdentity, run, summarizeUsage } from "./run-state.js";
+import { httpPhases, jobIdentity, run, summarizeUsage } from "./run-state.js";
 
 /**
  * Top-level groups that are agent tooling or setup: never recorded in history,
@@ -61,6 +64,8 @@ const TOOLING_GROUPS = [
   "update",
   "catalog",
   "presets",
+  "library",
+  "workflow",
 ];
 /** Commands that are themselves agent tooling or setup: not recorded in history. */
 const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b`);
@@ -286,6 +291,12 @@ function jobEndedByProvider(info: ErrorInfo, error: unknown): boolean {
 }
 
 /** Build the envelope, record history, print it (JSON) or the hint (text). Returns the exit code. */
+/** `<id>#<attempt>` from the routed run that started this process. */
+function routedRun(value: string | undefined): { routed?: { id: string; attempt: number } } {
+  const match = /^(r_[a-z0-9]{6,40})#([1-9])$/.exec(value ?? "");
+  return match?.[1] ? { routed: { id: match[1], attempt: Number(match[2]) } } : {};
+}
+
 export function finalizeRun(input: FinalizeInput): number {
   if (run.finalized) return input.exitCode;
   run.finalized = true;
@@ -335,6 +346,12 @@ export function finalizeRun(input: FinalizeInput): number {
   const jsonExitCode = info?.code === "UNKNOWN" ? input.exitCode || 1 : (info?.exit_code ?? 1);
   const exitCode = !failed ? 0 : run.json ? jsonExitCode : input.exitCode || 1;
 
+  // Keys a dry run went on without: reported, since the real run stops at the first one.
+  const keysNotSet = missingKeys();
+  const keyWarnings: ResultWarning[] = keysNotSet.map((name) => ({
+    code: "MISSING_KEY",
+    message: `${name} is not set; the real run needs it`,
+  }));
   const warnings: OutputWarning[] = [];
   const output = typeof run.options.output === "string" ? run.options.output : undefined;
   const extra = output ? [output] : [];
@@ -357,7 +374,10 @@ export function finalizeRun(input: FinalizeInput): number {
 
   // Help output and --version never reach an action; parse errors are kept (they measure misuse).
   const recorded =
-    Boolean(run.command) && !UNRECORDED.test(run.command) && (run.actionStarted || failed);
+    !run.delegated &&
+    Boolean(run.command) &&
+    !UNRECORDED.test(run.command) &&
+    (run.actionStarted || failed);
   const historyId = recorded ? newHistoryId(run.startedAt) : undefined;
   const optionModel =
     typeof run.options.model === "string" ? run.options.model : run.positionalModel;
@@ -378,8 +398,11 @@ export function finalizeRun(input: FinalizeInput): number {
         ms: run.calls.reduce((s, c) => s + c.ms, 0),
       }
     : undefined;
+  const phases = httpPhases();
   const duration = Date.now() - run.startedAt;
-  const cost = costReceiptFor({ failed, notSent, historyId, model, usage });
+  const cost = run.delegated
+    ? run.delegated.cost
+    : costReceiptFor({ failed, notSent, historyId, model, usage });
 
   // Files saved before a later request failed are kept: ask only for the rest, never a full
   // rerun. A temporary failure gets that run first; any other is fixed first (key, quota, input).
@@ -397,6 +420,7 @@ export function finalizeRun(input: FinalizeInput): number {
   }
   // With a job in flight, a rerun would submit (and bill) it a second time.
   const next = [
+    ...(run.delegated?.next ?? []),
     ...(inFlight ? [inFlight.resume] : []),
     ...(rest && info?.retryable ? [rest] : []),
     ...(info
@@ -406,8 +430,10 @@ export function finalizeRun(input: FinalizeInput): number {
       : []),
     ...suggestedCommands([...run.stdout, ...run.stderr], run.command, knownGroups),
     ...(rest && !info?.retryable ? [rest] : []),
-  ].filter((cmd) => !inFlight || !cmd.startsWith("multix rerun "));
-  if (info?.code === "BUDGET_EXCEEDED" || info?.code === "BUDGET_UNPROVEN") {
+  ].filter((cmd) => !(inFlight || run.delegated) || !cmd.startsWith("multix rerun "));
+  const overLimit = info?.code === "BUDGET_EXCEEDED" || info?.code === "BUDGET_UNPROVEN";
+  // A budget on a multix server is not this command's --max-cost, so --estimate cannot help.
+  if (overLimit && !info?.remote_code) {
     next.unshift(
       `multix ${redactArgv(withoutCostLimit(run.argv)).map(shellQuote).join(" ")} --estimate`,
     );
@@ -416,9 +442,11 @@ export function finalizeRun(input: FinalizeInput): number {
     const flag = estimateOnly ? "--estimate" : "--dry-run";
     const args = redactArgv(run.argv.filter((a) => a !== flag));
     next.unshift(`multix ${args.map(shellQuote).join(" ")}`);
+    if (keysNotSet.length > 0) next.unshift("multix check");
   }
 
   if (recorded && historyId) {
+    run.outputsRecorded = outputs.length > 0 && historyEnabled();
     appendHistory({
       v: 1,
       id: historyId,
@@ -438,7 +466,15 @@ export function finalizeRun(input: FinalizeInput): number {
       exit_code: exitCode,
       ...(dryRun ? { dry_run: true } : {}),
       ...(estimateOnly ? { estimate_only: true } : {}),
-      ...(info ? { error: { code: info.code, message: info.message.slice(0, 500) } } : {}),
+      ...(info
+        ? {
+            error: {
+              code: info.code,
+              message: info.message.slice(0, 500),
+              ...(info.http_status ? { http_status: info.http_status } : {}),
+            },
+          }
+        : {}),
       ...(outputs.length
         ? {
             outputs: outputs.map((o) => ({
@@ -451,14 +487,17 @@ export function finalizeRun(input: FinalizeInput): number {
           }
         : {}),
       ...(usage ? { usage } : {}),
-      ...(http ? { http } : {}),
+      ...(http ? { http: { ...http, ...(phases ? { phases } : {}) } } : {}),
+      ...(run.scenes.size === 1 ? { scene: [...run.scenes][0] } : {}),
       ...(run.ids.length ? { provider_ids: run.ids } : {}),
+      ...routedRun(process.env.MULTIX_ROUTE_RUN),
+      ...(run.mediaInputs.length ? { media_inputs: run.mediaInputs } : {}),
       ...(cost ? { cost } : {}),
     });
   }
 
   if (run.json) {
-    const allWarnings = [...warnings, ...logWarnings()];
+    const allWarnings = [...keyWarnings, ...warnings, ...logWarnings()];
     const { exit_code: _drop, ...error } = info ?? ({} as ErrorInfo);
     const envelope: ResultEnvelope = {
       schema: ENVELOPE_SCHEMA,
@@ -467,6 +506,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(run.group ? { provider: run.group } : {}),
       ...(run.route ? { route: { ...run.route, args: redactArgv(run.route.args) } } : {}),
       ...(run.preset ? { preset: run.preset } : {}),
+      ...(run.routing ? { routing: run.routing } : {}),
       ...(model ? { model } : {}),
       model_requested: modelRequested ?? null,
       model_resolved: modelResolved,
@@ -475,6 +515,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(estimateOnly ? { estimate_only: true } : {}),
       duration_ms: duration,
       outputs,
+      ...(run.mediaInputs.length ? { media_inputs: run.mediaInputs } : {}),
       ...(allWarnings.length ? { warnings: allWarnings } : {}),
       ...(run.data !== undefined ? { data: run.data } : stdoutPayload(run.stdout)),
       ...(info ? { error } : {}),
@@ -486,6 +527,7 @@ export function finalizeRun(input: FinalizeInput): number {
       ...(run.budget ? { budget: run.budget } : {}),
       ...(cost ? { cost } : {}),
       ...(input.dryRunRequest ? { request: input.dryRunRequest } : {}),
+      ...(keysNotSet.length ? { missing_keys: keysNotSet } : {}),
       ...(historyId ? { history_id: historyId } : {}),
       next: [...new Set(next)],
       ...(failed
@@ -520,6 +562,7 @@ export function finalizeRun(input: FinalizeInput): number {
         ? `Dry run: would send ${req.method} ${req.url}${req.body ? `\n${JSON.stringify(req.body, null, 2)}` : ""}\n`
         : `Dry run: ${run.command} runs locally; options are valid.\n`,
     );
+    for (const w of keyWarnings) realStderrWrite(`⚠ ${w.message}\n`);
   } else if (cost) {
     const line = formatReceipt(cost);
     if (line) realStderrWrite(line);
@@ -527,7 +570,15 @@ export function finalizeRun(input: FinalizeInput): number {
   return exitCode;
 }
 
-export function installAgentRuntime(program: Command, cliVersion: string): void {
+/**
+ * `afterOutputs` runs once a command that saved files is done and has printed
+ * its result; it cannot change either.
+ */
+export function installAgentRuntime(
+  program: Command,
+  cliVersion: string,
+  afterOutputs?: (warn: (message: string) => void) => Promise<void>,
+): void {
   version = cliVersion;
   run.argv = process.argv.slice(2);
   run.json = flagInArgv(run.argv, "--json") || process.env.MULTIX_OUTPUT?.toLowerCase() === "json";
@@ -577,10 +628,18 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
     if (run.dryRun && LOCAL_GROUPS.has(names[0] ?? "")) {
       realExit(finalizeRun({ exitCode: 0, dryRunLocal: true }));
     }
-    // Throws BudgetError (classified, nothing sent) when --max-cost refuses.
-    if (await preflightCost(action.processedArgs)) {
+    if (!TOOLING_GROUPS.includes(names[0] ?? "")) {
+      await resolveMediaReferences(action, names.join(" "));
+      run.options = action.opts();
+    }
+    // Throws BudgetError (classified, nothing sent) when --max-cost refuses. The limits of
+    // `library rerun` and `workflow` are for a run on the server, which prices it.
+    const remote = names[0] === "library" || names[0] === "workflow";
+    if (!remote && (await preflightCost(action.processedArgs))) {
       realExit(finalizeRun({ exitCode: 0, estimateOnly: true }));
     }
+    // After the cost preflight, which prices by what the environment really holds.
+    acceptKeyStandIns(run.dryRun);
   });
   program.hook("postAction", async () => {
     depth--;
@@ -588,6 +647,9 @@ export function installAgentRuntime(program: Command, cliVersion: string): void 
     await settleTelemetry();
     const code = typeof process.exitCode === "number" ? process.exitCode : 0;
     process.exitCode = finalizeRun({ exitCode: code });
+    if (run.outputsRecorded) {
+      await afterOutputs?.((message) => void realStderrWrite(`⚠ ${message}\n`));
+    }
   });
 }
 

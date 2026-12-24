@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { MODEL_CAPABILITIES } from "../../../../src/capabilities/model-registry.js";
+import {
+  MODEL_CAPABILITIES,
+  checkModelInput,
+  findModelCapability,
+} from "../../../../src/capabilities/model-registry.js";
 import { ProviderError, ValidationError } from "../../../../src/core/errors.js";
 import { parseWaitTimeoutMs } from "../../../../src/core/wait-timeout.js";
 import { FAL_3D_PRESETS } from "../../../../src/providers/fal/three-d-models.js";
@@ -89,6 +93,59 @@ describe("3D model registry rows", () => {
       for (const r of rows) expect(r.source?.verified_at).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
   });
+
+  it.each([
+    ["image-to-3d", "image_url", "string"],
+    ["multi-image-to-3d", "image_urls", "array"],
+    ["text-to-3d", "prompt", "string"],
+  ])("publishes the verified fal Meshy v7.5 %s contract", (mode, field, type) => {
+    const model = `meshy/v7.5/${mode}`;
+    const row = MODEL_CAPABILITIES.find((m) => m.provider === "fal" && m.model === model);
+    expect(row).toMatchObject({
+      command: "fal 3d",
+      tasks: ["3d"],
+      inputs: {
+        [field]: { type, required: true, ...(field === "prompt" ? { max_length: 800 } : {}) },
+      },
+      outputs: [{ field: "model_glb", modality: "3d", formats: ["glb"] }],
+      source: {
+        url: `https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=${model}`,
+        verified_at: "2026-12-21",
+      },
+    });
+  });
+
+  it.each([
+    ["image-to-3d", { image_url: "a.png", should_texture: true, model_type: "standard" }, "mode"],
+    [
+      "multi-image-to-3d",
+      { image_urls: ["a.png"], texture_image_urls: ["paint.png"] },
+      "model_type",
+    ],
+    [
+      "text-to-3d",
+      { prompt: "a chair", mode: "full", enable_prompt_expansion: true },
+      "should_texture",
+    ],
+  ] as const)(
+    "recognizes valid fal run options for Meshy v7.5 %s only",
+    (mode, input, wrongField) => {
+      const cap = findModelCapability(`meshy/v7.5/${mode}`, "fal");
+      if (!cap) throw new Error("Meshy v7.5 preset missing");
+      expect(
+        checkModelInput(cap, {
+          ...input,
+          enable_pbr: true,
+          geometry_resolution: "2k",
+          [wrongField]: true,
+        }),
+      ).toEqual({
+        unsupported: [wrongField],
+        missing: [],
+        invalid: [],
+      });
+    },
+  );
 });
 
 describe("wavespeed 3d command preflight", () => {

@@ -11,13 +11,22 @@
  */
 
 import { AuthorizationError, CimdFetchError } from "@cloudflare/workers-oauth-provider";
-import { type AppContext, oauthHelpers, sameOriginPost, signedInAccount } from "../app-context.js";
+import {
+  type AppContext,
+  type AppDeps,
+  oauthHelpers,
+  sameOriginPost,
+  signedInAccount,
+  usageLedgerFor,
+} from "../app-context.js";
+import { libraryEnabled } from "../config.js";
 import { html, redirect, text } from "../http-responses.js";
 import { consentPage } from "../pages/consent-page.js";
 import { messagesFor } from "../pages/i18n.js";
 import { messagePage } from "../pages/page-layout.js";
 import { resolvePreferences, selfPath, withPreferenceCookies } from "../pages/preferences.js";
 import { logEvent } from "../redaction.js";
+import { recordActivity } from "../usage/record-activity.js";
 
 export const AUTHORIZE_PATH = "/oauth/authorize";
 /** The one OAuth scope: full use of the MCP tools with the account's own keys. */
@@ -26,6 +35,8 @@ export const MCP_SCOPE = "mcp";
 /** What the MCP handler receives in ctx.props. */
 export interface GrantProps {
   userId: string;
+  /** The user allowed this client to make public links to library files. */
+  share?: true;
 }
 
 function authorizationFailure(error: unknown, request: Request): Response {
@@ -46,7 +57,11 @@ function authorizationFailure(error: unknown, request: Request): Response {
   throw error;
 }
 
-export async function handleAuthorize(ctx: AppContext, request: Request): Promise<Response> {
+export async function handleAuthorize(
+  ctx: AppContext,
+  request: Request,
+  deps: AppDeps = {},
+): Promise<Response> {
   const oauth = oauthHelpers(ctx.env);
   const preferences = resolvePreferences(request);
   try {
@@ -62,7 +77,11 @@ export async function handleAuthorize(ctx: AppContext, request: Request): Promis
       const consent = await oauth.beginConsent(authRequest);
       return html(
         200,
-        consentPage(details, consent.handle, account, preferences.prefs, selfPath(request)),
+        consentPage(details, consent.handle, account, {
+          prefs: preferences.prefs,
+          here: selfPath(request),
+          library: libraryEnabled(ctx.env),
+        }),
         withPreferenceCookies(preferences, consent.headers),
       );
     }
@@ -81,7 +100,10 @@ export async function handleAuthorize(ctx: AppContext, request: Request): Promis
         return new Response(null, { status: 302, headers: denied.headers });
       }
       const approved = await oauth.approveConsent(request, handle);
-      const props: GrantProps = { userId: account.id };
+      const props: GrantProps = {
+        userId: account.id,
+        ...(form.get("share") === "true" ? { share: true } : {}),
+      };
       const { redirectTo } = await oauth.completeAuthorization({
         request: approved.request,
         userId: account.id,
@@ -91,6 +113,14 @@ export async function handleAuthorize(ctx: AppContext, request: Request): Promis
         props,
       });
       logEvent("info", "mcp_client_authorized", { user: account.id });
+      const clientId = approved.request.clientId;
+      const client = await oauth.lookupClient(clientId).catch(() => null);
+      await recordActivity(usageLedgerFor(ctx.env, deps, account.id), {
+        actor: `dashboard:${account.id}`,
+        kind: "client.connected",
+        target: clientId,
+        meta: { name: client?.clientName || clientId },
+      });
       approved.headers.set("location", redirectTo);
       return new Response(null, { status: 302, headers: approved.headers });
     }

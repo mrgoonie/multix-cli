@@ -12,7 +12,11 @@
  */
 
 import type { CostPolicy } from "../../../src/budget/command-cost.js";
+import type { MediaKind } from "../../../src/media-library/media-input-kinds.js";
+import type { RouteAttempt } from "../../../src/routing/route-gate.js";
+import { sha256Hex } from "../library/storage-binding.js";
 import type { RegistryStorage } from "./skill-registry.js";
+import { type GraphNode, expandGraph } from "./workflow-graph.js";
 import type { InputValue, WorkflowManifest } from "./workflow-manifest.js";
 
 /** Runs that have not finished, per account. */
@@ -53,12 +57,33 @@ export type StepStatus =
   | "succeeded"
   | "failed"
   | "timed_out"
-  | "canceled";
+  | "canceled"
+  /** Graphs only: not started, because a step it waits for did not succeed or the run stopped. */
+  | "skipped";
 
 export interface StepOutput {
   name: string;
   url: string | null;
   bytes: number;
+}
+
+/** What a stored output is, as the job reported it. */
+export interface StepFile {
+  name: string;
+  bytes: number;
+  kind: MediaKind;
+  sha256: string | null;
+}
+
+/** Whether a finished step cost money: `unknown` when the provider may have charged it. */
+export type StepCharge = "none" | "charged" | "unknown";
+
+/** Held while one request starts a job; `jobId` is chosen before the job starts. */
+export interface StepLease {
+  id: string;
+  until: number;
+  jobId: string;
+  estimateUsd: number | null;
 }
 
 export interface StepState {
@@ -71,6 +96,30 @@ export interface StepState {
   estimateUsd?: number | null;
   error?: string;
   note?: string;
+  /** The rest is kept for the steps of a graph. */
+  lease?: StepLease;
+  /** 1, and one more for every new job of the step (another route, or a job the server refused). */
+  attempt?: number;
+  /** High end of its price when the run was planned. */
+  plannedUsd?: number | null;
+  provider?: string;
+  model?: string | null;
+  /** Hash of what the step was asked for, links without their query. */
+  requestSha256?: string;
+  files?: StepFile[];
+  charge?: StepCharge;
+  actualUsd?: number | null;
+  /** End of the lease of a start that had no answer when the run was stopped: `jobId` may name a job that never was. */
+  unansweredAt?: number;
+  /** Ids the provider gave the job. */
+  receipts?: string[];
+  /** Finished tries of a step that chooses among routes. */
+  routes?: RouteAttempt[];
+  /** The earlier run whose result was used instead of a new job. */
+  reusedFrom?: string;
+  /** The library's id of that decision. */
+  reuseId?: string;
+  finishedAt?: number;
 }
 
 export interface WorkflowRun {
@@ -88,6 +137,8 @@ export interface WorkflowRun {
   costPolicy: CostPolicy;
   manifest: WorkflowManifest;
   inputs: Record<string, InputValue>;
+  /** Library files the run reads: the reference given, and the version it named when the run started. */
+  media?: Record<string, string>;
   status: RunStatus;
   /** Index of the step that runs next or now. */
   step: number;
@@ -99,7 +150,26 @@ export interface WorkflowRun {
    * before the job starts, so a reader that finds the lease expired can adopt
    * a job that started but was never recorded instead of starting another.
    */
-  lease?: { id: string; until: number; jobId: string; estimateUsd: number | null };
+  lease?: StepLease;
+  /**
+   * Graphs (manifest version 2): every step as it runs; `steps` has the same
+   * order. Laid out from the manifest when a run is read, never stored: the
+   * copies of a matrix would repeat its texts beyond the size of one value.
+   */
+  graph?: GraphNode[];
+  /**
+   * Whether the price of the whole graph is held in the account's budgets.
+   * No step starts before that is settled.
+   */
+  hold?: "pending" | "held" | "released";
+  /** Why no further step may start, whatever `on_failure` says. */
+  halted?: string;
+  /** Use the result of an equal earlier run where there is one. */
+  reuse?: boolean;
+  /** Hash of the start request, to tell a repeat from another request with the same key. */
+  request?: string;
+  /** Content hashes of the pinned library files. */
+  mediaSha256?: Record<string, string | null>;
   version: number;
   createdAt: number;
   updatedAt: number;
@@ -121,10 +191,24 @@ export function summarize(run: WorkflowRun): WorkflowRunSummary {
     id: run.id,
     status: run.status,
     uri: run.uri,
-    currentStep: run.status === "running" ? (run.steps[run.step]?.id ?? null) : null,
+    currentStep: run.status === "running" ? (currentStep(run)?.id ?? null) : null,
     createdAt: run.createdAt,
     updatedAt: run.updatedAt,
   };
+}
+
+/** The step that runs or runs next; of a graph the first one in flight. */
+export function currentStep(run: WorkflowRun): StepState | undefined {
+  return run.graph ? run.steps.find(inFlight) : run.steps[run.step];
+}
+
+export const inFlight = (step: StepState): boolean =>
+  step.status === "starting" || step.status === "running";
+
+/** Jobs of the run that may be running, started or just being started. */
+export function jobsInFlight(run: WorkflowRun): string[] {
+  const steps = run.graph ? run.steps.filter(inFlight) : [run.steps[run.step]];
+  return steps.flatMap((s) => s?.jobId ?? s?.lease?.jobId ?? run.lease?.jobId ?? []);
 }
 
 const INDEX_KEY = "wfruns";
@@ -138,6 +222,24 @@ export function newRunId(now: number): string {
   const hex = [...random].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `wfr_${now.toString(36).padStart(9, "0")}_${hex}`;
 }
+
+/** The same run id for the same key, so a repeated start finds the run it started. */
+export async function keyedRunId(accountId: string, key: string): Promise<string> {
+  const hash = await sha256Hex(JSON.stringify(["run", accountId, key]));
+  return `wfr_${hash.slice(0, 9)}_${hash.slice(9, 25)}`;
+}
+
+/** The id of a step's job: starting it again can only find the same job. */
+export async function stepJobId(runId: string, stepId: string, attempt: number): Promise<string> {
+  const h = await sha256Hex(JSON.stringify(["step", runId, stepId, attempt]));
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** The run as it is stored: without what its manifest gives again. */
+const stored = (run: WorkflowRun): WorkflowRun => ({ ...run, graph: undefined });
+
+const withGraph = (run: WorkflowRun): WorkflowRun =>
+  run.manifest.version === 2 ? { ...run, graph: expandGraph(run.manifest) } : run;
 
 export const isFinished = (run: WorkflowRun) => run.status !== "running";
 
@@ -173,7 +275,8 @@ export class WorkflowStore {
 
   async run(runId: string): Promise<WorkflowRun | null> {
     if (!RUN_ID_RE.test(runId)) return null;
-    return (await this.storage.get<WorkflowRun>(runKey(runId))) ?? null;
+    const run = await this.storage.get<WorkflowRun>(runKey(runId));
+    return run ? withGraph(run) : null;
   }
 
   private async index(): Promise<WorkflowRunSummary[]> {
@@ -186,10 +289,11 @@ export class WorkflowStore {
   }
 
   /**
-   * Store a new run. Refused (false) while MAX_ACTIVE_RUNS runs are active;
-   * beyond MAX_STORED_RUNS the oldest finished runs are dropped.
+   * Store a new run, or keep the one that has its id already. Refused (false)
+   * while MAX_ACTIVE_RUNS runs are active; beyond MAX_STORED_RUNS the oldest finished runs are dropped.
    */
   async createRun(run: WorkflowRun): Promise<boolean> {
+    if (await this.storage.get(runKey(run.id))) return true;
     const index = await this.index();
     if (index.filter((r) => r.status === "running").length >= MAX_ACTIVE_RUNS) return false;
     const excess = Math.max(0, index.length + 1 - MAX_STORED_RUNS);
@@ -202,7 +306,7 @@ export class WorkflowStore {
     if (drop.size > 0) await this.storage.delete([...drop].map(runKey));
     const kept = index.filter((r) => !drop.has(r.id));
     await this.storage.put({
-      [runKey(run.id)]: { ...run, version: 1 },
+      [runKey(run.id)]: stored({ ...run, version: 1 }),
       [INDEX_KEY]: [...kept, summarize(run)],
     });
     return true;
@@ -213,11 +317,11 @@ export class WorkflowStore {
    * the next version. Null when another request saved it first.
    */
   async saveRun(run: WorkflowRun): Promise<WorkflowRun | null> {
-    const stored = await this.storage.get<WorkflowRun>(runKey(run.id));
-    if (!stored || stored.version !== run.version) return null;
+    const current = await this.storage.get<WorkflowRun>(runKey(run.id));
+    if (!current || current.version !== run.version) return null;
     const next = { ...run, version: run.version + 1 };
     const index = (await this.index()).map((r) => (r.id === run.id ? summarize(next) : r));
-    await this.storage.put({ [runKey(run.id)]: next, [INDEX_KEY]: index });
+    await this.storage.put({ [runKey(run.id)]: stored(next), [INDEX_KEY]: index });
     return next;
   }
 }

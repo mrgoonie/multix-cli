@@ -8,7 +8,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { resolveKey, resolveProviderBaseUrl, resolveRoutedKey } from "../../../core/env-loader.js";
-import { ConfigError, ProviderError, ValidationError } from "../../../core/errors.js";
+import { ProviderError, ValidationError } from "../../../core/errors.js";
 import type { FetchLike } from "../../../core/fetch-json.js";
 import {
   DownloadTooLargeError,
@@ -19,6 +19,7 @@ import { isHttpUrl } from "../../../core/image-input.js";
 import type { Logger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
+import { requireKey } from "../../../core/required-key.js";
 import { checkBaseUrl, checkUrlSafety } from "../../../core/url-safety.js";
 import { IteraComputeClient } from "../client.js";
 import type { IteraComputePriceEstimateSnapshot } from "../cost.js";
@@ -57,12 +58,11 @@ export function iteracomputeBaseUrlFromEnv(): string {
 }
 
 export function createIteraComputeClientFromEnv(fetchImpl?: FetchLike): IteraComputeClient {
-  const apiKey = resolveRoutedKey(ITERACOMPUTE_ROUTING);
-  if (!apiKey) {
-    throw new ConfigError(
-      `ITERACOMPUTE_API_KEY is not set. Create one at ${ITERACOMPUTE_DASHBOARD_LINK}`,
-    );
-  }
+  const apiKey = requireKey(
+    "ITERACOMPUTE_API_KEY",
+    resolveRoutedKey(ITERACOMPUTE_ROUTING),
+    `ITERACOMPUTE_API_KEY is not set. Create one at ${ITERACOMPUTE_DASHBOARD_LINK}`,
+  );
   const baseUrl = iteracomputeBaseUrlFromEnv();
   return new IteraComputeClient({ apiKey, baseUrl, fetch: fetchImpl });
 }

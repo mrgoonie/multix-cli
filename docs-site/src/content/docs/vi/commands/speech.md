@@ -132,7 +132,7 @@ multix speech generate --provider fal --text "Welcome to multix." --async
 ```
 
 Route này gửi vào hàng đợi fal với cùng cách map input như
-[`multix fal tts`](/vi/commands/fal/) và dùng `FAL_KEY`. Route nhận các endpoint fal
+[`multix fal tts`](/vi/commands/fal/) và dùng `FAL_KEY` hoặc `FALAI_KEY`. Route nhận các endpoint fal
 mà `speech models -p fal` liệt kê (Gemini 3.8 Flash và Flash-Lite TTS,
 ElevenLabs v4 và v4 Turbo); voice là tên riêng của từng endpoint
 (`multix fal voices`). Không có `--async` thì lệnh chờ kết quả và lưu audio; có
@@ -189,6 +189,8 @@ Các flag toàn cục `--json` và `--dry-run` hoạt động như ở mọi l�
   dry run của nó hiển thị bước tra cứu đó chứ không phải request submit. Route
   OpenRouter bỏ qua bước kiểm tra model trực tiếp khi dry run và hiển thị request
   speech; route fal hiển thị request submit vào hàng đợi.
+  Với `--fallback`, route được hiển thị là route đầu tiên đã có key; nếu không
+  route nào có key thì hiển thị route đầu tiên và key của nó nằm trong `missing_keys`.
 - Với `--json`, `data` là object `multix.speech.result/v1`: `request` (schema
   `multix.speech.request/v1`; văn bản chỉ được ghi dưới dạng `text_chars` và
   `text_sha256`; `request.body` của dry run vẫn hiển thị văn bản), `route` (provider, model, voice,

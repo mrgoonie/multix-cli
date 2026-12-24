@@ -5,6 +5,182 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.37.0-beta.17](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.16...v1.37.0-beta.17) (2026-12-23)
+
+
+### Fixed
+
+* **release:** stop a release PR from reverting merged lines ([25254b7](https://github.com/mrgoonie/multix-cli/commit/25254b793425ab07dcf4e5ec62f118c80e0298d8))
+
+## [1.37.0-beta.16](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.15...v1.37.0-beta.16) (2026-12-23)
+
+
+### Fixed
+
+* **cli:** cut an error page that is not the multix server's answer ([dc6dc69](https://github.com/mrgoonie/multix-cli/commit/dc6dc69b6d5a319aaf83485b5cb6f6bf0d66844e))
+* **cli:** keep the server's error code for invalid keys and long refusals ([c28ecd2](https://github.com/mrgoonie/multix-cli/commit/c28ecd2ceacd29f93ded4fe31bbf6c1c5521fde3))
+* **cli:** report refusals by a multix server as such, not as provider errors ([e67b7eb](https://github.com/mrgoonie/multix-cli/commit/e67b7eb1cda89723af852ebe0716c4613b626884))
+* **cli:** report refusals by a multix server as such, not as provider errors ([6f76711](https://github.com/mrgoonie/multix-cli/commit/6f76711e60ecf6271ffbd32916f9fa695df983c2))
+
+## [1.37.0-beta.15](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.14...v1.37.0-beta.15) (2026-12-23)
+
+
+### Added
+
+* **library:** describe files with an AI model within a budget, off by default ([734a718](https://github.com/mrgoonie/multix-cli/commit/734a718a2827f8c44c26e617688eb4a83c1107d0))
+* **library:** find files by meaning and similar files, off by default ([71b7ced](https://github.com/mrgoonie/multix-cli/commit/71b7cedca182dc005dff0859ff4f3b334aabb8a5))
+
+
+### Fixed
+
+* **library:** do not pay again when a job is retried after another one took its files ([88a14e0](https://github.com/mrgoonie/multix-cli/commit/88a14e0be9a83e3009623d74f6df92633a48a3b4))
+* **library:** show the pictures on the pages for search by meaning and similar files ([bbc6300](https://github.com/mrgoonie/multix-cli/commit/bbc630002c42aff8b3f3d5eb78421c422f6b853e))
+
+## [1.37.0-beta.14](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.13...v1.37.0-beta.14) (2026-12-23)
+
+
+### Added
+
+* **library:** share files with revocable public links ([b68d31a](https://github.com/mrgoonie/multix-cli/commit/b68d31a0849a52609e2a021f5263d2b03a064c3e))
+* **library:** trash, cleanup rules, duplicates and guarded permanent deletion ([83d83b0](https://github.com/mrgoonie/multix-cli/commit/83d83b05e95cdc842caca8751abd3e8b77b5b884))
+* **library:** what files and storage cost, unused files and alerts ([90e6988](https://github.com/mrgoonie/multix-cli/commit/90e698844a0f197bd471e90540240acf17ad1dbb))
+
+## [1.37.0-beta.13](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.12...v1.37.0-beta.13) (2026-12-23)
+
+
+### Added
+
+* **worker:** run skill workflows as a graph of steps ([1f30e22](https://github.com/mrgoonie/multix-cli/commit/1f30e227afc1c220666e832285cd193abe3175c0))
+
+
+### Fixed
+
+* **worker:** keep the favicon out of the pages that take their colours from the tokens ([dabbe99](https://github.com/mrgoonie/multix-cli/commit/dabbe99dee0e22cb3cb64fb3b25b11a935e678b6))
+* **worker:** refuse a workflow key whose run is gone, start nothing after a stop, and store graphs without copies ([abf5d9f](https://github.com/mrgoonie/multix-cli/commit/abf5d9f8aebb7eec29d1a6f330e6ac49990c44a2))
+
+## [1.37.0-beta.12](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.11...v1.37.0-beta.12) (2026-12-23)
+
+
+### Added
+
+* **library:** show how files were made, make them again and reuse results ([bfc4ae2](https://github.com/mrgoonie/multix-cli/commit/bfc4ae22d2a24d76047ffc3e8afca7ce720c89cd))
+
+
+### Fixed
+
+* **catalog:** keep a server job's cost when this machine read a lower one ([b28691f](https://github.com/mrgoonie/multix-cli/commit/b28691f4b07385ac23fc766b8c735f8f39293428))
+* **library:** ask for the model when a rerun would run another one than the server picked before ([d5983d1](https://github.com/mrgoonie/multix-cli/commit/d5983d1269aa252b6ec89412157c26382c131d2d))
+* **usage:** bound imported costs and keep job costs in the usage view ([6bc3ef3](https://github.com/mrgoonie/multix-cli/commit/6bc3ef3189890f697aeb44a2d82dd2d91b0c1bc0))
+
+## [1.37.0-beta.11](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.10...v1.37.0-beta.11) (2026-12-23)
+
+
+### Added
+
+* **routing:** compare and run approved provider routes with a proven-safe fallback ([021c9ff](https://github.com/mrgoonie/multix-cli/commit/021c9ff9c74e55f4543a747f42d4ff75f0338db9))
+
+## [1.37.0-beta.10](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.9...v1.37.0-beta.10) (2026-12-23)
+
+
+### Added
+
+* **catalog:** show third-party price quotes with source, history and credit ([74cbc6d](https://github.com/mrgoonie/multix-cli/commit/74cbc6d007b7bbb760f33770566dfb0a2312e369))
+
+## [1.37.0-beta.9](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.8...v1.37.0-beta.9) (2026-12-23)
+
+
+### Added
+
+* **catalog:** count a multix server's runs in catalog usage and serve the same rows there ([d0f4b0b](https://github.com/mrgoonie/multix-cli/commit/d0f4b0be4587efc073d7c98e55c1653134f0dc81))
+* **library:** browse the media library from the dashboard, MCP and the CLI ([7720cf5](https://github.com/mrgoonie/multix-cli/commit/7720cf504d3c39301b86156c8102252dfc7e09a5))
+* **library:** browse, label and sort files in the media library ([34fc1e5](https://github.com/mrgoonie/multix-cli/commit/34fc1e50fcbbdc5d12a3e3fc0aed64581733da17))
+* **library:** index the files of every job in a per-account media library ([554dc67](https://github.com/mrgoonie/multix-cli/commit/554dc679c7a4e69d96f5a2832169f7d60d5a1371))
+* **library:** move folders and sort files into projects, collections and saved filters ([6044e5b](https://github.com/mrgoonie/multix-cli/commit/6044e5ba9bd52cda7ff3a679e82cdbc7db4d13fc))
+* **library:** preview pictures, video, audio, 3D, PDF and text in the dashboard ([6d983fb](https://github.com/mrgoonie/multix-cli/commit/6d983fb311151977d33f20b6ee49e4a7fc2d8d7a))
+* **library:** upload files and sync CLI outputs to the media library ([34f4fc3](https://github.com/mrgoonie/multix-cli/commit/34f4fc34d8681aa89d53647102f78578293cec63))
+* **library:** use library files as inputs of commands by reference or alias ([63a8bf9](https://github.com/mrgoonie/multix-cli/commit/63a8bf91df6b140cfa40e7886269ecb0e4ad1935))
+* **vieneu:** support a self-hosted VieNeu-TTS v3 Turbo server with --mode local ([651d92b](https://github.com/mrgoonie/multix-cli/commit/651d92b3bbb11bb05b5bccdf35d9a720fc9efc75))
+
+
+### Fixed
+
+* **vieneu:** accept raw audio that starts like text and leave no partial stream file ([48f7c8e](https://github.com/mrgoonie/multix-cli/commit/48f7c8ea5d813621e8a59e8ecbc25e473987a08b))
+* **vieneu:** share the WAV header helper instead of importing the OpenRouter provider ([22c9aca](https://github.com/mrgoonie/multix-cli/commit/22c9aca67242f1413ed4051ef9b1365a02cf525b))
+* **vieneu:** share the WAV header helper instead of importing the OpenRouter provider ([180139c](https://github.com/mrgoonie/multix-cli/commit/180139c6ea0363402dfb7a0f3fce9bfcdab575cc))
+
+## [1.37.0-beta.8](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.7...v1.37.0-beta.8) (2026-12-23)
+
+
+### Added
+
+* **worker:** keep a history of provider balances and compare it with recorded spend ([868f397](https://github.com/mrgoonie/multix-cli/commit/868f397d976855a0ab7a7c527e12a8776a11f11a))
+
+## [1.37.0-beta.7](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.6...v1.37.0-beta.7) (2026-12-23)
+
+
+### Added
+
+* **worker:** add a usage ledger with budgets, traces and activities ([4d4df08](https://github.com/mrgoonie/multix-cli/commit/4d4df083d3a46374940f0b5096e5eab2d4365af7))
+
+## [1.37.0-beta.6](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.5...v1.37.0-beta.6) (2026-12-23)
+
+
+### Fixed
+
+* stop earlier on a missing key and read reference URLs and fal's live list correctly ([3e7967e](https://github.com/mrgoonie/multix-cli/commit/3e7967e7b5e62db91117dbb0ba3385950d5c5d7b))
+
+## [1.37.0-beta.5](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.4...v1.37.0-beta.5) (2026-12-23)
+
+
+### Fixed
+
+* **worker:** price hosted runs on the options the server fills in ([613ec9e](https://github.com/mrgoonie/multix-cli/commit/613ec9e0de475c21d1b2e69d42c06f34cb579ceb))
+* **worker:** price hosted runs on the options the server fills in ([67573a1](https://github.com/mrgoonie/multix-cli/commit/67573a16d01f0723192c4a3532f2b31003b3d5da))
+
+## [1.37.0-beta.4](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.3...v1.37.0-beta.4) (2026-12-23)
+
+
+### Fixed
+
+* **fal:** price Meshy 7.5 runs before they start and separate budget errors ([cbc56fa](https://github.com/mrgoonie/multix-cli/commit/cbc56faf0e99468e12f584936e560cc050b4aeb0))
+
+## [1.37.0-beta.3](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.2...v1.37.0-beta.3) (2026-12-23)
+
+
+### Fixed
+
+* **byteplus:** match the ModelArk request shape for Seedance roles and structured settings ([c08ce97](https://github.com/mrgoonie/multix-cli/commit/c08ce970cafb0c2b2146fdeaf5fd541f6971d17c))
+
+## [1.37.0-beta.2](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta.1...v1.37.0-beta.2) (2026-12-23)
+
+
+### Fixed
+
+* **atlas:** match generated preview filenames to image bytes ([cc9455e](https://github.com/mrgoonie/multix-cli/commit/cc9455e62a3d73d06f9cb9bfbdb621e6eeb91116))
+
+## [1.37.0-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.37.0-beta...v1.37.0-beta.1) (2026-12-23)
+
+
+### Fixed
+
+* **cli:** let --dry-run work without a provider key ([b754dc2](https://github.com/mrgoonie/multix-cli/commit/b754dc2210b1a422045436ddf8b9599b22abdb21))
+
+## [1.37.0-beta](https://github.com/mrgoonie/multix-cli/compare/v1.36.1-beta...v1.37.0-beta) (2026-12-23)
+
+
+### Added
+
+* **catalog:** discover provider models with schemas, run states and change records ([7a9e143](https://github.com/mrgoonie/multix-cli/commit/7a9e143b12a80403db9b25d681b3e8838d53b869))
+
+## [1.36.1-beta](https://github.com/mrgoonie/multix-cli/compare/v1.36.0...v1.36.1-beta) (2026-12-23)
+
+
+### Fixed
+
+* **atlas:** use confirmed prediction IDs in job receipts ([fd4fa03](https://github.com/mrgoonie/multix-cli/commit/fd4fa03f29c63a6f8616e19157dcf50251fb4854))
+* **atlas:** use confirmed prediction IDs in job receipts ([ad9a755](https://github.com/mrgoonie/multix-cli/commit/ad9a755d7d762ac8bb0773ab46199824fb8a81fb)), closes [#721](https://github.com/mrgoonie/multix-cli/issues/721)
+* **worker:** handle macOS executor locks and socket paths ([a4e813d](https://github.com/mrgoonie/multix-cli/commit/a4e813ddd6637ff9962ad9be8d3d20fa6e9c46ec))
+
 ## [1.36.0](https://github.com/mrgoonie/multix-cli/compare/v1.35.1...v1.36.0) (2026-12-17)
 
 

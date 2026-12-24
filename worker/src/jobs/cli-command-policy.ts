@@ -17,6 +17,7 @@
  */
 
 import { BYTEPLUS_3D_MODELS } from "../../../src/providers/byteplus/models.js";
+import { FAL_ROUTING } from "../../../src/providers/fal/models.js";
 import { FAL_3D_PRESETS } from "../../../src/providers/fal/three-d-models.js";
 import { WAVESPEED_3D_MODELS } from "../../../src/providers/wavespeed/models.js";
 import type { ProviderSecretName } from "../provider-secret-names.js";
@@ -142,15 +143,107 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "history list",
   "history show",
   "history stats",
+  "history sync",
+  // An account on a server; remote callers have multix_library and a job's own files are added
+  // by themselves.
+  "library status",
+  "library list",
+  "library search",
+  "library similar",
+  "library get",
+  "library resolve",
+  "library actions",
+  "library download",
+  "library versions",
+  "library lineage",
+  "library uses",
+  "library compare",
+  "library provenance",
+  "library rerun",
+  "library costs",
+  "library unused",
+  "library storage-rate",
+  "library alerts list",
+  "library alerts create",
+  "library alerts update",
+  "library alerts delete",
+  "library backups list",
+  "library backups key",
+  "library backups create",
+  "library backups download",
+  "library backups restore",
+  "library backups restores",
+  "library backups delete",
+  "library ai status",
+  "library ai settings",
+  "library ai preview",
+  "library ai start",
+  "library ai job",
+  "library ai pause",
+  "library ai resume",
+  "library ai cancel",
+  "library ai retry",
+  "library ai clear",
+  "library shares list",
+  "library shares create",
+  "library shares revoke",
+  "library trash list",
+  "library trash add",
+  "library trash restore",
+  "library trash purge",
+  "library cleanup",
+  "library duplicates",
+  "library check",
+  "library policies list",
+  "library policies set",
+  "library policies reset",
+  "library sync status",
+  "library sync on",
+  "library sync off",
+  "library sync run",
+  "library upload",
+  "library edit",
+  "library tags",
+  "library folders list",
+  "library folders create",
+  "library folders rename",
+  "library folders delete",
+  "library folders move",
+  "library projects list",
+  "library projects create",
+  "library projects rename",
+  "library projects delete",
+  "library collections list",
+  "library collections show",
+  "library collections create",
+  "library collections update",
+  "library collections delete",
+  // Remote callers have multix_workflow.
+  "workflow describe",
+  "workflow plan",
+  "workflow authorize",
+  "workflow revoke",
+  "workflow run",
+  "workflow status",
+  "workflow record",
+  "workflow cancel",
+  "workflow list",
   "rerun",
   // Routes to a provider command chosen at run time, so its spend caps and file inputs cannot be
   // checked up front; remote callers run that provider command directly.
   "generate",
-  // The catalogue reads local usage and reviews; remote callers use multix_model_catalog.
+  // The catalogue reads local usage and reviews; remote callers use multix_model_catalog
+  // and multix_model_discovery, and multix_route for routes.
+  "catalog route",
+  "catalog quotes",
   "catalog providers",
   "catalog models",
   "catalog show",
   "catalog compare",
+  "catalog discover",
+  "catalog schema",
+  "catalog validate",
+  "catalog changes",
   "catalog usage",
   "catalog recommend",
   "catalog rate",
@@ -171,6 +264,8 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "scene reject",
   "scene status",
   "scene export",
+  // Enrolls a voice in the memory of the user's own server, which a job container cannot reach.
+  "vieneu voices clone",
   // Retired: Google shut down Lyria RealTime on 2026-12-15, so the command only refuses.
   "gemini music-live",
 ]);
@@ -187,6 +282,8 @@ const VIDEO_CAPS: CapRules = { duration: ["duration"], resolution: ["resolution"
 /** Seedance puts these into the prompt text with `--rs`, `--dur`, `--rt` … appended. */
 const SEEDANCE_PROMPT_FLAGS = ["prompt", "negative", "aspect-ratio"];
 const OMNI_VIDEO_CAPS: CapRules = { ...VIDEO_CAPS, fillResolution: true };
+/** The default resolution depends on the model, so an omitted one is sent as an allowed value. */
+const SEEDANCE_VIDEO_CAPS: CapRules = { ...VIDEO_CAPS, fillResolution: true };
 /** The resolution values are model-dependent, so none can be filled in: an omitted one is uncapped. */
 const MODEL_VIDEO_CAPS: CapRules = { ...VIDEO_CAPS, resolutionFromModel: true };
 /** Veo leaves the Gemini API on 2026-10-22 and rejects --duration, which the caps always send. */
@@ -282,6 +379,7 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "openrouter generate": { caps: IMAGE_COUNT, priceOptions: ["image-size"] },
   "openrouter image-to-image": { fileOptions: { ref: "file" } },
   "openrouter image-to-video": {
+    fileOptions: { "ref-image": "file" },
     urlOptions: ["image-url", "last-frame-url"],
     caps: MODEL_VIDEO_CAPS,
   },
@@ -299,7 +397,15 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "fish clone": { fileOptions: { sample: "file", "transcript-file": "file" } },
   "fish dictionaries publish": { fileOptions: { "rules-file": "file" } },
   // Billed in VieNeu plan tokens per character of the text, which no USD cap bounds.
-  "vieneu tts": { fileOptions: { "text-file": "file" } },
+  // Only the hosted API runs remotely: a local server is an address in the operator's network.
+  "vieneu tts": {
+    fileOptions: { "text-file": "file" },
+    forced: { mode: "cloud" },
+    unsupported: ["temperature", "top-k", "top-p", "repetition-penalty", "max-chars"],
+  },
+  "vieneu voices list": { forced: { mode: "cloud" } },
+  "vieneu job status": { forced: { mode: "cloud" } },
+  "vieneu status": { forced: { mode: "cloud" } },
   "leonardo generate": {
     caps: { count: ["num"] },
     // --quality defaults to HIGH, the dearest tier, so it is not listed.
@@ -321,16 +427,16 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
     caps: IMAGE_COUNT,
     priceOptions: IMAGE_SIZE,
   },
-  "byteplus video": { caps: VIDEO_CAPS, promptFlagOptions: SEEDANCE_PROMPT_FLAGS },
+  "byteplus video": { caps: SEEDANCE_VIDEO_CAPS, promptFlagOptions: SEEDANCE_PROMPT_FLAGS },
   "byteplus image-to-video": {
     filePositionals: ["image"],
     fileOptions: { "last-frame": "file" },
-    caps: VIDEO_CAPS,
+    caps: SEEDANCE_VIDEO_CAPS,
     promptFlagOptions: SEEDANCE_PROMPT_FLAGS,
   },
   "byteplus reference-to-video": {
     fileOptions: { "ref-image": "file", "ref-video": "file", "ref-audio": "file" },
-    caps: VIDEO_CAPS,
+    caps: SEEDANCE_VIDEO_CAPS,
     promptFlagOptions: SEEDANCE_PROMPT_FLAGS,
   },
   "byteplus generate-3d": {
@@ -636,7 +742,7 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
   byteplus: ["BYTEPLUS_API_KEY", "ARK_API_KEY"],
   cloudflare: ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_AI_GATEWAY_ID"],
   elevenlabs: ["ELEVENLABS_API_KEY"],
-  fal: ["FAL_KEY"],
+  fal: FAL_ROUTING.keyEnvs,
   wavespeed: ["WAVESPEED_API_KEY"],
   atlas: ["ATLASCLOUD_API_KEY"],
   fish: ["FISH_API_KEY"],
@@ -658,7 +764,7 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
     "ATLASCLOUD_API_KEY",
     "FISH_API_KEY",
     "OPENROUTER_API_KEY",
-    "FAL_KEY",
+    ...FAL_ROUTING.keyEnvs,
   ],
 };
 
@@ -668,6 +774,7 @@ export const GROUP_REQUIRED_KEYS: Readonly<
 > = {
   // Any one of a row satisfies it.
   byteplus: [["BYTEPLUS_API_KEY", "ARK_API_KEY"]],
+  fal: [FAL_ROUTING.keyEnvs],
   replicate: [["REPLICATE_API_TOKEN", "REPLICATE_API_KEY"]],
   cloudflare: [["CLOUDFLARE_ACCOUNT_ID"], ["CLOUDFLARE_API_TOKEN"]],
   // Legacy commands need TOPVIEW_API_KEY and TOPVIEW_UID; platform commands need the platform key.
@@ -681,7 +788,7 @@ export const GROUP_REQUIRED_KEYS: Readonly<
       "ATLASCLOUD_API_KEY",
       "FISH_API_KEY",
       "OPENROUTER_API_KEY",
-      "FAL_KEY",
+      ...FAL_ROUTING.keyEnvs,
     ],
   ],
 };

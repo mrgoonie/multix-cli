@@ -79,6 +79,13 @@ Open a new issue for it (with evidence) rather than widening the current PR.
   typecheck, build, test) and merges its own beta release PR, then publishes
   `vX.Y.Z-beta.N` to npm with dist-tag `beta` through `publish.yml`, so every
   such merge into `dev` publishes a beta with no manual step.
+- release-please can put an older text of a file on its branch when a merge lands
+  while it builds the release PR. Both workflows therefore run
+  `.github/scripts/repair-release-branch.mjs` before they validate and merge: it
+  rebuilds the version files from the current branch and stops the release when
+  the PR changes any other file. Its known file set is `extra-files` in the
+  release-please config plus `package.json`, `package-lock.json`, the changelog
+  and the manifest.
 - Betas track their version in `.release-please-manifest-beta.json`; only
   stable releases write `.release-please-manifest.json`, and the stable
   workflow refuses a version with a prerelease suffix. After a stable release,
@@ -121,6 +128,20 @@ npm run check:mcp    # when worker/ or a client it imports changed
   serves no task). Only models checked against the provider's own schema go in
   `src/capabilities/model-registry.ts`, with their `source` URL and `verified_at`.
   Regenerate the worker catalog with `npm run catalog` in `worker/`.
+- Pass every required key through `requireKey()` from `src/core/required-key.ts`
+  in the provider's node-side factory: a real run stops with `MISSING_KEY`, and
+  `--dry-run` works without the key. Add the group to
+  `tests/smoke/dry-run-missing-key.test.ts`.
+- Provider discovery (`src/catalog/discovery/`) lists what a provider serves now
+  and never feeds the registry, defaults, rate cards or budgets. Add a provider
+  as an adapter in `adapters/` that reads its official list and schema, with
+  fixture tests (paging, rate limit, removal, no schema); models become verified
+  only through the registry above.
+- Third-party prices (`src/catalog/feeds/`) are display only: nothing in
+  `src/budget`, `compare`, `recommend` or a provider may import them (a test
+  checks this), every payload keeps the feed's attribution, and a rate card
+  changes only after someone reads the provider's own page. Before adding a
+  feed, verify its licence and record it with the source commit.
 - Keep provider HTTP clients free of `node:*` imports (take `fetch`, `apiKey`
   and `baseUrl` as inputs) so they can be reused by non-Node runtimes such as a
   Cloudflare Worker. File-system, env loading and downloads stay in the command
@@ -141,6 +162,17 @@ npm run check:mcp    # when worker/ or a client it imports changed
   `metadata.tasks` with task ids from `src/capabilities/capability-types.ts`;
   add a new task skill to `extra-files` in both `release-please-config.json`
   and `release-please-beta-config.json` (a worker test checks this).
+- Scripts that run in the Dashboard live in `worker/client/` (browser TypeScript,
+  no CDN). `npm run client` in `worker/` bundles them into a gitignored JSON that
+  the Worker serves itself; `npm run generate` runs it together with `skills`,
+  and the same npm scripts run it first. A page works without its script, and
+  only its own CSP allows it.
+  Each top-level `.ts` there is one bundle; shared modules go in subfolders and
+  their tests in `client/test/`. Large viewers (pdf.js, three.js) are a separate
+  JSON that is read only when a browser asks for one. Files a user stored are
+  shown only as the types in `src/library/preview-types.ts`; a viewer that parses
+  a file (PDF, 3D, text) belongs in the sandboxed page `src/pages/viewer-frame.ts`,
+  never in the Dashboard page.
 - `worker/server/` is the self-hosted Node runtime (`multix-server`): it runs
   the Worker's own handler with Node adapters for its bindings (SQLite KV and
   Durable Object storage, in-memory rate limits, a public-only `fetch`) and
@@ -148,7 +180,9 @@ npm run check:mcp    # when worker/ or a client it imports changed
   `MULTIX_JOBS` is bound to the local child-process executor
   (`worker/container/local-executor.mjs`, see `worker/server/local-jobs.ts`) and
   `MULTIX_JOB_QUOTA` to `AccountJobQuota` on SQLite; otherwise both are unbound
-  and job tools are absent. Its tests
+  and job tools are absent. `MULTIX_USAGE` (`AccountUsage`, `worker/src/usage/`)
+  keeps one SQLite file per account under `<data>/accounts/`, and so does
+  `MULTIX_LIBRARY` (`AccountLibrary`, `worker/src/library/`). Its tests
   (`worker/server/test/`) run in the worker's `npm test`, `npm run typecheck`
   covers `tsconfig.server.json`, and `npm run build:server` bundles it
   (`worker/server/Dockerfile` builds the image). Pull requests that touch
@@ -168,6 +202,14 @@ npm run check:mcp    # when worker/ or a client it imports changed
   so a change to the job server's HTTP contract or result shape must keep
   that runner working too. Its pods are confined by the NetworkPolicy in
   `worker/server/k8s/job-executor.yaml`, which the server checks at start.
+- To react to finished jobs, add a consumer to `COMPLETION_CONSUMERS` in
+  `worker/src/jobs/job-completion.ts` (the usage ledger and the media library are two). Delivery is at
+  least once on both runtimes, so key it by the job id.
+- The media library (`worker/src/library/`): REST, MCP and the dashboard call
+  `LibraryService` and never the index, so rules and errors stay the same
+  everywhere. Bucket listings decide which files exist; job reports only add
+  detail. Never store credentials, signed links or prompts in the index. Applied
+  migrations in `library-schema.ts` are immutable: add a new one.
 - The job container (`worker/container/`) is rolled out before the Worker
   (`worker/scripts/roll-out-job-container.mjs`, run by `deploy-mcp.yml`), so a
   new container must work with the Worker that is still live, in both

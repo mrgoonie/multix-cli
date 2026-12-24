@@ -1,7 +1,18 @@
 /** Vietnamese UI strings of the HTML pages; same entries as i18n-en.ts. */
 
 import { escapeHtml } from "../http-responses.js";
+import { AI_VI } from "./i18n-ai-vi.js";
+import { BACKUPS_VI } from "./i18n-backups-vi.js";
+import { COSTS_VI } from "./i18n-costs-vi.js";
 import type { Messages } from "./i18n-en.js";
+import { HISTORY_VI } from "./i18n-history-vi.js";
+import { LIBRARY_VI } from "./i18n-library-vi.js";
+import { ROUTES_VI } from "./i18n-routes.js";
+import { RUN_VI } from "./i18n-run-vi.js";
+import { SEARCH_VI } from "./i18n-search-vi.js";
+import { SHARE_VI } from "./i18n-share-vi.js";
+import { TRASH_VI } from "./i18n-trash-vi.js";
+import { USAGE_VI } from "./i18n-usage-vi.js";
 
 /** Thời hạn link theo đơn vị nguyên lớn nhất, ví dụ "7 ngày" hoặc "90 phút". */
 function durationText(seconds: number): string {
@@ -41,6 +52,7 @@ export const VI: Messages = {
     endpoints: "Endpoint",
     gettingStarted: "Bắt đầu",
     models: "Model và giá",
+    usage: "Sử dụng & ngân sách",
   },
   account: {
     signedInAs: "Đăng nhập với",
@@ -169,6 +181,18 @@ export const VI: Messages = {
       workflows: "xem workflow, bắt đầu, đọc và hủy lượt chạy, rút lại cấp quyền",
       "workflows:authorize":
         "cấp quyền cho workflow của skill chi tiêu qua khóa của bạn; chỉ dùng cho khóa do chính bạn giữ",
+      usage: "xem mức dùng, chi phí, ngân sách, hoạt động và số dư",
+      "usage:import": "thêm lượt chạy CLI trên máy (multix history sync), ngoài ra không gì khác",
+      "usage:manage":
+        "sửa ngân sách, chỉnh chi phí, làm mới số dư và xóa bản ghi sử dụng; đừng cấp cho khóa của agent",
+      "library:read": "xem danh sách và mở tệp trong thư viện media",
+      "library:write": "thêm, gắn nhãn và sắp xếp tệp trong thư viện media",
+      "library:share":
+        "tạo và tắt liên kết công khai, cho phép bất kỳ ai mở tệp trong thư viện media của bạn",
+      "library:purge":
+        "xóa hẳn tệp trong thùng rác của thư viện khỏi bucket; đừng cấp cho khóa của agent",
+      "library:ai":
+        "chạy mô tả bằng AI và tìm theo ý nghĩa trong thư viện, trong ngân sách bạn đặt: gửi nội dung tệp và câu tìm cho nhà cung cấp AI và tiêu tín dụng ở đó",
     },
   },
   clients: {
@@ -187,6 +211,8 @@ export const VI: Messages = {
       "<strong>Quyền truy cập sẽ được gửi tới một ứng dụng trên máy tính của bạn.</strong> Chỉ tiếp tục nếu bạn vừa bắt đầu kết nối từ ứng dụng đó.",
     costs:
       "Ứng dụng sẽ có thể tạo ảnh và video bằng các khóa nhà cung cấp đã lưu trong tài khoản của bạn, việc này có thể tốn phí ở các nhà cung cấp đó.",
+    share: "Cho phép ứng dụng tạo cả liên kết công khai tới tệp trong thư viện của tôi",
+    shareHelp: "Ai có liên kết như vậy đều mở được tệp. Bạn có thể tắt liên kết trong thư viện.",
     scopes: "Phạm vi:",
     notYou: (login) =>
       `Đăng nhập với <strong>${escapeHtml(login)}</strong>. Không phải bạn? <a href="/dashboard">Mở bảng điều khiển</a> và đăng xuất trước.`,
@@ -219,6 +245,20 @@ export const VI: Messages = {
     anyUnit: "Mọi đơn vị",
     usdLabel: "USD mỗi đơn vị",
     releasedLabel: "Ra mắt",
+    runLabel: "multix chạy được",
+    anyRun: "Tất cả",
+    listsTitle: "Danh sách model của provider",
+    listsNote:
+      "Model đọc từ chính danh sách của provider. Có trong danh sách không có nghĩa là đã verify: nhãn trên mỗi dòng cho biết multix có chạy được không. Khi đọc lỗi, bản tốt gần nhất được giữ tối đa 7 ngày.",
+    listCount: (n: number) => `${n} model media`,
+    listPartial: "đọc chưa đủ",
+    quotesTitle: "Giá từ bên thứ ba",
+    quotesNote:
+      "Giá do một dự án khác thu thập từ trang của các provider. multix chưa verify và không dùng chúng cho ước tính, ngân sách hay hoá đơn; mở một dòng để xem.",
+    quotesCredit: "Giá do",
+    quotesRead: (at) => `đọc lúc ${at}`,
+    quotesDated: (on) => `feed ghi ngày ${on}`,
+    quotesOld: "hơn một tuần chưa cập nhật",
     from: "từ",
     to: "đến",
     reset: "Xoá bộ lọc",
@@ -237,6 +277,8 @@ export const VI: Messages = {
         "image-to-video": "Ảnh sang video",
         "video-edit": "Sửa và lồng tiếng video",
         "avatar-video": "Video avatar",
+        lipsync: "Khớp môi (lip-sync)",
+        upscale: "Nâng độ phân giải",
         speech: "Giọng nói (TTS)",
         transcription: "Chuyển giọng nói thành văn bản (STT)",
         music: "Nhạc",
@@ -245,7 +287,18 @@ export const VI: Messages = {
         "3d": "3D",
         analysis: "Phân tích",
         document: "Tài liệu",
+        other: "Model media khác",
       },
+      runs: {
+        verified: "multix đã verify",
+        runnable: "chạy được, chưa verify",
+        schema_unread: "chưa đọc schema",
+        discovery_only: "chỉ liệt kê",
+      },
+      retires: "ngừng ngày {on}",
+      deprecated: "đã deprecated",
+      notListed: "không còn trong danh sách",
+      schemaHint: "Input và giới hạn:",
       meters: {
         output_video_seconds: "giây video",
         characters: "ký tự",
@@ -285,6 +338,16 @@ export const VI: Messages = {
       fallbackDetail:
         "Chưa rõ giá của chính provider, nên đây là số liệu của OpenRouter cho cùng model, theo đơn vị của OpenRouter. multix không dùng chúng cho ngân sách hay hoá đơn.",
       fallbackPage: "Trang model trên OpenRouter:",
+      quotesTag: "giá bên thứ ba",
+      quotesDetail: "multix chưa verify, không bao giờ dùng cho ngân sách hay hoá đơn. Nguồn:",
+      quotesUnits: { second_of_video: "giây video", image: "ảnh" },
+      quotesConverted: "feed quy đổi từ: {text}",
+      quotesStarting: "giá khởi điểm",
+      quotesNoUsd: "không có giá USD: {text}",
+      quotesAudio: { on: "có âm thanh", off: "không âm thanh", unknown: "không ghi về âm thanh" },
+      quotesPromo: "khuyến mãi",
+      quotesConfirmed: "xác nhận {on}",
+      quotesCard: "bảng giá multix cho cùng cấu hình: {usd}",
       listedDetail:
         "Số liệu lấy từ listing model trực tiếp của provider, theo đơn vị của provider. multix không dùng chúng cho ngân sách hay hoá đơn.",
       commandDetail: "multix chạy qua",
@@ -371,7 +434,56 @@ export const VI: Messages = {
     notInvitedBody: (login) =>
       `Tài khoản GitHub ${login} không có trong danh sách truy cập của server này.`,
   },
+  usage: USAGE_VI,
+  library: LIBRARY_VI,
+  run: RUN_VI,
+  history: HISTORY_VI,
+  costs: COSTS_VI,
+  backups: BACKUPS_VI,
+  ai: AI_VI,
+  search: SEARCH_VI,
+  share: SHARE_VI,
+  trash: TRASH_VI,
+  routes: ROUTES_VI,
   notices: {
+    "balances-refreshed": "Đã làm mới số dư.",
+    "balances-failed": "Không làm mới được số dư. Hãy thử lại sau.",
+    "budget-created": "Đã tạo ngân sách.",
+    "budget-updated": "Đã lưu ngân sách.",
+    "budget-deleted": "Đã xóa ngân sách.",
+    "budget-not-found": "Không tìm thấy ngân sách đó; có thể đã bị xóa.",
+    "debug-on": "Đã bật ghi log gỡ lỗi trong 7 ngày.",
+    "debug-off": "Đã tắt ghi log gỡ lỗi và xóa các log đã giữ.",
+    adjusted: "Đã thêm điều chỉnh.",
+    "library-added": "Đã thêm file vào thư viện.",
+    "cost-alert-saved": "Đã tạo cảnh báo.",
+    "cost-alert-deleted": "Đã xóa cảnh báo.",
+    "recovery-key-saved": "Các bản sao lưu giờ dùng khóa này.",
+    "ai-started": "Đã bắt đầu. Lượt này tự chạy; tải lại trang để xem tiến độ.",
+    "ai-changed": "Đã thực hiện.",
+    "ai-cleared": "Đã xóa những gì AI viết. Phần bạn viết vẫn còn.",
+    "backup-created": "Đã sao lưu.",
+    "backup-deleted": "Đã xóa bản sao lưu. File media vẫn còn nguyên.",
+    "backup-restored":
+      "Đã khôi phục. Hệ thống đang tìm các file; tải lại trang này để xem tiến độ.",
+    "restore-checking": "Đang tìm lại các file; tải lại trang này để xem tiến độ.",
+    "library-saved": "Đã lưu.",
+    "library-not-reused":
+      "Không có kết quả giống hệt nào từ trước để trả lại, nên đây là một lần chạy mới.",
+    "folder-saved": "Đã lưu thư mục.",
+    "folder-deleted": "Đã bỏ thư mục. Những gì bên trong được chuyển lên một cấp.",
+    "project-saved": "Đã lưu dự án.",
+    "project-deleted": "Đã bỏ dự án. Các file vẫn ở trong thư viện.",
+    "collection-saved": "Đã lưu bộ sưu tập.",
+    "collection-deleted": "Đã bỏ bộ sưu tập. Các file vẫn ở trong thư viện.",
+    "library-trashed": "Đã chuyển vào thùng rác. Bạn có thể khôi phục từ đó.",
+    "library-restored": "Đã khôi phục vào thư viện.",
+    "library-purged": "Đã xóa hẳn.",
+    "library-policy-saved": "Đã lưu quy tắc.",
+    "library-checking": "Đang kiểm tra bucket. Việc này có thể mất vài phút.",
+    "share-revoked": "Đã tắt liên kết. Liên kết này không còn mở được gì nữa.",
+    "usage-deleted": "Đã xóa dữ liệu sử dụng.",
+    "usage-not-confirmed": "Chưa xóa gì: hãy đánh dấu ô xác nhận trước.",
     saved: "Đã lưu khóa.",
     removed: "Đã xóa khóa.",
     disconnected: "Đã ngắt kết nối client. Client phải đăng nhập lại để dùng tài khoản của bạn.",

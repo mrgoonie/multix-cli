@@ -31,13 +31,27 @@ may only set variables that `multix` itself reads:
   `MULTIX_MODELS_TTL` (seconds a `multix models --live` catalog cache stays
   fresh; default `86400`, at most `604800`), `MULTIX_OPENROUTER_FALLBACK`
   (`off` skips the [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)
-  of `multix catalog models` and `show`), `MULTIX_WAIT_TIMEOUT` (default
+  of `multix catalog models` and `show`), `MULTIX_PRICE_FEED` (`off` stops reading
+  [third-party price quotes](/commands/catalog/#third-party-price-quotes)), `MULTIX_WAIT_TIMEOUT` (default
   `multix generate --wait-timeout` in milliseconds) and `MULTIX_DISABLE_HOME_ENV`
   (which has no effect there), plus `NO_COLOR`.
 
 The opt-ins `MULTIX_ALLOW_PROJECT_BASE_URL` and `MULTIX_LEGACY_CLAUDE_ENV`, and
 `MULTIX_HISTORY_FILE` (where the run ledger is written), are refused: a repository must not widen what it can do with your keys or pull in
 the `.claude` credentials from your home folder.
+
+`MULTIX_API_KEY` (an account API key of a multix server) and `MULTIX_REMOTE_URL`
+(the server's origin, default `https://multix.zuey.me`) are used only by
+[`multix history sync`](/guides/usage-and-budgets/#add-runs-from-the-cli) and
+[`multix library`](/guides/media-library/#upload-files-from-your-machine), and are
+refused as well. So is `MULTIX_LIBRARY_SYNC_FILE`, the file that records where
+`multix library sync` sends files (default `~/.multix/library-sync.json`; it holds
+no key).
+
+`MULTIX_ROUTE_PROVIDERS` (default of `--route-providers`, such as `fal,atlas`) and
+`MULTIX_ROUTE_FALLBACK` (`true` allows `--route-fallback`) belong to
+[provider routing](/guides/provider-routing/). They decide which provider may
+charge you, so a project `.env` cannot set them.
 
 `MULTIX_OPERATION_ID` is refused too. It names the logical operation a run's
 [cost receipt](/reference/for-ai-agents/#cost-receipt) belongs to, so several
@@ -46,7 +60,8 @@ default is `<provider>:<job id>` or `run:<history id>`. It is per run, so set it
 in the shell for that run: one id in a project file would merge the spend of
 every run into one operation.
 
-`MULTIX_CACHE_DIR` (cache root for the `multix models --live` catalogs, default
+`MULTIX_CACHE_DIR` (cache root for the `multix models --live` and
+`multix catalog discover` lists and the `multix catalog quotes` feed, default
 `~/.multix/cache`) is refused as well: a repository must not choose, or seed,
 the catalog cache that `multix models` reports from. Set it in the shell or
 `~/.multix/.env`.
@@ -85,7 +100,7 @@ not filtered. On Windows the check ignores case, as the OS does.
 | `ELEVENLABS_API_KEY` | ElevenLabs |
 | `FISH_API_KEY` | Fish Audio (native API) |
 | `VIENEU_API_KEY` | VieNeu Cloud API v4 (`VIENEU_CLOUD_BASE_URL` overrides the API root) |
-| `FAL_KEY` | fal.ai |
+| `FAL_KEY`, `FALAI_KEY` | fal.ai uses the first non-blank value, starting with `FAL_KEY`. |
 | `ATLASCLOUD_API_KEY` | Atlas Cloud |
 | `REPLICATE_API_TOKEN` or `REPLICATE_API_KEY` | Replicate (direct API) |
 | `RUNWAYML_API_SECRET` | Runway |
@@ -159,7 +174,7 @@ file that sets a variable wins:
 Project folders are read first, then the same files under your home directory.
 Only credential names are taken from these files: names ending in `_API_KEY`
 (optionally numbered, such as `GEMINI_API_KEY_2`), `_API_TOKEN`, `_ACCOUNT_ID`
-or `_GATEWAY_ID`, plus `FAL_KEY` and `ARK_API_KEY`. Endpoint, proxy and runtime
+or `_GATEWAY_ID`, plus `FAL_KEY`, `FALAI_KEY` and `ARK_API_KEY`. Endpoint, proxy and runtime
 settings such as `*_BASE_URL` are ignored. Files under the current directory
 are also limited to the names `multix` reads (see
 [What a project `.env` may set](#what-a-project-env-may-set)); other names in
@@ -242,6 +257,11 @@ ToAPIs accepts `TOAPIS_BASE_URL` (default `https://toapis.com`),
 IteraCompute accepts `ITERACOMPUTE_BASE_URL` (default
 `https://api.iteracompute.com/v1`) and `ITERACOMPUTE_IMAGE_MODEL` (default
 `openai/gpt-image-2.6-sunburst`); see [IteraCompute](/commands/iteracompute/).
+
+VieNeu's `--mode local` uses your own VieNeu-TTS server at
+`VIENEU_LOCAL_BASE_URL` (default `http://127.0.0.1:8000/v1`), with
+`VIENEU_LOCAL_API_KEY` when that server requires a key. `VIENEU_API_KEY` is
+never sent to it; see [VieNeu](/commands/vieneu/#your-own-server---mode-local).
 
 Meta accepts `META_BASE_URL` (default `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (default `muse-image-2.0`) and `META_VIDEO_MODEL` (default

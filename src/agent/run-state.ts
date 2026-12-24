@@ -7,7 +7,10 @@
 
 import type { CostPolicy } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
+import type { CostReceipt } from "../budget/cost-receipt.js";
 import type { ResponseUsage, UsageTokens } from "../core/usage-extract.js";
+import type { RoutingOutcome } from "../routing/route-gate.js";
+import type { RoutePlan } from "../routing/route-types.js";
 
 export interface HttpCall {
   method: string;
@@ -15,6 +18,26 @@ export interface HttpCall {
   path: string;
   status: number;
   ms: number;
+  /** When the request was sent and, for a file download, when its body had arrived (epoch ms). */
+  started?: number;
+  ended?: number;
+  /** A successful GET that returned something other than JSON: a file. */
+  download?: boolean;
+}
+
+/** From the first to the last request of one kind, in milliseconds since the run started. */
+export type HttpPhase = [start: number, end: number];
+
+/**
+ * When a run talked to its provider: `submit` (requests that can start work),
+ * `poll` (JSON reads after a submit, or all of them in a run that submits
+ * nothing) and `download` (files, until the last byte). Waits between two
+ * polls are part of `poll`.
+ */
+export interface HttpPhases {
+  submit?: HttpPhase;
+  poll?: HttpPhase;
+  download?: HttpPhase;
 }
 
 /** How a façade command mapped its request onto one provider command. */
@@ -30,12 +53,33 @@ export interface RunRoute {
   args: string[];
 }
 
+/** What `--route` did: not applied (an explicit choice won), planned, or run. */
+export interface RoutingView {
+  applied: boolean;
+  /** Why routing was not applied. */
+  reason?: string;
+  plan?: RoutePlan;
+  outcome?: RoutingOutcome;
+}
+
 /** A model preset that supplied the run's model. */
 export interface RunPreset {
   name: string;
   task: string;
   /** `provider:model` as the preset names it. */
   model: string;
+}
+
+/** A library file the run reads, as the server names it. */
+export interface RunMediaInput {
+  /** Option or positional it was given to. */
+  input: string;
+  ref: string;
+  /** The version the reference named when the run started. */
+  pinned_ref: string;
+  asset_id: string;
+  version: number;
+  name: string;
 }
 
 export interface RunState {
@@ -54,6 +98,8 @@ export interface RunState {
   calls: HttpCall[];
   /** Requests handed to fetch, counted before they settle (calls[] records them after). */
   requestsStarted: number;
+  /** Scenes (`multix scene`) this run sent requests for. */
+  scenes: Set<string>;
   /** Usage from POST responses (summed) and the latest GET responses (last wins). */
   postUsage: ResponseUsage[];
   getUsage: Map<string, ResponseUsage>;
@@ -64,6 +110,8 @@ export interface RunState {
    * charge comes from a later read of the job.
    */
   postAmountsReserved?: boolean;
+  /** Library files given to the run by reference. */
+  mediaInputs: RunMediaInput[];
   ids: string[];
   /** Index in calls[] of the response that first returned each id in ids. */
   idCalls: Map<string, number>;
@@ -111,7 +159,7 @@ export interface RunState {
    * signal reports how to resume it instead of a rerun that would pay twice.
    */
   inFlight?: { id: string; resume: string };
-  /** A job the command named itself (a read of a job given on the command line). */
+  /** A job explicitly identified by the command, such as a status read or detached submit. */
   namedJob?: string;
   /**
    * What a signal left behind, recorded by the handler of a phase that knows better
@@ -131,11 +179,23 @@ export interface RunState {
    * the request it was given and the command it chose. Reported in the envelope.
    */
   route?: RunRoute;
+  /**
+   * `multix generate --route`: the plan and, when attempts ran as their own
+   * processes, what each one did. Reported in the envelope as `routing`.
+   */
+  routing?: RoutingView;
+  /**
+   * The provider work ran in child processes that each wrote their own history
+   * entry and receipt: this process records none, so nothing is counted twice.
+   */
+  delegated?: { next: string[]; cost?: CostReceipt };
   /** The model preset that chose --model because none was given (src/presets/). */
   preset?: RunPreset;
   /** True once a command action started (help and parse errors never get there). */
   actionStarted: boolean;
   finalized: boolean;
+  /** The run's files are in the history ledger. */
+  outputsRecorded?: boolean;
 }
 
 export const run: RunState = {
@@ -150,9 +210,11 @@ export const run: RunState = {
   written: new Set(),
   calls: [],
   requestsStarted: 0,
+  scenes: new Set(),
   postUsage: [],
   getUsage: new Map(),
   ids: [],
+  mediaInputs: [],
   idCalls: new Map(),
   externalRuns: [],
   stdout: [],
@@ -168,8 +230,8 @@ export function trackInFlight(id: string, resume: string, state: RunState = run)
 }
 
 /**
- * Name the job a command acts on when its responses may not carry the id (a
- * result read), so the run joins that job's operation; its id goes in provider_ids.
+ * Name the job a command acts on when generic response IDs are ambiguous or
+ * missing, so the run joins that job's operation; its id goes in provider_ids.
  */
 export function nameJob(given: string, state: RunState = run): void {
   // Clients trim the id they send, so name the job by the same trimmed form.
@@ -178,6 +240,27 @@ export function nameJob(given: string, state: RunState = run): void {
   if (!id || id.length > 128) return;
   state.namedJob = id;
   if (!state.ids.includes(id)) state.ids.unshift(id);
+}
+
+/** The run's request phases; undefined when no request was timed. */
+export function httpPhases(state: RunState = run): HttpPhases | undefined {
+  const reads = (method: string) => /^(GET|HEAD|OPTIONS)$/.test(method);
+  const firstSubmit = state.calls.findIndex((c) => !reads(c.method));
+  const phases: HttpPhases = {};
+  state.calls.forEach((call, i) => {
+    if (call.started === undefined) return;
+    let name: keyof HttpPhases = "submit";
+    if (reads(call.method)) {
+      // JSON read before the submit: a price list or a model lookup, not a poll.
+      if (!call.download && i < firstSubmit) return;
+      name = call.download ? "download" : "poll";
+    }
+    const start = Math.max(0, call.started - state.startedAt);
+    const end = Math.max(start, (call.ended ?? call.started + call.ms) - state.startedAt);
+    const seen = phases[name];
+    phases[name] = seen ? [Math.min(seen[0], start), Math.max(seen[1], end)] : [start, end];
+  });
+  return Object.keys(phases).length > 0 ? phases : undefined;
 }
 
 export interface UsageSummary {
@@ -211,7 +294,10 @@ const ROUTING_GROUPS = new Set(["speech", "scene"]);
 const UPLOAD_PATH = /upload|\/(files|assets)(\/|$)/i;
 
 /** A call whose returned id can name the job: it succeeded and is not an upload (a GET only when `submit` is false). */
-export function namesJob(call: HttpCall | undefined, submit: boolean): boolean {
+export function namesJob(call: HttpCall | undefined, submit: boolean, group: string): boolean {
+  // Atlas commands explicitly name the prediction. Even a successful submit response
+  // can carry diagnostic request IDs without an accepted prediction.
+  if (group === "atlas") return false;
   if (!call || call.status === 0 || call.status >= 400 || UPLOAD_PATH.test(call.path)) return false;
   return !submit || call.method !== "GET";
 }
@@ -219,14 +305,14 @@ export function namesJob(call: HttpCall | undefined, submit: boolean): boolean {
 /**
  * The provider job or request this run is about: the in-flight job when one
  * was tracked, else the job the command named, else the first id a successful submit (non-GET, not an upload)
- * returned, else the first id a successful GET returned. Ids from failed calls
+ * returned, else the first eligible GET id. Ids from failed calls
  * stay in provider_ids but never name the job. `provider` is the command group,
  * or the API host for a group that routes to other providers.
  */
 export function jobIdentity(state: RunState = run): JobIdentity | undefined {
   if (!state.group) return undefined;
   const ok = (id: string, submit: boolean) =>
-    namesJob(state.calls[state.idCalls.get(id) ?? -1], submit);
+    namesJob(state.calls[state.idCalls.get(id) ?? -1], submit, state.group);
   const id =
     state.inFlight?.id ??
     state.namedJob ??

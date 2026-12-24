@@ -11,6 +11,7 @@ import { buildCostReceipt } from "../../../src/budget/cost-receipt.js";
 import { UNPRICED_MEDIA, estimateMediaCost } from "../../../src/budget/media-cost.js";
 import { MEDIA_RATES } from "../../../src/budget/media-rates.js";
 import { extractUsage } from "../../../src/core/usage-extract.js";
+import { findBytePlusVideoModel } from "../../../src/providers/byteplus/models.js";
 
 const usd6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
@@ -216,10 +217,43 @@ describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
     expect(est("openrouter image-to-video", {}, "google/veo-3.1-fast").reason).toBe("no_price");
   });
 
+  it("prices Muse image guidance per output second at 720p and bounds its duration", () => {
+    const muse = (opts: Record<string, unknown>) =>
+      est("openrouter image-to-video", { model: "meta/muse-video-2", ...opts });
+    expect(muse({ duration: 30, generateAudio: true, resolution: "720p" })).toMatchObject({
+      upper_bound: "proven",
+      high_usd: 2.4,
+    });
+    expect(muse({ duration: "4" }).high_usd).toBe(0.32);
+    expect(muse({})).toMatchObject({ low_usd: 0.32, high_usd: 2.4, upper_bound: "estimated" });
+    expect(muse({ duration: 3 }).status).toBe("unknown");
+    expect(muse({ duration: 31 }).status).toBe("unknown");
+    expect(muse({ duration: 30, resolution: "1080p" }).status).toBe("unknown");
+  });
+
+  it("prices explicit silence for the CLI and hosted flags without discounting an omitted flag", () => {
+    const quote = (audio: Record<string, boolean>, resolution = "720p") =>
+      est("openrouter image-to-video", { ...audio, duration: "8", resolution });
+    expect(quote({ generateAudio: false })).toMatchObject({ upper_bound: "proven", high_usd: 1.6 });
+    expect(quote({ "no-generate-audio": true }, "4k").high_usd).toBe(3.2);
+    expect(quote({ "--no-generate-audio": true }, "1080p").high_usd).toBe(1.6);
+    expect(quote({ generateAudio: true }).high_usd).toBe(3.2);
+    expect(quote({ "generate-audio": false }).high_usd).toBe(3.2);
+    expect(quote({ "no-generate-audio": false }).high_usd).toBe(3.2);
+    expect(est("openrouter image-to-video", { generateAudio: false })).toMatchObject({
+      upper_bound: "estimated",
+      low_usd: 0.8,
+      high_usd: 3.2,
+    });
+    expect(
+      est("openrouter image-to-video", { model: "meta/muse-video-2", generateAudio: false }).reason,
+    ).toBe("no_price");
+  });
+
   it("byteplus seedance is priced by its documented model id, legacy names included", () => {
     // The default is the documented id; legacy names price as the id the command sends.
     for (const model of [undefined, "seedance-2.0", "seedance-2.0-pro"]) {
-      expect(est("byteplus video", {}, model).high_usd).toBe(2.992);
+      expect(est("byteplus video", {}, model).expected_usd).toBe(2.992);
     }
     expect(
       est("byteplus video", { resolution: "720p", duration: "5" }, "seedance-2.0-fast")
@@ -231,24 +265,63 @@ describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
       { duration: "5", resolution: "720p" },
       "dreamina-seedance-2-0-260128",
     );
-    // 720p: expected at the 16:9 example, high at the 21:9 frame (1504x640 vs 1248x704).
+    // 720p: expected at the 16:9 example, high at the 4:3 frame (1112x834 vs 1280x720).
     expect(e).toMatchObject({
       status: "estimated",
       upper_bound: "estimated",
       expected_usd: 0.76,
-      high_usd: usd6((0.76 * 1504 * 640) / (1248 * 704)),
+      high_usd: usd6((0.76 * 1112 * 834) / (1280 * 720)),
     });
-    // Default 1080p, 8 s: 1.87 / 5 per second; 16:9 (1920x1088) is the largest 1080p frame.
-    expect(est("byteplus video", {}, "dreamina-seedance-2-0-260128").high_usd).toBe(2.992);
-    // 480p: 16:9 (864x480) is the largest frame as well.
-    expect(
-      est("byteplus video", { resolution: "480p", duration: "5" }, "dreamina-seedance-2-0-260128")
-        .high_usd,
-    ).toBe(0.35);
+    // Default 1080p, 8 s: 1.87 / 5 per second; 21:9 (2206x946) is the largest 1080p frame.
+    expect(est("byteplus video", {}, "dreamina-seedance-2-0-260128").high_usd).toBe(
+      usd6((2.992 * 2206 * 946) / (1920 * 1080)),
+    );
     expect(
       est("byteplus video", { resolution: "1080p" }, "dreamina-seedance-2-0-fast-260128").reason,
     ).toBe("no_price");
   });
+
+  // BytePlus's price of one 5 s 16:9 video by resolution, without video input.
+  it.each([
+    ["2-0-260128", 15, { "480p": 0.35, "720p": 0.76, "1080p": 1.87, "4k": 3.89 }],
+    ["2-0-fast-260128", 15, { "480p": 0.28, "720p": 0.6 }],
+    ["2-0-mini-260615", 15, { "480p": 0.18, "720p": 0.38 }],
+    ["2-5-260628", 30, { "480p": 0.514, "720p": 1.156, "1080p": 2.843, "4k": 4.568 }],
+    ["2-5-flash-261115", 30, { "480p": 0.34, "720p": 0.76 }],
+    ["2-6-261215", 30, { "720p": 1.264, "1080p": 3.11, "4k": 5.054 }],
+    ["2-6-flash-261215", 30, { "480p": 0.25, "720p": 0.508, "1080p": 1.021 }],
+  ] as [string, number, Record<string, number>][])(
+    "byteplus dreamina-seedance-%s is priced per resolution and second up to %i s",
+    (slug, max, prices) => {
+      const model = `dreamina-seedance-${slug}`;
+      const listed = findBytePlusVideoModel(model);
+      expect(listed?.resolutions).toEqual(Object.keys(prices));
+      expect(listed?.maxSeconds).toBe(max);
+      const at = (o: Record<string, unknown>) => est("byteplus video", o, model);
+      for (const [resolution, usd] of Object.entries(prices)) {
+        for (const duration of [4, 5, max]) {
+          const e = at({ resolution, duration: String(duration) });
+          expect(e).toMatchObject({ status: "estimated", upper_bound: "estimated" });
+          expect(e.expected_usd).toBeCloseTo((usd / 5) * duration, 5);
+          expect(e.high_usd).toBeGreaterThanOrEqual(e.expected_usd as number);
+        }
+      }
+      for (const resolution of ["480p", "720p", "1080p", "4k"]) {
+        if (prices[resolution] === undefined) {
+          expect(at({ resolution }).reason).toBe("no_price");
+        }
+      }
+      expect(at({ duration: String(max + 1) }).reason).toBe("missing_input");
+      expect(at({ duration: "3" }).reason).toBe("missing_input");
+      // Without --resolution the estimate uses the tier the command sends.
+      const tier = prices["1080p"] ?? (prices["720p"] as number);
+      expect(at({}).expected_usd).toBeCloseTo((tier / 5) * 8, 5);
+      // --duration -1: the model picks, up to its longest video.
+      const auto = at({ duration: "-1", resolution: "720p" });
+      expect(auto.low_usd).toBeCloseTo(((prices["720p"] as number) / 5) * 4, 5);
+      expect(auto.expected_usd).toBeCloseTo(((prices["720p"] as number) / 5) * max, 5);
+    },
+  );
 });
 
 describe("unpriced commands", () => {

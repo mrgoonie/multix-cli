@@ -69,19 +69,30 @@ multix generate 3d --provider wavespeed --image front.png --image left.png --mod
 
 | Flag | Meaning |
 | --- | --- |
-| `--provider <id>` | Provider. Required unless `--model <provider>:<model>` names it. There is no automatic fallback. |
+| `--provider <id>` | Provider. Required unless `--model <provider>:<model>` names it. Nothing picks one for you unless you pass `--route`. |
 | `--model <id>` | Model id, or `<provider>:<model>`. Defaults to the provider command's default. |
 | `--image <path\|url>` | Input image, repeatable: image edit, first frame, lip-sync subject, upscale source, view of the object for 3D. |
 | `--end-image <path\|url>` | Last frame of an image-to-video run (needs `--image`). |
 | `--video`, `--audio` | Source video and audio track (lip-sync). |
 | `--aspect-ratio`, `--resolution`, `--duration`, `--num-images` | Mapped onto the provider's own flags and values. |
 | `--generate-audio` / `--no-generate-audio` | Soundtrack on video models that make one. |
+| `--route <policy>`, `--route-providers`, `--route-region` | Let `priority`, `price`, `latency` or `reliability` pick among the providers you approve, for a portable model; see [Provider routing](/guides/provider-routing/). |
+| `--route-fallback`, `--route-attempts <n>` | Try the next approved provider after a refusal that proves nothing was bought. Off unless `MULTIX_ROUTE_FALLBACK=true`; needs `--max-cost`. |
 | `--output <path>` | Save the result here (copied from the provider command's file when it has no `--output`). |
 | `--async` | Submit and return the job id and resume command instead of waiting. |
 | `--wait-timeout <ms>` | How long to wait. Default: `MULTIX_WAIT_TIMEOUT`, else the provider command's. |
 | `--json`, `--dry-run`, `--estimate`, `--max-cost`, `--cost-policy` | Passed to the provider command. `--max-cost` is refused when that command cannot enforce it. |
 
-`--estimate` prices the default image and video models of gemini (images), openai (`gpt-image-2`), minimax, openrouter (images and `google/veo-3.1` video), fal, replicate, byteplus (images and its default `dreamina-seedance-2-0-260128` video, or `dreamina-seedance-2-0-fast-260128`), runway, cloudflare (video), atlas, sume and toapis from each provider's own price list, plus Gemini video with `--model gemini-omni-1.2-flash` and `topview run` on per-second and per-image routes. The default Gemini video model, Leonardo, Cloudflare images, HeyGen and TopView Seedance routes stay `unknown` (never $0), so `--max-cost` refuses them; see [Image and video prices](/reference/for-ai-agents/#image-and-video-prices) for the prices, sources and reasons.
+`--estimate` prices the default image and video models of gemini (images), openai (`gpt-image-2`), minimax, openrouter (images and `google/veo-3.1` video), fal, replicate, byteplus (images and the [listed Seedance models](/commands/byteplus/#seedance-video)), runway, cloudflare (video), atlas, sume and toapis from each provider's own price list, plus Gemini video with `--model gemini-omni-1.2-flash` and `topview run` on per-second and per-image routes. The default Gemini video model, Leonardo, Cloudflare images, HeyGen and TopView Seedance routes stay `unknown` (never $0), so `--max-cost` refuses them; see [Image and video prices](/reference/for-ai-agents/#image-and-video-prices) for the prices, sources and reasons.
+
+For `--provider openrouter`, `generate video` stays in frame mode: pass one
+public HTTPS `--image` as the first frame and optionally one public HTTPS
+`--end-image`. It does not infer reference mode from repeated `--image` values;
+use [`multix openrouter i2v`](/commands/openrouter/#image-to-video-jobs) with
+`--ref-image` for ordered references. Explicit `--generate-audio` or
+`--no-generate-audio` is forwarded when supplied; omit both unless the selected
+model supports the control. Model support and regional availability vary, and
+`--dry-run` cannot verify provider eligibility.
 
 A request the provider command cannot take (an unsupported task, a flag it has
 no equivalent for, a local file where it needs a URL) fails with
@@ -134,10 +145,10 @@ WaveSpeedAI a model outside the verified presets is refused; use `fal run` or
 `wavespeed run` for it. Atlas Cloud checks the request against the model's
 published schema.
 
-None of these commands has a proven price: fal, WaveSpeedAI and BytePlus 3D are
-unpriced, and Atlas Cloud's list price is an estimate. `--max-cost` therefore
-refuses with `BUDGET_UNPROVEN` (exit 2) before anything is sent. Atlas Cloud
-passes it with `--cost-policy estimate`, and only for a model its 3D price list
+On fal, [Meshy v7.5](/commands/fal/#3d-models) has a proven price, so `--max-cost`
+works. The other fal models, WaveSpeedAI and BytePlus 3D are unpriced, and Atlas
+Cloud's list price is an estimate: `--max-cost` refuses those with
+`BUDGET_UNPROVEN` (exit 2) before anything is sent. Atlas Cloud passes it with `--cost-policy estimate`, and only for a model its 3D price list
 prices (`multix models --task 3d --live` shows which); an unlisted model is still
 refused.
 

@@ -79,6 +79,8 @@ export function dashboardNav(t: Messages): NavItem[] {
     { href: "#storage", label: t.nav.storage, icon: "storage" },
     { href: "#api-keys", label: t.nav.apiKeys, icon: "code" },
     { href: "#clients", label: t.nav.clients, icon: "plug" },
+    { href: "/dashboard/library", label: t.library.title, icon: "file" },
+    { href: "/dashboard/overview", label: t.nav.usage, icon: "chart" },
     { href: "/api/docs", label: t.nav.apiDocs, icon: "book" },
     { href: "/models", label: t.nav.models, icon: "file" },
   ];

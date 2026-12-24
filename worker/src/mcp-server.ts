@@ -13,17 +13,30 @@
  * the server's review store, multix_model_review writes team and public
  * catalogue reviews and notes (reviews/review-tool.ts). multix_presets keeps
  * the caller's model presets, which multix_run applies when a run names no
- * model (presets/).
+ * model (presets/). The multix_library tools read, add to, sort and
+ * share the caller's media library (library/), where this server has one.
+ * multix_model_discovery reads what providers list now
+ * (jobs/server-discovery.ts). multix_route compares the providers that can
+ * serve one exact request and multix_route_run uses one the caller approved
+ * (jobs/route-tools.ts).
  */
 
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/validators/cf-worker";
+import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
+import type { PriceFeedDeps } from "../../src/catalog/feeds/price-feed.js";
 import { type ErrorInfo, classifyMessage } from "../../src/core/error-classify.js";
-import { MultixError } from "../../src/core/errors.js";
+import { BudgetError, MultixError } from "../../src/core/errors.js";
 import { type Env, limitsFrom, secretValues } from "./config.js";
 import { type EventsContext, registerEventMethods } from "./events/events-methods.js";
+import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
+import { registerRerunTool } from "./jobs/rerun-tool.js";
+import { registerRouteTools } from "./jobs/route-tools.js";
+import { registerCostTool } from "./library/cost-tools.js";
+import { LibraryError, type LibraryErrorCode } from "./library/library-errors.js";
+import { type LibraryToolsContext, registerLibraryTools } from "./library/library-tools.js";
 import type { PresetStore } from "./presets/preset-store.js";
 import { registerPresetsTool } from "./presets/presets-tool.js";
 import { logEvent, sanitizeText } from "./redaction.js";
@@ -61,12 +74,31 @@ export interface ServerDeps {
   reviews?: ReviewsContext;
   /** The caller's model presets; multix_presets only when present, and multix_run then applies them. */
   presets?: PresetStore;
+  /** The caller's media library; its tools only when present. */
+  library?: LibraryToolsContext;
+  /** Provider discovery; multix_model_discovery only when present. */
+  discovery?: DiscoveryDeps;
+  /** Third-party price quotes of multix_model_catalog; absent = turned off. */
+  priceFeed?: PriceFeedDeps;
 }
 
 function ok(payload: Record<string, unknown>): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(payload) }],
     structuredContent: payload,
+  };
+}
+
+/** Library failures clear on their own (or by waiting) only for these codes. */
+const RETRYABLE_LIBRARY_ERRORS = new Set<LibraryErrorCode>(["busy", "storage_error"]);
+
+/** The library's own code, the same one its REST API answers with. */
+function libraryError({ code, message }: LibraryError): CallToolResult {
+  const retryable = RETRYABLE_LIBRARY_ERRORS.has(code);
+  return {
+    isError: true,
+    content: [{ type: "text", text: message }],
+    structuredContent: { error: { code, message, retryable, hint: message } },
   };
 }
 
@@ -78,22 +110,33 @@ function classifyToolError(message: string): ErrorInfo {
   return classifyMessage(message);
 }
 
+/** The CLI's budget hints name CLI flags; a tool caller sets multix_run's own fields. */
+const BUDGET_HINTS: Partial<Record<string, string>> = {
+  BUDGET_REQUIRED:
+    "Nothing was started. Call multix_run again with max_cost_usd, a number of USD next to command (not in options); estimate: true shows the price first.",
+  BUDGET_UNPROVEN:
+    'Nothing was started, and a higher max_cost_usd does not help: the price is unknown or is not a proven ceiling. The message says why; change the option it names, or for a run the caps bound pass cost_policy "estimate".',
+  BUDGET_EXCEEDED:
+    "Nothing was started: the price is over max_cost_usd. Raise it to the amount in the message, or pick cheaper options (estimate: true shows the price).",
+};
+
 /**
  * Tool error: the message stays the text content; structuredContent adds the
  * same classification the CLI's --json envelope uses (code, retryable, hint),
  * so agents branch on a code instead of parsing prose.
  */
-function toolError(message: string): CallToolResult {
+function toolError(message: string, budgetCode?: string): CallToolResult {
   const info = classifyToolError(message);
+  const code = budgetCode ?? info.code;
   return {
     isError: true,
     content: [{ type: "text", text: message }],
     structuredContent: {
       error: {
-        code: info.code,
+        code,
         message,
         retryable: info.retryable,
-        hint: info.hint,
+        hint: BUDGET_HINTS[code] ?? info.hint,
         ...(info.retry_after_s !== undefined ? { retry_after_s: info.retry_after_s } : {}),
       },
     },
@@ -119,7 +162,7 @@ async function runTool(
     return ok(payload);
   } catch (error) {
     const secrets = secretValues(env);
-    const expected = error instanceof MultixError;
+    const expected = error instanceof MultixError || error instanceof LibraryError;
     const raw = error instanceof Error ? error.message : String(error);
     const message = sanitizeText(raw, secrets);
     logEvent(expected ? "warn" : "error", "tool_call", {
@@ -130,7 +173,11 @@ async function runTool(
       error: error instanceof Error ? error.name : "unknown",
       detail: message,
     });
-    return toolError(expected ? message : "Internal error while running the tool");
+    if (error instanceof LibraryError) return libraryError(error);
+    return toolError(
+      expected ? message : "Internal error while running the tool",
+      error instanceof BudgetError ? error.code : undefined,
+    );
   }
 }
 
@@ -159,11 +206,36 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
     deps.reviews,
     (tool, fields, body) => runTool(env, tool, fields, body),
     deps.presets,
+    deps.priceFeed,
   );
+  registerRouteTools(
+    server,
+    { keys: env, limits, usage: deps.jobs?.usage, reviews: deps.reviews, now: deps.jobs?.now },
+    deps.jobs,
+    (tool, fields, body) => runTool(env, tool, fields, body),
+  );
+  if (deps.discovery) {
+    registerDiscoveryTool(server, deps.discovery, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+  }
   if (deps.presets) {
     registerPresetsTool(server, deps.presets, (tool, fields, body) =>
       runTool(env, tool, fields, body),
     );
+  }
+  if (deps.library) {
+    registerLibraryTools(server, deps.library, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+    registerCostTool(server, deps.library.library, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+    if (deps.jobs) {
+      registerRerunTool(server, deps.jobs, deps.library.library, limits, (tool, fields, body) =>
+        runTool(env, tool, fields, body),
+      );
+    }
   }
   if (deps.reviews) {
     registerReviewTool(server, deps.reviews, (tool, fields, body) =>

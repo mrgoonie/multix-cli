@@ -9,8 +9,11 @@
  */
 
 import { ValidationError } from "../../../src/core/errors.js";
+import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
 import type { Limits } from "../config.js";
+import type { OptionScalar } from "../library/lineage-types.js";
 import { assertPublicHttpsUrl } from "../url-guard.js";
+import type { RunPrice } from "../usage/run-cost.js";
 import type { CliOption } from "./cli-catalog-types.js";
 import { CatalogIndex, isRepeatable, normaliseCommand, optionName } from "./cli-catalog.js";
 import {
@@ -22,13 +25,15 @@ import {
 } from "./cli-command-policy.js";
 import type { JobInputFile } from "./job-protocol.js";
 import { type FileTarget, resolveInputs } from "./run-input-files.js";
+import type { RunMedia } from "./run-media.js";
 import {
   type OptionValues,
   applyCaps,
   assertAllowedModels,
   uncappedReason,
 } from "./run-option-caps.js";
-import { type RunTarget, runTarget } from "./run-target.js";
+import { runPrice } from "./run-price.js";
+import { type RunTarget, positionalTarget, runTarget } from "./run-target.js";
 
 export type RunOptionValue = string | number | boolean | string[];
 
@@ -37,6 +42,8 @@ export interface RunRequest {
   args?: string[];
   options?: Record<string, RunOptionValue>;
   inputs?: Record<string, string | string[]>;
+  /** Library files among the inputs, set by withPinnedMedia; never taken from a caller. */
+  media?: RunMedia[];
 }
 
 export interface PreparedRun {
@@ -46,9 +53,27 @@ export interface PreparedRun {
   /** Provider groups whose keys the job receives. */
   keyGroups: string[];
   argv: string[];
+  /** The `url` of a library file is its pinned reference until withSignedMedia replaces it. */
   inputs: JobInputFile[];
+  media?: RunMedia[];
+  /** Arguments that end in a pinned reference, for a provider to fetch. */
+  mediaArgs?: { index: number; pinned: string }[];
+  /**
+   * The caller's options plus those the server set (a filled duration, length or
+   * resolution, a forced value), so the price is that of the argv. Set only when
+   * the server added one; price `request.options` otherwise.
+   */
+  costOptions?: Record<string, RunOptionValue>;
   /** Why the operator caps cannot bound this run (see assertSpendGuard); undefined when they do. */
   uncappedSpend?: string;
+  /** What the caller asked for, with library files pinned. */
+  request: RunRequest;
+  /** Every setting the command gets, server caps and declared defaults included, without input files. */
+  settings: Record<string, OptionScalar>;
+  /** The command picks a model that neither the request nor its catalog entry names. */
+  openModel?: boolean;
+  /** Pre-flight price, checked against the account's budgets before the job starts. */
+  price: RunPrice;
   /** Provider and model the request fixes (run-target.ts); recorded with the job. */
   target?: RunTarget;
 }
@@ -59,6 +84,8 @@ export const MAX_VALUE_CHARS = 16_000;
 export const OUTPUT_DIR = "out";
 
 const OPTION_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/i;
+/** Spend fields a caller may put in `options` by mistake (`max-cost`, `max_cost_usd`, `cost-policy`). */
+const BUDGET_FIELD_RE = /^(max[-_]cost([-_]usd)?|cost[-_]policy)$/;
 const OUTPUT_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const ASSET_REF_RE = /^asset:[A-Za-z0-9_-]{1,128}$/;
 /** Values the CLI turns into part of a file name (see CommandPolicy.nameOptions). */
@@ -156,7 +183,8 @@ export function prepareRun(
     const positional = command.positionals.find((p) => p.name === name);
     if (positional) targets.set(name, { kind: "file", multiple: positional.variadic });
   }
-  const resolved = resolveInputs(request.inputs, targets);
+  const pinned = new Map((request.media ?? []).map((m) => [m.pinned, m.name]));
+  const resolved = resolveInputs(request.inputs, targets, pinned);
 
   const values: OptionValues = new Map();
   const unsupported = new Set([...GLOBALLY_UNSUPPORTED_OPTIONS, ...(policy.unsupported ?? [])]);
@@ -167,6 +195,11 @@ export function prepareRun(
   for (const [rawName, raw] of Object.entries(request.options ?? {})) {
     const name = rawName.replace(/^-+/, "");
     const option = OPTION_NAME_RE.test(name) ? options.get(name) : undefined;
+    if (!option && BUDGET_FIELD_RE.test(name)) {
+      throw new ValidationError(
+        "Set the budget with max_cost_usd (and cost_policy) next to command, not in options",
+      );
+    }
     if (!option) throw new ValidationError(`Unknown option --${name} for "${path}"`);
     if (unsupported.has(name) || name === OUTPUT_DIR_OPTION) {
       throw new ValidationError(`--${name} is not available on this server`);
@@ -205,7 +238,7 @@ export function prepareRun(
     }
     if (urlOptions.has(name) && value !== true) {
       value.forEach((v, i) => {
-        value[i] = assertPublicHttpsUrl(v, `--${name}`);
+        if (!pinned.has(v)) value[i] = assertPublicHttpsUrl(v, `--${name}`);
       });
     }
     if (name === OUTPUT_FILE_OPTION && value !== true) {
@@ -220,6 +253,7 @@ export function prepareRun(
   for (const [name, paths] of resolved.paths) {
     if (options.has(name)) values.set(name, paths);
   }
+  const given = new Set(values.keys());
   for (const [name, forced] of Object.entries(policy.forced ?? {})) values.set(name, [forced]);
   if (options.has(OUTPUT_DIR_OPTION)) values.set(OUTPUT_DIR_OPTION, [OUTPUT_DIR]);
   applyCaps(policy.caps, options, values, limits);
@@ -232,6 +266,17 @@ export function prepareRun(
     }
   }
 
+  if (path === "openrouter image-to-video") {
+    assertVideoGuidance({
+      firstFrame: values.has("image-url"),
+      lastFrame: values.has("last-frame-url"),
+      references: values.has("ref-image"),
+    });
+    if (values.has("generate-audio") && values.has("no-generate-audio")) {
+      throw new ValidationError("Choose either --generate-audio or --no-generate-audio.");
+    }
+  }
+
   const keyGroups = keyGroupsFor(path, group, policy, values);
   const positionals = positionalValues(path, command.positionals, request.args, {
     paths: resolved.paths,
@@ -239,22 +284,85 @@ export function prepareRun(
     assetRefs,
   });
   const argv = [...path.split(" ")];
+  const mediaArgs: { index: number; pinned: string }[] = [];
   for (const [name, value] of values) {
     if (value === true) argv.push(`--${name}`);
-    else for (const v of value) argv.push(`--${name}=${v}`);
+    else {
+      for (const v of value) {
+        if (urlOptions.has(name) && pinned.has(v))
+          mediaArgs.push({ index: argv.length, pinned: v });
+        argv.push(`--${name}=${v}`);
+      }
+    }
   }
   if (positionals.length > 0) argv.push("--", ...positionals);
   const uncappedSpend = uncappedReason(policy, options, values, limits);
-  const target = runTarget(group, options, values);
+  const target = runTarget(group, options, values) ?? positionalTarget(path, group, positionals);
+  const costOptions = pricedOptions(request.options, values, given);
   return {
     command: path,
     group,
     keyGroups,
     argv,
     inputs: resolved.files,
+    request: { ...request, command: path },
+    settings: settingsOf(policy, options, values, resolved.paths),
+    ...(options.has("model") && !target ? { openModel: true } : {}),
+    price: runPrice({
+      ...request,
+      options: costOptions ?? request.options,
+      command: path,
+      keyGroups,
+      uncappedSpend,
+    }),
+    ...(request.media?.length ? { media: request.media } : {}),
+    ...(mediaArgs.length > 0 ? { mediaArgs } : {}),
+    ...(costOptions ? { costOptions } : {}),
     ...(uncappedSpend ? { uncappedSpend } : {}),
     ...(target ? { target } : {}),
   };
+}
+
+/** Values as the CLI gets them; file paths and what this server always sets are left out. */
+function settingsOf(
+  policy: CommandPolicy,
+  options: ReadonlyMap<string, CliOption>,
+  values: OptionValues,
+  files: ReadonlyMap<string, unknown>,
+): Record<string, OptionScalar> {
+  const settings: Record<string, OptionScalar> = {};
+  for (const [name, option] of [...options].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (name === OUTPUT_DIR_OPTION || files.has(name) || policy.forced?.[name] !== undefined) {
+      continue;
+    }
+    const value = values.get(name);
+    if (value === undefined) {
+      const { default: usual } = option;
+      if (usual === undefined || usual === false) continue;
+      settings[name] = usual === true || Array.isArray(usual) ? usual : String(usual);
+    } else if (value === true) settings[name] = true;
+    else if (name === OUTPUT_FILE_OPTION)
+      settings[name] = (value[0] ?? "").slice(OUTPUT_DIR.length + 1);
+    else settings[name] = value.length === 1 ? (value[0] as string) : value;
+  }
+  return settings;
+}
+
+/** The options to price when the server set some the caller did not give; undefined when it set none. */
+function pricedOptions(
+  requested: RunRequest["options"],
+  values: OptionValues,
+  given: ReadonlySet<string>,
+): PreparedRun["costOptions"] {
+  const added: Record<string, RunOptionValue> = {};
+  for (const [name, value] of values) {
+    if (given.has(name) || name === OUTPUT_DIR_OPTION) continue;
+    if (value === true) added[name] = true;
+    else if (value[0] !== undefined) added[name] = value[0];
+  }
+  if (Object.keys(added).length === 0) return undefined;
+  const named = Object.entries(requested ?? {}).map(([k, v]) => [k.replace(/^-+/, ""), v]);
+  return { ...Object.fromEntries(named), ...added };
 }
 
 interface PositionalFiles {

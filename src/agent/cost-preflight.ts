@@ -20,8 +20,10 @@ import {
 } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
 import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/cost-receipt.js";
+import { isMeshyV75 } from "../budget/fal-meshy-cost.js";
 import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
 import { klingPreviewRun } from "../budget/kling-preview-cost.js";
+import { isRateCardRun } from "../budget/rate-card-cost.js";
 import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
 import { atlasMediaPriceSnapshot } from "../commands/agent/atlas-media-prices.js";
 import { envDefault } from "../core/env-default.js";
@@ -30,6 +32,7 @@ import { parseJsonInput } from "../core/json-input.js";
 import {
   atlasDefaultModel,
   createAtlasClientFromEnv,
+  hasAtlasKey,
 } from "../providers/atlascloud/commands/env.js";
 import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
 import { BYTEPLUS_DEFAULTS } from "../providers/byteplus/models.js";
@@ -51,6 +54,7 @@ import {
   DEFAULT_OPENROUTER_TTS_MODEL,
   OPENROUTER_TTS_MODEL_ENV,
 } from "../providers/openrouter/speech-defaults.js";
+import { assertVideoOptions } from "../providers/openrouter/video-guidance.js";
 import { replicateImageModel, replicateVideoModel } from "../providers/replicate/node-client.js";
 import { runwayImageModel, runwayVideoModel } from "../providers/runway/node-client.js";
 import { SUME_IMAGE_MODEL_ENV, SUME_VIDEO_MODEL_ENV } from "../providers/sume/models.js";
@@ -290,8 +294,10 @@ async function atlasDefaults(
   args: readonly unknown[],
   priceAnyway: boolean,
 ): Promise<{ defaults: CommandDefaults; priced: boolean }> {
-  // Not the provider request: kept out of --dry-run and the run's calls; a dry run only reads the cache.
-  const read = () => atlas3dPriceSnapshot({ fetchFn: untrackedFetch(), cacheOnly: run.dryRun });
+  // Not the provider request: kept out of --dry-run and the run's calls; a dry run only reads the
+  // cache, and so does a run about to stop on its missing key, unless it asks for a price.
+  const cacheOnly = run.dryRun || (!priceAnyway && !hasAtlasKey());
+  const read = () => atlas3dPriceSnapshot({ fetchFn: untrackedFetch(), cacheOnly });
   if (command === "atlas 3d") {
     const flag = typeof options.model === "string" ? options.model.trim() : "";
     const refs = Array.isArray(options.ref) ? options.ref : [];
@@ -346,6 +352,14 @@ async function atlasQuote(
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/** A run priced from its request body (rate cards, fal Meshy): its model and parsed body; an unreadable body stays unpriced. */
+function passThroughDefaults(options: Record<string, unknown>, model?: string): CommandDefaults {
+  const body = atlasRunInput(options.input) ?? (options.input === undefined ? {} : undefined);
+  const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
+  const input = body && { ...body, ...files };
+  return { ...(model ? { model } : {}), ...(input ? { falInput: input, atlasInput: input } : {}) };
 }
 
 /**
@@ -447,15 +461,27 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   const hasMax = o.maxCost !== undefined;
   // A retired command refuses before it is priced, as a plain run does.
   if ((estimateOnly || hasMax) && run.command === MUSIC_LIVE_COMMAND) refuseMusicLive();
+  if (estimateOnly && run.command === "openrouter image-to-video") assertVideoOptions(o);
   const maxCost = hasMax ? parseMaxCost(o.maxCost) : undefined;
   const policy = parseCostPolicy(o.costPolicy);
   const asked = estimateOnly || hasMax;
-  const kling = klingPreviewRun(run.command, typeof args[0] === "string" ? args[0] : undefined);
+  const positional = typeof args[0] === "string" ? args[0].trim() : undefined;
+  const kling = klingPreviewRun(run.command, positional);
+  // Atlas 3D models are priced from Atlas's live list below, which is fresher than the card.
+  const rateCardRun =
+    isRateCardRun(run.command, positional) &&
+    !(run.command === "atlas run" && /-to-3d$/i.test(positional ?? ""));
   const atlasKind = ATLAS_MEDIA_COMMANDS[run.command];
   if (kling) {
     // Priced on every run (no network unless asked), so the receipt carries the estimate.
     const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
     run.estimate = estimateCommand(run.command, o, defaults);
+  } else if (rateCardRun) {
+    run.estimate = estimateCommand(run.command, o, passThroughDefaults(o, positional));
+  } else if (run.command === "fal 3d") {
+    run.estimate = estimateCommand(run.command, o, passThroughDefaults(o));
+  } else if (run.command === "fal run" && (asked || isMeshyV75(positional))) {
+    run.estimate = estimateCommand(run.command, o, passThroughDefaults(o, positional));
   } else if (run.command === "atlas 3d" || run.command === "atlas run") {
     const { defaults, priced } = await atlasDefaults(run.command, o, args, asked);
     if (priced) run.estimate = estimateCommand(run.command, o, defaults);

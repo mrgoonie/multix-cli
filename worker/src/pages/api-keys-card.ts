@@ -35,7 +35,7 @@ ${copyField(created.key, t.apiKeys.newLabel, "new-api-key-value", lang)}
 </section>`;
 }
 
-/** Checkboxes for the scopes of a new key; `workflows:authorize` starts unticked. */
+/** Checkboxes for the scopes of a new key; only the default ones start ticked. */
 function scopeChoices(t: Messages): string {
   const a = t.apiKeys;
   const boxes = API_KEY_SCOPES.map((scope) => {

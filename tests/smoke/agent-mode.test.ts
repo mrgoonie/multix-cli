@@ -93,6 +93,56 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
     expect(out.next[0]).toBe("multix fal image 'a cat' --json");
   });
 
+  it("checks OpenRouter video guidance even when --estimate exits before the action", async () => {
+    const result = await run(["openrouter", "i2v", "--prompt", "waves", "--estimate", "--json"]);
+    expect(result.exitCode).toBe(2);
+    expect(envelope(result.stdout).error.message).toMatch(
+      /--image-url or at least one --ref-image/,
+    );
+  });
+
+  it("dry-runs OpenRouter video references without revealing image bytes or signed URLs", async () => {
+    const image = Buffer.from("89504e470d0a1a0a", "hex");
+    fs.writeFileSync(path.join(tmp, "frame.png"), image);
+    const result = await run(
+      [
+        "openrouter",
+        "i2v",
+        "--prompt",
+        "waves",
+        "--ref-image",
+        "frame.png",
+        "--ref-image",
+        "https://cdn.example.com/b.png?sig=PRIVATE",
+        "--no-generate-audio",
+        "--dry-run",
+        "--json",
+      ],
+      { OPENROUTER_API_KEY: "sk-or-not-real", HTTPS_PROXY: "http://127.0.0.1:9" },
+    );
+    expect(result.exitCode).toBe(0);
+    const out = envelope(result.stdout);
+    expect(out).toMatchObject({
+      dry_run: true,
+      outputs: [],
+      request: {
+        method: "POST",
+        url: "https://openrouter.ai/api/v1/videos",
+        body: {
+          generate_audio: false,
+          input_references: [
+            { image_url: { url: expect.stringMatching(/^<\d+ chars>$/) } },
+            { image_url: { url: "https://cdn.example.com/b.png?[redacted]" } },
+          ],
+        },
+      },
+    });
+    expect(out.request.body).not.toHaveProperty("frame_images");
+    const text = result.stdout + result.stderr + fs.readFileSync(path.join(tmp, "h.jsonl"), "utf8");
+    expect(text).not.toContain(image.toString("base64"));
+    expect(text).not.toMatch(/PRIVATE|sk-or-not-real/);
+  });
+
   it("dry run of openrouter transcribe shows the multipart upload or the URL body", async () => {
     fs.writeFileSync(path.join(tmp, "talk.mp3"), new Uint8Array(2000));
     const keyEnv = { OPENROUTER_API_KEY: "sk-or-not-real", HTTPS_PROXY: "http://127.0.0.1:9" };
@@ -169,9 +219,14 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       // A fake `codex` that only answers `codex login status`; the dry run stops before exec.
       const bin = path.join(tmp, "bin");
       fs.mkdirSync(bin);
-      fs.writeFileSync(path.join(bin, "codex"), "#!/bin/sh\necho 'Logged in using ChatGPT'\n", {
-        mode: 0o755,
-      });
+      fs.writeFileSync(
+        path.join(bin, "codex"),
+        `#!/bin/sh
+echo "$*" >> "$TMPDIR/codex-calls"
+echo 'Logged in using ChatGPT'
+`,
+        { mode: 0o755 },
+      );
       const result = await run(
         [
           "openai",
@@ -180,6 +235,9 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
           "https://y.example/w?v=PLAINQ https://x.example.com/a.png?auth=SECRET",
           "--driver",
           "codex",
+          // The prompt includes this path twice. Keep it below the dry-run preview limit.
+          "--output",
+          "/tmp/multix-codex-dry-run-image.png",
           "--dry-run",
           "--json",
         ],
@@ -187,10 +245,12 @@ describe("agent mode (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       );
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const out = envelope(result.stdout);
+      expect(fs.readFileSync(path.join(tmp, "codex-calls"), "utf8")).toBe("login status\n");
       expect(out.request).toMatchObject({ method: "EXEC", url: "codex" });
       const args = JSON.stringify(out.request.body);
       expect(args).not.toContain("SECRET");
       expect(args).not.toContain("PLAINQ");
+      expect(args).toContain("https://y.example/w?[redacted]");
       expect(args).toContain("https://x.example.com/a.png?[redacted]");
     },
   );

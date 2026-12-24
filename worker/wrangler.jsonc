@@ -17,7 +17,7 @@
   "observability": { "enabled": true },
   "workers_dev": false,
   // multix.zuey.me itself is the docs site's Custom Domain. These routes run before it,
-  // so only the MCP, OAuth, dashboard, REST API and /models paths reach this Worker. Patterns match
+  // so only the MCP, OAuth, dashboard, REST API, public link and /models paths reach this Worker. Patterns match
   // the query string too, so a path without a trailing `*` misses `/dashboard?notice=…`.
   "routes": [
     { "pattern": "multix.zuey.me/mcp*", "zone_name": "zuey.me" },
@@ -26,6 +26,8 @@
     { "pattern": "multix.zuey.me/.well-known/oauth-*", "zone_name": "zuey.me" },
     { "pattern": "multix.zuey.me/health*", "zone_name": "zuey.me" },
     { "pattern": "multix.zuey.me/api/*", "zone_name": "zuey.me" },
+    // Public links to files of the media library.
+    { "pattern": "multix.zuey.me/share/*", "zone_name": "zuey.me" },
     // Public model and price list (/models and /models.json).
     { "pattern": "multix.zuey.me/models*", "zone_name": "zuey.me" }
   ],
@@ -64,6 +66,10 @@
   // (worker/src/jobs/account-job-quota.ts), so the per-account cap is strongly consistent.
   // MULTIX_EVENTS: one Durable Object per account holding its job event subscriptions and
   // webhook deliveries (worker/src/events/account-events.ts).
+  // MULTIX_USAGE: one Durable Object per account holding its usage ledger, budgets and
+  // activity log (worker/src/usage/account-usage.ts).
+  // MULTIX_LIBRARY: one Durable Object per account holding its media library index
+  // (worker/src/library/account-library.ts); the files stay in the account's own bucket.
   // MULTIX_REVIEWS: one Durable Object for the server's team and public catalogue reviews
   // and notes (worker/src/reviews/catalog-reviews.ts).
   "durable_objects": {
@@ -72,7 +78,9 @@
       { "name": "MULTIX_JOB_QUOTA", "class_name": "AccountJobQuota" },
       { "name": "MULTIX_EVENTS", "class_name": "AccountEvents" },
       { "name": "MULTIX_SKILLS", "class_name": "AccountSkills" },
-      { "name": "MULTIX_REVIEWS", "class_name": "CatalogReviews" }
+      { "name": "MULTIX_REVIEWS", "class_name": "CatalogReviews" },
+      { "name": "MULTIX_USAGE", "class_name": "AccountUsage" },
+      { "name": "MULTIX_LIBRARY", "class_name": "AccountLibrary" }
     ]
   },
   // Declarative Durable Object config (wrangler 4.149+); replaces `migrations`.
@@ -81,7 +89,9 @@
     "AccountJobQuota": { "type": "durable-object", "storage": "sqlite" },
     "AccountEvents": { "type": "durable-object", "storage": "sqlite" },
     "AccountSkills": { "type": "durable-object", "storage": "sqlite" },
-    "CatalogReviews": { "type": "durable-object", "storage": "sqlite" }
+    "CatalogReviews": { "type": "durable-object", "storage": "sqlite" },
+    "AccountUsage": { "type": "durable-object", "storage": "sqlite" },
+    "AccountLibrary": { "type": "durable-object", "storage": "sqlite" }
   },
   "vars": {
     "MULTIX_PUBLIC_URL": "https://multix.zuey.me",
@@ -95,6 +105,9 @@
     "MULTIX_MCP_ALLOWED_VIDEO_MODELS": "",
     // Runs the caps above cannot bound (fal run, heygen translate, ...): budget | deny | allow.
     "MULTIX_MCP_UNCAPPED_SPEND": "budget",
+    // "true" lets a multix_route_run that asks for it try another approved provider after a
+    // refusal that proves nothing was bought. Set it back to "false" to turn fallback off.
+    "MULTIX_ROUTE_FALLBACK": "false",
     // multix_run jobs running at once: per account, and across the server.
     "MULTIX_MAX_JOBS_PER_ACCOUNT": "2",
     "MULTIX_MAX_JOBS_TOTAL": "10"

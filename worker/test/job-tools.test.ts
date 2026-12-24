@@ -13,6 +13,7 @@ import { type JobSpec, type JobView, SERVER_AT_CAPACITY_ERROR } from "../src/job
 import { type JobToolsContext, NO_STORAGE_NOTE, outputKeyPrefix } from "../src/jobs/job-runner.js";
 import { type JobBackend, JobStore } from "../src/jobs/job-store.js";
 import { PresetStore, withPresetModel } from "../src/presets/preset-store.js";
+import { memoryClaims } from "./fake-claims.js";
 import { fakeKv } from "./fake-kv.js";
 import legacySchemas from "./fixtures/legacy-tool-input-schemas.json";
 import { callTool, fullEnv, rpc } from "./helpers.js";
@@ -73,6 +74,12 @@ const succeeded = (spec: JobSpec): JobView => ({
 
 /** In-memory JobQuota with the real slot rules, keyed by account plus one server-wide set. */
 class FakeQuota implements JobQuota {
+  private readonly claims = memoryClaims();
+  claimed = this.claims.claimed;
+  claim = this.claims.claim;
+  async blockingBudget(): Promise<boolean> {
+    return false;
+  }
   readonly slots = new Map<string, Record<string, number>>();
   readonly released: string[] = [];
 
@@ -164,14 +171,17 @@ describe("CLI runner tools", () => {
         "multix_run",
         "multix_job_status",
         "multix_job_cancel",
+        "multix_route",
+        "multix_route_run",
         "multix_skills",
       ]),
     );
-    expect(names).toHaveLength(6);
+    expect(names).toHaveLength(8);
     const without = await rpc(env, "tools/list");
     expect(without.result.tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "multix_catalog",
       "multix_model_catalog",
+      "multix_route",
       "multix_skills",
     ]);
   });
@@ -487,6 +497,73 @@ describe("CLI runner tools", () => {
     expect(backend.specs.size).toBe(0);
   });
 
+  it("prices the duration supplied by the server for OpenRouter image guidance", async () => {
+    const backend = new FakeBackend(succeeded);
+    const result = await callTool(
+      env,
+      "multix_run",
+      {
+        command: "openrouter image-to-video",
+        options: { model: "meta/muse-video-2", prompt: "waves", resolution: "720p" },
+        inputs: { "ref-image": ["https://cdn.example.com/wave.jpg"] },
+        estimate: true,
+        max_cost_usd: 0.4,
+      },
+      { jobs: jobsContext(backend) },
+    );
+    expect(result.structuredContent).toMatchObject({
+      estimate: {
+        upper_bound: "proven",
+        high_usd: 0.4,
+        units: { output_video_seconds: { high: 5 } },
+      },
+      budget: { ok: true },
+    });
+    expect(backend.specs.size).toBe(0);
+  });
+
+  it("prices the resolution and length the server fills in, not the CLI's own defaults", async () => {
+    const quote = async (
+      args: Record<string, unknown>,
+      vars: Record<string, string> = {},
+      backend = new FakeBackend(succeeded),
+    ) => {
+      const result = await callTool({ ...env, ...vars }, "multix_run", args, {
+        jobs: jobsContext(backend),
+      });
+      return { result, backend };
+    };
+    const high = async (options: Record<string, unknown>, vars?: Record<string, string>) => {
+      const { result } = await quote({ command: "byteplus video", options, estimate: true }, vars);
+      return (result.structuredContent as { estimate: { high_usd: number } }).estimate.high_usd;
+    };
+    const omitted = await high({ prompt: "waves" });
+    expect(omitted).toBe(await high({ prompt: "waves", resolution: "720p" }));
+    expect(omitted).toBeLessThan(await high({ prompt: "waves", resolution: "1080p" }));
+
+    // An operator that allows only 4k makes the omitted resolution 4k: the cap must see that price.
+    const only4k = { MULTIX_MCP_ALLOWED_RESOLUTIONS: "4k" };
+    const fourK = await high({ prompt: "waves" }, only4k);
+    expect(fourK).toBe(await high({ prompt: "waves", resolution: "4k" }, only4k));
+    const run = {
+      command: "byteplus video",
+      options: { prompt: "waves" },
+      cost_policy: "estimate",
+    };
+    const refused = await quote({ ...run, max_cost_usd: fourK - 0.01 }, only4k);
+    expect(refused.result.isError).toBe(true);
+    expect(refused.backend.specs.size).toBe(0);
+
+    const music = await quote({
+      command: "elevenlabs music",
+      options: { prompt: "jazz" },
+      estimate: true,
+    });
+    expect(music.result.structuredContent).toMatchObject({
+      estimate: { units: { output_audio_seconds: { low: 30, high: 30 } } },
+    });
+  });
+
   it("estimate returns a priced range and starts nothing", async () => {
     const backend = new FakeBackend(succeeded);
     const jobs = jobsContext(backend);
@@ -535,7 +612,7 @@ describe("CLI runner tools", () => {
       { jobs },
     );
     expect(unproven.isError).toBe(true);
-    expect(unproven.content[0].text).toContain("--cost-policy estimate");
+    expect(unproven.content[0].text).toContain('cost_policy "estimate"');
     expect(backend.specs.size).toBe(0);
   });
 
@@ -682,7 +759,7 @@ describe("multix_run: runs the operator caps cannot bound", () => {
       { ...kling, max_cost_usd: 0.2 },
       { jobs: jobsContext(backend) },
     );
-    expect(over.content[0].text).toMatch(/exceeds --max-cost/);
+    expect(over.content[0].text).toMatch(/exceeds max_cost_usd/);
     expect(backend.specs.size).toBe(0);
     const draft = await callTool(
       falEnv("budget"),
@@ -705,6 +782,72 @@ describe("multix_run: runs the operator caps cannot bound", () => {
     );
     expect(ran.isError).toBeUndefined();
     expect(backend.specs.size).toBe(1);
+  });
+
+  it("prices Meshy 7.5 by configuration and tells the three budget refusals apart", async () => {
+    const input = {
+      should_remesh: true,
+      topology: "quad",
+      target_polycount: 50000,
+      should_texture: true,
+      texture_resolution: "4k",
+      enable_pbr: true,
+      enable_rigging: true,
+    };
+    const run = (body: Record<string, unknown>) => ({
+      command: "fal run",
+      args: ["meshy/v7.5/image-to-3d"],
+      options: { input: JSON.stringify({ image_url: "https://cdn.example.com/a.png", ...body }) },
+    });
+    const preset = {
+      command: "fal 3d",
+      options: { model: "meshy/v7.5/image-to-3d", input: JSON.stringify(input) },
+      inputs: { ref: "https://cdn.example.com/a.png" },
+    };
+    const backend = new FakeBackend(succeeded, 0);
+    const call = (request: Record<string, unknown>) =>
+      callTool(falEnv("budget"), "multix_run", request, { jobs: jobsContext(backend) });
+
+    // The same price as the CLI's own estimate.
+    const { estimateCommand } = await import("../../src/budget/command-cost.js");
+    const local = estimateCommand("fal run", run(input).options, {
+      model: "meshy/v7.5/image-to-3d",
+    });
+    expect(local.high_usd).toBe(1.4);
+    for (const request of [run(input), preset]) {
+      const priced = await call({ ...request, estimate: true });
+      expect(priced.structuredContent.estimate).toMatchObject({
+        high_usd: local.high_usd,
+        low_usd: local.low_usd,
+        assumptions: local.assumptions,
+        upper_bound: "proven",
+      });
+
+      const missing = (await call(request)).structuredContent.error;
+      expect(missing.code).toBe("BUDGET_REQUIRED");
+      expect(missing.message).toContain("Pass max_cost_usd (USD, next to command)");
+      expect(missing.hint).toContain("not in options");
+      const over = (await call({ ...request, max_cost_usd: 1.39 })).structuredContent.error;
+      expect(over.code).toBe("BUDGET_EXCEEDED");
+      expect(over.message).toContain("up to $1.4000 exceeds max_cost_usd $1.3900");
+      expect(over.hint).toContain("max_cost_usd");
+    }
+    const unpriced = (await call({ ...run({ ...input, hd_mode: true }), max_cost_usd: 5 }))
+      .structuredContent.error;
+    expect(unpriced.code).toBe("BUDGET_UNPROVEN");
+    expect(unpriced.message).toContain("does not list hd_mode");
+    const misplaced = await call({
+      ...run(input),
+      options: { ...run(input).options, max_cost_usd: 2 },
+    });
+    expect(misplaced.content[0].text).toContain("next to command, not in options");
+    expect(backend.specs.size).toBe(0);
+
+    for (const request of [run(input), preset]) {
+      const ran = await call({ ...request, max_cost_usd: 1.4, wait_seconds: 10 });
+      expect(ran.isError).toBeUndefined();
+    }
+    expect(backend.specs.size).toBe(2);
   });
 
   it("multix_catalog shows Kling 4.5 Preview ids as verified previews", async () => {
@@ -750,6 +893,33 @@ describe("multix_run: runs the operator caps cannot bound", () => {
 });
 
 describe("model presets over MCP", () => {
+  it("quotes OpenRouter guidance using the preset model and server duration together", async () => {
+    const presets = new PresetStore(fakeKv(), "gh-1");
+    await presets.save("film", {
+      models: { "image-to-video": "openrouter:meta/muse-video-2" },
+      default: true,
+    });
+    const backend = new FakeBackend(succeeded);
+    const result = await callTool(
+      env,
+      "multix_run",
+      {
+        command: "openrouter image-to-video",
+        options: { prompt: "waves", resolution: "720p" },
+        inputs: { "ref-image": ["https://cdn.example.com/wave.jpg"] },
+        estimate: true,
+        max_cost_usd: 0.4,
+      },
+      { jobs: jobsContext(backend), presets },
+    );
+    expect(result.structuredContent).toMatchObject({
+      preset: { name: "film", model: "openrouter:meta/muse-video-2" },
+      estimate: { high_usd: 0.4, units: { output_video_seconds: { high: 5 } } },
+      budget: { ok: true },
+    });
+    expect(backend.specs.size).toBe(0);
+  });
+
   it("saves presets with multix_presets and multix_run takes the default preset's model", async () => {
     const presets = new PresetStore(fakeKv(), "gh-1");
     const backend = new FakeBackend(succeeded, 0);

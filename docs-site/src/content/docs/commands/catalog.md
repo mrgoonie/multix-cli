@@ -21,6 +21,7 @@ multix catalog models -t video --priced          # offerings with a current pric
 multix catalog show fal:bytedance/seedance-2.5/text-to-video
 multix catalog compare -t video --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 multix catalog usage --by provider --since 7d    # what went through multix on this machine
+multix catalog usage --by offering --remote      # plus the runs on your multix server
 multix catalog recommend -t video -u product-ugc --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 ```
 
@@ -60,6 +61,74 @@ Atlas 3D offerings yet. Each 3D price is per run, one
 row per configuration; a model Atlas does not re-quote at submit time (Hi3D) is
 a list price, the others are estimates.
 
+## Discover what providers list now
+
+`multix catalog models` shows the offerings multix knows. `multix catalog
+discover` shows the media models fal, Atlas Cloud and WaveSpeedAI list at this
+moment, including ones multix has not verified, and says whether multix can run
+each one. These four commands only read lists and schemas: they never start a
+job or spend.
+
+```bash
+multix catalog discover -t image-to-video --sort released      # newest listed models first
+multix catalog discover -p atlas --run discovery_only          # listed, but not offered to run
+multix catalog schema fal:fal-ai/flux/schnell                  # required fields, limits, defaults, version
+multix catalog validate fal:fal-ai/flux/schnell --input '{"prompt":"a red bicycle"}'
+multix catalog changes --kind removed                          # what left a list on this machine
+```
+
+fal and Atlas Cloud need no key for this. WaveSpeedAI's list needs
+`WAVESPEED_API_KEY`; without it that source is `unavailable`, and only the
+WaveSpeedAI models multix verified are shown, marked unconfirmed. Text-only and
+training models are left out.
+
+Every row has a `run.state`:
+
+| State | Meaning |
+|---|---|
+| `verified` | multix checked this model. Use the command in `run.command`. |
+| `runnable` | The provider publishes a schema multix can read, and its submit call is the one the multix runner makes. Run it with `fal run`, `atlas run` or `wavespeed run`. |
+| `schema_unread` | Listed, but its schema has not been read yet. `catalog schema <id>` settles it. |
+| `discovery_only` | multix does not offer to run it: no usable schema, another kind of submit call, or the model is retired. `run.reasons` says why. |
+
+Being listed changes nothing else. A discovered model never becomes a verified
+model, a default or a rate card, and it is not a candidate in `compare` or
+`recommend`. Prices from a list are display only: `--max-cost` still refuses a
+run whose price multix cannot prove.
+
+`catalog validate` checks the input against the provider's schema: required
+fields, types, allowed values, ranges and lengths. It warns about what the
+schema does not settle, such as a field it does not name. When the input passes, it prints the run it is for, with cost unknown. When the schema
+refuses it, the command lists every problem and fails with `INVALID_INPUT`. A
+passing check does not prove that the provider will accept the request: rules
+that a provider states only in prose are not in its schema.
+
+Each source also says how fresh it is:
+
+- `fresh` or `cached`: read now, or read less than a day ago (six hours on a
+  server). `--refresh` reads again.
+- `stale`: the last read failed, so the last good copy is shown with the error.
+  A copy older than seven days is not used.
+- `unavailable`: there is no usable copy. Verified models stay listed, marked
+  unconfirmed.
+- `partial: true`: the list was not read to its end, so nothing is reported as
+  removed.
+
+`revision` is a hash of the list content, and `source_url` and `fetched_at` say
+where and when it was read. After a failed read or a `429`, multix waits before
+it asks again (at least as long as the provider's `Retry-After`, up to six
+hours), even with `--refresh`. `catalog changes` compares later reads with the
+first one, so a new machine starts with no changes. A model counts as removed
+only when a complete list lacks it and, on fal, when asking for that model by
+id finds nothing either. The copies are in `~/.multix/cache/discovery`
+(`MULTIX_CACHE_DIR` moves it).
+
+With `--json`, `data` carries `schema: "multix.discovery/v1"`. The MCP tool
+`multix_model_discovery` and the [REST API](/guides/rest-api/) endpoint
+`/api/v1/model-discovery` return the same payload. A server keeps its own copies,
+reads WaveSpeedAI only when its operator sets `MULTIX_DISCOVERY_WAVESPEED_KEY`,
+and does not let callers force a refresh.
+
 ## Prices on the web
 
 [multix.zuey.me/models](https://multix.zuey.me/models) lists every model multix
@@ -83,6 +152,12 @@ from the first source that has one:
    (see [OpenRouter price fallback](#openrouter-price-fallback)); OpenRouter's
    video models (`/api/v1/videos/models`, priced per SKU) are read too;
 4. otherwise "price unknown" with a link to the provider's own pricing page.
+
+Models that only [discovery](#discover-what-providers-list-now) knows are on the
+page too, tagged with what multix can do with them; a filter keeps only those
+multix can run. A model whose category names no single task is under "Other media
+models". "Provider model lists" on the page shows when each list was read and
+whether it is stale, and `/models.json` carries the same in `discovery`.
 
 ## OpenRouter price fallback
 
@@ -117,6 +192,76 @@ with OpenRouter's `meta/muse-image-2`. The web page, `/models.json`,
   (an hour when some listings failed; their models are kept from the copy
   before); the server keeps them for an hour. `--no-price-fallback` or
   `MULTIX_OPENROUTER_FALLBACK=off` skips the read.
+
+## Third-party price quotes
+
+`multix catalog quotes` shows what a third party reports that image and video
+APIs cost at many providers, including ones multix does not run. The prices are
+collected by [Jutsu Studio](https://github.com/jutsuhq/ai-media-api-prices)
+(jutsustudio.com) and shared under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). multix changes their
+form, not their values: it restructures the rows, adds a provider's model id when
+the source page names it, and leaves out USD figures converted from another
+currency. Every answer carries this credit in `feed.attribution`; keep it if you
+publish the data.
+
+```bash
+multix catalog quotes -q "seedance 2.0" -p fal                 # find the exact model version
+multix catalog quotes --feed-model seedance-2-0 --mode generate \
+  --resolution 1080p --audio on --duration 10                   # rank one exact request
+multix catalog quotes --changes --since 2026-12-01              # what changed between reads
+```
+
+These quotes are for research only. multix has not verified them, and
+`compare`, `recommend`, `--estimate`, `--max-cost`, budgets and receipts never
+use them. A quote does not mean that multix can run the model: a model without a
+multix rate card still has an unknown cost, and a strict limit still refuses it.
+
+`price.status` says what the figure is:
+
+| Status | Meaning |
+|---|---|
+| `stated` | The provider's own USD price per second of video or per image. |
+| `converted` | Worked out by the feed from tokens, credits, clips or megapixels. |
+| `starting` | The lowest configuration; others cost more. |
+| `unknown` | Another currency, or no price wording. `usd` is null, never 0. `original` keeps the provider's words. |
+
+With `--feed-model` (the `feed_model` of a quote, one exact model version) the
+quotes are compared for one request. Only a `stated` price for exactly the
+resolution, audio, quality and mode you asked for gets a `price_rank`, and only
+when its page was confirmed in the last 30 days. Every other quote is listed
+after them with its `reasons`, such as another audio setting, tier or
+resolution. The rank is about price only.
+
+`--mode` says what is priced: `generate`, `edit`, `video input` or
+`motion / avatar`. When the matching quotes have more than one mode, none is
+ranked until you pin one (or pass a `--task` that only one mode serves). A quote
+for `generate + edit` is one price for both, so it matches either.
+
+`quotes --changes` lists price increases and decreases, additions and removals
+since multix first read the feed on this machine, each with the provider's page.
+`--since` takes an age (`12h`, `7d`) or an ISO date, here as in `catalog changes`
+and `catalog usage`.
+`check_official: true` marks a removal or a move of 5% or more at a provider
+multix runs: check that page before you rely on the new price. Nothing here
+updates a multix rate card.
+
+multix reads the feed at most once a day (`--refresh` asks again) and downloads
+it only when it changed. When a read fails, the last good copy is shown with
+`feed.state: "stale"` for up to seven days. `feed.fetched_at` is when multix read
+it, `feed.feed_updated` is the feed's own date, `feed.feed_is_old` marks a feed
+not updated for over a week, and `evidence_date` is when each price was last
+confirmed. `MULTIX_PRICE_FEED=off` stops the reads.
+
+`catalog show` adds `external_quotes`: the quotes for the same provider and exact
+model id, with the multix rate card for the same configuration beside a quote
+when there is one (`--no-quotes` leaves them out). It waits at most 5 seconds for
+the feed, then answers with the last copy or `feed.state: "unavailable"`; so does
+`/models`. With `--json`, `data` of
+`catalog quotes` carries `schema: "multix.price-feed/v1"`. The MCP tool
+`multix_model_catalog` and `GET /api/v1/model-catalog` return the same payload in
+the views `quotes` and `quote_changes`, and `/models` lists the quotes under
+"third-party prices" when you open a row.
 
 ## Compare
 
@@ -160,6 +305,8 @@ quoted price only and says nothing about output quality.
 run ledger (`~/.multix/history.jsonl`, see
 [Run history](/reference/for-ai-agents/#run-history)); it is not your provider
 account's usage. Group with `--by provider|model|offering|task|command`.
+`--remote` also counts the runs your account has on a multix server, see
+[Runs on a server](#runs-on-a-server).
 
 - A **request** is one recorded run that sent something; dry runs,
   estimate-only runs and runs that never reached the provider (a missing key, a
@@ -273,15 +420,23 @@ An offering whose only quotes are priced but not ranked gets no price factor; it
 shows `quote not ranked` with the price and the reasons (`unranked_quote` in
 JSON).
 
+## Routes for one request
+
+`multix catalog route <task> --model <portable model>` compares the providers
+that can serve the same model at exactly the same settings, with the price, your
+own runs of each route and the reason for every exclusion. It sends nothing.
+[Provider routing](/guides/provider-routing/) explains the plan, the policies of
+`multix generate --route` and the fallback rules.
+
 ## Remote access
 
 The [remote MCP server](/guides/mcp-server/) tool `multix_model_catalog` and the
 [REST API](/guides/rest-api/) endpoint `GET /api/v1/model-catalog` serve the
-views `providers`, `models`, `show` and `compare`. For `providers`, `models` and
-`compare` the payload is the same as the `data` of `multix catalog <view> --json`;
-`show` there returns the offering alone, without the local usage, ratings, reviews
+views `providers`, `models`, `show`, `compare`, `quotes` and `quote_changes`. For
+all of them but `show` the payload is the same as the `data` of `multix catalog <view> --json`;
+`show` there returns the offering and its third-party quotes, without the local usage, ratings, reviews
 and notes that the CLI adds. Readiness there reflects the keys you
-saved on the server. Your local usage and your `private` and `project` reviews
+saved on the server. Your local ledger and your `private` and `project` reviews
 and notes stay on your machine and are not served.
 
 They also serve three server views:
@@ -291,13 +446,42 @@ They also serve three server views:
   (`team` or `public`) and `mine`, paged with `limit` (at most 100) and
   `offset`, with a rating summary per offering (`summaries`).
 - `recommend`: the ranking above for `task` (and `use_case`), from the quoted
-  price and the team and public rating. The server has no run ledger and no
-  private reviews, so reliability, your own ratings and your notes are absent
+  price and the team and public rating. This view does not use your runs, and the
+  server has no private reviews, so reliability, your own ratings and your notes are absent
   there (`evidence` in the payload says so).
-- `usage`: the server keeps no usage ledger yet, so `usage` is an empty list
-  with `ledger.available: false` and the reason. Usage through multix is
-  counted on your machine (`multix catalog usage`). An account-scoped remote
-  ledger is separate work; when it exists, this view will read it.
+- `usage`: your account's own runs on that server (its jobs, and the CLI runs
+  you synced), counted by the same rules as [Usage](#usage). Set `by`
+  (`offering` by default), `provider` and `since` (`12h`, `7d` or an ISO date).
+  `ledger` gives the number of `runs` counted and `truncated: true` when only
+  the newest 10,000 were. A REST key needs the `usage` scope; without it, or on
+  a server without a usage ledger, `usage` is empty with
+  `ledger.available: false` and the reason. Totals, refunds and budgets are in
+  [Usage, costs and budgets](/guides/usage-and-budgets/).
+
+## Runs on a server
+
+`multix catalog usage --remote` adds the runs your account has on a multix
+server to the ones in your local ledger, then counts them together:
+
+```bash
+export MULTIX_API_KEY=mxk_…                      # a key with the usage scope
+multix catalog usage --by offering --remote --since 7d
+multix catalog usage --remote --url https://multix.example.com
+```
+
+- A run you [synced](/guides/usage-and-budgets/#add-runs-from-the-cli) from this
+  machine is recognized by its history id and taken once.
+- A job submitted on one side and polled on the other shares one operation id,
+  so it counts as one operation with one cost.
+- The server is `--url`, else `MULTIX_REMOTE_URL`, else the hosted one. The key
+  is read from `MULTIX_API_KEY` only.
+- The JSON `data.remote` lists `url`, `runs` read, `added`, `duplicates` and
+  `truncated`: at most the newest 10,000 runs are read, so narrow with `--since`.
+- The command only reads. It sends the server your key, `--since` and
+  `--provider`, never your local runs. The runs it gets back carry no prompts,
+  arguments, paths or URLs.
+- Refunds and billed amounts you entered on the server are not in these rows;
+  they show what the providers reported.
 
 ## Team and public reviews
 

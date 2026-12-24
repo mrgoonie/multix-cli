@@ -16,6 +16,7 @@ import type { CostEstimate } from "../../budget/cost-estimate.js";
 import { ValidationError } from "../../core/errors.js";
 import { SUME_CATALOG_URL, formatUsdMicros } from "./models.js";
 import { type SumeCommandKind, flagsFromOptions, planSumeRequest } from "./request-plan.js";
+import { isTopazVideo } from "./topaz-video.js";
 import type { SumeModel, SumePriceOption } from "./types.js";
 
 /** Catalog prices older than this are not used for a pre-flight price. */
@@ -189,19 +190,33 @@ export function estimateSumeCost(input: SumeEstimateInput): CostEstimate {
       `The cached Sume catalog does not list ${input.model}; ${REFRESH_HINT}`,
     );
   }
-  let body: Record<string, unknown>;
+  let plan: ReturnType<typeof planSumeRequest>;
   try {
-    body = planSumeRequest({
+    plan = planSumeRequest({
       command: input.command,
       model,
       flags: flagsFromOptions(input.options),
       checkPrompt: false,
-    }).body;
+    });
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     return unknown(input, at, "missing_input", `Cannot price ${command}: ${error.message}`);
   }
-  const options = matchingOptions(model, body);
+  const { body } = plan;
+  if (isTopazVideo(model)) {
+    const fps = (body.upscale as { fps?: number } | undefined)?.fps;
+    // The catalog only lists standard rates. Live quotes can exceed twice
+    // that rate above 30 fps, including when a clip inherits the source rate.
+    if (typeof fps !== "number" || fps > 30) {
+      return unknown(
+        input,
+        at,
+        "no_price",
+        "Topaz catalog pricing requires an explicit rate of 16–30 fps. For higher or inherited rates, use `multix sume estimate` with an HTTPS video URL for a provider quote.",
+      );
+    }
+  }
+  const options = matchingOptions(plan.model, body);
   if (!model.pricing || options.length === 0) {
     return unknown(
       input,

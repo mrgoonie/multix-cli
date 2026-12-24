@@ -9,9 +9,21 @@ import type { CostReceipt } from "../budget/cost-receipt.js";
 import type { ErrorInfo } from "../core/error-classify.js";
 import type { DryRunRequest } from "./fetch-telemetry.js";
 import type { OutputFile, OutputWarning } from "./output-file-inspect.js";
-import type { JobIdentity, RunPreset, RunRoute, UsageSummary } from "./run-state.js";
+import type {
+  JobIdentity,
+  RoutingView,
+  RunMediaInput,
+  RunPreset,
+  RunRoute,
+  UsageSummary,
+} from "./run-state.js";
 
 export const ENVELOPE_SCHEMA = "multix.result/v1";
+
+/** A problem with an output, a warning the command printed, or a key a dry run went on without. */
+export type ResultWarning =
+  | OutputWarning
+  | { code: "LOG_WARNING" | "MISSING_KEY"; message: string };
 
 export interface ResultEnvelope {
   schema: typeof ENVELOPE_SCHEMA;
@@ -22,6 +34,8 @@ export interface ResultEnvelope {
   route?: RunRoute;
   /** Set when no model was given and a model preset supplied it. */
   preset?: RunPreset;
+  /** `multix generate --route`: the route plan and each attempt. */
+  routing?: RoutingView;
   /** Same as model_requested; kept for readers written before it existed. */
   model?: string;
   /** Model the run asked the provider for (request body or path, else --model); null when none. */
@@ -35,7 +49,9 @@ export interface ResultEnvelope {
   estimate_only?: boolean;
   duration_ms: number;
   outputs: OutputFile[];
-  warnings?: Array<OutputWarning | { code: "LOG_WARNING"; message: string }>;
+  /** Library files the run read, with the version each reference named. */
+  media_inputs?: RunMediaInput[];
+  warnings?: ResultWarning[];
   /** Parsed stdout when the command printed JSON. */
   data?: unknown;
   /** stdout text when it was not JSON (analysis, transcripts, ids). */
@@ -54,6 +70,8 @@ export interface ResultEnvelope {
   cost?: CostReceipt;
   /** The first request a dry run would have sent (query strings and secrets removed). */
   request?: DryRunRequest;
+  /** Variables the dry run went on without; the real run fails with MISSING_KEY until they are set. */
+  missing_keys?: string[];
   history_id?: string;
   /** Commands worth running next, most relevant first. */
   next: string[];
@@ -128,6 +146,8 @@ export function nextForError(
   group: string,
   historyId: string | undefined,
 ): string[] {
+  // No other key, model or provider helps when a multix server refused the account.
+  if (info.remote_code && (info.code === "INVALID_KEY" || info.code === "CONFIG_ERROR")) return [];
   const task = taskOf(command);
   switch (info.code) {
     case "MISSING_KEY":

@@ -52,6 +52,13 @@ describe("CLI catalog", () => {
     for (const path of EXCLUDED_COMMANDS) expect(index.find(path), path).toBeDefined();
   });
 
+  it("keeps every library command out of server jobs: they need an account key", () => {
+    const library = new CatalogIndex().catalog.groups.find((g) => g.group === "library");
+    const runnable = library?.commands.filter((c) => !EXCLUDED_COMMANDS.has(c.command));
+    expect(library?.commands.length).toBeGreaterThan(0);
+    expect(runnable?.map((c) => c.command)).toEqual([]);
+  });
+
   it("lists the offline `runway models` command with its --json flag", () => {
     const entry = new CatalogIndex().find("runway models");
     expect(entry?.group).toBe("runway");
@@ -69,8 +76,8 @@ describe("CLI catalog", () => {
   it("covers every option that may name a local path or a file name", () => {
     // Any value option whose placeholder or description talks about files,
     // paths, directories or file names must be a file input, the server-owned
-    // output, a checked file-name part, or unsupported. Exceptions are listed
-    // by placeholder, with the reason.
+    // output, a checked file-name part, forced to one value, or unsupported.
+    // Exceptions are listed by placeholder, with the reason.
     const fileish = /\b(?:file|files|path|paths|dir|directory|folder|filename|prefix|local)\b/i;
     const notPaths = new Set([
       "<json>", // inline JSON; a leading @ (read a file) is rejected for every value
@@ -96,6 +103,7 @@ describe("CLI catalog", () => {
             policy.fileOptions?.[name] !== undefined ||
             policy.nameOptions?.includes(name) ||
             policy.unsupported?.includes(name) ||
+            policy.forced?.[name] !== undefined ||
             notPaths.has(placeholder);
           if (!covered) missing.push(`${command.command} ${option.flags}`);
         }
@@ -108,6 +116,8 @@ describe("CLI catalog", () => {
     const missing: string[] = [];
     for (const group of CLI_CATALOG.groups) {
       for (const command of group.commands) {
+        // Commands that never run remotely have no policy to read.
+        if (EXCLUDED_COMMANDS.has(command.command)) continue;
         const policy = policyFor(command.command);
         for (const option of command.options) {
           const documented = /\brepeatable\b(?!\s+output)|\brepeat --/i.test(option.description);

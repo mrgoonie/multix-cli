@@ -10,6 +10,7 @@
  */
 
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { fallbackEnabled } from "../../src/routing/route-gate.js";
 import type { AccountEventsNamespace } from "./events/account-events.js";
 import {
   type JobCaps,
@@ -18,6 +19,7 @@ import {
   MAX_ACTIVE_JOBS_TOTAL,
 } from "./jobs/account-job-quota.js";
 import type { JobNamespace } from "./jobs/job-store.js";
+import type { AccountLibraryNamespace } from "./library/account-library.js";
 import {
   NON_SECRET_NAMES,
   PROVIDER_SECRET_NAMES,
@@ -25,6 +27,7 @@ import {
 } from "./provider-secret-names.js";
 import type { ReviewBookNamespace } from "./reviews/review-book.js";
 import type { AccountSkillsNamespace } from "./skills/account-skills.js";
+import type { AccountUsageNamespace } from "./usage/account-usage.js";
 
 export interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -60,6 +63,11 @@ export interface ServerSettings {
    * max_cost_usd its price estimate proves, `deny` refuses it, `allow` runs it.
    */
   MULTIX_MCP_UNCAPPED_SPEND?: string;
+  /**
+   * "true" lets multix_route_run try the next approved provider after a
+   * refusal that proves nothing was bought. Any other value keeps it off.
+   */
+  MULTIX_ROUTE_FALLBACK?: string;
 }
 
 export {
@@ -71,8 +79,20 @@ export {
 /** Per-request tool configuration: operator limits plus the caller's own provider keys. */
 export interface Env extends ServerSettings, ProviderKeys {}
 
+export interface LibrarySettings {
+  /**
+   * "false" turns the media library off: no indexing, no library routes or tools. The index
+   * and every stored object stay, and jobs run as before. Any other value (or unset) keeps it on.
+   */
+  MULTIX_LIBRARY_ENABLED?: string;
+}
+
+export function libraryEnabled(env: LibrarySettings): boolean {
+  return env.MULTIX_LIBRARY_ENABLED?.trim().toLowerCase() !== "false";
+}
+
 /** Cloudflare bindings, Worker secrets and vars. */
-export interface WorkerEnv extends ServerSettings {
+export interface WorkerEnv extends ServerSettings, LibrarySettings {
   /** OAuth grants, tokens and registered clients (managed by workers-oauth-provider). */
   OAUTH_KV: KVNamespace;
   /** Accounts, their encrypted provider keys and R2 settings. */
@@ -110,6 +130,13 @@ export interface WorkerEnv extends ServerSettings {
    * (GET /v1/models/pricing, no generation). Without it fal rows link to fal's pricing page.
    */
   MULTIX_PRICING_FAL_KEY?: string;
+  /**
+   * Optional WaveSpeedAI key used only to read its model list (GET /api/v3/models, no
+   * generation) for model discovery. Without it WaveSpeedAI's list is unavailable there.
+   */
+  MULTIX_DISCOVERY_WAVESPEED_KEY?: string;
+  /** "off" stops the server reading the third-party price feed (display-only quotes). */
+  MULTIX_PRICE_FEED?: string;
 
   /** Optional Workers Rate Limiting binding applied per account to /mcp. */
   MCP_RATE_LIMITER?: RateLimiter;
@@ -131,6 +158,10 @@ export interface WorkerEnv extends ServerSettings {
    * note; bare logins are ignored (review-moderators.ts). Empty: only authors remove theirs.
    */
   MULTIX_REVIEW_MODERATORS?: string;
+  /** Durable Object namespace of AccountUsage (usage ledger, budgets and activities per account). */
+  MULTIX_USAGE?: AccountUsageNamespace;
+  /** Durable Object namespace of AccountLibrary (media library index per account). */
+  MULTIX_LIBRARY?: AccountLibraryNamespace;
   /** Jobs one account may run at the same time (default 2, at most 50). */
   MULTIX_MAX_JOBS_PER_ACCOUNT?: string;
   /** Jobs the server may run at the same time (default 10, at most 1000; keep <= containers max_instances). */
@@ -154,6 +185,7 @@ export function serverSettings(env: ServerSettings): ServerSettings {
     MULTIX_MCP_ALLOWED_VIDEO_MODELS: env.MULTIX_MCP_ALLOWED_VIDEO_MODELS,
     MULTIX_MCP_ALLOWED_ORIGINS: env.MULTIX_MCP_ALLOWED_ORIGINS,
     MULTIX_MCP_UNCAPPED_SPEND: env.MULTIX_MCP_UNCAPPED_SPEND,
+    MULTIX_ROUTE_FALLBACK: env.MULTIX_ROUTE_FALLBACK,
   };
 }
 
@@ -204,6 +236,8 @@ export interface Limits {
   allowedVideoModels: string[];
   /** What a run the caps cannot bound needs (see MULTIX_MCP_UNCAPPED_SPEND). */
   uncappedSpend: UncappedSpendMode;
+  /** The operator allows opted-in routed runs to fall back (MULTIX_ROUTE_FALLBACK). */
+  routeFallback: boolean;
 }
 
 export type UncappedSpendMode = "budget" | "deny" | "allow";
@@ -235,6 +269,7 @@ export function limitsFrom(env: Env): Limits {
     allowedImageModels: csv(env.MULTIX_MCP_ALLOWED_IMAGE_MODELS),
     allowedVideoModels: csv(env.MULTIX_MCP_ALLOWED_VIDEO_MODELS),
     uncappedSpend: uncappedSpendMode(env.MULTIX_MCP_UNCAPPED_SPEND),
+    routeFallback: fallbackEnabled(env.MULTIX_ROUTE_FALLBACK),
   };
 }
 

@@ -3,8 +3,8 @@ title: fal.ai commands
 description: Run any fal.ai queue model with local files and detached jobs, or use the image, video and text-to-speech commands with typed inputs and sensible defaults.
 ---
 
-fal.ai commands require `FAL_KEY`. `run` works with any fal model id;
-`image`, `video` and `tts` set sensible defaults and download media automatically.
+fal.ai commands use `FAL_KEY` and fall back to `FALAI_KEY` if `FAL_KEY` is missing or blank.
+`run` works with any fal model ID. The `image`, `video`, `tts` and `3d` commands set defaults and download media automatically.
 
 ```bash
 multix fal run fal-ai/flux/schnell --input '{"prompt":"a cyberpunk cat"}'
@@ -55,7 +55,7 @@ A fal storage URL can be opened by anyone who has it, and fal decides how long
 the file is kept: multix cannot set an expiry or delete it. Do not upload media
 you would not share. The upload uses the same flow as the official
 `@fal-ai/client` (`rest.fal.ai` initiate, then a PUT to a pre-signed URL; files
-above 90 MB go up in 10 MB parts). `FAL_KEY` goes only to `https://rest.fal.ai`;
+above 90 MB go up in 10 MB parts). The fal credential goes only to `https://rest.fal.ai`;
 the pre-signed upload URL never receives it and is never printed.
 :::
 
@@ -192,9 +192,7 @@ prints the typed inputs as JSON):
   exactly two `speakers` with distinct `speaker_id`s and voices from the list,
   and one or more `turns`, each naming one of them with non-empty `text`.
   `--voice` and a text are refused with a dialogue. A malformed dialogue is
-  refused before it is queued, so it costs nothing; fal currently rejects even
-  a well-formed one with HTTP 422 after queueing it
-  ([#310](https://github.com/mrgoonie/multix-cli/issues/310)).
+  refused before it is queued, so it costs nothing.
 
   ```bash
   multix fal tts --input '{"speakers":[{"speaker_id":"A","voice":"Kore"},{"speaker_id":"B","voice":"Puck"}],"turns":[{"speaker_id":"A","text":"Hi!"},{"speaker_id":"B","text":"Hello."}]}'
@@ -237,7 +235,7 @@ path segments, e.g. `fal-ai/kling-video`); the full model id used for `run`,
 
 ## Notes
 
-- Auth header is `Authorization: Key <FAL_KEY>`; base URL is
+- Auth header is `Authorization: Key <key>`; base URL is
   `https://queue.fal.run` (override with `FAL_BASE_URL`).
 - Submission uses the full model id; the queue's status/result endpoints are
   keyed by the app id (owner/alias) instead.
@@ -261,11 +259,40 @@ path segments, e.g. `fal-ai/kling-video`); the full model id used for `run`,
 
 ## 3D models
 
-The typed `fal 3d` command supports Tripo H3.1, Hi3D v3.0/v2.1, Hunyuan 3.1 Pro/Rapid and Meshy v7/v7.1. Model-specific resolution, texture, geometry and PBR options go in `--input` JSON.
+The `fal 3d` command supports Tripo H3.1, Hi3D v3.0/v2.1, Hunyuan 3.1 Pro/Rapid and Meshy v7, v7.1 and v7.5. Pass model-specific resolution, texture, geometry and PBR options as JSON with `--input`.
+
+Meshy v7.5 takes [one image](https://fal.ai/models/meshy/v7.5/image-to-3d/api), [one to four views](https://fal.ai/models/meshy/v7.5/multi-image-to-3d/api) of the same object, or [a text prompt](https://fal.ai/models/meshy/v7.5/text-to-3d/api) of up to 800 characters. All three presets return a GLB as the primary mesh (`model_glb`).
 
 ```bash
 multix fal 3d --ref ./object.png --model hitem3d/hi3d/v3.0/image-to-3d
-multix fal 3d --ref ./object.png --model meshy/v7.1/image-to-3d
+multix fal 3d --ref ./object.png --model meshy/v7.5/image-to-3d --input '{"enable_pbr":true}'
+multix fal 3d --ref ./front.png --ref ./side.png --model meshy/v7.5/multi-image-to-3d
+multix fal 3d "a wooden chest" --model meshy/v7.5/text-to-3d
 ```
+
+`--estimate` and `--max-cost` price Meshy v7.5 from `--input` before any upload,
+for `fal 3d` and for `fal run` with the same model ID. fal's list price (checked
+2026-12-23, the same on the three endpoints):
+
+| Part | Price |
+| --- | --- |
+| Base model, untextured (`should_texture: false`, or `mode: "preview"` for text) | $0.80 |
+| Textures: `2k` (the default) or `4k` / `8k` | +$0.40 / +$0.60 |
+| `geometry_resolution` `2k` or `4k` (Ultra) | +$0.20 |
+| `add_low_poly` (not billed if Meshy cannot make it) | +$0.40 |
+| `enable_rigging` (fal asks for `should_remesh: true` with it) | +$0.20 |
+| `enable_animation` (needs `enable_rigging`) | +$0.12 |
+
+```bash
+# $0.80 + $0.40 + $0.20 = $1.40
+multix fal run meshy/v7.5/image-to-3d --max-cost 1.5 --input '{"image_url":"https://example.com/a.png","should_remesh":true,"texture_resolution":"4k","enable_rigging":true}'
+```
+
+An option the endpoint does not list, or a `texture_model` other than `meshy-7`
+(fal gives no price for it), makes the price `unknown`: `--max-cost` then refuses
+the run with `BUDGET_UNPROVEN` and names the option. The other `fal 3d` models
+have no pre-flight price.
+
+With [`multix generate 3d`](/commands/generate/), choose `--provider fal` and the same model ID. Use `--image` for each view and `--output chest.glb` to save the primary mesh.
 
 See [3D through WaveSpeedAI and fal.ai](/commands/wavespeed/) for examples and job resumption.

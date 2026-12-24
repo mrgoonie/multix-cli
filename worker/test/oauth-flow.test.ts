@@ -336,6 +336,15 @@ describe("configuration", () => {
     expect(await response.json()).toEqual({ ok: true });
   });
 
+  it("answers a browser's own /favicon.ico request with the logo", async () => {
+    const browser = newBrowser(oauthEnv(), githubFetch(OCTOCAT).fetch);
+    const icon = await browser.request("/favicon.ico");
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get("content-type")).toBe("image/svg+xml");
+    expect(await icon.text()).toMatch(/^<svg /);
+    expect((await browser.request("/favicon.ico", { method: "POST" })).status).toBe(405);
+  });
+
   it("fails closed with 503 when a Worker secret is missing or weak", async () => {
     for (const overrides of [
       { SESSION_SECRET: "short" },

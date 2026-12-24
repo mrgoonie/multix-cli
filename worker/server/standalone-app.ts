@@ -22,9 +22,11 @@ import { type WorkerEnv, jobCapsFrom } from "../src/config.js";
 import { AccountEvents } from "../src/events/account-events.js";
 import { json } from "../src/http-responses.js";
 import { createWorker } from "../src/index.js";
+import { AccountLibrary } from "../src/library/account-library.js";
 import { logEvent } from "../src/redaction.js";
 import { CatalogReviews } from "../src/reviews/catalog-reviews.js";
 import { AccountSkills } from "../src/skills/account-skills.js";
+import { AccountUsage } from "../src/usage/account-usage.js";
 import { DurableObjectHost } from "./durable-object-host.js";
 import {
   LocalAccountJobQuota,
@@ -40,6 +42,8 @@ export const READY_PATH = "/health/ready";
 
 export interface StandaloneOptions {
   database: MultixDatabase;
+  /** Directory of the per-account SQLite files (usage ledger); absent: kept in memory (tests). */
+  sqlDir?: string;
   /** Worker string vars (secrets and MULTIX_* settings), see server-config.ts `workerVars`. */
   vars: Record<string, string>;
   mcpRateLimit?: number;
@@ -88,11 +92,14 @@ export async function createStandaloneApp(options: StandaloneOptions): Promise<S
     () => env,
     (level, event, fields) => logEvent(level, event, fields as never),
     now,
+    options.sqlDir,
   );
   const mutableEnv = env as unknown as Record<string, unknown>;
   mutableEnv.MULTIX_EVENTS = host.namespace("MULTIX_EVENTS", AccountEvents as never);
   mutableEnv.MULTIX_SKILLS = host.namespace("MULTIX_SKILLS", AccountSkills as never);
   mutableEnv.MULTIX_REVIEWS = host.namespace("MULTIX_REVIEWS", CatalogReviews as never);
+  mutableEnv.MULTIX_USAGE = host.namespace("MULTIX_USAGE", AccountUsage as never);
+  mutableEnv.MULTIX_LIBRARY = host.namespace("MULTIX_LIBRARY", AccountLibrary as never);
   let jobs: LocalJobs | undefined;
   if (options.jobs) {
     mutableEnv.MULTIX_JOB_QUOTA = host.namespace("MULTIX_JOB_QUOTA", LocalAccountJobQuota as never);

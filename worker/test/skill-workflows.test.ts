@@ -24,6 +24,7 @@ import {
   RUN_IDLE_EXPIRY_MS,
   type WorkflowRun,
 } from "../src/skills/workflow-store.js";
+import { memoryClaims } from "./fake-claims.js";
 import { fakeKv } from "./fake-kv.js";
 import { callTool, fullEnv, rpc } from "./helpers.js";
 import { OTHER, OWNER, fakeRegistries, skillFiles } from "./skills-helpers.js";
@@ -109,6 +110,12 @@ class FakeBackend implements JobBackend {
 }
 
 class FakeQuota implements JobQuota {
+  private readonly claims = memoryClaims();
+  claimed = this.claims.claimed;
+  claim = this.claims.claim;
+  async blockingBudget(): Promise<boolean> {
+    return false;
+  }
   busy = false;
   async acquire(): Promise<AcquireResult> {
     return this.busy ? "account-busy" : "ok";
@@ -201,7 +208,7 @@ describe("workflow manifest", () => {
   });
 
   it.each([
-    [{ ...TWO_STEPS, version: 2 }, /version must be 1/],
+    [{ ...TWO_STEPS, version: 3 }, /version must be 1 or 2/],
     [{ ...TWO_STEPS, run: "rm -rf /" }, /unknown field "run"/],
     [{ ...TWO_STEPS, steps: [] }, /1 to 10 steps/],
     [{ ...TWO_STEPS, steps: Array(11).fill(TWO_STEPS.steps[0]) }, /1 to 10 steps/],
@@ -593,7 +600,7 @@ describe("workflow runs", () => {
     };
     await publishWorkflow(registries, speech);
     const text = "x".repeat(1000);
-    const { estimate } = (await import("../src/jobs/job-tools.js")).costPreflight(
+    const { estimate } = (await import("../src/jobs/cost-preflight.js")).costPreflight(
       "elevenlabs tts",
       { options: { text }, estimate: true },
     ) as { estimate: { high_usd: number } };
@@ -615,6 +622,35 @@ describe("workflow runs", () => {
     expect(unknown.status).toBe("failed");
     expect(unknown.error).toMatch(/Refusing to run: .*not a proven cap/);
     expect(b2.started).toEqual([]);
+  });
+
+  it("prices the server duration for an OpenRouter reference step at the exact cap", async () => {
+    const { registries, backend, jobs, manager } = setup();
+    Object.assign(jobs.keys, { OPENROUTER_API_KEY: "openrouter-test-value" });
+    await publishWorkflow(registries, {
+      version: 1,
+      inputs: { image: { type: "url", required: true } },
+      steps: [
+        {
+          id: "clip",
+          command: "openrouter image-to-video",
+          options: { model: "meta/muse-video-2", prompt: "waves", resolution: "720p" },
+          inputs: { "ref-image": "{{inputs.image}}" },
+        },
+      ],
+    });
+    const inputs = { image: "https://media.example.com/wave.jpg" };
+    await authorize(manager(), URI, { max_cost_usd: 0.39 });
+    const over = await manager().start(URI, inputs);
+    expect(over.error).toMatch(/exceeds/);
+    expect(over.status).toBe("failed");
+    expect(backend.started).toHaveLength(0);
+
+    await authorize(manager(), URI, { max_cost_usd: 0.4 });
+    const run = await manager().start(URI, inputs);
+    expect(run.steps[0]).toMatchObject({ status: "running", estimate_usd: 0.4 });
+    expect(backend.started).toHaveLength(1);
+    expect([...backend.specs.values()][0]?.argv).toContain("--duration=5");
   });
 
   it("prices a fal run step from its positional model id under max_cost_usd", async () => {
@@ -667,7 +703,7 @@ describe("workflow runs", () => {
     };
     await publishWorkflow(registries, fish);
     const text = "50 km/h";
-    const jobTools = await import("../src/jobs/job-tools.js");
+    const jobTools = await import("../src/jobs/cost-preflight.js");
     // The same request without the file input is priced, well under the cap.
     const plain = jobTools.costPreflight("fish tts", {
       options: { text, model: "s3-pro" },
@@ -837,8 +873,10 @@ describe("multix_workflow MCP tool", () => {
     const tool = list.result.tools.find((t: { name: string }) => t.name === "multix_workflow");
     expect(tool.inputSchema.properties.action.enum).toEqual([
       "describe",
+      "plan",
       "run",
       "status",
+      "record",
       "cancel",
       "list",
     ]);
@@ -866,6 +904,41 @@ describe("multix_workflow MCP tool", () => {
     );
     const missing = await callTool(env, "multix_workflow", { action: "status" }, deps);
     expect(missing.content[0].text).toMatch(/run_id is required/);
+  });
+
+  it("plans before an authorization, starts once per key and gives the record of the run", async () => {
+    const { registries, jobs, backend } = setup("gh-1", 9);
+    const deps = { jobs, authoring: { userId: "gh-1", registries } };
+    await registries.getByName("gh-1").publish({
+      ownerId: "gh-1",
+      visibility: "private",
+      files: skillFiles("studio", "Image studio", { [WORKFLOW_FILE]: JSON.stringify(TWO_STEPS) }),
+    });
+    const call = async (args: object) =>
+      (await callTool(env, "multix_workflow", { uri: URI, ...args }, deps)).structuredContent;
+    const inputs = { subject: "a fox", style: "ink" };
+    const plan = await call({ action: "plan", inputs, max_cost_usd: 5, cost_policy: "estimate" });
+    expect(plan).toMatchObject({ plan_only: true, authorized: false, ok: true });
+    expect(plan.cost.high_usd).toBeGreaterThan(0);
+    expect(backend.started).toHaveLength(0);
+
+    const { revision, digest } = plan;
+    await new WorkflowManager({
+      userId: "gh-1",
+      registries,
+      jobs,
+      limits: limitsFrom(env),
+    }).authorize(URI, { revision, digest });
+    const start = { action: "run", inputs, idempotency_key: "studio-1" };
+    const run = await call(start);
+    expect(await call(start)).toMatchObject({ run_id: run.run_id, replayed: true });
+    expect(backend.started).toHaveLength(1);
+    expect(await call({ action: "record", run_id: run.run_id })).toMatchObject({
+      schema: "multix.workflow-run/v1",
+      workflow: { digest, manifest_version: 1 },
+    });
+    const reuse = await callTool(env, "multix_workflow", { ...start, uri: URI, reuse: true }, deps);
+    expect(reuse.isError).toBe(true);
   });
 
   it("is not offered without the authoring registry", async () => {

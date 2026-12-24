@@ -18,7 +18,7 @@ SQLite file. Use it on your own host, in Docker Compose or on Kubernetes.
   [Job execution](#job-execution)). Without it, `multix_run`,
   `multix_job_status` and `multix_job_cancel` are not listed, the REST job
   routes answer `503`, and a workflow cannot start a run. `multix_catalog`,
-  `multix_model_catalog`, team and public catalogue reviews, skills, events,
+  `multix_model_catalog`, `multix_model_discovery`, team and public catalogue reviews, skills, events,
   accounts, API keys and the dashboard work either way (without jobs, a review
   cannot be marked verified with a `job_id`).
 - **One server is one team.** The team of
@@ -27,7 +27,10 @@ SQLite file. Use it on your own host, in Docker Compose or on Kubernetes.
   `MULTIX_ALLOWED_USERS` lets in. For a separate team, run a separate server.
 - **Storage:** OAuth state, accounts, encrypted provider keys, skills, event
   subscriptions and team and public catalogue reviews are kept in `$MULTIX_DATA_DIR/multix.sqlite` (default
-  `/data/multix.sqlite`, WAL mode) instead of KV and Durable Objects.
+  `/data/multix.sqlite`, WAL mode) instead of KV and Durable Objects. The
+  [usage ledger](/guides/usage-and-budgets/) and the
+  [media library](/guides/media-library/) index of each account are SQLite files
+  of their own under `$MULTIX_DATA_DIR/accounts/`.
 - **Single replica.** Rate limits are counted in memory and one process owns
   the SQLite file. Run exactly one instance.
 - **Sign-in:** username and password sign-in with a single-use bootstrap admin
@@ -290,12 +293,13 @@ Server:
 |---|---|---|
 | `HOST` | `0.0.0.0` | Listen address. |
 | `PORT` | `3000` | Listen port. |
-| `MULTIX_DATA_DIR` | `/data` | Directory of `multix.sqlite`. Must be persistent. |
+| `MULTIX_DATA_DIR` | `/data` | Directory of `multix.sqlite`, the usage ledgers and media library indexes in `accounts/` and the job records in `jobs/`. Must be persistent. |
 | `MULTIX_TRUST_PROXY_HOPS` | `0` | Reverse proxies in front of the server that append to `X-Forwarded-For` (0 to 10). `0` uses the socket peer as the client IP for per-IP rate limits; set `1` behind one ingress. |
 | `MULTIX_SHUTDOWN_TIMEOUT_MS` | `20000` | Time open requests and background work get to finish after `SIGTERM` (0 to 300000). |
 | `MULTIX_MAX_BODY_BYTES` | `16777216` | Largest request body the listener accepts (64 KiB to 64 MiB); larger bodies get `413`. Route limits such as the 64 KiB `/mcp` limit still apply. |
 | `MULTIX_MCP_RATE_LIMIT` | `60` | Requests per minute per account on `/mcp` and the REST API. |
 | `MULTIX_AUTH_RATE_LIMIT` | `30` | Requests per minute per client IP on sign-in and other auth routes. |
+| `MULTIX_LIBRARY_ENABLED` | on | `false` turns the [media library](/guides/media-library/#turn-it-off) off. Jobs and files are not affected. |
 
 Jobs:
 
@@ -305,6 +309,7 @@ Jobs:
 | `MULTIX_LOCAL_MAX_CONCURRENT_JOBS` | `1` | CLI processes that may run at once (1 to 64). Also caps `MULTIX_MAX_JOBS_TOTAL`. |
 | `MULTIX_MAX_JOBS_PER_ACCOUNT` | `2` | Jobs one account may run at once. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | `deny` refuses runs the operator caps cannot bound (recommended, the template default); `budget` needs `max_cost_usd`; `allow` runs them. |
+| `MULTIX_ROUTE_FALLBACK` | `false` | `true` allows opted-in [provider fallback](/guides/provider-routing/#enable-fallback-on-a-server); needs jobs and the usage ledger. |
 
 The `MULTIX_MCP_*` tool limits in the [Worker configuration](/guides/mcp-server/#configuration)
 are read the same way. An invalid number in the server table stops the process
@@ -356,6 +361,7 @@ What a Kubernetes or TOSE deployment must provide:
 | Image | `ghcr.io/mrgoonie/multix-server`, pinned by version tag or digest. |
 | Replicas | Exactly `1`, with strategy `Recreate`. A rolling update would run two processes on one SQLite file. |
 | Port | Container port `3000` (`PORT`), HTTP. Terminate TLS at the ingress. |
+| Paths | Send every path to the server. `/share/*` ([public links](/guides/media-library/#share-files-with-a-public-link)) must be reachable by visitors without a sign-in in front of it; its addresses are secrets, so leave them out of the access log of your proxy. |
 | Volume | A persistent volume (PVC, `ReadWriteOnce`) at `/data`. An `emptyDir` loses every account at the next restart. |
 | Writable paths | Only `/data` and `/tmp` (an `emptyDir`, sized for the job files); the root file system can be read-only. |
 | User | Non-root `node` (uid 1000); set `fsGroup: 1000` so the volume is writable. |
@@ -596,20 +602,25 @@ the bridge in the `INPUT` chain.
 ## Backup and restore
 
 Everything except the secrets is in `/data`: `multix.sqlite` plus its
-`multix.sqlite-wal` and `multix.sqlite-shm` files while the server runs, and
-the job records in `/data/jobs`.
+`multix.sqlite-wal` and `multix.sqlite-shm` files while the server runs, one
+SQLite file per account in `/data/accounts` (usage, budgets, activities and the media
+library), and the job records in `/data/jobs`.
 
 - **Offline:** stop the server (or scale to 0), copy the whole `/data`
   directory, start it again.
 - **Online:** use SQLite's backup, which reads a consistent copy including the
   WAL, from a tool that mounts the same volume, for example
-  `sqlite3 /data/multix.sqlite ".backup '/backup/multix.sqlite'"`. The image
-  does not include the `sqlite3` CLI. Copying only `multix.sqlite` from a
+  `sqlite3 /data/multix.sqlite ".backup '/backup/multix.sqlite'"`. Do the
+  same for each `.sqlite` file under `/data/accounts`. The image
+  does not include the `sqlite3` CLI. Copying only the `.sqlite` files from a
   running server can miss recent writes.
 
 Back up `SECRETS_ENCRYPTION_KEY` with the data: without it the saved provider
 keys in a restored database cannot be read. To restore, stop the server,
 replace the contents of `/data`, and start it.
+
+To move only the media library of one account, or restore it on another server with
+another bucket, use a [library backup](/guides/library-backups/).
 
 ## PostgreSQL (design note, not implemented)
 

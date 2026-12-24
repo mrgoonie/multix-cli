@@ -60,6 +60,7 @@ jobs:
         if: ${{ steps.release-pr.outputs.number != '' }}
         with:
           ref: ${{ steps.release-pr.outputs.branch }}
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         if: ${{ steps.release-pr.outputs.number != '' }}
@@ -67,6 +68,22 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           cache: npm
+
+      # A merge that lands while release-please builds the PR can leave older
+      # text of a file on its branch; merging that would revert the merge.
+      - name: Repair stale files on the release branch
+        if: ${{ steps.release-pr.outputs.number != '' }}
+        env:
+          BRANCH: ${{ steps.release-pr.outputs.branch }}
+        run: |
+          repaired="$(node .github/scripts/repair-release-branch.mjs origin/main release-please-config.json .release-please-manifest.json)"
+          if [ -n "$repaired" ]; then
+            echo "::warning::release-please used older versions of: ${repaired//$'\n'/, }"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore: rebuild release files from the current branch"
+            git push origin "HEAD:$BRANCH"
+          fi
 
       - name: Validate stable release PR
         if: ${{ steps.release-pr.outputs.number != '' }}
@@ -83,9 +100,11 @@ jobs:
         if: ${{ steps.release-pr.outputs.number != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Keep the branch: deleting it while the PR's own CI runs are still queued
-        # fails them with "workflow file issue". release-please reuses the branch.
-        run: gh pr merge "${{ steps.release-pr.outputs.number }}" --repo "$GITHUB_REPOSITORY" --squash
+        # Keep the branch: release-please reuses it. GitHub holds the PR's own CI
+        # runs for approval, because a bot opened it, and marks them failed with
+        # no jobs once the PR is merged; the validation above stands in for them.
+        # The head commit is pinned to the one that was validated.
+        run: gh pr merge "${{ steps.release-pr.outputs.number }}" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$(git rev-parse HEAD)"
 
       - uses: actions/checkout@v4
         if: ${{ steps.release-pr.outputs.number != '' }}

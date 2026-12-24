@@ -1,6 +1,6 @@
 /**
  * fal.ai queue API client — thin wrapper over multix core/http-client.
- * Auth: `Authorization: Key <FAL_KEY>` header.
+ * Auth: `Authorization: Key <key>` header. FAL_KEY takes precedence over FALAI_KEY.
  * Base URL: https://queue.fal.run/{model_id}[/...]
  *
  * The queue's status/result URLs are keyed by "app id" — only the first two
@@ -16,10 +16,11 @@
 
 import { resolveProviderBaseUrl, resolveRoutedKey } from "../../core/env-loader.js";
 import { ProviderError, ValidationError } from "../../core/errors.js";
-import { ConfigError, HttpError } from "../../core/errors.js";
+import { HttpError } from "../../core/errors.js";
 import { httpJson } from "../../core/http-client.js";
 import type { Logger } from "../../core/logger.js";
 import { redactUrl } from "../../core/redact.js";
+import { requireKey } from "../../core/required-key.js";
 import { FAL_ROUTING } from "./models.js";
 
 /**
@@ -73,11 +74,12 @@ export function assertTrustedFalUrl(url: string, baseUrl: string): void {
 }
 
 export function requireFalKey(): string {
-  const key = resolveRoutedKey(FAL_ROUTING);
-  if (!key) {
-    throw new ConfigError("FAL_KEY is not set. Get one at https://fal.ai/dashboard/keys");
-  }
-  return key;
+  const [primary, fallback] = FAL_ROUTING.keyEnvs;
+  return requireKey(
+    primary,
+    resolveRoutedKey(FAL_ROUTING),
+    `${primary} is not set (${fallback} is also accepted). Get one at https://fal.ai/dashboard/keys`,
+  );
 }
 
 export function falBaseUrl(): string {

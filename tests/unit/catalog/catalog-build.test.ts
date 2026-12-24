@@ -166,6 +166,8 @@ describe("filterOfferings", () => {
   it("matches text case-insensitively in the id, name or family", () => {
     const rows = filterOfferings(offerings, { query: "KLING-V3-4K" });
     expect(rows.map((o) => o.id)).toEqual([
+      "atlas:kwaivgi/kling-v3.0-4k/image-to-video",
+      "atlas:kwaivgi/kling-v3.0-4k/text-to-video",
       "fal:fal-ai/kling-video/v3/4k/image-to-video",
       "fal:fal-ai/kling-video/v3/4k/text-to-video",
     ]);
@@ -186,6 +188,8 @@ describe("filterOfferings", () => {
   it("matches a resolution on any rate card of the offering", () => {
     const ids = filterOfferings(offerings, { resolution: "4k" }).map((o) => o.id);
     expect(ids).toEqual([
+      "atlas:kwaivgi/kling-v3.0-4k/image-to-video",
+      "atlas:kwaivgi/kling-v3.0-4k/text-to-video",
       "fal:fal-ai/kling-video/v3/4k/image-to-video",
       "fal:fal-ai/kling-video/v3/4k/text-to-video",
     ]);

@@ -25,6 +25,8 @@ for (const r of D.rows) {
   r.priced = r.comps.length > 0;
   r.anyPrice = r.priced || r.listed.length > 0 || !!r.fb;
   r.checked = r.rates.map((x) => x.last_checked).sort().at(-1);
+  r.d = r.discovery;
+  if (!r.tasks.length) r.tasks = ["other"];
   r.allComps = r.priced ? r.comps : r.listed.length ? r.lcomps : r.fcomps;
 }
 
@@ -41,7 +43,7 @@ $("mx-cats").addEventListener("click", (e) => {
   for (const x of $("mx-cats").children) x.setAttribute("aria-pressed", String(x.dataset.c ? cats.has(x.dataset.c) : cats.size === 0));
   render();
 });
-const ids = ["mx-q","mx-provider","mx-sort","mx-kind","mx-pstat","mx-unit","mx-pmin","mx-pmax","mx-dfrom","mx-dto"];
+const ids = ["mx-q","mx-provider","mx-sort","mx-kind","mx-run","mx-pstat","mx-unit","mx-pmin","mx-pmax","mx-dfrom","mx-dto"];
 for (const id of ids) $(id).addEventListener("input", render);
 $("mx-reset").addEventListener("click", () => { for (const id of ids) if (id !== "mx-sort") $(id).value = ""; cats.clear(); $("mx-cats").firstChild.click(); });
 
@@ -52,6 +54,7 @@ function matches(r) {
   if (q && ![r.id, r.name, r.family, r.command, pname(r.provider)].some((s) => String(s ?? "").toLowerCase().includes(q))) return false;
   if (p && r.provider !== p) return false;
   if (k && r.kind !== k) return false;
+  if ($("mx-run").value && r.d?.run.state !== $("mx-run").value) return false;
   if (ps === "verified" && !r.priced) return false;
   if (ps === "listed" && (r.priced || !r.listed.length)) return false;
   if (ps === "openrouter" && !r.fb) return false;
@@ -94,8 +97,34 @@ function priceCell(r, u) {
   const why = T.problems[r.rates[0]?.status] || T.unknown;
   return '<span class="mx-unknown">' + esc(why) + "</span>" + link(r);
 }
+function ending(d) {
+  if (d.retires_at) return fmt(T.retires, { on: d.retires_at.slice(0, 10) });
+  return d.status === "deprecated" ? T.deprecated : d.listed === false ? T.notListed : "";
+}
+function tags(r) {
+  const d = r.d; if (!d) return "";
+  const end = ending(d);
+  return (r.kind === "listed" ? '<span class="mx-tag ' + (d.run.state === "runnable" ? "ok" : "") + '">' + esc(T.runs[d.run.state]) + "</span>" : "") + (end ? '<span class="mx-tag warn">' + esc(end) + "</span>" : "");
+}
+function discovered(d, id) {
+  const how = d.run.command || d.run.runner;
+  return '<div class="mx-rate"><div><span class="mx-tag ' + (d.run.state === "verified" || d.run.state === "runnable" ? "ok" : "warn") + '">' + esc(T.runs[d.run.state]) + "</span>" + (d.category ? '<span class="mx-tag">' + esc(d.category) + "</span>" : "") + (how ? " <code>multix " + esc(how) + "</code>" : "") + "</div>" +
+    (d.run.reasons.length ? '<div class="small">' + d.run.reasons.map(esc).join("<br>") + "</div>" : "") +
+    '<div class="small muted">' + esc(T.schemaHint) + " <code>multix catalog schema " + esc(id) + "</code></div></div>";
+}
+function quotes(r) {
+  const a = D.external_feed.attribution;
+  const row = (q) => {
+    const c = q.config, p = q.price, unit = T.quotesUnits[p.unit];
+    const cfg = [c.resolution, c.audio === undefined ? (p.unit === "image" ? "" : T.quotesAudio.unknown) : T.quotesAudio[c.audio ? "on" : "off"], c.quality, q.variant, q.mode, q.promo ? T.quotesPromo + (q.promo_until ? " → " + q.promo_until : "") : ""].filter(Boolean);
+    const price = p.usd === null ? '<span class="mx-unknown">' + esc(fmt(T.quotesNoUsd, { text: q.original || T.unknown })) + "</span>" : usd(p.usd) + ' <span class="muted">/ ' + esc(unit) + "</span>";
+    const how = p.status === "converted" ? fmt(T.quotesConverted, { text: q.original }) : p.status === "starting" ? T.quotesStarting : "";
+    return "<div>" + cfg.map((x) => '<span class="mx-tag">' + esc(x) + "</span>").join("") + " " + price + (how ? ' <span class="muted">(' + esc(how) + ")</span>" : "") + (q.rate_card ? ' <span class="muted">· ' + esc(fmt(T.quotesCard, { usd: usd(q.rate_card.usd) })) + "</span>" : "") + ' <span class="muted">· ' + esc(fmt(T.quotesConfirmed, { on: q.evidence_date })) + "</span>" + (url(q.evidence_url) ? ' <a href="' + url(q.evidence_url) + '" target="_blank" rel="noopener">' + esc(new URL(q.evidence_url).hostname) + " ↗</a>" : "") + "</div>";
+  };
+  return '<div class="mx-rate"><div><span class="mx-tag warn">' + esc(T.quotesTag) + '</span></div><div class="small">' + r.external_quotes.map(row).join("") + '</div><div class="small muted">' + esc(T.quotesDetail) + ' <a href="' + url(a.url) + '" target="_blank" rel="noopener">' + esc(a.credit) + '</a>, <a href="' + url(a.license_url) + '" target="_blank" rel="noopener license">' + esc(a.license) + "</a>.</div></div>";
+}
 function detail(r) {
-  let h = "";
+  let h = r.d ? discovered(r.d, r.id) : "";
   for (const x of r.rates) {
     const cfg = Object.entries(x.config || {}).map(([k, v]) => '<span class="mx-tag">' + esc(k) + ": " + esc(v) + "</span>").join("");
     h += '<div class="mx-rate"><div><span class="mono">' + esc(x.id) + '</span> <span class="mx-tag ' + (x.status === "current" ? "ok" : "warn") + '">' + esc(x.status === "current" ? T.current : (T.problems[x.status] || x.status)) + '</span> <span class="mx-tag">' + esc(x.basis === "estimated" ? T.estimated : T.list) + "</span>" + cfg + "</div>" +
@@ -105,6 +134,7 @@ function detail(r) {
   }
   if (r.listed.length) h += '<div class="mx-rate"><div><span class="mx-tag warn">' + esc(T.kinds.listed) + "</span></div><div class=\"small\">" + r.listed.map((p) => esc(p.label) + ": " + usd(p.usd) + (p.unit ? " / " + esc(p.unit) : " (" + esc(T.unitNotStated) + ")")).join("<br>") + '</div><div class="small muted">' + esc(T.listedDetail) + "</div></div>";
   if (r.fb) h += '<div class="mx-rate"><div><span class="mx-tag warn">' + esc(T.fallbackTag) + '</span> <span class="mono">' + esc(r.fb.model) + '</span></div><div class="small">' + r.fb.prices.map((p) => esc(p.label) + ": " + usd(p.usd) + (p.unit ? " / " + esc(p.unit) : " (" + esc(T.unitNotStated) + ")")).join("<br>") + '</div><div class="small muted">' + esc(T.fallbackDetail) + "</div>" + (url(r.fb.url) ? '<div class="small muted">' + esc(T.fallbackPage) + ' <a href="' + url(r.fb.url) + '" target="_blank" rel="noopener">' + esc(r.fb.url) + "</a></div>" : "") + "</div>";
+  if (r.external_quotes) h += quotes(r);
   if (r.kind === "command") h += '<div class="small muted">' + esc(T.commandDetail) + ' <code>multix ' + esc(r.command) + "</code></div>";
   const pi = D.providers[r.provider];
   if (pi && url(pi.pricing_url || pi.homepage)) h += '<div class="small muted">' + esc(T.providerPage) + ' <a href="' + url(pi.pricing_url || pi.homepage) + '" target="_blank" rel="noopener">' + esc(pi.pricing_url || pi.homepage) + "</a></div>";
@@ -121,8 +151,8 @@ function render() {
     rs.forEach((r) => shown.add(r));
     html += '<section class="mx-group"><h2>' + esc(T.tasks[t]) + ' <span class="muted small">' + esc(fmt(T.groupCount, { n: rs.length, p: rs.filter((r) => r.anyPrice).length })) + "</span></h2>" +
       '<table class="mx-table"><thead><tr><th>' + esc(T.col.model) + "</th><th>" + esc(T.col.provider) + "</th><th>" + esc(T.col.price) + "</th><th>" + esc(T.col.source) + "</th><th>" + esc(T.col.released) + "</th></tr></thead><tbody>" +
-      rs.map((r) => { const key = t + "|" + r.id; return '<tr class="mx-main" data-id="' + esc(key) + '" tabindex="0" aria-expanded="' + open.has(key) + '"><td><div>' + esc(r.name || r.model) + '</div><div class="mono muted">' + esc(r.model) + "</div>" + (r.family ? '<span class="mx-tag">' + esc(r.family) + "</span>" : "") + "</td>" +
-        '<td data-k="' + esc(T.col.provider) + '">' + esc(pname(r.provider)) + '</td><td data-k="' + esc(T.col.price) + '">' + priceCell(r, u) + '</td><td data-k="' + esc(T.col.source) + '"><span class="mx-tag ' + (r.kind === "verified" ? "ok" : r.kind === "listed" ? "warn" : "") + '">' + esc(T.kinds[r.kind]) + "</span>" + (r.fb ? ' <span class="mx-tag warn">' + esc(T.fallbackTag) + "</span>" : "") + "</td>" +
+      rs.map((r) => { const key = t + "|" + r.id; return '<tr class="mx-main" data-id="' + esc(key) + '" tabindex="0" aria-expanded="' + open.has(key) + '"><td><div>' + esc(r.name || r.model) + '</div><div class="mono muted">' + esc(r.model) + "</div>" + (r.family ? '<span class="mx-tag">' + esc(r.family) + "</span>" : "") + tags(r) + "</td>" +
+        '<td data-k="' + esc(T.col.provider) + '">' + esc(pname(r.provider)) + '</td><td data-k="' + esc(T.col.price) + '">' + priceCell(r, u) + '</td><td data-k="' + esc(T.col.source) + '"><span class="mx-tag ' + (r.kind === "verified" ? "ok" : r.kind === "listed" ? "warn" : "") + '">' + esc(T.kinds[r.kind]) + "</span>" + (r.fb ? ' <span class="mx-tag warn">' + esc(T.fallbackTag) + "</span>" : "") + (r.external_quotes ? ' <span class="mx-tag">+ ' + esc(T.quotesTag) + "</span>" : "") + "</td>" +
         '<td data-k="' + esc(T.col.released) + '">' + (r.released_at ? esc(r.released_at.slice(0, 10)) : '<span class="muted">—</span>') + "</td></tr>" +
         (open.has(key) ? '<tr class="mx-detail"><td colspan="5">' + detail(r) + "</td></tr>" : ""); }).join("") + "</tbody></table></section>";
   }
@@ -136,4 +166,4 @@ render();
 })();`;
 
 /** `sha256-<base64>` of MODELS_SCRIPT, as used in the CSP `script-src` (a test keeps it in sync). */
-export const MODELS_SCRIPT_HASH = "sha256-KEHIayI7sWE1XAt3y2Zbrde4pue2StOHfrY01DMvmfI=";
+export const MODELS_SCRIPT_HASH = "sha256-Kb1ePY2nKwLcVwCUsNsaGaE0jgS1nW+4Ke1zcBRFiKc=";

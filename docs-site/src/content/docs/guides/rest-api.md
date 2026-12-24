@@ -49,10 +49,18 @@ scope under `security`.
 | Scope | Allows |
 |---|---|
 | `account` | `/provider-keys`, `/storage` and `/api-keys`. |
-| `jobs` | `/catalog`, `/model-catalog`, `/model-reviews`, `/model-notes`, `/model-presets`, `/jobs` and `/events` (spends provider credits). |
+| `jobs` | `/catalog`, `/model-catalog`, `/model-discovery`, `/model-reviews`, `/model-notes`, `/model-presets`, `/routes`, `/jobs` and `/events` (spends provider credits). |
 | `skills` | `/skills` and `/skill-shares`. |
 | `workflows` | `/workflows`, `/workflow-runs`, listing and withdrawing `/workflow-authorizations`. |
 | `workflows:authorize` | `POST /workflow-authorizations`: let a skill workflow spend through your provider keys. |
+| `usage` | Reading `/usage` (with provider balances), `/budgets` and `/activities`, and exports. |
+| `usage:import` | Only `POST /usage/import` (used by `multix history sync`). |
+| `usage:manage` | Every other change under `/usage` and `/budgets`: budgets, adjustments, balance refresh and deletion. |
+| `library:read` | Reading `/library`: listing files, and links to open them. With `jobs` or `workflows`: using library files in runs. |
+| `library:write` | Changes under `/library`: uploading, labelling and sorting files, scanning for older ones, and [backups](/guides/library-backups/) and restores. |
+| `library:share` | Making and revoking [public links](/guides/media-library/#share-files-with-a-public-link), which let anyone open files. `library:write` does not include it. |
+| `library:purge` | Only `POST /library/purge`: previewing and doing the [permanent deletion](/guides/media-library/#delete-files-for-good) of files in the trash. `library:write` does not include it. |
+| `library:ai` | Sending library content to your AI provider to [describe files](/guides/media-library/#let-ai-describe-your-files) or [search by meaning](/guides/media-library/#search-by-meaning), and taking that back. Changing its settings also needs `usage:manage`. No other scope includes it. |
 
 `GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
 may always revoke itself with `DELETE /api-keys/{id}`.
@@ -60,8 +68,14 @@ may always revoke itself with `DELETE /api-keys/{id}`.
 `workflows:authorize` is never ticked by default. Give it only to a key you use
 yourself, not to a key handed to an agent or CI: with it, a key that can also
 publish skills could approve a workflow it wrote. Keys created before scopes
-existed hold every scope except `workflows:authorize`; to authorize workflows,
+existed hold `account`, `jobs`, `skills` and `workflows`; for anything else,
 create a new key with that scope.
+
+The [usage scopes](/guides/usage-and-budgets/#rest-api) are not ticked by default
+either. Do not give `usage:manage` to an agent whose spending a budget limits.
+
+The [media library](/guides/media-library/) scopes are not ticked by default, and
+keys created before them do not have them.
 
 ## Authenticate
 
@@ -96,7 +110,9 @@ All paths are relative to `/api/v1`.
 | `PUT` | `/storage` | Check access to the bucket, then save the storage settings. |
 | `DELETE` | `/storage` | Remove the storage settings. |
 | `GET` | `/catalog[?group=&task=&model=]` | CLI commands the server can run; same payload and filters as `multix_catalog`. |
-| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=`), see [Remote access](/commands/catalog/#remote-access). |
+| `GET` | `/model-catalog[?view=&task=&provider=&family=&q=&offering=&priced=&ready=&resolution=&duration_s=&audio=&aspect_ratio=&images=&sort=]` | Offerings, prices per configuration and comparisons; same payload as `multix_model_catalog`. `view` defaults to `models`; `models` and `show` add OpenRouter's price where an offering's own price is unknown (`openrouter_fallback`, `price_fallback`; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). See [Catalogue](/commands/catalog/). `view=quotes` and `view=quote_changes` (`&kind=&feed_model=&mode=&quality=&since=&limit=&offset=`) read [third-party prices](/commands/catalog/#third-party-price-quotes), display only; `503` when the operator turned them off. Also `view=reviews` (`&use_case=&scope=&mine=&limit=&offset=`), `view=recommend` and `view=usage` (`&by=&provider=&since=`; rows need the `usage` scope), see [Remote access](/commands/catalog/#remote-access). |
+| `GET` | `/model-discovery[?view=&provider=&task=&output=&category=&q=&run=&sort=&model=&kind=&since=&limit=&offset=]` | Media models fal, Atlas Cloud and WaveSpeedAI list now, and whether multix can run them; same payload as `multix_model_discovery`. `view` is `models` (default), `schema` (with `model`), `changes` or `sources`. `503` `unavailable` when no list could ever be read. See [Discover what providers list now](/commands/catalog/#discover-what-providers-list-now). |
+| `POST` | `/model-discovery/validate` | `{"model": "<provider>:<model>", "input": {…}}`: check an input against the model's schema. Free, starts no job; `valid: false` lists the errors. |
 | `POST` | `/model-reviews` | Save your [team or public review](/commands/catalog/#team-and-public-reviews) of an offering (one per offering and use case); same fields as `multix_model_review`. |
 | `PATCH`, `DELETE` | `/model-reviews/{id}` | Change (`null` clears a field) or remove your own review; anyone else's answers `404`. |
 | `POST` | `/model-notes` | Add a team or public use-case note (`201`). |
@@ -104,10 +120,82 @@ All paths are relative to `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Your [model presets](/guides/model-presets/) and the default; `PATCH` `{ "default": "<name>" \| null }` sets or clears the default. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | One preset: read, create or replace (`{ "models", "description"?, "default"? }`), delete. Same store as `multix_presets`. |
 | `POST` | `/jobs` | Run one CLI command; same input as `multix_run`. |
+| `GET` | `/routes` | Portable models for [provider routing](/guides/provider-routing/) and what each provider guarantees. |
+| `POST` | `/routes/plan` | Compare the provider routes of one exact request; same fields as `multix_route`. Sends nothing. Your past runs are included only when the key also has the `usage` scope. |
+| `POST` | `/routes/run` | Run it on an approved route; same fields as `multix_route_run`. Answers like `POST /jobs`, plus `plan`, `routing` and `trace_id`. |
 | `GET` | `/jobs/{id}` | Job status, outputs, stdout and the tail of stderr. |
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
 | `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`), never the keys. |
 | `DELETE` | `/api-keys/{id}` | Revoke an API key. A key may revoke itself. |
+| `GET` | `/usage/summary` | [Usage](/guides/usage-and-budgets/) of a period: totals, series and breakdowns. Filters: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
+| `GET` | `/usage/events`, `/usage/events/{id}` | The recorded runs, newest first, and one run with its timings and adjustments. |
+| `POST` | `/usage/events/{id}/adjustments` | Record a refund, a correction or the billed amount of a run. |
+| `GET` | `/usage/export` | The filtered runs as CSV or JSON (at most 10,000). |
+| `GET` | `/usage/runs` | Runs in the reduced form `multix catalog usage --remote` counts, newest first (`since`, `provider`, `limit` up to 1,000, `cursor`). |
+| `POST` | `/usage/import` | Import CLI history; what `multix history sync` sends. |
+| `DELETE` | `/usage?confirm=delete-all-usage` | Delete all usage records. |
+| `GET` `POST` | `/budgets` | Budgets with their current spend and forecast; create one. |
+| `PATCH` `DELETE` | `/budgets/{id}` | Change or delete a budget. |
+| `GET` | `/activities`, `/activities/verify` | The account's activity log, and a check of its hash chain. |
+| `GET`, `POST` | `/usage/balances`, `/usage/balances/refresh` | Last known provider balances with unit, time read and unattributed spend; read them again from the providers. See [Provider balances](/guides/usage-and-budgets/#provider-balances). |
+| `GET` | `/library` | [Media library](/guides/media-library/) status: file counts, jobs still being added, files that did not reach the bucket. |
+| `GET` | `/library/assets`, `/library/assets/{id}` | Your files, newest first, and one file. [All filters](/guides/media-library/#find-and-open-files), plus `limit` and `cursor`. |
+| `GET` | `/library/assets/{id}/download` | A fresh link to the file (`expires_seconds`, default 3600; `version` for an earlier version). |
+| `GET` | `/library/assets/{id}/actions` | The commands that take this file, and in which input (`task` narrows them). |
+| `GET` | `/library/assets/{id}/versions` | Its versions, newest first. `PATCH` the file with `version` to make one current. |
+| `GET` | `/library/assets/{id}/lineage` | The runs [it was made by and used in](/guides/media-library/#how-a-file-was-made), with their files (`version`, `depth` 1 to 10). |
+| `GET` | `/library/assets/{id}/uses` | The runs that read it (`version`, `limit`). |
+| `GET` | `/library/compare?a=&b=` | What differs between two files or versions and how they were made. |
+| `GET` | `/library/runs/{id}` | One run: prompt, settings, inputs, outputs, cost and provider ids. |
+| `POST` | `/library/assets/{id}/rerun-preview` | What [making the file again](/guides/media-library/#make-a-file-again) would send and cost, and its `problems`. Starts nothing. |
+| `POST` | `/library/assets/{id}/rerun` | Make it again as a new version, with `options`, `args` or `inputs` to change. Takes the limits of `POST /jobs`; needs `library:write`, `library:read` and `jobs`. |
+| `GET` | `/library/resolve?ref=` | The file and version a [reference](/guides/media-library/#use-your-files-in-commands) names now, with its `pinned_ref`. |
+| `PATCH` | `/library/assets/{id}` | Change one file: `name`, `description`, `favorite`, `rating`, `color`, `review`, `folder_id`, `project_id`, `alias`, `version`, `tags`, `add_tags`, `remove_tags`, `add_to_collections`, `remove_from_collections`. `null` clears a value. |
+| `POST` | `/library/assets/edit` | The same `changes` for up to 100 `ids`, with one result for each file. |
+| `GET` | `/library/tags` | The tags in use and how many files have each. |
+| `GET` `POST` | `/library/folders` | Your folders; create one (`name`, `parent_id`). |
+| `PATCH` `DELETE` | `/library/folders/{id}` | Rename a folder or move it (`parent_id`, `null` for the top level); remove it. Its files and folders move one level up. |
+| `GET` `POST` | `/library/projects` | Your projects; create one (`name`). |
+| `PATCH` `DELETE` | `/library/projects/{id}` | Rename a project; remove it. Its files stay. |
+| `GET` `POST` | `/library/collections` | Your [collections](/guides/media-library/#collections); create one (`name`, and `filter` for a smart one). |
+| `GET` `PATCH` `DELETE` | `/library/collections/{id}` | One collection with its file count and earlier filters; change `name` or `filter`; remove it. Its files stay. |
+| `GET` `POST` | `/library/shares` | Your [public links](/guides/media-library/#share-files-with-a-public-link); make one (`id` or `collection_id`, `title`, `password`, `expires_in_seconds`, `pinned`). `url` is only in this answer. Making one needs `library:share`. |
+| `GET` `DELETE` | `/library/shares/{id}` | One public link; revoke it (needs `library:share`). |
+| `GET` `POST` | `/library/trash` | The [trash](/guides/media-library/#trash-and-cleanup), newest first (`limit`, `cursor`); move `ids` there. `dry_run: true` only answers what refers to them. |
+| `POST` | `/library/trash/restore` | Bring `ids` back, each under the id it had. |
+| `GET` | `/library/policies` | The [rules](/guides/media-library/#rules) of every project, and the default ones. |
+| `PUT` `DELETE` | `/library/policies/{scope}` | Change `trash_days` or `draft_days` (`null` = never) of a project id or `default`; reset them. |
+| `POST` | `/library/cleanup` | Which files the rules call drafts, with a `plan`; send that `plan` to move them to the trash. |
+| `GET` | `/library/duplicates` | Files with the same content, the most wasted space first (`page`). |
+| `GET` `POST` | `/library/check` | Files the bucket no longer has; start comparing the library with it. |
+| `POST` | `/library/purge` | [Delete up to 20 `ids` of the trash for good](/guides/media-library/#delete-files-for-good). Without the `plan` of its preview it deletes nothing. `skip_wait: true` for files before `kept_until`. Needs `library:purge`. |
+| `POST` | `/library/uploads` | Announce a file (`name`, `bytes`, and optionally `sha256`, `mime`, `project`). Send the file with the `PUT` link in `send`; with a `sha256` the library already has, `state` is `done` at once. |
+| `GET` `POST` | `/library/uploads/{id}` | State of an upload; a new link to continue it. |
+| `POST` | `/library/uploads/{id}/finish` | Check the file in the bucket and add it. Safe to repeat. |
+| `GET` `POST` | `/library/backfill` | Progress of the last scan for older files; start one or continue it (`{ "dry_run"?, "directories"? }`). |
+| `GET` | `/library/costs` | [What files cost](/guides/media-library/#what-your-files-cost) in a period: `by` (`project`, `asset`, `media_type`, `provider`, `model`), `from`, `to`, `project`, `limit`. Needs `library:read` and `usage`. |
+| `GET` | `/library/assets/{id}/costs` | What one file cost to make, and apart from it what its sources cost (`version`). |
+| `GET` | `/library/costs/unused` | Files [without a use on record](/guides/media-library/#find-files-nobody-uses) for `days` (default 30), and how many cannot be told. |
+| `GET` `POST` | `/library/cost-alerts` | Your [alerts](/guides/media-library/#get-told-about-a-limit) and where they stand (also needs `usage`); create one (`name`, `metric`, `threshold`, `days`, `project_id`). |
+| `PATCH` `DELETE` | `/library/cost-alerts/{id}` | Change an alert; delete it. |
+| `PUT` | `/library/storage-rate` | What a GB costs per month in the connected bucket (`usd_per_gb_month`; `null` for the list price). |
+| `GET` `PATCH` | `/library/ai` | [AI descriptions](/guides/media-library/#let-ai-describe-your-files): settings, the budget left this month, models and jobs; change the settings (`enabled`, `semantic_search`, `embedding_model`, `provider`, `model`, `content`, `language`, `monthly_budget_usd`, `batch_size`, `exclude_projects`; needs `library:ai` and `usage:manage`). |
+| `POST` | `/library/ai/preview` | What a job would send and cost (`work`: `describe` or `embed`, `ids` or filters, `limit`, `again`), and `blocked_by`. Free, sends nothing. |
+| `POST` | `/library/ai/jobs` | Start that job; `max_usd` is the most it may cost. Needs `library:ai`. |
+| `GET` | `/library/ai/jobs/{id}` | A job and its files that are not done. |
+| `POST` | `/library/ai/jobs/{id}/{action}` | `pause`, `resume`, `cancel` or `retry` it. Needs `library:ai`. |
+| `DELETE` | `/library/ai/results` | Remove every description and tag a model wrote, and what was prepared for search by meaning. Needs `library:ai`. |
+| `POST` | `/library/search` | [Search by meaning](/guides/media-library/#search-by-meaning) (`q`, `limit` 1–50, and the filters of the file list). Sends `q` to your AI provider. When that is not possible, it searches by words and `fallback.reason` says why. Needs `library:ai`. |
+| `GET` | `/library/assets/{id}/similar` | Files like this one (`similar`, a guess) and files with the very same content (`copies`). Free, sends nothing. |
+| `POST` | `/library/recovery-key` | Create the [key backups are encrypted with](/guides/library-backups/#create-the-recovery-key), shown once; or enter one (`recovery_key`, `replace`). |
+| `GET` `POST` | `/library/backups` | Your [backups](/guides/library-backups/) and the age of the newest; make one (`project_id` for one project). |
+| `DELETE` | `/library/backups/{id}` | Delete a backup. No media file is deleted. |
+| `GET` | `/library/backups/{id}/download`, `/library/backups/{id}/files` | Links to its encrypted files; links to the media files it is about (`cursor`). |
+| `POST` | `/library/backups/{id}/upload` | Links to send the files of a backup you kept elsewhere (`files` with `name`, `bytes`, `sha256`). |
+| `GET` `POST` | `/library/restores` | The last restores; [restore a backup](/guides/library-backups/#restore) (`backup_id`, `recovery_key`, `storage_map`, `path`, `preview`). |
+| `GET` | `/library/restores/{id}` | What was restored, which files are there, and how long it took. |
+| `GET` | `/library/restores/{id}/missing` | Files the bucket lacks, with links to send them (`cursor`; needs `library:write`). |
+| `POST` | `/library/restores/{id}/check` | Look for the missing files again. |
 | `GET` | `/events` | Event catalog: each event name with its description and the JSON Schema of its `data`. |
 | `GET` | `/events/subscriptions` | The account's webhook subscriptions, active and inactive. Secrets are never listed. |
 | `POST` | `/events/subscriptions` | Subscribe a callback URL to job events; returns the signing secret once. |
@@ -131,9 +219,11 @@ All paths are relative to `/api/v1`.
 | `GET` | `/workflows?uri=` | A skill's [workflow](#workflows): steps, inputs, revision and digest, and whether you authorized it. |
 | `GET` `POST` | `/workflow-authorizations` | Your workflow authorizations; authorize one: `{ "uri", "revision", "digest", "max_cost_usd"?, "cost_policy"? }` (`201`). |
 | `DELETE` | `/workflow-authorizations/{owner}/{skill}` | Withdraw an authorization (`{owner}` is your own account id for a private skill). |
-| `GET` `POST` | `/workflow-runs` | Your runs and authorizations; start a run: `{ "uri", "inputs"? }` (`201`). |
+| `POST` | `/workflows/plan` | A dry run: `{ "uri", "inputs"?, "max_cost_usd"?, "cost_policy"? }` gives every step with its price, and whether a run would start. |
+| `GET` `POST` | `/workflow-runs` | Your runs and authorizations; start a run: `{ "uri", "inputs"?, "idempotency_key"?, "reuse"? }` (`201`, or `200` with `replayed: true` for a repeated key). |
 | `GET` | `/workflow-runs/{id}` | Read a run; reading advances it. |
-| `POST` | `/workflow-runs/{id}/cancel` | Stop a run and its current job. |
+| `GET` | `/workflow-runs/{id}/record` | What the run did, for keeping: digest, models, hashes, receipts and costs. |
+| `POST` | `/workflow-runs/{id}/cancel` | Stop a run and its jobs. |
 
 Provider key names are the env names the CLI reads (for example
 `GEMINI_API_KEY`), plus the Cloudflare Workers AI names; `GET /provider-keys`
@@ -281,6 +371,16 @@ for no preset); the response then has a `preset` field. Use
 `GET /catalog?group=gemini` to see a command's options and which take files,
 `GET /catalog?task=speech` to find the commands and verified models for a
 task, and `GET /catalog?model=<id>` for a verified model's inputs.
+
+An input can also be a file of your [media library](/guides/media-library/#use-your-files-in-commands),
+such as `multix://media/med_…` or `@project/alias`; the response then lists the
+files used in `media_inputs`.
+
+`"reuse": true` hands out the [stored result of an equal earlier run](/guides/media-library/#reuse-a-result-instead-of-paying-again)
+instead of paying again, when there is one. To repeat a request safely after a lost
+connection, send an `Idempotency-Key` header (or `idempotency_key`, up to 200 visible
+ASCII characters): a repeat answers with the job the first request started and has
+`replayed: true`. A key is kept for at least 7 days.
 
 ```bash
 curl -s -X POST https://multix.zuey.me/api/v1/jobs \
@@ -498,7 +598,7 @@ curl -s -X POST https://multix.zuey.me/api/v1/skills/brand-voice/publish \
 The `/workflows`, `/workflow-authorizations` and `/workflow-runs` routes run a
 skill's `multix.workflow.json` with the same code as `multix_workflow`; the
 [MCP guide](/guides/mcp-server/#skill-workflows) explains the manifest and the
-rules. Authorizing is REST only and needs a key with the
+rules, and the [Workflows guide](/guides/workflows/) explains graphs. Authorizing is REST only and needs a key with the
 [`workflows:authorize` scope](#scopes): review the workflow, then authorize exactly
 the `revision` and `digest` that `GET /workflows` returns (another one is
 `409`). A new revision needs a new authorization.
@@ -514,12 +614,18 @@ curl -s -X POST https://multix.zuey.me/api/v1/workflow-authorizations \
 curl -s -X POST https://multix.zuey.me/api/v1/workflow-runs \
   -H "Authorization: Bearer $MULTIX_API_KEY" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: bicycle-1" \
   -d '{"uri":"'"$URI"'","inputs":{"subject":"a red bicycle"}}'
 ```
 
+`POST /workflows/plan` with the same `uri` and `inputs` shows the price first and
+starts nothing. Send an `idempotency_key` in the body, or an `Idempotency-Key`
+header, with every start: repeating it returns the same run instead of a second
+paid one.
+
 Poll `GET /workflow-runs/{id}` until `status` is `succeeded`, `failed` or
-`canceled`: each read collects the finished step's outputs and starts the
-next step, which runs as a normal job under the same caps and checks as
+`canceled`: each read collects finished steps' outputs and starts the steps
+that waited for them. Every step runs as a normal job under the same caps and checks as
 `POST /jobs`.
 
 ## Errors
@@ -533,20 +639,49 @@ submitted values:
 
 | Status | `code` | When |
 |---|---|---|
-| `400` | `bad_request` | Invalid JSON, field or value, unknown provider key name, or a command, option or input `multix_run` would reject. |
+| `400` | `bad_request` | Invalid JSON, field or value, unknown provider key name, or a command, option or input `multix_run` would reject. A budget refusal adds `error.reason`: `BUDGET_REQUIRED`, `BUDGET_UNPROVEN` or `BUDGET_EXCEEDED` ([meaning](/guides/mcp-server/)). |
 | `401` | `unauthorized` | Missing, malformed, unknown or revoked API key. |
+| `402` | `budget_exceeded` | `POST /jobs` was refused before anything started: a blocking [budget](/guides/usage-and-budgets/#budgets) would be exceeded, or cannot price the job. |
 | `403` | `forbidden` | The account is no longer in the sign-in allowlist, or a workflow run has no matching authorization. |
 | `403` | `insufficient_scope` | The API key lacks the [scope](#scopes) the route needs (named in `WWW-Authenticate`). |
-| `404` | `not_found` | Unknown path, job, API key, event subscription, skill, draft, revision, file, workflow or workflow run, or one of another account. |
+| `404` | `not_found` | Unknown path, job, API key, event subscription, skill, draft, revision, file, workflow, workflow run or library file, or one of another account. |
 | `405` | `method_not_allowed` | Wrong method; the `Allow` header lists the accepted ones. |
 | `413` | `payload_too_large` | Body over 64 KiB (about 11 MiB for `PUT /skills/{skill}/draft`). |
 | `415` | `unsupported_media_type` | Body not sent as `application/json`. |
 | `409` | `limit_reached` | The account already has 10 active event subscriptions. |
-| `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, or a workflow authorization names a revision or digest the skill does not serve. |
+| `409` | `conflict` | A skill's draft digest or served revision is not the `expected_digest` or `expected_revision` sent, a workflow authorization names a revision or digest the skill does not serve, or an idempotency key was used for another workflow run. |
+| `409` | `storage_not_configured` | The [media library](/guides/media-library/) needs output storage and none is set up. |
+| `404` | `folder_not_found`, `project_not_found`, `collection_not_found`, `alert_not_found` | Unknown media library folder, project, collection or cost alert, or one of another account. |
+| `409` | `name_taken` | Another media library folder in the same place, project or collection has this name. |
+| `409` | `folder_cycle` | A folder cannot be moved into itself or a folder inside it. |
+| `409` | `wrong_collection_kind` | Files cannot be added to a smart collection by hand, and only a smart collection has a filter. |
+| `409` | `limit_reached`, `too_many_tags` | The media library has 500 folders, projects or collections or 50 cost alerts, or the file would have more than 30 tags. |
+| `409` | `storage_disconnected` | The library file is in a bucket that is no longer the connected one. |
+| `409` | `rerun_blocked` | A [problem of the preview](/guides/media-library/#make-a-file-again) is not settled. Nothing was started. |
+| `409` | `ai_off`, `ai_search_off`, `ai_key_missing`, `ai_price_unknown`, `ai_over_limit`, `ai_nothing_to_do`, `ai_job_finished` | [AI descriptions](/guides/media-library/#let-ai-describe-your-files) or [search by meaning](/guides/media-library/#search-by-meaning) are off or allow less than the job needs, no key is saved, nobody knows the price, it may cost more than allowed, there is no file to send, or the job has ended. Nothing was sent. |
+| `404` | `ai_job_not_found` | Unknown AI job of the library, or one of another account. |
+| `409` | `idempotency_conflict` | The idempotency key was used for another request. Use a new key. |
+| `409` | `lineage_conflict`, `lineage_cycle` | An upload names a run that is already recorded differently, or that would have used its own result. |
+| `404` | `version_not_found` | The file has no such version. |
+| `410` | `file_missing` | The bucket no longer has the library file. |
+| `409` | `plan_changed` | The `plan` of a cleanup or purge is over an hour old, or something it was based on changed. Nothing was done: preview again. |
+| `404` | `backup_not_found`, `restore_not_found` | No such backup in the connected bucket, or no such restore. |
+| `409` | `recovery_key_needed`, `recovery_key_exists` | There is no recovery key yet; or there is one, and `replace` was not sent. |
+| `422` | `wrong_recovery_key` | The backup was made with another key. |
+| `409` | `backup_incomplete` | A file of the backup is not there. Nothing was restored. |
+| `422` | `backup_corrupt`, `backup_unsupported` | The backup is damaged, or of a version this server does not read. Nothing was restored. |
+| `409` | `storage_map_needed` | The files of the backup are in another bucket: [say where they are now](/guides/library-backups/#say-where-the-files-are-now). |
+| `409` | `purge_blocked` | The bucket has other content in the place of a file. Nothing was deleted. |
+| `502` | `storage_error` | The bucket did not answer. Nothing was done; try again. |
+| `409` | `upload_incomplete` | The file has not (fully) reached the bucket; send it, then finish again. |
+| `410` | `upload_expired` | The upload was given up a day after its link expired; announce the file again. |
+| `413` | `upload_too_large` | The file is over 500 MB. Nothing was stored. |
+| `422` | `content_mismatch` | The file in the bucket is not the announced one (size or checksum); it was not added. |
 | `422` | `storage_check_failed` | The storage access check failed (or the endpoint is not public); nothing was saved. |
 | `429` | `rate_limited` | Too many requests; retry after the `Retry-After` seconds. |
-| `429` | `busy` | Job caps reached: the account's running-job limit or the server's total, or 5 active workflow runs. Wait for a job or run to end (or cancel one) instead of retrying at once. |
-| `503` | `unavailable` | The server has no job container, so jobs cannot run, or no events binding, so event routes are off, or no skills store, so skill and workflow routes are off; or a new subscription's `callback_url` host could not be resolved (retry after `Retry-After`). |
+| `429` | `busy` | Job caps reached: the account's running-job limit or the server's total, or 5 active workflow runs; or 100 unfinished library uploads. Wait for a job or run to end (or cancel one) instead of retrying at once. |
+| `502` | `storage_error` | The bucket did not answer or refused the request of the media library; try again, then check the storage settings. |
+| `503` | `unavailable` | The media library is turned off; or the server has no job container, so jobs cannot run, or no events binding, so event routes are off, or no skills store, so skill and workflow routes are off; or a new subscription's `callback_url` host could not be resolved (retry after `Retry-After`). |
 | `500` | `internal` | Unexpected server error. |
 
 The set of codes is defined in `worker/src/api/api-http.ts`.

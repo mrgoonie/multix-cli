@@ -3,6 +3,7 @@
  * bucket. Files are never read into memory: each upload streams from disk.
  */
 
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -60,25 +61,52 @@ export async function collectOutputs(outDir) {
 }
 
 /**
+ * Upload each file in turn. One failed upload never hides the others: the
+ * result lists every file, with `url: null` for those not in the bucket, and
+ * the first error for the caller to report. Once `signal` aborts, the files
+ * left are not sent.
+ *
+ * `files` repeats the outcome with what the media library indexes (type and
+ * SHA-256 of the uploaded bytes, never a URL).
+ *
  * @param {{ file: string, name: string, bytes: number }[]} files
  * @param {{ r2: object, keyPrefix: string }} upload
  * @param {{ fetch?: typeof fetch, signal?: AbortSignal }} [options]
  */
 export async function uploadOutputs(files, upload, options = {}) {
   const r2 = createR2Uploader(upload.r2, { fetch: options.fetch });
-  const outputs = [];
+  const result = { outputs: [], files: [], error: undefined };
+  const report = (name, bytes, url, state, details = {}) => {
+    result.outputs.push({ name, url, bytes });
+    result.files.push({ name, bytes, state, ...details });
+  };
   for (const { file, name, bytes } of files) {
     if (bytes > MAX_UPLOAD_BYTES) {
-      outputs.push({ name, url: null, bytes });
+      report(name, bytes, null, "too_large");
       continue;
     }
-    const type = CONTENT_TYPES[extname(name).toLowerCase()] ?? "application/octet-stream";
-    const body = Readable.toWeb(createReadStream(file));
-    const url = await r2.put(`${upload.keyPrefix}/${name}`, body, type, {
-      contentLength: bytes,
-      signal: options.signal,
-    });
-    outputs.push({ name, url, bytes });
+    if (options.signal?.aborted) {
+      result.error ??= options.signal.reason;
+      report(name, bytes, null, "not_sent");
+      continue;
+    }
+    const mime = CONTENT_TYPES[extname(name).toLowerCase()] ?? "application/octet-stream";
+    const hash = createHash("sha256");
+    const source = createReadStream(file).on("data", (chunk) => hash.update(chunk));
+    try {
+      const url = await r2.put(`${upload.keyPrefix}/${name}`, Readable.toWeb(source), mime, {
+        contentLength: bytes,
+        signal: options.signal,
+      });
+      // A fake or buffering fetch may answer before the file was read to its end.
+      const sha256 = source.readableEnded ? { sha256: hash.digest("hex") } : {};
+      report(name, bytes, url, "stored", { mime, ...sha256 });
+    } catch (error) {
+      result.error ??= error;
+      report(name, bytes, null, "failed", { mime });
+    } finally {
+      source.destroy();
+    }
   }
-  return outputs;
+  return result;
 }

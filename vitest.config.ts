@@ -21,6 +21,7 @@ export default defineConfig({
       // `catalog models|show` would read OpenRouter for its price fallback; tests that
       // exercise it turn it on with a pre-written cache or an injected fetch.
       MULTIX_OPENROUTER_FALLBACK: "off",
+      MULTIX_PRICE_FEED: "off",
     },
   },
 });

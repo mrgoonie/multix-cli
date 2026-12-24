@@ -22,6 +22,7 @@ multix catalog models -t video --priced          # offering có giá hiện hàn
 multix catalog show fal:bytedance/seedance-2.5/text-to-video
 multix catalog compare -t video --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 multix catalog usage --by provider --since 7d    # những gì đã chạy qua multix trên máy này
+multix catalog usage --by offering --remote      # thêm các lần chạy trên multix server của bạn
 multix catalog recommend -t video -u product-ugc --resolution 720p --duration 10 --audio on --aspect-ratio 16:9
 ```
 
@@ -60,6 +61,74 @@ có sẵn: `catalog models --task 3d` (và `catalog show` một model 3D) đọc
 cấu hình; model mà Atlas không báo giá lại lúc submit (Hi3D) là giá niêm yết,
 các model khác là ước tính.
 
+## Khám phá model provider đang niêm yết
+
+`multix catalog models` hiển thị các offering multix đã biết. `multix catalog
+discover` hiển thị các model media mà fal, Atlas Cloud và WaveSpeedAI đang niêm
+yết ngay lúc này, kể cả model multix chưa xác minh, và cho biết multix có chạy
+được từng model hay không. Bốn lệnh dưới đây chỉ đọc danh sách và schema: không
+bao giờ khởi chạy job hay tiêu tiền.
+
+```bash
+multix catalog discover -t image-to-video --sort released      # model mới niêm yết trước
+multix catalog discover -p atlas --run discovery_only          # có niêm yết nhưng multix không chạy
+multix catalog schema fal:fal-ai/flux/schnell                  # trường bắt buộc, giới hạn, mặc định, phiên bản
+multix catalog validate fal:fal-ai/flux/schnell --input '{"prompt":"a red bicycle"}'
+multix catalog changes --kind removed                          # model đã rời danh sách, theo máy này
+```
+
+fal và Atlas Cloud không cần key cho việc này. Danh sách của WaveSpeedAI cần
+`WAVESPEED_API_KEY`; không có key thì nguồn đó là `unavailable`, và chỉ các model
+WaveSpeedAI multix đã xác minh được hiển thị, đánh dấu là chưa xác nhận. Model
+chỉ trả về text và model huấn luyện bị loại ra.
+
+Mỗi dòng có một `run.state`:
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| `verified` | multix đã kiểm tra model này. Dùng lệnh trong `run.command`. |
+| `runnable` | Provider công bố schema mà multix đọc được, và lệnh gọi submit đúng là lệnh gọi mà runner của multix thực hiện. Chạy bằng `fal run`, `atlas run` hoặc `wavespeed run`. |
+| `schema_unread` | Có niêm yết nhưng chưa đọc schema. `catalog schema <id>` sẽ trả lời. |
+| `discovery_only` | multix không chạy model này: không có schema dùng được, lệnh gọi submit thuộc loại khác, hoặc model đã ngừng. `run.reasons` nêu lý do. |
+
+Việc được niêm yết không thay đổi gì khác. Model được khám phá không bao giờ
+trở thành model đã xác minh, model mặc định hay bảng giá, và không phải ứng viên
+trong `compare` hay `recommend`. Giá trong danh sách chỉ để hiển thị:
+`--max-cost` vẫn từ chối lần chạy mà multix không chứng minh được giá.
+
+`catalog validate` kiểm tra input theo schema của provider: trường bắt buộc,
+kiểu dữ liệu, giá trị cho phép, khoảng giá trị và độ dài. Lệnh cảnh báo về những
+gì schema không trả lời được, như một trường nó không nêu. Khi input hợp lệ, lệnh in ra lần chạy tương ứng, với chi phí không rõ. Khi schema từ chối,
+lệnh liệt kê mọi vấn đề và thất bại với `INVALID_INPUT`. Vượt qua bước kiểm tra
+không chứng minh provider sẽ chấp nhận request: quy tắc mà provider chỉ nêu
+trong văn bản không có trong schema.
+
+Mỗi nguồn cũng cho biết độ mới:
+
+- `fresh` hoặc `cached`: vừa đọc, hoặc đọc chưa quá một ngày (sáu giờ trên
+  server). `--refresh` đọc lại.
+- `stale`: lần đọc gần nhất thất bại, nên bản tốt gần nhất được hiển thị kèm
+  lỗi. Bản cũ hơn bảy ngày không được dùng.
+- `unavailable`: không có bản nào dùng được. Model đã xác minh vẫn được liệt kê,
+  đánh dấu là chưa xác nhận.
+- `partial: true`: danh sách chưa được đọc đến hết, nên không model nào bị báo
+  là đã gỡ.
+
+`revision` là hash nội dung danh sách, còn `source_url` và `fetched_at` cho biết
+đọc ở đâu và lúc nào. Sau một lần đọc lỗi hoặc `429`, multix chờ trước khi hỏi
+lại (ít nhất bằng `Retry-After` của provider, tối đa sáu giờ), kể cả với
+`--refresh`. `catalog changes` so các lần đọc sau với lần đọc đầu tiên, nên máy
+mới bắt đầu mà chưa có thay đổi nào. Một model chỉ được tính là đã gỡ khi danh
+sách đầy đủ không còn nó và, với fal, khi hỏi riêng model đó theo id cũng không
+thấy. Các bản sao nằm trong `~/.multix/cache/discovery` (`MULTIX_CACHE_DIR` đổi
+vị trí).
+
+Với `--json`, `data` mang `schema: "multix.discovery/v1"`. MCP tool
+`multix_model_discovery` và endpoint `/api/v1/model-discovery` của
+[REST API](/vi/guides/rest-api/) trả về cùng payload. Server giữ bản sao riêng,
+chỉ đọc WaveSpeedAI khi operator đặt `MULTIX_DISCOVERY_WAVESPEED_KEY`, và không
+cho người gọi ép làm mới.
+
 ## Giá trên web
 
 [multix.zuey.me/models](https://multix.zuey.me/models) liệt kê mọi model multix
@@ -82,6 +151,13 @@ ngày ra mắt, ngày kiểm giá). Dữ liệu cũng có dạng JSON tại
    [Giá dự phòng từ OpenRouter](#giá-dự-phòng-từ-openrouter)); multix cũng đọc
    các model video của OpenRouter (`/api/v1/videos/models`, giá theo SKU);
 4. nếu không có, hiển thị "không rõ giá" kèm link tới trang giá của provider.
+
+Trang này cũng có các model chỉ [khám phá](#khám-phá-model-provider-đang-niêm-yết)
+mới biết, gắn nhãn multix làm được gì với chúng; một bộ lọc chỉ giữ model multix
+chạy được. Model có category không ứng với một task duy nhất nằm trong nhóm
+"Model media khác". Mục danh sách model của provider trên trang cho biết mỗi danh
+sách được đọc khi nào và có cũ không; `/models.json` mang cùng thông tin trong
+`discovery`.
 
 ## Giá dự phòng từ OpenRouter
 
@@ -115,6 +191,75 @@ và `GET /api/v1/model-catalog` (view `models` và `show`) đều dùng cùng m�
   giờ khi một số listing lỗi; model của chúng được giữ từ bản trước đó); server
   giữ trong một giờ. `--no-price-fallback` hoặc `MULTIX_OPENROUTER_FALLBACK=off`
   bỏ qua bước đọc này.
+
+## Báo giá từ bên thứ ba
+
+`multix catalog quotes` cho biết một bên thứ ba ghi nhận API ảnh và video có giá
+bao nhiêu ở nhiều provider, kể cả provider mà multix không chạy. Giá do
+[Jutsu Studio](https://github.com/jutsuhq/ai-media-api-prices) (jutsustudio.com)
+thu thập và chia sẻ theo
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). multix chỉ đổi hình
+thức, không đổi giá trị: sắp xếp lại các dòng, thêm id model của provider khi
+trang nguồn nêu rõ, và bỏ số USD được quy đổi từ tiền tệ khác. Mọi câu trả lời
+đều kèm phần ghi công này trong `feed.attribution`; hãy giữ nó nếu bạn công bố lại
+dữ liệu.
+
+```bash
+multix catalog quotes -q "seedance 2.0" -p fal                 # tìm đúng phiên bản model
+multix catalog quotes --feed-model seedance-2-0 --mode generate \
+  --resolution 1080p --audio on --duration 10                   # xếp hạng cho đúng một request
+multix catalog quotes --changes --since 2026-12-01              # những gì đổi giữa các lần đọc
+```
+
+Các báo giá này chỉ để tham khảo. multix chưa verify chúng, và `compare`,
+`recommend`, `--estimate`, `--max-cost`, ngân sách và biên nhận không bao giờ dùng
+chúng. Có báo giá không có nghĩa là multix chạy được model: model chưa có bảng giá
+multix vẫn có chi phí không rõ, và giới hạn nghiêm ngặt vẫn từ chối nó.
+
+`price.status` cho biết con số đó là gì:
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| `stated` | Giá USD do chính provider ghi, theo giây video hoặc theo ảnh. |
+| `converted` | Feed tự tính từ token, credit, clip hoặc megapixel. |
+| `starting` | Cấu hình thấp nhất; cấu hình khác đắt hơn. |
+| `unknown` | Tiền tệ khác, hoặc không có câu chữ về giá. `usd` là null, không bao giờ là 0. `original` giữ nguyên lời của provider. |
+
+Với `--feed-model` (`feed_model` của một báo giá, đúng một phiên bản model), các
+báo giá được so sánh cho một request. Chỉ giá `stated` cho đúng độ phân giải, âm
+thanh, chất lượng và mode bạn yêu cầu mới có `price_rank`, và chỉ khi trang của nó
+được xác nhận trong 30 ngày gần nhất. Các báo giá khác được liệt kê phía sau kèm
+`reasons`, chẳng hạn khác thiết lập âm thanh, khác hạng hoặc khác độ phân giải. Thứ
+hạng chỉ nói về giá.
+
+`--mode` cho biết giá đó dành cho việc gì: `generate`, `edit`, `video input` hoặc
+`motion / avatar`. Khi các báo giá phù hợp có hơn một mode, không báo giá nào được
+xếp hạng cho đến khi bạn cố định một mode (hoặc truyền `--task` mà chỉ một mode phục
+vụ). Báo giá `generate + edit` là một giá cho cả hai, nên khớp với cả hai.
+
+`quotes --changes` liệt kê giá tăng, giá giảm, mục thêm và mục bị bỏ kể từ lần đầu
+multix đọc feed trên máy này, mỗi mục kèm trang của provider. `--since` nhận một
+khoảng thời gian (`12h`, `7d`) hoặc ngày ISO, giống như trong `catalog changes` và
+`catalog usage`.
+`check_official: true` đánh dấu mục bị bỏ hoặc giá đổi từ 5% trở lên ở provider mà
+multix chạy: hãy kiểm tra trang đó trước khi dựa vào giá mới. Không gì ở đây cập
+nhật bảng giá multix.
+
+multix đọc feed tối đa một lần mỗi ngày (`--refresh` để hỏi lại) và chỉ tải về khi
+feed đổi. Khi đọc lỗi, bản tốt gần nhất được hiển thị với `feed.state: "stale"`
+trong tối đa bảy ngày. `feed.fetched_at` là lúc multix đọc, `feed.feed_updated` là
+ngày của chính feed, `feed.feed_is_old` đánh dấu feed hơn một tuần chưa cập nhật,
+và `evidence_date` là lần cuối từng giá được xác nhận. `MULTIX_PRICE_FEED=off`
+ngừng việc đọc.
+
+`catalog show` thêm `external_quotes`: các báo giá của cùng provider và đúng id
+model, kèm bảng giá multix cho cùng cấu hình bên cạnh báo giá khi có
+(`--no-quotes` để bỏ). Lệnh này chờ feed tối đa 5 giây, rồi trả lời với bản gần
+nhất hoặc `feed.state: "unavailable"`; `/models` cũng vậy. Với `--json`, `data` của `catalog quotes` mang
+`schema: "multix.price-feed/v1"`. MCP tool `multix_model_catalog` và
+`GET /api/v1/model-catalog` trả về cùng payload ở view `quotes` và
+`quote_changes`, còn `/models` liệt kê các báo giá trong mục "giá bên thứ ba" khi
+bạn mở một dòng.
 
 ## So sánh
 
@@ -159,6 +304,8 @@ báo và không nói gì về chất lượng output.
 chạy (`~/.multix/history.jsonl`, xem
 [Lịch sử chạy](/vi/reference/for-ai-agents/#lịch-sử-chạy)); đây không phải usage
 của tài khoản provider. Nhóm theo `--by provider|model|offering|task|command`.
+`--remote` đếm thêm các lần chạy của tài khoản bạn trên một multix server, xem
+[Lần chạy trên server](#lần-chạy-trên-server).
 
 - Một **request** là một lần chạy đã ghi lại có gửi đi thứ gì đó; lần chạy
   `--dry-run`, lần chạy chỉ ước tính giá và lần chạy không tới provider (thiếu
@@ -275,15 +422,23 @@ nhiêu phần trọng số có bằng chứng, và mỗi yếu tố hiển thị
 Offering chỉ có báo giá có giá nhưng không được xếp hạng thì không có yếu tố giá;
 nó hiển thị `quote not ranked` kèm giá và lý do (`unranked_quote` trong JSON).
 
+## Route cho một request
+
+`multix catalog route <task> --model <model portable>` so sánh các provider phục
+vụ được cùng model với đúng cùng thiết lập, kèm giá, lượt chạy của chính bạn trên
+từng route và lý do của mỗi trường hợp bị loại. Lệnh này không gửi gì.
+[Định tuyến provider](/vi/guides/provider-routing/) giải thích kế hoạch, các chính
+sách của `multix generate --route` và quy tắc fallback.
+
 ## Truy cập từ xa
 
 Tool `multix_model_catalog` của [MCP server từ xa](/vi/guides/mcp-server/) và
 endpoint `GET /api/v1/model-catalog` của [REST API](/vi/guides/rest-api/) phục vụ
-các view `providers`, `models`, `show` và `compare`. Với `providers`, `models` và
-`compare`, payload giống phần `data` của `multix catalog <view> --json`; còn `show`
-ở đó chỉ trả về offering, không kèm usage, rating, review và ghi chú cục bộ mà CLI
+các view `providers`, `models`, `show`, `compare`, `quotes` và `quote_changes`. Trừ
+`show`, payload giống phần `data` của `multix catalog <view> --json`; còn `show`
+ở đó chỉ trả về offering và các báo giá bên thứ ba, không kèm usage, rating, review và ghi chú cục bộ mà CLI
 thêm vào. Trạng thái sẵn sàng ở đó dựa trên các
-key bạn đã lưu trên server. Usage cục bộ cùng review và ghi chú `private` và
+key bạn đã lưu trên server. Ledger cục bộ cùng review và ghi chú `private` và
 `project` của bạn vẫn nằm trên máy của bạn và không được phục vụ.
 
 Chúng còn phục vụ ba view của server:
@@ -293,13 +448,43 @@ Chúng còn phục vụ ba view của server:
   hoặc `public`) và `mine`, phân trang bằng `limit` (tối đa 100) và `offset`,
   kèm tóm tắt rating cho từng offering (`summaries`).
 - `recommend`: bảng xếp hạng ở trên cho `task` (và `use_case`), từ giá báo và
-  rating team và public. Server không có run ledger và không có review
-  private, nên độ tin cậy, rating và ghi chú của riêng bạn không có ở đó
+  rating team và public. View này không dùng các lần chạy của bạn, và server
+  không có review private, nên độ tin cậy, rating và ghi chú của riêng bạn không có ở đó
   (`evidence` trong payload nói rõ điều này).
-- `usage`: server chưa có ledger usage, nên `usage` là danh sách rỗng kèm
-  `ledger.available: false` và lý do. Usage qua multix được đếm trên máy của
-  bạn (`multix catalog usage`). Ledger từ xa theo từng account là một phần việc
-  riêng; khi có, view này sẽ đọc nó.
+- `usage`: các lần chạy của chính tài khoản bạn trên server đó (job của server
+  và các lần chạy CLI bạn đã đồng bộ), đếm theo cùng quy tắc với
+  [Usage](#usage). Đặt `by` (mặc định `offering`), `provider` và `since` (`12h`,
+  `7d` hoặc ngày ISO). `ledger` cho biết số lần chạy đã đếm (`runs`) và
+  `truncated: true` khi chỉ đếm 10.000 lần chạy mới nhất. Key REST cần scope
+  `usage`; nếu thiếu, hoặc server không có ledger sử dụng, `usage` là danh sách
+  rỗng kèm `ledger.available: false` và lý do. Tổng số, hoàn tiền và ngân sách
+  nằm ở [Sử dụng, chi phí và ngân sách](/vi/guides/usage-and-budgets/).
+
+## Lần chạy trên server
+
+`multix catalog usage --remote` thêm các lần chạy của tài khoản bạn trên một
+multix server vào các lần chạy trong ledger trên máy, rồi đếm chung:
+
+```bash
+export MULTIX_API_KEY=mxk_…                      # key có scope usage
+multix catalog usage --by offering --remote --since 7d
+multix catalog usage --remote --url https://multix.example.com
+```
+
+- Lần chạy bạn đã [đồng bộ](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli)
+  từ máy này được nhận ra qua id lịch sử và chỉ tính một lần.
+- Job submit ở một bên và poll ở bên kia có chung operation id, nên chỉ tính là
+  một operation với một chi phí.
+- Server là `--url`, nếu không có thì `MULTIX_REMOTE_URL`, nếu không nữa thì
+  server được host. Key chỉ được đọc từ `MULTIX_API_KEY`.
+- `data.remote` trong JSON gồm `url`, số lần chạy đã đọc (`runs`), `added`,
+  `duplicates` và `truncated`: tối đa 10.000 lần chạy mới nhất được đọc, nên hãy
+  thu hẹp bằng `--since`.
+- Lệnh này chỉ đọc. Nó gửi cho server key của bạn, `--since` và `--provider`,
+  không bao giờ gửi các lần chạy trên máy. Các lần chạy nhận về không chứa
+  prompt, tham số, đường dẫn hay URL.
+- Khoản hoàn tiền và số tiền trên hóa đơn bạn nhập trên server không có trong
+  các dòng này; chúng cho thấy những gì provider đã báo.
 
 ## Review team và public
 

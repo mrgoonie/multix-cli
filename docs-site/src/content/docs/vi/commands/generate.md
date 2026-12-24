@@ -69,19 +69,29 @@ multix generate 3d --provider wavespeed --image front.png --image left.png --mod
 
 | Flag | Ý nghĩa |
 | --- | --- |
-| `--provider <id>` | Provider. Bắt buộc, trừ khi `--model <provider>:<model>` đã nêu. Không có fallback tự động. |
+| `--provider <id>` | Provider. Bắt buộc, trừ khi `--model <provider>:<model>` đã nêu. Không có gì tự chọn thay bạn, trừ khi bạn truyền `--route`. |
 | `--model <id>` | Model id, hoặc `<provider>:<model>`. Mặc định là model mặc định của lệnh provider. |
 | `--image <path\|url>` | Ảnh đầu vào, lặp lại được: sửa ảnh, frame đầu, chủ thể lip-sync, nguồn upscale, góc nhìn của vật thể cho 3D. |
 | `--end-image <path\|url>` | Frame cuối của lần chạy image-to-video (cần `--image`). |
 | `--video`, `--audio` | Video nguồn và track âm thanh (lip-sync). |
 | `--aspect-ratio`, `--resolution`, `--duration`, `--num-images` | Được ánh xạ sang flag và giá trị riêng của provider. |
 | `--generate-audio` / `--no-generate-audio` | Âm thanh cho model video có tạo âm thanh. |
+| `--route <policy>`, `--route-providers`, `--route-region` | Để `priority`, `price`, `latency` hoặc `reliability` chọn trong số provider bạn duyệt, cho một model portable; xem [Định tuyến provider](/vi/guides/provider-routing/). |
+| `--route-fallback`, `--route-attempts <n>` | Thử provider được duyệt tiếp theo sau một lần từ chối chứng minh rằng chưa mua gì. Tắt trừ khi `MULTIX_ROUTE_FALLBACK=true`; cần `--max-cost`. |
 | `--output <path>` | Lưu kết quả tại đây (sao chép từ file của lệnh provider khi lệnh đó không có `--output`). |
 | `--async` | Gửi job và trả về job id cùng lệnh resume thay vì chờ. |
 | `--wait-timeout <ms>` | Thời gian chờ. Mặc định: `MULTIX_WAIT_TIMEOUT`, nếu không thì theo lệnh provider. |
 | `--json`, `--dry-run`, `--estimate`, `--max-cost`, `--cost-policy` | Chuyển cho lệnh provider. `--max-cost` bị từ chối khi lệnh đó không áp được. |
 
-`--estimate` định giá model ảnh và video mặc định của gemini (ảnh), openai (`gpt-image-2`), minimax, openrouter (ảnh và video `google/veo-3.1`), fal, replicate, byteplus (ảnh và video mặc định `dreamina-seedance-2-0-260128`, hoặc `dreamina-seedance-2-0-fast-260128`), runway, cloudflare (video), atlas, sume và toapis theo bảng giá của chính provider, cùng video Gemini với `--model gemini-omni-1.2-flash` và `topview run` trên các route tính theo giây hoặc theo ảnh. Model video mặc định của Gemini, Leonardo, ảnh Cloudflare, HeyGen và route Seedance của TopView vẫn là `unknown` (không bao giờ là $0), nên `--max-cost` từ chối chúng; xem [Giá ảnh và video](/vi/reference/for-ai-agents/#giá-ảnh-và-video) để biết giá, nguồn và lý do.
+`--estimate` định giá model ảnh và video mặc định của gemini (ảnh), openai (`gpt-image-2`), minimax, openrouter (ảnh và video `google/veo-3.1`), fal, replicate, byteplus (ảnh và các [model Seedance trong danh sách](/vi/commands/byteplus/#video-seedance)), runway, cloudflare (video), atlas, sume và toapis theo bảng giá của chính provider, cùng video Gemini với `--model gemini-omni-1.2-flash` và `topview run` trên các route tính theo giây hoặc theo ảnh. Model video mặc định của Gemini, Leonardo, ảnh Cloudflare, HeyGen và route Seedance của TopView vẫn là `unknown` (không bao giờ là $0), nên `--max-cost` từ chối chúng; xem [Giá ảnh và video](/vi/reference/for-ai-agents/#giá-ảnh-và-video) để biết giá, nguồn và lý do.
+
+Khi chọn `--provider openrouter`, lệnh `generate video` nhận một URL HTTPS
+công khai qua `--image` để đặt khung hình đầu. Có thể thêm `--end-image` cho
+khung hình cuối. Để dùng ảnh tham chiếu theo thứ tự, gọi
+[`multix openrouter i2v`](/vi/commands/openrouter/#job-image-to-video) với
+`--ref-image`. Nếu model hỗ trợ, dùng `--generate-audio` hoặc
+`--no-generate-audio` để bật hoặc tắt tiếng. Khi bỏ qua hai tùy chọn này, lệnh
+giữ mặc định của nhà cung cấp. `--dry-run` không kiểm tra quyền truy cập theo khu vực.
 
 Request mà lệnh provider không nhận được (task không hỗ trợ, flag không có
 tương đương, file local khi cần URL) sẽ lỗi `CONFIG_ERROR` (exit 3) trước mọi
@@ -133,9 +143,10 @@ WaveSpeedAI, model ngoài các preset đã kiểm tra bị từ chối; hãy dù
 hoặc `wavespeed run` cho model đó. Atlas Cloud kiểm tra request theo schema mà
 model công bố.
 
-Không lệnh nào trong số này có giá đã chứng minh: 3D của fal, WaveSpeedAI và
-BytePlus chưa có giá, còn giá niêm yết của Atlas Cloud chỉ là ước tính. Vì vậy
-`--max-cost` từ chối với `BUDGET_UNPROVEN` (exit 2) trước khi gửi bất cứ gì.
+Trên fal, [Meshy v7.5](/vi/commands/fal/) có giá đã chứng minh nên dùng được
+`--max-cost`. Các model fal khác, WaveSpeedAI và BytePlus 3D chưa có giá, còn giá
+niêm yết của Atlas Cloud chỉ là ước tính: `--max-cost` từ chối chúng với
+`BUDGET_UNPROVEN` (exit 2) trước khi gửi bất cứ gì.
 Atlas Cloud chấp nhận nó khi có `--cost-policy estimate`, và chỉ với model có
 giá trong bảng giá 3D của Atlas (`multix models --task 3d --live` cho biết model
 nào); model không có trong bảng giá vẫn bị từ chối.

@@ -10,6 +10,7 @@ import { resolveKey, resolveProviderBaseUrl, resolveRoutedKey } from "../../../c
 import { ConfigError, ValidationError } from "../../../core/errors.js";
 import { type Logger, createLogger } from "../../../core/logger.js";
 import { redactUrl } from "../../../core/redact.js";
+import { requireKey } from "../../../core/required-key.js";
 import { checkBaseUrl } from "../../../core/url-safety.js";
 import { AtlasCloudClient } from "../client.js";
 import { ATLAS_DEFAULT_MODELS, ATLAS_ROUTING, type AtlasDefaultModelKey } from "../models.js";
@@ -34,12 +35,16 @@ export function atlasDefaultModel(key: AtlasDefaultModelKey): string {
   return resolveKey(ATLAS_MODEL_ENV[key])?.trim() || ATLAS_DEFAULT_MODELS[key];
 }
 
+export function hasAtlasKey(): boolean {
+  return Boolean(resolveRoutedKey(ATLAS_ROUTING));
+}
+
 export function requireAtlasKey(): string {
-  const apiKey = resolveRoutedKey(ATLAS_ROUTING);
-  if (!apiKey) {
-    throw new ConfigError(`ATLASCLOUD_API_KEY is not set. Get one at ${ATLAS_KEY_URL}`);
-  }
-  return apiKey;
+  return requireKey(
+    "ATLASCLOUD_API_KEY",
+    resolveRoutedKey(ATLAS_ROUTING),
+    `ATLASCLOUD_API_KEY is not set. Get one at ${ATLAS_KEY_URL}`,
+  );
 }
 
 /** `fetch`: an untracked fetch for requests that are not the run's own (price quotes). */

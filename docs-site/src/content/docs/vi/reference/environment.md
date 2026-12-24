@@ -29,7 +29,8 @@ chỉ được đặt những biến mà chính `multix` đọc:
   `MULTIX_MODELS_TTL` (số giây cache catalog của `multix models --live` còn
   mới; mặc định `86400`, tối đa `604800`), `MULTIX_OPENROUTER_FALLBACK`
   (`off` bỏ qua [giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)
-  của `multix catalog models` và `show`), `MULTIX_WAIT_TIMEOUT` (giá trị
+  của `multix catalog models` và `show`), `MULTIX_PRICE_FEED` (`off` ngừng đọc
+  [báo giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba)), `MULTIX_WAIT_TIMEOUT` (giá trị
   mặc định của `multix generate --wait-timeout`, tính bằng mili giây) và `MULTIX_DISABLE_HOME_ENV` (không
   có tác dụng ở đó), cùng `NO_COLOR`.
 
@@ -37,6 +38,19 @@ Hai biến opt-in `MULTIX_ALLOW_PROJECT_BASE_URL` và `MULTIX_LEGACY_CLAUDE_ENV`
 cùng `MULTIX_HISTORY_FILE` (nơi ghi ledger lịch sử chạy), bị từ chối: repository
 không được nới rộng những gì nó có thể làm với key của bạn, chọn nơi ghi lịch sử
 chạy, hay kéo theo credential trong các file `.claude` ở thư mục home.
+
+`MULTIX_API_KEY` (API key của tài khoản trên một multix server) và
+`MULTIX_REMOTE_URL` (origin của server, mặc định `https://multix.zuey.me`) chỉ
+được [`multix history sync`](/vi/guides/usage-and-budgets/#thêm-lượt-chạy-từ-cli) và
+[`multix library`](/vi/guides/media-library/#tải-file-từ-máy-của-bạn-lên) dùng, và
+cũng bị từ chối. `MULTIX_LIBRARY_SYNC_FILE` cũng vậy: đó là file ghi nơi
+`multix library sync` gửi file tới (mặc định `~/.multix/library-sync.json`; không
+chứa key).
+
+`MULTIX_ROUTE_PROVIDERS` (giá trị mặc định của `--route-providers`, như
+`fal,atlas`) và `MULTIX_ROUTE_FALLBACK` (`true` cho phép `--route-fallback`) thuộc
+về [định tuyến provider](/vi/guides/provider-routing/). Chúng quyết định provider
+nào được tính phí bạn, nên `.env` của project không đặt được hai biến này.
 
 `MULTIX_OPERATION_ID` cũng bị từ chối. Biến này đặt tên cho thao tác logic mà
 [biên nhận chi phí](/vi/reference/for-ai-agents/#biên-nhận-chi-phí) của lần chạy
@@ -46,7 +60,8 @@ chỉ được tính một lần; mặc định là `<provider>:<job id>` hoặc
 lần chạy đó: một id cố định trong file của project sẽ gộp chi tiêu của mọi lần
 chạy vào một thao tác.
 
-`MULTIX_CACHE_DIR` (thư mục cache catalog của `multix models --live`, mặc định
+`MULTIX_CACHE_DIR` (thư mục cache danh sách của `multix models --live` và
+`multix catalog discover` và feed của `multix catalog quotes`, mặc định
 `~/.multix/cache`) cũng bị từ chối: repository không được chọn, hay gieo sẵn,
 cache catalog mà `multix models` dựa vào để báo cáo. Hãy đặt biến này trong
 shell hoặc `~/.multix/.env`.
@@ -85,7 +100,7 @@ Windows, việc kiểm tra không phân biệt hoa thường, giống hệ đi�
 | `ELEVENLABS_API_KEY` | ElevenLabs |
 | `FISH_API_KEY` | Fish Audio (API gốc) |
 | `VIENEU_API_KEY` | VieNeu Cloud API v4 (`VIENEU_CLOUD_BASE_URL` ghi đè API root) |
-| `FAL_KEY` | fal.ai |
+| `FAL_KEY`, `FALAI_KEY` | fal.ai sử dụng giá trị đầu tiên khác rỗng, ưu tiên `FAL_KEY`. |
 | `ATLASCLOUD_API_KEY` | Atlas Cloud |
 | `REPLICATE_API_TOKEN` hoặc `REPLICATE_API_KEY` | Replicate (API trực tiếp) |
 | `RUNWAYML_API_SECRET` | Runway |
@@ -158,7 +173,7 @@ và file đầu tiên đặt một biến sẽ thắng:
 Thư mục project được đọc trước, sau đó là các file tương tự trong thư mục home.
 Chỉ các tên dạng credential được lấy từ những file này: tên kết thúc bằng
 `_API_KEY` (có thể đánh số, như `GEMINI_API_KEY_2`), `_API_TOKEN`, `_ACCOUNT_ID`
-hoặc `_GATEWAY_ID`, cùng `FAL_KEY` và `ARK_API_KEY`. Các thiết lập endpoint,
+hoặc `_GATEWAY_ID`, cùng `FAL_KEY`, `FALAI_KEY` và `ARK_API_KEY`. Các thiết lập endpoint,
 proxy và runtime như `*_BASE_URL` bị bỏ qua. Các file trong thư mục hiện tại
 còn bị giới hạn ở những tên mà `multix` đọc (xem
 [Biến được phép trong `.env` của project](#biến-được-phép-trong-env-của-project));
@@ -242,6 +257,11 @@ ToAPIs nhận `TOAPIS_BASE_URL` (mặc định `https://toapis.com`),
 IteraCompute nhận `ITERACOMPUTE_BASE_URL` (mặc định
 `https://api.iteracompute.com/v1`) và `ITERACOMPUTE_IMAGE_MODEL` (mặc định
 `openai/gpt-image-2.6-sunburst`); xem [IteraCompute](/vi/commands/iteracompute/).
+
+`--mode local` của VieNeu dùng server VieNeu-TTS của bạn tại
+`VIENEU_LOCAL_BASE_URL` (mặc định `http://127.0.0.1:8000/v1`), kèm
+`VIENEU_LOCAL_API_KEY` khi server đó yêu cầu key. `VIENEU_API_KEY` không bao giờ
+được gửi tới đó; xem [VieNeu](/vi/commands/vieneu/#server-của-bạn---mode-local).
 
 Meta nhận `META_BASE_URL` (mặc định `https://api.meta.ai/v1`),
 `META_IMAGE_MODEL` (mặc định `muse-image-2.0`) và `META_VIDEO_MODEL` (mặc định

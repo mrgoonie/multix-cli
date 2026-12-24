@@ -6,10 +6,20 @@
  */
 
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
+import { Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // biome-ignore lint/suspicious/noExplicitAny: untyped .mjs modules
 type Any = any;
@@ -105,6 +115,7 @@ describe("local executor", () => {
     await until(async () => (await ex.status(ID1))?.status === "succeeded");
     // The final view is visible once its file is renamed; the slot is freed after the directory fsync.
     await until(() => ex.activeJobs() === 0);
+    await until(() => finals.length === 1);
     expect(finals).toEqual([
       expect.objectContaining({ id: ID1, owner: { userId: "user-a", command: "image generate" } }),
     ]);
@@ -221,7 +232,8 @@ describe("local executor", () => {
     });
     expect(finals).toEqual([ID1]);
     expect(run.calls).toHaveLength(0);
-    expect((await readdir(dir)).filter((n) => n.endsWith(".tmp"))).toEqual([]);
+    // Acknowledging the final view rewrites the record through its own temporary file.
+    await until(async () => !(await readdir(dir)).some((n) => n.endsWith(".tmp")));
   });
 
   it("close() records running jobs as interrupted, stops them and frees the lock", async () => {
@@ -278,6 +290,38 @@ describe("local executor", () => {
     expect(await readdir(other)).toEqual([]);
   });
 
+  it("checks the live owner when a competing Unix socket bind returns EEXIST", async () => {
+    const { ExecutorLockedError } = await mod();
+    const dir = await stateDir();
+    await create({ stateDir: dir });
+    // Make the macOS bind race deterministic. Both probes use the real listening socket.
+    const listen = vi.spyOn(Server.prototype, "listen").mockImplementationOnce(function (
+      this: Server,
+    ) {
+      this.emit("error", Object.assign(new Error("socket already exists"), { code: "EEXIST" }));
+      return this;
+    });
+    try {
+      await expect(create({ stateDir: dir })).rejects.toBeInstanceOf(ExecutorLockedError);
+    } finally {
+      listen.mockRestore();
+    }
+    await expect(create({ stateDir: dir })).rejects.toBeInstanceOf(ExecutorLockedError);
+  });
+
+  it("leaves a regular file or dangling symlink at the lock path untouched", async () => {
+    const dir = await stateDir();
+    const path = join(dir, "executor.sock");
+    await writeFile(path, "keep");
+    await expect(create({ stateDir: dir })).rejects.toMatchObject({ code: "ENOTSOCK" });
+    expect(await readFile(path, "utf8")).toBe("keep");
+    await rm(path);
+    await symlink("missing.sock", path);
+    await expect(create({ stateDir: dir })).rejects.toMatchObject({ code: "ENOTSOCK" });
+    expect(await readlink(path)).toBe("missing.sock");
+    expect(await readdir(dir)).toEqual(["executor.sock"]);
+  });
+
   it("lets exactly one of several processes starting together hold the directory", async () => {
     const dir = await stateDir();
     const script = local("./fixtures/lock-contender.mjs");
@@ -297,6 +341,18 @@ describe("local executor", () => {
       );
       expect(results.sort()).toEqual(["held", "locked", "locked", "locked"]);
     }
+  });
+
+  it.runIf(process.platform === "darwin")("checks the exact Darwin socket byte limit", async () => {
+    const { ExecutorLockedError } = await mod();
+    // Keep enough padding for the multibyte component even with a long custom TMPDIR.
+    const base = await mkdtemp("/tmp/multix-boundary-");
+    dirs.push(base);
+    const remaining = 104 - Buffer.byteLength(join(base, "é", "executor.sock"));
+    const stateDirPath = join(base, `é${"x".repeat(remaining)}`);
+    await create({ stateDir: stateDirPath });
+    await expect(create({ stateDir: stateDirPath })).rejects.toBeInstanceOf(ExecutorLockedError);
+    await expect(create({ stateDir: `${stateDirPath}x` })).rejects.toThrow(/too long/);
   });
 
   it("refuses a state directory too long for its socket instead of binding elsewhere", async () => {
@@ -368,6 +424,71 @@ describe("local executor", () => {
     } finally {
       process.off("unhandledRejection", onUnhandled);
     }
+  });
+
+  it("repeats a failed onFinal on a timer, without the receivers that already acknowledged", async () => {
+    const run = controlledRun();
+    let ledgerDown = true;
+    const got: string[] = [];
+    const ex = await create({
+      stateDir: await stateDir(),
+      runJob: run.runJob,
+      sweepIntervalMs: 20,
+      onFinal: async (_id: string, _view: Any, _owner: Any, acks: Any) => {
+        if (!acks.has("library")) {
+          got.push("library");
+          await acks.add("library");
+        }
+        if (ledgerDown) throw new Error("ledger down");
+        got.push("ledger");
+      },
+    });
+    await ex.start(ID1, spec(ID1), "u");
+    await until(() => run.calls.length === 1);
+    run.first().finish(RESULT);
+    await until(() => got.length === 1);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(got).toEqual(["library"]);
+    ledgerDown = false;
+    await until(() => got.length === 2);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(got).toEqual(["library", "ledger"]);
+  });
+
+  it("repeats onFinal on the next start until it succeeds, then never again", async () => {
+    const dir = await stateDir();
+    const run = controlledRun();
+    let fail = true;
+    const told: string[] = [];
+    const options = {
+      stateDir: dir,
+      runJob: run.runJob,
+      onFinal: async (id: string, view: Any) => {
+        if (fail) throw new Error("ledger down");
+        told.push(`${id}:${view.status}`);
+      },
+    };
+    const first = await create(options);
+    await first.start(ID1, spec(ID1), "u");
+    await until(() => run.calls.length === 1);
+    run.first().finish(RESULT);
+    await until(async () => (await first.status(ID1))?.status === "succeeded");
+    await first.close();
+    expect(told).toEqual([]);
+
+    fail = false;
+    const second = await create(options);
+    await until(() => told.length === 1);
+    expect(told).toEqual([`${ID1}:succeeded`]);
+    await until(
+      async () =>
+        JSON.parse(await readFile(join(dir, `${ID1}.json`), "utf8")).finalPending === undefined,
+    );
+    await second.close();
+    await create(options);
+    await tick();
+    expect(told).toHaveLength(1);
+    expect(run.calls).toHaveLength(1);
   });
 
   it("keeps a finished job's record when the same job id is started again concurrently", async () => {

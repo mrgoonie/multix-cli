@@ -19,7 +19,7 @@ trên Kubernetes.
   [Chạy job](#chạy-job)). Nếu không bật, `multix_run`, `multix_job_status` và
   `multix_job_cancel` không được liệt kê, các route job của REST API trả về
   `503`, và workflow không thể khởi chạy run. `multix_catalog`,
-  `multix_model_catalog`, review danh mục team và public, skill, event, tài
+  `multix_model_catalog`, `multix_model_discovery`, review danh mục team và public, skill, event, tài
   khoản, API key và dashboard hoạt động trong cả hai trường hợp (không có job
   thì review không thể được đánh dấu verified bằng `job_id`).
 - **Một server là một team.** Team của
@@ -30,6 +30,9 @@ trên Kubernetes.
 - **Lưu trữ:** trạng thái OAuth, tài khoản, provider key đã mã hóa, skill,
   đăng ký event và review danh mục team và public nằm trong `$MULTIX_DATA_DIR/multix.sqlite` (mặc định
   `/data/multix.sqlite`, chế độ WAL) thay vì KV và Durable Object.
+  [Sổ ghi sử dụng](/vi/guides/usage-and-budgets/) và danh sách
+  [thư viện media](/vi/guides/media-library/) của mỗi tài khoản là các file
+  SQLite riêng trong `$MULTIX_DATA_DIR/accounts/`.
 - **Một replica duy nhất.** Rate limit được đếm trong bộ nhớ và chỉ một tiến
   trình sở hữu file SQLite. Chạy đúng một instance.
 - **Đăng nhập:** đăng nhập bằng username và mật khẩu với một admin bootstrap
@@ -288,12 +291,13 @@ Server:
 |---|---|---|
 | `HOST` | `0.0.0.0` | Địa chỉ lắng nghe. |
 | `PORT` | `3000` | Cổng lắng nghe. |
-| `MULTIX_DATA_DIR` | `/data` | Thư mục chứa `multix.sqlite`. Phải bền vững. |
+| `MULTIX_DATA_DIR` | `/data` | Thư mục chứa `multix.sqlite`, sổ ghi sử dụng và danh sách thư viện media trong `accounts/` và bản ghi job trong `jobs/`. Phải bền vững. |
 | `MULTIX_TRUST_PROXY_HOPS` | `0` | Số reverse proxy phía trước server có nối thêm vào `X-Forwarded-For` (0 đến 10). `0` dùng địa chỉ socket làm IP client cho rate limit theo IP; đặt `1` khi đứng sau một ingress. |
 | `MULTIX_SHUTDOWN_TIMEOUT_MS` | `20000` | Thời gian cho request đang mở và tác vụ nền hoàn tất sau `SIGTERM` (0 đến 300000). |
 | `MULTIX_MAX_BODY_BYTES` | `16777216` | Body request lớn nhất mà listener chấp nhận (64 KiB đến 64 MiB); body lớn hơn nhận `413`. Giới hạn của từng route, như 64 KiB của `/mcp`, vẫn áp dụng. |
 | `MULTIX_MCP_RATE_LIMIT` | `60` | Số request mỗi phút cho mỗi tài khoản trên `/mcp` và REST API. |
 | `MULTIX_AUTH_RATE_LIMIT` | `30` | Số request mỗi phút cho mỗi IP client trên đăng nhập và các route xác thực khác. |
+| `MULTIX_LIBRARY_ENABLED` | bật | `false` tắt [thư viện media](/vi/guides/media-library/#tắt-thư-viện). Job và file không bị ảnh hưởng. |
 
 Job:
 
@@ -303,6 +307,7 @@ Job:
 | `MULTIX_LOCAL_MAX_CONCURRENT_JOBS` | `1` | Số tiến trình CLI được chạy cùng lúc (1 đến 64). Cũng giới hạn `MULTIX_MAX_JOBS_TOTAL`. |
 | `MULTIX_MAX_JOBS_PER_ACCOUNT` | `2` | Số job một tài khoản được chạy cùng lúc. |
 | `MULTIX_MCP_UNCAPPED_SPEND` | `budget` | `deny` từ chối run mà giới hạn của operator không chặn được (khuyến nghị, mặc định của file mẫu); `budget` cần `max_cost_usd`; `allow` cho chạy. |
+| `MULTIX_ROUTE_FALLBACK` | `false` | `true` cho phép [fallback giữa các provider](/vi/guides/provider-routing/#bật-fallback-trên-server) khi người gọi yêu cầu; cần job và usage ledger. |
 
 Các giới hạn tool `MULTIX_MCP_*` trong [cấu hình Worker](/vi/guides/mcp-server/#cấu-hình)
 được đọc theo cùng cách. Một số không hợp lệ trong bảng server khiến tiến trình
@@ -592,20 +597,25 @@ lượng từ bridge đó trong chain `INPUT`.
 ## Sao lưu và khôi phục
 
 Mọi thứ trừ secret đều nằm trong `/data`: `multix.sqlite` cùng các file
-`multix.sqlite-wal` và `multix.sqlite-shm` khi server đang chạy, và bản ghi job
-trong `/data/jobs`.
+`multix.sqlite-wal` và `multix.sqlite-shm` khi server đang chạy, mỗi tài khoản
+một file SQLite trong `/data/accounts` (sử dụng, ngân sách, hoạt động và thư viện media), và bản
+ghi job trong `/data/jobs`.
 
 - **Offline:** dừng server (hoặc scale về 0), sao chép toàn bộ thư mục `/data`,
   rồi khởi động lại.
 - **Online:** dùng cơ chế backup của SQLite, vốn đọc một bản sao nhất quán gồm
   cả WAL, từ một công cụ mount cùng volume, ví dụ
-  `sqlite3 /data/multix.sqlite ".backup '/backup/multix.sqlite'"`. Image không
-  có sẵn CLI `sqlite3`. Chỉ sao chép `multix.sqlite` từ server đang chạy có thể
+  `sqlite3 /data/multix.sqlite ".backup '/backup/multix.sqlite'"`. Làm tương
+  tự với từng file `.sqlite` trong `/data/accounts`. Image không
+  có sẵn CLI `sqlite3`. Chỉ sao chép các file `.sqlite` từ server đang chạy có thể
   bỏ sót những lần ghi gần nhất.
 
 Sao lưu `SECRETS_ENCRYPTION_KEY` cùng với dữ liệu: thiếu nó, provider key đã
 lưu trong database được khôi phục sẽ không đọc được. Để khôi phục, dừng
 server, thay nội dung của `/data`, rồi khởi động lại.
+
+Để chỉ chuyển thư viện media của một tài khoản, hoặc khôi phục nó trên server khác với bucket
+khác, hãy dùng [bản sao lưu thư viện](/vi/guides/library-backups/).
 
 ## PostgreSQL (ghi chú thiết kế, chưa triển khai)
 
@@ -620,3 +630,4 @@ cho phép chạy nhiều hơn một replica: rate limiter nằm trong bộ nhớ
 instance Durable Object cùng alarm của nó chạy bên trong một tiến trình, nên
 nhiều replica còn cần rate limit dùng chung và một chủ sở hữu duy nhất cho mỗi
 object.
+| Đường dẫn | Chuyển mọi đường dẫn tới server. Người xem phải mở được `/share/*` ([liên kết công khai](/vi/guides/media-library/#chia-sẻ-file-bằng-liên-kết-công-khai)) mà không bị lớp đăng nhập nào chặn phía trước; các địa chỉ này là bí mật, nên đừng để proxy ghi chúng vào access log. |

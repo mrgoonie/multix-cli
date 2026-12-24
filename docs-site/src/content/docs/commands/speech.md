@@ -133,7 +133,7 @@ multix speech generate --provider fal --text "Welcome to multix." --async
 ```
 
 The route submits to the fal queue with the same input mapping as
-[`multix fal tts`](/commands/fal/) and `FAL_KEY`. It accepts the fal endpoints
+[`multix fal tts`](/commands/fal/) and `FAL_KEY` or `FALAI_KEY`. It accepts the fal endpoints
 listed by `speech models -p fal` (Gemini 3.8 Flash and Flash-Lite TTS,
 ElevenLabs v4 and v4 Turbo); voices are each endpoint's own names
 (`multix fal voices`). Without `--async` it waits for the result and saves the
@@ -189,6 +189,8 @@ The global `--json` and `--dry-run` flags work as on every command
   input schema first, so its dry run shows that lookup, not the submit. The
   OpenRouter route skips its live model check on a dry run and shows the
   speech request; the fal route shows the queue submit.
+  With `--fallback`, the route shown is the first whose key is set; when none
+  is, the first route is shown and its key is listed in `missing_keys`.
 - With `--json`, `data` holds a `multix.speech.result/v1` object: `request`
   (schema `multix.speech.request/v1`; the text is recorded only as
   `text_chars` and `text_sha256`; a dry run's `request.body` still shows it), `route` (provider, model,
