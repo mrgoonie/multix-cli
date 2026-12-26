@@ -5,6 +5,7 @@
  */
 
 import type { MediaReference } from "../../../src/media-library/media-reference.js";
+import type { Analysis } from "../../../src/video-analysis/analysis-document.js";
 import type { R2Settings } from "../accounts/r2-settings.js";
 import type { SqlPort } from "../usage/sql-port.js";
 import { AiPlanner } from "./ai-planner.js";
@@ -24,6 +25,7 @@ import type {
   AiSettingsChange,
   AiStartRequest,
 } from "./ai-types.js";
+import { AnalysisStore, type FoundSegment, type SegmentFilter } from "./analysis-store.js";
 import { AssetEditor } from "./asset-editor.js";
 import { BackfillStore } from "./backfill-store.js";
 import type {
@@ -172,6 +174,9 @@ export interface LibraryApi {
   versions(id: string): Asset[];
   /** Null when there is no such file or version; `version` null: the current one. */
   lineage(id: string, version: number | null, depth?: number): Lineage | null;
+  saveAnalysis(id: string, version: number, analysis: Analysis): boolean;
+  analysis(id: string, version: number): Analysis | null;
+  segments(filter: SegmentFilter): FoundSegment[];
   uses(id: string, version: number | null, limit: number): RunDetails[];
   run(id: string): RunDetails | null;
   /** Runs of one chain (`traceId`), oldest first. */
@@ -308,6 +313,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   const backfills = new BackfillStore(sql, now);
   const checks = new BackfillStore(sql, now, "check");
   const lineage = new LineageStore(index);
+  const analyses = new AnalysisStore(index);
   const costs = new CostStore(sql, now);
   const uploads = new UploadStore(sql, now, index, lineage);
   const snapshots = new SnapshotStore(sql, now);
@@ -443,6 +449,9 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     finishUpload: (id, object) => uploads.finish(id, object),
     versions: (id) => index.versions(id),
     lineage: (id, version, depth) => lineage.graph(id, version, depth),
+    saveAnalysis: (id, version, analysis) => analyses.save(id, version, analysis),
+    analysis: (id, version) => analyses.get(id, version),
+    segments: (filter) => analyses.search(filter),
     uses: (id, version, limit) => lineage.uses(id, version, limit),
     run: (id) => lineage.run(id),
     trace: (traceId) => lineage.trace(traceId),

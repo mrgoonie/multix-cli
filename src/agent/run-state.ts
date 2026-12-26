@@ -196,6 +196,8 @@ export interface RunState {
   finalized: boolean;
   /** The run's files are in the history ledger. */
   outputsRecorded?: boolean;
+  /** Id of this run in the history, once it was written there. */
+  recordedId?: string;
 }
 
 export const run: RunState = {

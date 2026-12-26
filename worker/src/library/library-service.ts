@@ -22,6 +22,7 @@ import { LibraryCosts } from "./cost-report.js";
 import { LibraryCostWatch } from "./cost-watch.js";
 import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
 import { LibraryAi } from "./library-ai.js";
+import { LibraryAnalyses } from "./library-analyses.js";
 import { type AccountSealer, LibraryBackups } from "./library-backups.js";
 import { LibraryError, lineageError, storageCall } from "./library-errors.js";
 import { DEFAULT_ASSET_PAGE, MAX_ASSET_PAGE, isAssetCursor } from "./library-index.js";
@@ -117,6 +118,8 @@ export class LibraryService {
   readonly organise: LibraryOrganiser;
   /** Versions, origins and uses. */
   readonly lineage: LibraryLineage;
+  /** What videos show second by second. */
+  readonly analyses: LibraryAnalyses;
   /** What files cost, from the ledger's receipts. */
   readonly costs: LibraryCosts;
   /** Unused files, limits and storage prices. */
@@ -140,6 +143,7 @@ export class LibraryService {
       () => this.storage(),
       (id, version) => this.find(id, version),
     );
+    this.analyses = new LibraryAnalyses(deps.index, (id, version) => this.find(id, version));
     const reader = new CostReader(deps.index, deps.usage);
     this.costs = new LibraryCosts(
       deps.index,

@@ -125,6 +125,33 @@ export const SNAPSHOT_TABLES: Record<string, SnapshotTable> = {
     project: "t.asset_id IN a",
   },
   asset_uses: { columns: ["asset_id", "kind", "used_at"], project: "t.asset_id IN a" },
+  asset_analyses: {
+    columns: [
+      "asset_id",
+      "version",
+      "summary",
+      "generation_json",
+      "analyzer_json",
+      "provider",
+      "model",
+      "context_text",
+      "created_at",
+    ],
+    project: "t.asset_id IN a",
+  },
+  asset_segments: {
+    columns: [
+      "asset_id",
+      "version",
+      "position",
+      "start_s",
+      "end_s",
+      "verdict",
+      "segment_json",
+      "search_text",
+    ],
+    project: "t.asset_id IN a",
+  },
   collection_assets: {
     columns: ["collection_id", "asset_id", "added_at"],
     project: "t.asset_id IN a",

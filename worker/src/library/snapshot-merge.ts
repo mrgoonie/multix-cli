@@ -21,6 +21,8 @@ const FOLLOWS: Record<string, { column: string; table: string }> = {
   asset_descriptions: { column: "asset_id", table: "assets" },
   ai_tags: { column: "asset_id", table: "assets" },
   asset_uses: { column: "asset_id", table: "assets" },
+  asset_analyses: { column: "asset_id", table: "assets" },
+  asset_segments: { column: "asset_id", table: "assets" },
   run_inputs: { column: "run_id", table: "runs" },
 };
 /** Tables with a name nobody else may have. */
@@ -300,6 +302,8 @@ const KEYS: Record<string, string[]> = {
   asset_descriptions: ["asset_id"],
   ai_tags: ["asset_id", "tag"],
   asset_uses: ["asset_id", "kind"],
+  asset_analyses: ["asset_id", "version"],
+  asset_segments: ["asset_id", "version", "position"],
   collection_assets: ["collection_id", "asset_id"],
   run_inputs: ["run_id", "position"],
   library_policies: ["scope"],

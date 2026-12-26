@@ -456,3 +456,116 @@ describe("dashboard upload", () => {
     expect(w.s3.objects.size).toBe(1);
   });
 });
+
+const analysisOf = (prompt: string) => ({
+  summary: "A door",
+  segments: [
+    {
+      start_s: 2,
+      end_s: 4,
+      description: "He slides down the door",
+      tags: ["door"],
+      verdict: "fail",
+      issues: [{ type: "motion", note: "drops in two frames" }],
+    },
+    {
+      start_s: 0,
+      end_s: 2,
+      description: "Cửa thép đóng sầm",
+      tags: ["cửa"],
+      verdict: "pass",
+      issues: [],
+    },
+  ],
+  generation: { provider: "kling", model: "kling-4.5", prompt },
+  analyzer: { model: "gemini-helium", fps: 12 },
+});
+
+describe("video analyses", () => {
+  async function withVideo() {
+    const w = await librarySetup();
+    const { a } = w;
+    await a.connect(SETTINGS);
+    const clients = await clientsOf(w, a);
+    await a.seed("11111111-1111-4111-8111-111111111111", "door.mp4", "MOVIE");
+    await a.seed("11111111-1111-4111-8111-111111111111", "still.png", "PIXELS");
+    await a.scan();
+    const [video] = (await a.call("/library/assets?kind=video")).body.assets;
+    const [image] = (await a.call("/library/assets?kind=image")).body.assets;
+    const put = (id: string, body: unknown) =>
+      a.call(`/library/assets/${id}/analysis`, { method: "PUT", body: JSON.stringify(body) });
+    return { ...w, ...clients, video, image, put };
+  }
+
+  it("keeps one analysis per video and finds its ranges the same way over REST and MCP", async () => {
+    const { a, mcp, video, put } = await withVideo();
+    const link = "https://example.com/ref.png?X-Amz-Signature=secret";
+    expect(await put(video.id, analysisOf(`A door. ${link}`))).toMatchObject({
+      status: 200,
+      body: { id: video.id, version: 1, segments: 2 },
+    });
+    const kept = (await a.call(`/library/assets/${video.id}/analysis`)).body;
+    expect(kept.segments.map((s: Json) => s.start_s)).toEqual([0, 2]);
+    expect(kept.generation.prompt).not.toContain("secret");
+    expect((await mcp("multix_library", { action: "analysis", id: video.ref })).data).toEqual(kept);
+
+    // Accents do not matter, and words may come from the prompt or the file name.
+    const usable = (await a.call("/library/segments?q=cua%20door&verdict=pass,minor")).body;
+    expect(usable.segments).toMatchObject([
+      { ref: `${video.ref}@1`, start_s: 0, end_s: 2, provider: "kling" },
+    ]);
+    const same = await mcp("multix_library", {
+      action: "segments",
+      q: "cua door",
+      verdict: ["pass", "minor"],
+    });
+    expect(same.data).toEqual(usable);
+
+    const first = (await a.call("/library/segments?limit=1")).body;
+    const next = (await a.call(`/library/segments?limit=1&cursor=${first.next_cursor}`)).body;
+    expect([first.segments[0].position, next.segments[0].position, next.next_cursor]).toEqual([
+      0,
+      1,
+      null,
+    ]);
+
+    // Saving again replaces.
+    const again = await mcp("multix_library_manage", {
+      action: "save_analysis",
+      id: video.id,
+      analysis: { ...analysisOf("x"), segments: [analysisOf("x").segments[0]] },
+    });
+    expect(again).toMatchObject({ failed: false, data: { segments: 1 } });
+    expect((await a.call("/library/segments")).body.segments).toHaveLength(1);
+  });
+
+  it("refuses other files, broken analyses, read-only keys and other accounts", async () => {
+    const { a, account, video, image, put } = await withVideo();
+    expect((await put(image.id, analysisOf("x"))).status).toBe(400);
+    expect((await put(video.id, { ...analysisOf("x"), segments: [] })).status).toBe(400);
+    expect((await a.call(`/library/assets/${video.id}/analysis`)).status).toBe(404);
+    const reader = await a.key(READ);
+    const refused = await a.call(
+      `/library/assets/${video.id}/analysis`,
+      { method: "PUT", body: JSON.stringify(analysisOf("x")) },
+      reader,
+    );
+    expect(refused.status).toBe(403);
+    await put(video.id, analysisOf("x"));
+    const b = await account({ id: 2, login: "hubot" });
+    await b.connect(SETTINGS);
+    expect((await b.call("/library/segments")).body.segments).toEqual([]);
+    expect((await b.call(`/library/assets/${video.id}/analysis`)).status).toBe(404);
+  });
+
+  it("drops the ranges of a file in the trash from the search", async () => {
+    const { a, video, put } = await withVideo();
+    await put(video.id, analysisOf("x"));
+    const trashed = await a.call("/library/trash", {
+      method: "POST",
+      body: JSON.stringify({ ids: [video.id] }),
+    });
+    expect(trashed.status).toBe(200);
+    expect((await a.call("/library/segments")).body.segments).toEqual([]);
+  });
+});

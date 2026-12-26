@@ -32,11 +32,16 @@ export interface FileRef {
   mimeType: string;
 }
 
+/** How a video is looked at; the default is one frame a second. */
+export interface VideoMetadata {
+  fps?: number;
+}
+
 /** Part of a generateContent request. */
 export type ContentPart =
   | { text: string }
-  | { fileData: { mimeType: string; fileUri: string } }
-  | { inlineData: { mimeType: string; data: string } };
+  | { fileData: { mimeType: string; fileUri: string }; videoMetadata?: VideoMetadata }
+  | { inlineData: { mimeType: string; data: string }; videoMetadata?: VideoMetadata };
 
 export interface GenerateContentRequest {
   model: string;

@@ -497,6 +497,33 @@ const MIGRATIONS: readonly Step[][] = [
     )`,
     "CREATE INDEX search_embeddings_used ON search_embeddings (used_at)",
   ],
+  [
+    // What a video shows second by second, one analysis per version (analysis-store.ts).
+    `CREATE TABLE asset_analyses (
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      summary TEXT NOT NULL,
+      generation_json TEXT NOT NULL,
+      analyzer_json TEXT NOT NULL,
+      provider TEXT,
+      model TEXT,
+      context_text TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (asset_id, version)
+    )`,
+    "CREATE INDEX asset_analyses_created ON asset_analyses (created_at, asset_id)",
+    `CREATE TABLE asset_segments (
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      position INTEGER NOT NULL,
+      start_s REAL NOT NULL,
+      end_s REAL NOT NULL,
+      verdict TEXT NOT NULL,
+      segment_json TEXT NOT NULL,
+      search_text TEXT NOT NULL,
+      PRIMARY KEY (asset_id, version, position)
+    )`,
+  ],
 ];
 
 /** One project for each label files carry already. */

@@ -128,7 +128,9 @@ function commandFromArgv(program: Command, argv: string[]): string[] {
 
 function setCommand(names: string[]): void {
   run.command = names.join(" ");
-  run.group = names[0] && !NON_PROVIDER_GROUPS.has(names[0]) ? names[0] : "";
+  // `video analyze` asks Gemini; the other `video` commands work on what is already analyzed.
+  const group = names[0] === "video" ? (names[1] === "analyze" ? "gemini" : "") : names[0];
+  run.group = group && !NON_PROVIDER_GROUPS.has(group) ? group : "";
 }
 
 /** Groups where a dry run means nothing (no provider request, or their own flag, as `update` has). */
@@ -447,6 +449,7 @@ export function finalizeRun(input: FinalizeInput): number {
 
   if (recorded && historyId) {
     run.outputsRecorded = outputs.length > 0 && historyEnabled();
+    if (run.outputsRecorded) run.recordedId = historyId;
     appendHistory({
       v: 1,
       id: historyId,

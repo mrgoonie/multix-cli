@@ -4,6 +4,7 @@
  * has to be refused before it gets in: afterwards no command repairs it.
  */
 
+import { VERDICTS } from "../../../src/video-analysis/analysis-document.js";
 import { type SnapshotPart, corrupt } from "./backup-format.js";
 import { COLORS, REVIEW_STATES } from "./library-types.js";
 import { SNAPSHOT_TABLES } from "./snapshot-tables.js";
@@ -25,7 +26,14 @@ const WHOLE = new Set([
   "draft_days",
   "days",
 ]);
-const DECIMAL = new Set(["duration_s", "cost_usd", "usd_per_gb_month", "threshold"]);
+const DECIMAL = new Set([
+  "duration_s",
+  "cost_usd",
+  "usd_per_gb_month",
+  "threshold",
+  "start_s",
+  "end_s",
+]);
 const TIME_RE = /_at$/;
 const DAYS_RE = /^(?:.*_)?days$/;
 const ID_RE = /^(?:.*_)?id$/;
@@ -51,6 +59,12 @@ const CHECKS: Record<string, Check> = {
   color: (value) => (COLORS as readonly unknown[]).includes(value),
   review: (value) => (REVIEW_STATES as readonly unknown[]).includes(value),
   filter_json: parsed(isRecord),
+  verdict: (value) => (VERDICTS as readonly unknown[]).includes(value),
+  generation_json: parsed(isRecord),
+  analyzer_json: parsed(isRecord),
+  segment_json: parsed(
+    (segment) => isRecord(segment) && listOf(isText)(segment.tags) && Array.isArray(segment.issues),
+  ),
   outputs_json: parsed(listOf((file) => isRecord(file) && isText(file.name) && isText(file.state))),
   receipts_json: parsed(listOf(isText)),
   request_json: parsed(
