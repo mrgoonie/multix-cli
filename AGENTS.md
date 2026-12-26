@@ -210,6 +210,11 @@ npm run check:mcp    # when worker/ or a client it imports changed
   everywhere. Bucket listings decide which files exist; job reports only add
   detail. Never store credentials or signed links in the index, and no prompts outside recorded runs and video analyses, which keep them with link queries removed. Applied
   migrations in `library-schema.ts` are immutable: add a new one.
+- For video analyses, keep file visibility and the recovery copy for snapshots
+  and retries in `AccountLibrary`. Scope D1 queries by account and file version.
+  Preserve the SQLite path when `MULTIX_VIDEO_QA` is unbound, including on Node.
+  Follow the [video analysis guide](docs-site/src/content/docs/guides/video-analysis.md#cloudflare-worker-setup)
+  to migrate D1 before deploying the Worker or to roll back.
 - The job container (`worker/container/`) is rolled out before the Worker
   (`worker/scripts/roll-out-job-container.mjs`, run by `deploy-mcp.yml`), so a
   new container must work with the Worker that is still live, in both

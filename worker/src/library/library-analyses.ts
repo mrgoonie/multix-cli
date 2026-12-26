@@ -58,6 +58,15 @@ function checked(value: unknown): Analysis {
   }
 }
 
+// A storage failure must not expose SQL errors or appear as an empty result.
+async function stored<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch {
+    throw new LibraryError("unavailable", "The video analysis store is unavailable. Retry later.");
+  }
+}
+
 export class LibraryAnalyses {
   constructor(
     private readonly index: AccountLibraryStub,
@@ -70,7 +79,7 @@ export class LibraryAnalyses {
     const file = await this.find(id, version);
     if (file.kind !== "video") bad("Only a video can have an analysis");
     const analysis = checked(body);
-    if (!(await this.index.saveAnalysis(file.id, file.version, analysis))) {
+    if (!(await stored(this.index.saveAnalysis(file.id, file.version, analysis)))) {
       throw new LibraryError("not_found", "File not found");
     }
     return { id: file.id, version: file.version, segments: analysis.segments.length };
@@ -78,7 +87,7 @@ export class LibraryAnalyses {
 
   async get(id: unknown, version?: unknown) {
     const file = await this.find(id, version);
-    const analysis = await this.index.analysis(file.id, file.version);
+    const analysis = await stored(this.index.analysis(file.id, file.version));
     if (!analysis) throw new LibraryError("not_found", "This version has no analysis");
     return {
       id: file.id,
@@ -95,18 +104,20 @@ export class LibraryAnalyses {
       ? DEFAULT_SEGMENT_PAGE
       : wholeNumber(input.limit, "limit", 1, MAX_SEGMENT_PAGE);
     const offset = isEmpty(input.cursor) ? 0 : wholeNumber(input.cursor, "cursor", 0, MAX_OFFSET);
-    const found = await this.index.segments({
-      q: text(input.q, "q", 200),
-      verdicts: verdicts(input.verdict),
-      minSeconds: seconds(input.min_seconds),
-      provider: text(input.provider, "provider", 128),
-      model: text(input.model, "model", 128),
-      project: text(input.project, "project", 128),
-      assetId: isEmpty(input.id) ? undefined : (await this.find(input.id)).id,
-      // One more tells whether there is a next page.
-      limit: limit + 1,
-      offset,
-    });
+    const found = await stored(
+      this.index.segments({
+        q: text(input.q, "q", 200),
+        verdicts: verdicts(input.verdict),
+        minSeconds: seconds(input.min_seconds),
+        provider: text(input.provider, "provider", 128),
+        model: text(input.model, "model", 128),
+        project: text(input.project, "project", 128),
+        assetId: isEmpty(input.id) ? undefined : (await this.find(input.id)).id,
+        // One more tells whether there is a next page.
+        limit: limit + 1,
+        offset,
+      }),
+    );
     return {
       segments: found.slice(0, limit).map((f) => ({
         asset_id: f.assetId,

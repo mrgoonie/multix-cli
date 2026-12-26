@@ -119,6 +119,14 @@ export class SnapshotMerge {
     if (NAMED.includes(table)) this.freeName(table, row);
     if (table === "assets") this.freeAlias(row);
     this.insert(table, row);
+    if (table === "asset_analyses") {
+      this.sql.exec(
+        `INSERT OR REPLACE INTO analysis_pending (asset_id, version)
+         SELECT ?, ? FROM library_meta WHERE key = 'd1_video_qa'`,
+        row.asset_id ?? null,
+        row.version ?? null,
+      );
+    }
     if (typeof row.id === "string") this.remember(table, row.id);
     return "added";
   }

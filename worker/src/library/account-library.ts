@@ -39,6 +39,7 @@ export interface AccountLibraryEnv {
   ACCOUNTS_KV: KVNamespace;
   SECRETS_ENCRYPTION_KEY?: string;
   MULTIX_LIBRARY_ENABLED?: string;
+  MULTIX_VIDEO_QA?: D1Database;
 }
 
 /** The storage an account has configured now, with a client for it; null without any, an error when that cannot be told. */
@@ -85,10 +86,13 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
       sql,
       // An alarm may run without the object's name, so the first call stores it.
       name: this.ctx.id.name,
+      analysisDb: this.env.MULTIX_VIDEO_QA,
       storage: (userId) => connectedStorage(this.env, userId),
       jobPrefix: (userId, settings, jobId) => jobPrefixOf(userId)(settings, jobId),
       ai: (userId) => aiHostOf(this.env as WorkerEnv, userId),
     });
+    // A read can be the first activation after adding D1 to an existing library.
+    if (this.env.MULTIX_VIDEO_QA && this.core.nextDue() !== null) this.ctx.waitUntil(this.arm());
     return this.core;
   }
 
@@ -238,15 +242,24 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
     return this.library().api.lineage(...a);
   }
   async saveAnalysis(...a: Parameters<LibraryCore["api"]["saveAnalysis"]>) {
-    return this.write(this.library().api.saveAnalysis(...a));
+    return this.withAnalysisAlarm(this.library().api.saveAnalysis(...a));
+  }
+
+  /** A failed D1 request must still leave an alarm for the durable retry. */
+  private async withAnalysisAlarm<T>(result: Promise<T>): Promise<T> {
+    try {
+      return await result;
+    } finally {
+      if (this.env.MULTIX_VIDEO_QA) await this.arm();
+    }
   }
 
   async analysis(...a: Parameters<LibraryCore["api"]["analysis"]>) {
-    return this.library().api.analysis(...a);
+    return this.withAnalysisAlarm(this.library().api.analysis(...a));
   }
 
   async segments(...a: Parameters<LibraryCore["api"]["segments"]>) {
-    return this.library().api.segments(...a);
+    return this.withAnalysisAlarm(this.library().api.segments(...a));
   }
 
   async uses(...a: Parameters<LibraryCore["api"]["uses"]>) {
@@ -370,7 +383,7 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
     return this.library().api.cleanup(...a);
   }
   async purge(...a: Parameters<LibraryCore["api"]["purge"]>) {
-    return this.library().api.purge(...a);
+    return this.withAnalysisAlarm(this.library().api.purge(...a));
   }
   async startCheck(...a: Parameters<LibraryCore["api"]["startCheck"]>) {
     return this.write(await this.library().api.startCheck(...a));

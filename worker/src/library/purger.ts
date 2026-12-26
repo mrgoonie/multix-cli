@@ -287,6 +287,12 @@ export class Purger {
         this.deps.index.now(),
         id,
       );
+      this.sql.exec(
+        `INSERT OR REPLACE INTO analysis_pending (asset_id, version)
+         SELECT asset_id, version FROM asset_analyses WHERE asset_id = ?
+         AND EXISTS (SELECT 1 FROM library_meta WHERE key = 'd1_video_qa')`,
+        id,
+      );
       for (const table of PER_FILE) {
         this.sql.exec(`DELETE FROM ${table} WHERE asset_id = ?`, id);
       }

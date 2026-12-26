@@ -94,3 +94,41 @@ thùng rác không xuất hiện khi tìm, và xóa hẳn tệp sẽ xóa cả p
 
 Agent đã phân tích video bằng cách khác có thể lưu bằng `save_analysis`; cấu
 trúc nằm ở `/api/v1/openapi.json`.
+
+## Thư viện lưu bản phân tích ở đâu?
+
+Khi có binding `MULTIX_VIDEO_QA`, Cloudflare Worker dùng D1 để lưu và đọc
+bản phân tích, đồng thời tìm từng đoạn video. Khi không có binding này, thư viện
+dùng SQLite, kể cả trên server Node tự triển khai. Lệnh CLI, công cụ MCP và
+endpoint REST đều giữ nguyên. Video vẫn nằm trong bucket R2 hoặc bucket tương
+thích S3 của bạn.
+
+Mỗi tài khoản có một Durable Object quản lý thư viện. Thành phần này quyết định
+tệp nào được hiển thị và giữ một bản sao của mỗi kết quả phân tích để
+[sao lưu](/vi/guides/library-backups/) hoặc đồng bộ lại khi gặp lỗi. Khi bạn
+truy cập các bản phân tích cũ hoặc vừa khôi phục, thư viện chép chúng vào D1
+mà không cần gọi lại Gemini. Bật D1 cũng không tự động phân tích video của
+các job trên server.
+
+Nếu thư viện báo `unavailable`, hãy thử lại sau. Nếu Gemini đã phân tích xong
+nhưng `--save` gặp lỗi, chạy `multix video save shot.mp4.analysis.json` để tải
+lại kết quả mà không phải trả phí phân tích lần nữa.
+
+### Cấu hình Cloudflare Worker
+
+1. Tạo cơ sở dữ liệu D1 trong tài khoản Cloudflare của bạn. Trong
+   `worker/wrangler.jsonc`, điền `database_name` và `database_id` của cơ sở dữ liệu
+   đó vào binding `MULTIX_VIDEO_QA`.
+2. Trước khi triển khai Worker, kiểm tra đúng cơ sở dữ liệu và ghi lại
+   [bookmark của D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/).
+   Từ thư mục `worker/`, chạy `npx wrangler d1 migrations apply MULTIX_VIDEO_QA --remote`
+   để áp dụng các migration còn thiếu trong `worker/migrations/*.sql`.
+3. Sau khi triển khai, mở phiên khác trên cùng server và tài khoản, đọc một
+   bản phân tích đã lưu rồi tìm lại một đoạn trong đó.
+
+Để quay lại SQLite, gỡ binding rồi triển khai lại phiên bản Worker này.
+Khi bật lại D1, kết nối đúng cơ sở dữ liệu cũ. Thư viện sẽ đồng bộ những
+thay đổi đã xếp hàng trong thời gian dùng SQLite. Đừng dùng Time Travel hoặc
+thay bằng cơ sở dữ liệu trống để quay lui. Thư viện chỉ nhập dữ liệu cũ một
+lần nên việc khôi phục riêng D1 có thể làm mất bản phân tích mới hoặc đưa
+bản đã xóa trở lại.
