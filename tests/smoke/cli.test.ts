@@ -385,7 +385,7 @@ describe("gemini generate (smoke)", { timeout: SPAWN_TIMEOUT }, () => {
       expect(result.exitCode).toBe(1);
       expect(out).toContain("INVALID_INPUT");
       expect(out).toContain("Imagen models are no longer served");
-      expect(out).toContain("gemini-3.1-flash-image");
+      expect(out).toContain("gemini-nano-banana-3");
       expect(out).not.toContain("GEMINI_API_KEY is not set");
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });

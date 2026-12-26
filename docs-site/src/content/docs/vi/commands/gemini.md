@@ -8,6 +8,12 @@ khi tự động hóa workflow.
 
 ## Analyze, transcribe và extract
 
+`analyze`, `transcribe` và `extract` mặc định dùng Gemini Helium (`gemini-helium`).
+Để đổi model, truyền `--model` hoặc đặt `MULTIMODAL_MODEL`. Biến này được
+ưu tiên hơn `GEMINI_MODEL`. Bạn cũng có thể chọn `gemini-4-carbon`,
+`gemini-4-neon`, `gemini-4-hydrogen` hoặc `gemini-3.8-flash`.
+Lệnh `multix doc convert` cũng mặc định dùng Helium và nhận `--model` để đổi model.
+
 Truyền một hoặc nhiều file local bằng `--files`. Khi được hỗ trợ, chọn output
 `text`, `json`, `csv` hoặc `markdown`. File lớn hơn 20 MB được stream từ ổ đĩa
 lên Gemini Files API, vốn nhận file tối đa 2 GB (2.000.000.000 byte); file lớn
@@ -17,10 +23,19 @@ chậm hơn, đặt `MULTIX_UPLOAD_MIN_KBPS` bằng tốc độ cần cho phép,
 mỗi giây (ví dụ `500` cho 0,5 MB/s).
 
 ```bash
-multix gemini analyze --files photo.jpg clip.mp4 --prompt "Describe the scene"
+multix gemini analyze --files photo.jpg clip.mp4 --model gemini-4-neon --prompt "Describe the scene"
 multix gemini transcribe --files interview.mp3 --format markdown
+multix gemini transcribe --files interview.mp3 --model gemini-transcribe-1 --format json
 multix gemini extract --files report.pdf --prompt "Extract tables as JSON" --format json
 ```
+
+Để lấy mốc thời gian của từng từ, chọn [Gemini Transcribe 1](https://aistudio.google.com/docs/models/gemini-transcribe-1)
+và truyền `--format json`. Mỗi kết quả thành công có bản chép lời trong
+`response` và mảng `words` gồm `word`, `startOffset`, `endOffset`. Các định dạng
+khác hiển thị mốc thời gian theo đoạn nếu có. Transcribe 1 chỉ nhận bản ghi âm
+dài tối đa 8 giờ mỗi file và từ chối video hoặc `--prompt` tùy chỉnh. Hãy dùng
+Helium cho hai trường hợp đó. CLI chờ tối đa 10 phút cho mỗi yêu cầu chép lời
+đồng bộ với Transcribe 1, chưa tính thời gian tải file lên.
 
 Dùng `-` làm tên file để đọc dữ liệu pipe qua stdin. Định dạng được nhận diện từ
 nội dung (các định dạng ảnh, audio, video, PDF và text UTF-8 phổ biến). Khi
@@ -39,40 +54,51 @@ curl -s https://example.com/talk.mp3 | multix gemini transcribe --files - --stdi
 
 ## Ảnh
 
-`generate` hỗ trợ `--model`, `--aspect-ratio`, `--num-images`, `--size` và
-`--output`. Model mặc định là `gemini-3.1-flash-image` (Nano Banana 2, GA);
-có thể chọn `gemini-3.1-flash-lite-image`, `gemini-3-pro-image` hoặc
-`gemini-nano-banana-2.1`. Imagen 4 không còn chạy trên Gemini API, và các id ảnh
-`-preview` đã qua ngày ngừng hoạt động sớm nhất mà Google công bố và có thể bị
-tắt bất cứ lúc nào. Với `--num-images` lớn hơn 1, ảnh được yêu cầu lần lượt;
-nếu một request sau bị lỗi, các ảnh đã lưu được giữ lại (và chép sang
-`--output`), và lỗi gợi ý lần chạy với `--num-images` bằng số còn thiếu.
-`image-to-image` (alias `i2i`) nhận nhiều input `--ref`.
+`generate` và `image-to-image` (viết tắt là `i2i`) mặc định dùng Nano Banana 3
+(`gemini-nano-banana-3`). Để đổi model cho một lần chạy, truyền `--model`.
+Để đặt mặc định, dùng `IMAGE_GEN_MODEL` hoặc `GEMINI_IMAGE_GEN_MODEL` theo thứ
+tự ưu tiên đó. Các lựa chọn khác gồm `gemini-3.1-flash-image` (Nano Banana 2),
+`gemini-3.1-flash-lite-image` và `gemini-3-pro-image`. Cả hai lệnh đều từ chối
+các model Imagen đã ngừng hoạt động.
 
 ```bash
-multix gemini generate --prompt "A mountain lake" --aspect-ratio 16:9 --size 2K
-multix gemini i2i --prompt "make it watercolor" --ref ./photo.jpg --ref ./style.png
+multix gemini generate --prompt "A mountain lake" --aspect-ratio 16:9 --size 8K
+multix gemini i2i --prompt "Make it watercolor" --ref ./photo.jpg --ref ./style.png --size 2K
 ```
+
+- Nano Banana 3 hỗ trợ `--size 1K` (mặc định), `2K`, `4K` và `8K`. Chỉ model
+  này nhận `8K`. Nano Banana 2.1 (`gemini-nano-banana-2.1`) hỗ trợ tối đa
+  `4K`. CLI chờ tối đa 5 phút cho mỗi yêu cầu `4K` hoặc `8K`.
+- `generate` mặc định tạo ảnh vuông `1:1`. Khi chỉnh ảnh, lệnh giữ tỷ lệ ảnh
+  gốc trừ khi bạn truyền `--aspect-ratio`. Lặp `--ref` để kết hợp nhiều ảnh.
+  Nano Banana 3 hỗ trợ `21:9` và các tỷ lệ toàn cảnh `1:4`, `4:1`, `1:8`, `8:1`.
+  Ở mức `8K`, ảnh `1:1` có kích thước 8192 × 8192 pixel, còn ảnh `16:9` là
+  10880 × 6120 pixel. Xem [bảng kích thước của Google](https://aistudio.google.com/docs/image-generation?generate-content=true#aspect-ratios-and-image-size)
+  để tra các tỷ lệ khác.
+- `--output` chép ảnh đầu tiên đến đường dẫn bạn chọn. Với `generate --num-images`
+  (1–4), multix gửi từng yêu cầu một. Nếu lần sau gặp lỗi, multix giữ các ảnh
+  đã lưu và gợi ý lệnh để tạo đủ số còn thiếu.
 
 ## Video
 
-`generate-video` và `image-to-video` (alias `i2v`) mặc định dùng Gemini Omni
-Flash (`gemini-omni-1.1-flash`) qua Interactions API. Tạo video cần key đã bật
-billing.
+`generate-video` và `image-to-video` (viết tắt là `i2v`) mặc định dùng
+[Gemini Omni 1.2 Flash](https://aistudio.google.com/docs/omni)
+(`gemini-omni-1.2-flash`) qua Interactions API. Để đổi model, truyền
+`--model` hoặc đặt `VIDEO_GEN_MODEL`. Tạo video cần key đã bật thanh toán.
 
 ```bash
-multix gemini generate-video --prompt "Ocean waves" --resolution 1080p --duration 8
+multix gemini generate-video --prompt "Ocean waves" --resolution 1080p --duration 15
 multix gemini generate-video --prompt "A cat walks in" --reference-images ./first.png ./last.png
 multix gemini i2v ./first-frame.png --prompt "camera pans left" --last-frame ./last-frame.png
 ```
 
-- `--resolution` nhận `360p`, `720p` (mặc định), `1080p` hoặc `4k`;
-  `--aspect-ratio` nhận `16:9` (mặc định) hoặc `9:16`; `--duration` nhận 3–10
-  giây, nếu bỏ trống thì model tự chọn độ dài.
-- `--reference-images` với một hoặc hai ảnh sẽ đặt khung hình đầu và cuối;
-  nhiều ảnh hơn được dùng làm ảnh tham chiếu chủ thể. `i2v --last-frame` gửi
-  ảnh mở đầu trước và ảnh kết thúc sau, nên video bắt đầu ở ảnh thứ nhất và
-  kết thúc ở ảnh thứ hai.
+- `--resolution` nhận `360p`, `720p` (mặc định), `1080p` hoặc `4k`.
+  `--aspect-ratio` nhận `16:9` (mặc định) hoặc `9:16`.
+- `--duration` mặc định là 10 giây. Khi tạo từ văn bản, một khung hình mở đầu
+  hoặc 3–6 ảnh tham chiếu chủ thể, bạn có thể chọn từ 3 đến 15 giây, tính theo giây nguyên.
+- Với `generate-video --reference-images`, một ảnh đặt khung hình đầu, hai ảnh
+  đặt khung hình đầu và cuối, còn 3–6 ảnh làm mẫu cho chủ thể. Khi nội suy giữa
+  hai khung hình, kể cả với `i2v --last-frame`, video dài từ 3 đến 10 giây.
 - Mỗi request được lưu trữ và chạy nền. Interaction id được ghi vào
   `gemini_omni_<timestamp>-<random>.json` trong thư mục output trước khi bắt đầu
   polling. Khi thành công, stdout in `Generated video: <path>` và
@@ -95,11 +121,15 @@ multix gemini i2v ./first-frame.png --prompt "camera pans left" --last-frame ./l
 
 ### Chỉnh sửa và nối dài
 
-`edit-video` thay đổi một video có sẵn theo prompt; `extend-video` nối thêm
-một đoạn tiếp theo dài 3–10 giây vào cuối video (tổng cộng tối đa 40 giây).
-Nguồn là một interaction đã lưu (`--interaction-id`) hoặc một clip local dài
-tối đa 10 giây (`--video`), được upload lên Files API. Video nối dài gồm clip
-gốc và đoạn tiếp theo (clip 3 giây nối thêm 3 giây sẽ trả về video 6 giây).
+Chọn một interaction đã hoàn tất (`--interaction-id`) hoặc video trên máy
+(`--video`) để tải lên Files API. Cả hai lệnh mặc định dùng
+`gemini-omni-1.2-flash`, cho phép chọn model Omni bằng `--model` và nhận tối
+đa sáu ảnh qua `--reference-images`.
+
+- `edit-video` chỉnh sửa video dài tối đa 15 giây.
+- `extend-video` dùng 10 giây cuối của video gốc làm ngữ cảnh, rồi nối thêm
+  3–10 giây mỗi lượt (mặc định 10). Video trả về gồm cả đoạn gốc và dài tối
+  đa 30 giây. Nếu video gốc dài 24 giây, hãy chọn `--duration 6` hoặc thấp hơn.
 
 ```bash
 multix gemini edit-video --prompt "make it night time" --interaction-id <id>
@@ -111,9 +141,8 @@ multix gemini extend-video --prompt "the camera follows the ball out the door" \
 Nếu không truyền `--resolution` hoặc `--aspect-ratio`, kết quả giữ nguyên định
 dạng của video nguồn. `extend-video --video` không nhận `--aspect-ratio` (API
 từ chối tham số này khi nối dài); đoạn tiếp theo giữ khung hình của video
-nguồn. Chỉ interaction đã hoàn tất mới được chỉnh sửa hoặc nối
-dài. Chỉnh sửa hoặc nối dài video upload không khả dụng ở EEA, Thụy Sĩ và Vương
-quốc Anh; chỉnh sửa video đã tạo bằng `--interaction-id` vẫn dùng được ở đó.
+nguồn. Tại EEA, Thụy Sĩ và Vương quốc Anh, bạn chỉ có thể chỉnh sửa hoặc nối
+dài video do model tạo qua `--interaction-id`. Video tự tải lên chưa được hỗ trợ.
 Interaction đã lưu và file đã upload sẽ hết hạn (file trên Files API sau khoảng
 48 giờ).
 
@@ -146,21 +175,20 @@ request được dùng cho polling và download, còn các lệnh tiếp nối d
 project đang giữ interaction. Lỗi mạng khi submit không được thử lại, vì video
 có thể đã bắt đầu tạo và bị tính phí.
 
-Omni chỉ dùng được ở gói trả phí. Session record chứa ước tính chi phí dựa trên
-lượng token được báo cáo (video output $17,50, input $1,50, text và thought
-output $9 cho mỗi 1M token; khoảng $0,10 mỗi giây ở 720p). Số tiền thực tế là
-số Google tính.
+Multix ước tính chi phí từng phiên từ lượng token đã dùng theo
+[bảng giá Omni 1.2 Flash của Google](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash).
+Giá mỗi triệu token là 12 USD cho video đầu ra, 9 USD cho văn bản và suy luận,
+1,50 USD cho đầu vào. Riêng phần video 720p dài 10 giây tốn khoảng 0,70 USD.
+Chi phí thực tế theo hóa đơn của Google.
 
 ### Chuyển từ Veo
 
-Google ngừng các model Veo 3.1 preview trên Gemini API vào ngày 2026-10-22;
-các model Veo 3.0 đã ngừng từ ngày 2026-06-30. `gemini-omni-flash-preview`
-cũng ngừng vào ngày 2026-10-22, vì vậy hãy dùng `gemini-omni-1.1-flash`.
+Google đã ngừng Veo 3.0, các bản Veo 3.1 preview và `gemini-omni-flash-preview`.
+Google tự chuyển yêu cầu dùng `gemini-omni-1.1-flash` sang
+`gemini-omni-1.2-flash`. Xóa cấu hình model cũ để dùng mặc định mới.
 
 ```bash
-# Trước: Veo, mặc định 1080p
-multix gemini generate-video --prompt "Ocean waves" --model veo-3.1-generate-preview
-# Sau: Omni Flash, mặc định 720p
+# Giữ độ phân giải 1080p của quy trình Veo trước đây
 multix gemini generate-video --prompt "Ocean waves" --resolution 1080p
 ```
 

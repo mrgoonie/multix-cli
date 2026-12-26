@@ -178,8 +178,9 @@ function modelPayload(
   groups: CliGroup[],
   id: string,
   provider?: string,
+  task?: Task,
 ): Record<string, unknown> {
-  const cap = findModelCapability(id, provider);
+  const cap = findModelCapability(id, provider, task);
   const command = groups.flatMap(runnable).find((c) => c.command === cap?.command);
   if (!cap || !command) {
     return {
@@ -237,7 +238,14 @@ export function catalogPayload(
   filter: CatalogFilter = {},
 ): Record<string, unknown> {
   const groups = CLI_CATALOG.groups.filter((g) => runnable(g).length > 0);
-  if (filter.model !== undefined) return modelPayload(keys, groups, filter.model, group);
+  if (filter.model !== undefined)
+    return modelPayload(
+      keys,
+      groups,
+      filter.model,
+      group,
+      filter.task === undefined ? undefined : parseTask(filter.task),
+    );
   if (filter.task !== undefined) {
     const task = parseTask(filter.task);
     const scope = group === undefined ? groups : groups.filter((g) => g.group === group);

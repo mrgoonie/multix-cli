@@ -19,6 +19,7 @@
 import { BYTEPLUS_3D_MODELS } from "../../../src/providers/byteplus/models.js";
 import { FAL_ROUTING } from "../../../src/providers/fal/models.js";
 import { FAL_3D_PRESETS } from "../../../src/providers/fal/three-d-models.js";
+import { GEMINI_OMNI_MODEL_DEFAULT } from "../../../src/providers/gemini/model-catalog.js";
 import { WAVESPEED_3D_MODELS } from "../../../src/providers/wavespeed/models.js";
 import type { ProviderSecretName } from "../provider-secret-names.js";
 
@@ -287,7 +288,7 @@ const SEEDANCE_VIDEO_CAPS: CapRules = { ...VIDEO_CAPS, fillResolution: true };
 /** The resolution values are model-dependent, so none can be filled in: an omitted one is uncapped. */
 const MODEL_VIDEO_CAPS: CapRules = { ...VIDEO_CAPS, resolutionFromModel: true };
 /** Veo leaves the Gemini API on 2026-10-22 and rejects --duration, which the caps always send. */
-const OMNI_MODEL = { model: "gemini-omni-1.1-flash" };
+const OMNI_MODEL = { model: GEMINI_OMNI_MODEL_DEFAULT };
 const IMAGE_COUNT: CapRules = { count: ["num-images"] };
 const IMAGE_SIZE = ["size"];
 const OPENAI_IMAGE_PRICE = ["size", "quality"];
@@ -316,7 +317,7 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "gemini transcribe": { fileOptions: { files: "file" } },
   "gemini extract": { fileOptions: { files: "file" } },
   "gemini generate": { caps: IMAGE_COUNT, priceOptions: IMAGE_SIZE },
-  "gemini image-to-image": { fileOptions: { ref: "file" } },
+  "gemini image-to-image": { fileOptions: { ref: "file" }, priceOptions: IMAGE_SIZE },
   // One flat price per song; the length is not an option. The default clip
   // model is $0.04, lyria-3.5 $0.08 (twice that) and lyria-4 $0.10 (two and a
   // half times), and no operator cap bounds the model choice. --model has no CLI default (GEMINI_MUSIC_MODEL), so any --model goes
@@ -342,12 +343,12 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   },
   // The source video comes from `inputs` (or --interaction-id of a stored video).
   // An edit has no --duration: its length is the source's (Google limits an
-  // uploaded clip to 10 s). An extend is billed for the new continuation only,
+  // uploaded clip to 15 s). An extend is billed for the new continuation only,
   // which --duration caps; the returned video also contains the source.
   // MULTIX_MCP_MAX_VIDEO_SECONDS therefore bounds each call, not a chain:
   // extending a stored interaction again grows the clip past the cap, and an
   // edit of that interaction keeps its full length. The runner cannot see a
-  // stored interaction's length (Google stops a chain at 40 s), and every call
+  // stored interaction's length (Google stops a chain at 30 s), and every call
   // runs on the caller's own key.
   "gemini edit-video": {
     forced: OMNI_MODEL,

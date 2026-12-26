@@ -34,8 +34,8 @@ afterEach(() => {
 });
 
 describe("Gemini text-output model defaults", () => {
-  it("defaults text-output tasks and document conversion to Gemini 3.6 Flash", () => {
-    expect(TEXT_MODEL_DEFAULT).toBe("gemini-3.6-flash");
+  it("defaults text-output tasks and document conversion to Gemini Helium", () => {
+    expect(TEXT_MODEL_DEFAULT).toBe("gemini-helium");
     expect(ANALYSIS_MODEL_DEFAULT).toBe(TEXT_MODEL_DEFAULT);
     expect(DOC_MODEL_DEFAULT).toBe(TEXT_MODEL_DEFAULT);
     expect(getDefaultModel("analyze")).toBe(TEXT_MODEL_DEFAULT);
@@ -58,15 +58,16 @@ describe("Gemini text-output model defaults", () => {
 });
 
 describe("Gemini image model defaults", () => {
-  it("defaults image generation to the GA Nano Banana 2 id, not a preview", () => {
-    expect(IMAGE_MODEL_DEFAULT).toBe("gemini-3.1-flash-image");
+  it("defaults image generation to Nano Banana 3", () => {
+    expect(IMAGE_MODEL_DEFAULT).toBe("gemini-nano-banana-3");
     expect(getDefaultModel("generate")).toBe(IMAGE_MODEL_DEFAULT);
     expect(GEMINI_IMAGE_MODELS.has(IMAGE_MODEL_DEFAULT)).toBe(true);
   });
 
   it("no longer lists the Imagen 4 or shut-down preview ids", () => {
     for (const id of GEMINI_IMAGE_MODELS) expect(id).not.toMatch(/^imagen-/);
-    expect(GEMINI_IMAGE_MODELS.has("gemini-2.5-flash-image-preview")).toBe(false);
+    expect([...GEMINI_IMAGE_MODELS].some((id) => id.endsWith("-preview"))).toBe(false);
+    expect(GEMINI_IMAGE_MODELS.has("gemini-3.1-flash-image")).toBe(true);
   });
 
   it("keeps the image overrides", () => {

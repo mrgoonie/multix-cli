@@ -1,6 +1,6 @@
 /**
  * multix gemini generate-video — generate video via the Gemini API.
- * Default: Gemini Omni Flash (gemini-omni-1.1-flash) over the Interactions API
+ * Default: Gemini Omni Flash over the Interactions API
  * (submit in the background → persist the interaction id → poll → download).
  * An explicit veo-* model keeps the legacy predictLongRunning flow.
  * Requires a paid-tier (billing-enabled) Gemini API key.
@@ -14,9 +14,11 @@ import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
 import { maybeDownloadThumb } from "../../../core/video-thumb.js";
 import { runOmniVideo } from "../omni-flow.js";
+import { OMNI_MAX_REFERENCE_IMAGES } from "../omni.js";
 import { runVeo, veoFramesFromPaths } from "../veo.js";
 import {
   type OmniFlowOpts,
+  VIDEO_MODEL_HELP,
   type VideoFormatOpts,
   addOmniFlowOptions,
   addVideoFormatOptions,
@@ -41,11 +43,11 @@ export function registerGenerateVideoCommand(parent: Command): void {
     .command("generate-video")
     .description("Generate video with Gemini Omni Flash (default) or Veo via the Gemini API")
     .requiredOption("--prompt <text>", "Video generation prompt")
-    .option("--model <id>", "Video model: gemini-omni-1.1-flash (default) or veo-*");
+    .option("--model <id>", VIDEO_MODEL_HELP);
   addVideoFormatOptions(cmd, { duration: true });
   cmd.option(
     "--reference-images <paths...>",
-    "Images: Omni uses 1-2 as first/last frame or more as subject references; Veo: first=opening, second=closing",
+    `Omni uses 1-2 images as first/last frames or 3-${OMNI_MAX_REFERENCE_IMAGES} as subject references. Veo uses opening and closing frames`,
   );
   addOmniFlowOptions(cmd)
     .option("--upload-timeout <ms>", "Deprecated and ignored")

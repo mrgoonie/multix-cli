@@ -21,6 +21,8 @@ import { FAL_3D_PRESETS } from "../providers/fal/three-d-models.js";
 import { WAVESPEED_3D_MODELS } from "../providers/wavespeed/models.js";
 import type { InputSpec, ModelCapability, Task } from "./capability-types.js";
 
+import { GEMINI_CAPABILITIES, geminiTaskRoute } from "./gemini-models.js";
+
 const falSchema = (id: string) => `https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=${id}`;
 const VERIFIED = "2026-10-26";
 
@@ -446,6 +448,7 @@ const FAL_3D_CAPABILITIES: readonly ModelCapability[] = FAL_3D_PRESETS.map((spec
 }));
 
 export const MODEL_CAPABILITIES: readonly ModelCapability[] = [
+  ...GEMINI_CAPABILITIES,
   ...WAVE_3D_CAPABILITIES,
   ...FAL_3D_CAPABILITIES,
   lyria("lyria-3-clip-preview", "Lyria 3 Clip (30 s)", ["mp3"], {
@@ -682,10 +685,12 @@ export const MODEL_CAPABILITIES: readonly ModelCapability[] = [
   atlasKlingPreview("draft-complete"),
 ];
 
-export function findModelCapability(model: string, provider?: string): ModelCapability | undefined {
-  return MODEL_CAPABILITIES.find(
-    (m) => m.model === model && (!provider || m.provider === provider),
-  );
+export function findModelCapability(
+  model: string,
+  provider?: string,
+  task?: Task,
+): ModelCapability | undefined {
+  return verifiedModels({ provider, task }).find((m) => m.model === model);
 }
 
 export function verifiedModels(filter: { task?: Task; provider?: string } = {}): ModelCapability[] {
@@ -693,7 +698,7 @@ export function verifiedModels(filter: { task?: Task; provider?: string } = {}):
     (m) =>
       (!filter.task || m.tasks.includes(filter.task)) &&
       (!filter.provider || m.provider === filter.provider),
-  );
+  ).map((m) => (filter.task && m.provider === "gemini" ? geminiTaskRoute(m, filter.task) : m));
 }
 
 export interface InputCheck {

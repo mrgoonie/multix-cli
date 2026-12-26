@@ -13,6 +13,16 @@ import {
   findBytePlusVideoModel,
   resolveBytePlusVideoModel,
 } from "../providers/byteplus/models.js";
+import {
+  GEMINI_OMNI_MODEL_DEFAULT,
+  IMAGE_MODEL_DEFAULT,
+} from "../providers/gemini/model-catalog.js";
+import {
+  OMNI_DEFAULT_DURATION_SECONDS,
+  OMNI_DEFAULT_RESOLUTION,
+  parseOmniDuration,
+  validateOmniFormat,
+} from "../providers/gemini/omni.js";
 import type { CostEstimate, UnitRange } from "./cost-estimate.js";
 import { type MediaRate, mediaRate } from "./media-rates.js";
 import { MAX_PRICE_AGE_DAYS, type PriceMeter } from "./pricing-catalog.js";
@@ -129,7 +139,8 @@ const IMAGE_TOKENS_NOTE =
  */
 function tokenImage(provider: string, fallbackModel: string, maxCount?: number): Builder {
   return (o, d) => {
-    const model = (str(o, "model") ?? d.model ?? fallbackModel).trim();
+    const id = (str(o, "model") ?? d.model ?? fallbackModel).trim();
+    const model = provider === "gemini" ? id.replace(/^models\//, "") : id;
     const rate = rateFor(provider, model);
     if (rate instanceof Unpriced) return rate;
     const v = str(o, "num-images");
@@ -150,13 +161,15 @@ function tokenImage(provider: string, fallbackModel: string, maxCount?: number):
   };
 }
 
-/** `gemini image-to-image` / `openrouter image-to-image`: one edit, size left to the model. */
+/** `gemini image-to-image` / `openrouter image-to-image`: one edit, optional size on Gemini. */
 function tokenEdit(provider: string, fallbackModel: string): Builder {
   return (o, d) => {
-    const model = (str(o, "model") ?? d.model ?? fallbackModel).trim();
+    const id = (str(o, "model") ?? d.model ?? fallbackModel).trim();
+    const model = provider === "gemini" ? id.replace(/^models\//, "") : id;
     const rate = rateFor(provider, model);
     if (rate instanceof Unpriced) return rate;
-    const tiers = tiersOf(rate, undefined, "");
+    const size = provider === "gemini" ? str(o, "size")?.toUpperCase() : undefined;
+    const tiers = tiersOf(rate, size, "--size");
     if (tiers instanceof Unpriced) return tiers;
     if (tiers.includes("1K")) tiers.unshift(...tiers.splice(tiers.indexOf("1K"), 1));
     const assumptions = [IMAGE_TOKENS_NOTE, "Reference images are billed as input tokens."];
@@ -366,56 +379,38 @@ const runwayVideo: Builder = (o, d) => {
   return plan("runway", model, rate, ["*"], exactly(duration), true);
 };
 
-/** Longest video Gemini Omni 1.2 Flash may generate when no duration is sent. */
-const OMNI_MAX_AUTO_SECONDS = 15;
-
-const GEMINI_VIDEO =
-  "Google's Gemini API pricing page (https://aistudio.google.com/docs/pricing) prices gemini-omni-1.2-flash by video output tokens but lists no price for the default gemini-omni-1.1-flash; pass --model gemini-omni-1.2-flash for a price";
 const LEONARDO =
   "Leonardo bills API credits: the credits a generation uses come only from its signed-in pricing calculator (https://docs.leonardo.ai/docs/plan-with-the-pricing-calculator), and it publishes no USD price per credit or per run";
 const HEYGEN =
   "HeyGen's API price table opens only after sign-in (app.heygen.com/developers/api), its public pricing article carries no rates as text, and its quote endpoint (POST /v3/pricing/estimate) answers per account";
 
-/**
- * `gemini generate-video|image-to-video` (Omni): seconds of output at the
- * resolution's video-token rate. The default gemini-omni-1.1-flash has no
- * published price; Veo models are not priced.
- */
+/** Omni charges for output video tokens at the selected resolution. */
 const geminiVideo: Builder = (o, d) => {
-  const model = (str(o, "model") ?? d.model ?? "gemini-omni-1.1-flash").trim();
-  const rate = mediaRate("gemini", model.replace(/^models\//, ""));
-  if (!rate) {
-    return new Unpriced(
-      "no_price",
-      /^(models\/)?gemini-omni-1\.1/.test(model)
-        ? GEMINI_VIDEO
-        : `multix has no verified Gemini list price for ${model}`,
-    );
+  const model = (str(o, "model") ?? d.model ?? GEMINI_OMNI_MODEL_DEFAULT)
+    .trim()
+    .replace(/^models\//, "");
+  const rate = mediaRate("gemini", model);
+  if (!rate || rate.unit !== "second") {
+    return new Unpriced("no_price", `multix has no verified Gemini video price for ${model}`);
   }
-  const tiers = tiersOf(rate, (str(o, "resolution") ?? "720p").toLowerCase(), "--resolution");
+  const tiers = tiersOf(
+    rate,
+    (str(o, "resolution") ?? OMNI_DEFAULT_RESOLUTION).toLowerCase(),
+    "--resolution",
+  );
   if (tiers instanceof Unpriced) return tiers;
-  const assumptions = [
-    "Text, image and video input tokens are billed on top of the video output and are not counted.",
-  ];
-  const duration = str(o, "duration");
-  if (duration === undefined) {
-    // --duration accepts 3-10, but left to itself the model may generate up to 15 s.
-    assumptions.push("No --duration: the model picks 3 to 15 seconds; priced at up to 15.");
-    return plan(
-      "gemini",
-      model,
-      rate,
-      tiers,
-      { low: 3, expected: OMNI_MAX_AUTO_SECONDS, high: OMNI_MAX_AUTO_SECONDS },
-      false,
-      assumptions,
-    );
+  const refs = raw(o, "reference-images");
+  const imageCount = raw(o, "last-frame") ? 2 : Array.isArray(refs) ? refs.length : 0;
+  let duration: number;
+  try {
+    duration = parseOmniDuration(str(o, "duration")) ?? OMNI_DEFAULT_DURATION_SECONDS;
+    validateOmniFormat({ durationSeconds: duration }, imageCount);
+  } catch (error) {
+    return new Unpriced("missing_input", (error as Error).message);
   }
-  const n = /^\d+$/.test(duration) ? Number(duration) : Number.NaN;
-  if (!(n >= 3 && n <= 10)) {
-    return new Unpriced("missing_input", "--duration must be 3 to 10 whole seconds");
-  }
-  return plan("gemini", model, rate, tiers, exactly(n), false, assumptions);
+  return plan("gemini", model, rate, tiers, exactly(duration), false, [
+    "Input and text output tokens are billed on top of video output and are not counted.",
+  ]);
 };
 
 /** `openai generate|image-to-image`: OpenAI's published output cost per image by quality and size. */
@@ -566,8 +561,8 @@ const byteplusVideo: Builder = (o, d) => {
 };
 
 const BUILDERS: Readonly<Record<string, Builder>> = {
-  "gemini generate": tokenImage("gemini", "gemini-3.1-flash-image", 4),
-  "gemini image-to-image": tokenEdit("gemini", "gemini-2.5-flash-image"),
+  "gemini generate": tokenImage("gemini", IMAGE_MODEL_DEFAULT, 4),
+  "gemini image-to-image": tokenEdit("gemini", IMAGE_MODEL_DEFAULT),
   "minimax generate": perImage("minimax", "image-01", "num-images", { min: 1, max: 9 }),
   "minimax image-to-image": perImage("minimax", "image-01", "num-images", { min: 1, max: 9 }),
   "minimax generate-video": minimaxVideo,

@@ -64,13 +64,31 @@ describe("first-party providers", () => {
     });
   });
 
-  it("gemini 3.1 flash image: per-image price by size; token extras make it an estimate", () => {
+  it("prices Nano Banana 3 output by size for generation and edits, with input billed separately", () => {
     const sized = est("gemini generate", { size: "2K", numImages: "2" });
-    expect(sized).toMatchObject({ status: "estimated", high_usd: 0.202, upper_bound: "estimated" });
-    const unsized = est("gemini generate", {});
-    expect(unsized).toMatchObject({ low_usd: 0.045, expected_usd: 0.067, high_usd: 0.151 });
-    // The command clamps --num-images to 1-4.
-    expect(est("gemini generate", { numImages: "9", size: "1K" }).high_usd).toBe(0.268);
+    expect(sized).toMatchObject({
+      model: "gemini-nano-banana-3",
+      status: "estimated",
+      high_usd: 0.1008,
+      upper_bound: "estimated",
+    });
+    expect(est("gemini generate", {})).toMatchObject({
+      low_usd: 0.0336,
+      expected_usd: 0.0336,
+      high_usd: 0.3402,
+    });
+    expect(est("gemini generate", { numImages: "9", size: "1K" }).high_usd).toBe(0.1344);
+    expect(est("gemini image-to-image", { size: "8K" }).high_usd).toBe(0.3402);
+    expect(
+      est("gemini generate", { model: "models/gemini-nano-banana-2.1", size: "4K" }).high_usd,
+    ).toBe(0.1134);
+    expect(
+      est("gemini generate", { model: "gemini-3.1-flash-image", size: "2K", numImages: "2" })
+        .high_usd,
+    ).toBe(0.202);
+    expect(
+      est("gemini image-to-image", { size: "8K", model: "gemini-nano-banana-2.1" }).status,
+    ).toBe("unknown");
   });
 
   it("runway: credits at $0.01, 720p vs 1080p images and per-second video", () => {
@@ -172,23 +190,24 @@ describe("aggregators", () => {
 });
 
 describe("gemini omni, openai, openrouter video and byteplus seedance", () => {
-  it("gemini omni 1.2 is priced per second; the default 1.1 stays unknown", () => {
-    const e = est(
-      "gemini generate-video",
-      { duration: "8", resolution: "1080p" },
-      "gemini-omni-1.2-flash",
-    );
-    expect(e).toMatchObject({ status: "estimated", upper_bound: "estimated", high_usd: 0.834048 });
-    expect(e.rate?.source).toBe("https://aistudio.google.com/docs/pricing");
-    // No --duration: the model may generate up to 15 s at the 720p default.
-    expect(est("gemini image-to-video", {}, "gemini-omni-1.2-flash")).toMatchObject({
-      low_usd: 0.208512,
-      high_usd: 1.04256,
+  it("prices Omni 1.2 and its redirected 1.1 id with the same limits as generation", () => {
+    const e = est("gemini generate-video", { duration: "8", resolution: "1080p" });
+    expect(e).toMatchObject({
+      model: "gemini-omni-1.2-flash",
+      status: "estimated",
+      upper_bound: "estimated",
+      high_usd: 0.834048,
     });
-    const def = est("gemini generate-video", {}, "gemini-omni-1.1-flash");
-    expect(def).toMatchObject({ status: "unknown", reason: "no_price" });
-    expect(def.detail).toContain("gemini-omni-1.2-flash");
-    expect(est("gemini generate-video", { duration: "11" }, "gemini-omni-1.2-flash").reason).toBe(
+    expect(e.rate?.source).toBe("https://aistudio.google.com/docs/pricing");
+    expect(est("gemini image-to-video", {})).toMatchObject({ low_usd: 0.69504, high_usd: 0.69504 });
+    expect(
+      est("gemini generate-video", { duration: "15s" }, "gemini-omni-1.1-flash").high_usd,
+    ).toBe(1.04256);
+    expect(est("gemini generate-video", { duration: "16" }).reason).toBe("missing_input");
+    expect(
+      est("gemini generate-video", { duration: "11", referenceImages: ["a", "b"] }).reason,
+    ).toBe("missing_input");
+    expect(est("gemini image-to-video", { duration: "11", lastFrame: "last.png" }).reason).toBe(
       "missing_input",
     );
   });

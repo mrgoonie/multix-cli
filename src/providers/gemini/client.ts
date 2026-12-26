@@ -30,6 +30,7 @@ export interface FileRef {
   uri: string;
   state: "PROCESSING" | "ACTIVE" | "FAILED";
   mimeType: string;
+  videoMetadata?: { videoDuration?: string };
 }
 
 /** Part of a generateContent request. */
@@ -302,12 +303,17 @@ async function uploadFileWithKey(
     while (fileRef.state === "PROCESSING" && Date.now() < deadline) {
       await sleep(2000);
       // files.get returns the File itself; only the upload response wraps it in `file`.
-      fileRef = unwrapFile(
+      const polled = unwrapFile(
         await fetchJson<FileRef | { file: FileRef }>({
           url: `${BASE}/v1beta/${fileRef.name}`,
           headers: authHeaders(apiKey),
         }),
       );
+      // A status-only poll may omit the duration returned when the upload finished.
+      if (!polled.videoMetadata?.videoDuration && fileRef.videoMetadata?.videoDuration) {
+        polled.videoMetadata = fileRef.videoMetadata;
+      }
+      fileRef = polled;
       logger?.debug(`Processing... state=${fileRef.state}`);
     }
     if (fileRef.state === "FAILED")

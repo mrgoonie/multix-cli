@@ -217,7 +217,17 @@ describe("CLI runner tools", () => {
     expect(commands).not.toContain("openrouter generate");
     const models = speech.models as { model: string; command: string; has_keys: boolean }[];
     expect(models.map((m) => m.model)).toContain("elevenlabs/tts/eleven-v4");
-    expect(models.every((m) => m.command.startsWith("fal ") && m.has_keys === false)).toBe(true);
+    const native = models.filter((m) => m.command === "gemini generate-speech");
+    expect(native.map((m) => m.model).sort()).toEqual([
+      "gemini-3.8-flash-lite-tts",
+      "gemini-3.8-flash-tts",
+    ]);
+    expect(native.every((m) => m.has_keys)).toBe(true);
+    expect(
+      models
+        .filter((m) => !native.includes(m))
+        .every((m) => m.command.startsWith("fal ") && m.has_keys === false),
+    ).toBe(true);
     expect(models.find((m) => m.model === "elevenlabs/tts/eleven-v4")?.command).toBe("fal tts");
     const tts = speech.commands.find(
       (c: { command: string }) => c.command === "gemini generate-speech",
@@ -230,7 +240,7 @@ describe("CLI runner tools", () => {
     expect(inGroup.commands.map((c: { command: string }) => c.command)).toEqual([
       "gemini generate-speech",
     ]);
-    expect(inGroup.models).toEqual([]);
+    expect(inGroup.models).toEqual(native);
 
     const model = (
       await callTool(env, "multix_catalog", { model: "google/gemini-3.8-flash-tts" }, { jobs })

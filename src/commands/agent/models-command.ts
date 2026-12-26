@@ -163,6 +163,14 @@ export function modelRows(program: Command): ModelRow[] {
     if (!cmd) continue;
     for (const task of m.tasks) {
       if (commandCapability(m.command)?.tasks.includes(task)) continue;
+      // A verified model may already serve this task on a different typed command.
+      if (
+        rows.some(
+          (r) =>
+            r.provider === m.provider && r.task === task && r.verified_models?.includes(m.model),
+        )
+      )
+        continue;
       const key = `${task}\n${m.command}`;
       const row = routes.get(key);
       if (row) {
@@ -237,8 +245,8 @@ async function liveModels(
   };
 }
 
-function printInspect(id: string, provider?: string, live?: ModelView[]): void {
-  const cap = findModelCapability(id, provider);
+function printInspect(id: string, provider?: string, live?: ModelView[], task?: Task): void {
+  const cap = findModelCapability(id, provider, task);
   if (!cap) {
     const seen = live?.filter((m) => m.model === id) ?? [];
     console.log(
@@ -428,7 +436,7 @@ export function registerModelsCommand(program: Command): void {
         throw new ValidationError("--live needs --task (e.g. multix models --task speech --live)");
       }
       if (opts.model !== undefined) {
-        const cap = findModelCapability(opts.model, opts.provider);
+        const cap = findModelCapability(opts.model, opts.provider, task);
         const liveTask = task ?? cap?.tasks[0];
         if ((opts.live || opts.refresh) && !liveTask) {
           throw new ValidationError(
@@ -450,7 +458,7 @@ export function registerModelsCommand(program: Command): void {
           );
           return;
         }
-        printInspect(opts.model, opts.provider, live?.models);
+        printInspect(opts.model, opts.provider, live?.models, task);
         if (live) printLive(listed ?? [], live.sources);
         return;
       }

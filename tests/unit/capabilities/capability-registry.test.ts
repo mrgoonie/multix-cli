@@ -173,6 +173,38 @@ describe("verified model registry", () => {
     }
   });
 
+  it("lists native Gemini models on the right command for each task", () => {
+    const rows = modelRows(program).filter((r) => r.provider === "gemini");
+    const cases = [
+      ["analysis", "gemini-helium", "gemini analyze"],
+      ["analysis", "gemini-4-carbon", "gemini analyze"],
+      ["transcription", "gemini-transcribe-1", "gemini transcribe"],
+      ["transcription", "gemini-helium", "gemini transcribe"],
+      ["image", "gemini-nano-banana-3", "gemini generate"],
+      ["image-edit", "gemini-nano-banana-3", "gemini image-to-image"],
+      ["video", "gemini-omni-1.2-flash", "gemini generate-video"],
+      ["image-to-video", "gemini-omni-1.2-flash", "gemini image-to-video"],
+      ["video-edit", "gemini-omni-1.2-flash", "gemini edit-video"],
+      ["speech", "gemini-3.8-flash-tts", "gemini generate-speech"],
+    ] as const;
+    for (const [task, model, command] of cases) {
+      expect(findModelCapability(model, "gemini", task)?.command).toBe(command);
+      const matches = rows.filter((r) => r.task === task && r.verified_models?.includes(model));
+      expect(matches.map((r) => r.command)).toEqual([command]);
+      expect(mergeModelViews(task, [], "gemini").find((m) => m.model === model)).toMatchObject({
+        verified: true,
+        listed: null,
+        command,
+      });
+    }
+    expect(rows.find((r) => r.command === "gemini analyze")).toMatchObject({
+      default_model: "gemini-helium",
+      models: expect.arrayContaining(["gemini-4-neon", "gemini-4-hydrogen"]),
+    });
+    expect(findModelCapability("gemini-nano-banana-3")?.inputs.size?.values).toContain("8K");
+    expect(findModelCapability("gemini-nano-banana-2.1")?.inputs.size?.values).not.toContain("8K");
+  });
+
   it("keeps required fields, required_any groups and defaults consistent with inputs", () => {
     for (const m of MODEL_CAPABILITIES) {
       for (const group of m.required_any ?? []) {
@@ -243,6 +275,7 @@ describe("merged model views", () => {
     task: "speech" as const,
     state,
   });
+  const verifiedSpeech = verifiedModels({ task: "speech" }).map((m) => m.model);
   const verifiedFal = verifiedModels({ task: "speech", provider: "fal" }).map((m) => m.model);
 
   it("marks verified models the catalog still lists, and flags removed or renamed ones", () => {
@@ -291,13 +324,13 @@ describe("merged model views", () => {
     const views = mergeModelViews("speech", [
       { source: { ...source("fal", "fresh"), truncated: true }, models: [] },
     ]);
-    expect(views.length).toBe(verifiedFal.length);
+    expect(views.map((v) => v.model)).toEqual(verifiedSpeech);
     expect(views.every((v) => v.listed === null && v.status === undefined)).toBe(true);
   });
 
   it("leaves verified models unknown when the catalog could not be read", () => {
     const views = mergeModelViews("speech", [{ source: source("fal", "unavailable"), models: [] }]);
-    expect(views.map((v) => v.model)).toEqual(verifiedFal);
+    expect(views.map((v) => v.model)).toEqual(verifiedSpeech);
     expect(views.every((v) => v.listed === null && v.status === undefined)).toBe(true);
   });
 

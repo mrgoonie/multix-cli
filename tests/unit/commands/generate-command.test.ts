@@ -103,6 +103,28 @@ describe("planGenerate", () => {
     expect(resolveRoute("replicate", "owner/name:abc123").model).toBe("owner/name:abc123");
   });
 
+  it("forwards image dimensions and the model to Gemini edits", () => {
+    const { plan } = planGenerate("image", ["change the lighting"], {
+      model: "gemini:gemini-nano-banana-3",
+      image: [URL_IMG],
+      resolution: "8k",
+      aspectRatio: "4:1",
+    });
+    expect(plan.command).toBe("gemini image-to-image");
+    expect(plan.args).toEqual([
+      "--prompt",
+      "change the lighting",
+      "--ref",
+      URL_IMG,
+      "--model",
+      "gemini-nano-banana-3",
+      "--aspect-ratio",
+      "4:1",
+      "--size",
+      "8K",
+    ]);
+  });
+
   it("maps a fal aspect ratio onto its image-size preset", () => {
     const r = planGenerate("image", ["fox"], { ...opts, provider: "fal", aspectRatio: "16:9" });
     expect(r.plan.args.join(" ")).toContain("landscape_16_9");

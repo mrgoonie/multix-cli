@@ -18,8 +18,11 @@ import { OMNI_DEFAULT_WAIT_MS } from "../omni-flow.js";
 import {
   OMNI_ASPECT_RATIOS,
   OMNI_DEFAULT_ASPECT_RATIO,
+  OMNI_DEFAULT_DURATION_SECONDS,
   OMNI_DEFAULT_RESOLUTION,
   OMNI_MAX_DURATION_SECONDS,
+  OMNI_MAX_EXTENSION_SECONDS,
+  OMNI_MAX_INTERPOLATION_SECONDS,
   OMNI_MIN_DURATION_SECONDS,
   OMNI_RESOLUTIONS,
   type OmniVideoFormat,
@@ -29,6 +32,7 @@ import {
 
 export const VEO_RESOLUTIONS = ["720p", "1080p"] as const;
 export const VEO_ASPECT_RATIOS = ["16:9", "9:16"] as const;
+export const VIDEO_MODEL_HELP = `Video model: ${GEMINI_OMNI_MODEL_DEFAULT} (default) or legacy veo-*`;
 const VEO_DEFAULT_RESOLUTION = "1080p";
 
 export interface VideoFormatOpts {
@@ -70,9 +74,12 @@ export function addVideoFormatOptions(
       );
   }
   if (opts.duration) {
+    const length = opts.followUp
+      ? `continuation of ${OMNI_MIN_DURATION_SECONDS}-${OMNI_MAX_EXTENSION_SECONDS} seconds`
+      : `video length of ${OMNI_MIN_DURATION_SECONDS}-${OMNI_MAX_DURATION_SECONDS} seconds (${OMNI_MAX_INTERPOLATION_SECONDS} max with first and last frames)`;
     cmd.option(
       "--duration <seconds>",
-      `Omni only: ${opts.followUp ? "length of the new continuation" : "video length"}, ${OMNI_MIN_DURATION_SECONDS}-${OMNI_MAX_DURATION_SECONDS} seconds (model default when omitted)`,
+      `Omni only: ${length}, default ${OMNI_DEFAULT_DURATION_SECONDS} seconds`,
     );
   }
   return cmd;
@@ -156,7 +163,7 @@ export function veoFormat(
   }
   if (/-preview$/.test(model)) {
     logger.warn(
-      `${model} shuts down on the Gemini API on ${VEO_PREVIEW_SHUTDOWN_DATE}; use ${GEMINI_OMNI_MODEL_DEFAULT} (the default) instead`,
+      `${model} shut down on the Gemini API on ${VEO_PREVIEW_SHUTDOWN_DATE}. Use ${GEMINI_OMNI_MODEL_DEFAULT} (the default) instead`,
     );
   }
   return { resolution, aspectRatio };

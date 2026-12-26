@@ -8,6 +8,12 @@ before automating a workflow.
 
 ## Analyze, transcribe, and extract
 
+`analyze`, `transcribe` and `extract` default to Gemini Helium (`gemini-helium`).
+To switch models, pass `--model` or set `MULTIMODAL_MODEL`, which takes precedence
+over `GEMINI_MODEL`. Alternatives include `gemini-4-carbon`, `gemini-4-neon`,
+`gemini-4-hydrogen` and `gemini-3.8-flash`. The separate `multix doc convert`
+command also defaults to Helium and accepts `--model` to override it.
+
 Pass one or more local files with `--files`. Choose `text`, `json`, `csv`, or
 `markdown` output where supported. Files over 20 MB are streamed from disk to
 the Gemini Files API, which accepts files up to 2 GB (2,000,000,000 bytes); a
@@ -17,10 +23,19 @@ before it times out; on a slower link, set `MULTIX_UPLOAD_MIN_KBPS` to the speed
 to allow for, in kilobytes per second (for example `500` for 0.5 MB/s).
 
 ```bash
-multix gemini analyze --files photo.jpg clip.mp4 --prompt "Describe the scene"
+multix gemini analyze --files photo.jpg clip.mp4 --model gemini-4-neon --prompt "Describe the scene"
 multix gemini transcribe --files interview.mp3 --format markdown
+multix gemini transcribe --files interview.mp3 --model gemini-transcribe-1 --format json
 multix gemini extract --files report.pdf --prompt "Extract tables as JSON" --format json
 ```
+
+For word timestamps, choose [Gemini Transcribe 1](https://aistudio.google.com/docs/models/gemini-transcribe-1)
+with `--format json`. Each successful result includes the transcript in `response`
+and a `words` array with `word`, `startOffset` and `endOffset`. The other formats
+show time ranges per segment when available. Transcribe 1 accepts recorded audio
+up to 8 hours per file and rejects video and custom `--prompt` values. Use
+Helium for those inputs. The CLI waits up to 10 minutes for each synchronous
+Transcribe 1 request, separate from any file upload.
 
 Use `-` as a file name to read piped stdin. The type is detected from the
 content (common image, audio, video, PDF and UTF-8 text formats). When it
@@ -39,40 +54,50 @@ curl -s https://example.com/talk.mp3 | multix gemini transcribe --files - --stdi
 
 ## Images
 
-`generate` supports `--model`, `--aspect-ratio`, `--num-images`, `--size`, and
-`--output`. The default model is `gemini-3.1-flash-image` (Nano Banana 2, GA);
-`gemini-3.1-flash-lite-image`, `gemini-3-pro-image` and `gemini-nano-banana-2.1`
-are other choices. Imagen 4 is no longer served on the Gemini API, and the
-`-preview` image ids are past their earliest announced shutdown date and may
-stop at any time. With `--num-images` above 1 the images are requested one by
-one; if a later request fails, the images already saved are kept (and copied to
-`--output`), and the error suggests a run with `--num-images` set to what is
-left. `image-to-image` (alias `i2i`) accepts repeated `--ref` inputs.
+`generate` and `image-to-image` (alias `i2i`) default to Nano Banana 3
+(`gemini-nano-banana-3`). Use `--model` for a single run, or set `IMAGE_GEN_MODEL`
+or `GEMINI_IMAGE_GEN_MODEL` in that order of priority. Other options include
+`gemini-3.1-flash-image` (Nano Banana 2), `gemini-3.1-flash-lite-image` and
+`gemini-3-pro-image`. Both commands reject retired Imagen models.
 
 ```bash
-multix gemini generate --prompt "A mountain lake" --aspect-ratio 16:9 --size 2K
-multix gemini i2i --prompt "make it watercolor" --ref ./photo.jpg --ref ./style.png
+multix gemini generate --prompt "A mountain lake" --aspect-ratio 16:9 --size 8K
+multix gemini i2i --prompt "Make it watercolor" --ref ./photo.jpg --ref ./style.png --size 2K
 ```
+
+- Nano Banana 3 offers `--size 1K` (default), `2K`, `4K` and `8K`. Only this
+  model accepts `8K`. Nano Banana 2.1 (`gemini-nano-banana-2.1`) goes up to
+  `4K`. The CLI allows five minutes per request at `4K` or `8K`.
+- `generate` defaults to `1:1`. Edits keep the input ratio unless you pass
+  `--aspect-ratio`. Repeat `--ref` to combine images. Nano Banana 3 supports
+  `21:9` and panoramic `1:4`, `4:1`, `1:8` and `8:1`. At `8K`, the output is
+  8192 × 8192 for `1:1` or 10880 × 6120 for `16:9`.
+  [Google's image size table](https://aistudio.google.com/docs/image-generation?generate-content=true#aspect-ratios-and-image-size)
+  lists the dimensions for each ratio.
+- `--output` copies the first image to the given path. With `generate --num-images`
+  (1–4), requests run one at a time. If a later request fails, multix keeps the
+  images already saved and suggests a command for the remaining count.
 
 ## Video
 
-`generate-video` and `image-to-video` (alias `i2v`) use Gemini Omni Flash
-(`gemini-omni-1.1-flash`) by default through the Interactions API. Video
-generation needs a billing-enabled key.
+`generate-video` and `image-to-video` (alias `i2v`) use
+[Gemini Omni 1.2 Flash](https://aistudio.google.com/docs/omni)
+(`gemini-omni-1.2-flash`) by default through the Interactions API. Use
+`--model` or `VIDEO_GEN_MODEL` to override it. Video generation requires billing.
 
 ```bash
-multix gemini generate-video --prompt "Ocean waves" --resolution 1080p --duration 8
+multix gemini generate-video --prompt "Ocean waves" --resolution 1080p --duration 15
 multix gemini generate-video --prompt "A cat walks in" --reference-images ./first.png ./last.png
 multix gemini i2v ./first-frame.png --prompt "camera pans left" --last-frame ./last-frame.png
 ```
 
-- `--resolution` accepts `360p`, `720p` (default), `1080p` or `4k`;
-  `--aspect-ratio` accepts `16:9` (default) or `9:16`; `--duration` takes 3–10
-  seconds and the model picks a length when it is omitted.
-- `--reference-images` with one or two images sets the first and last frame;
-  more images are used as subject references. `i2v --last-frame` sends the
-  start image first and the closing image second, so the video opens on the
-  first and ends on the second.
+- `--resolution` accepts `360p`, `720p` (default), `1080p` or `4k`.
+  `--aspect-ratio` accepts `16:9` (default) or `9:16`.
+- `--duration` defaults to 10 seconds. Choose 3–15 whole seconds for a text
+  prompt, a single opening frame or 3–6 subject images.
+- With `generate-video --reference-images`, one image sets the opening frame,
+  two set the opening and closing frames, and 3–6 guide subject appearance.
+  Two-frame interpolation, including `i2v --last-frame`, allows 3–10 seconds.
 - Each request is stored and runs in the background. The interaction id is
   written to `gemini_omni_<timestamp>-<random>.json` in the output directory before
   polling starts. On success stdout prints `Generated video: <path>` and
@@ -96,12 +121,15 @@ multix gemini i2v ./first-frame.png --prompt "camera pans left" --last-frame ./l
 
 ### Edit and extend
 
-`edit-video` changes an existing video with a prompt; `extend-video` appends
-a 3–10 second continuation to its end (up to 40 seconds in total). The source is
-a stored interaction (`--interaction-id`) or a local clip of at most 10 seconds
-(`--video`), which is uploaded to the Files API. The extended video contains
-the source clip followed by the continuation (a 3 s clip extended by 3 s comes
-back 6 s long).
+Supply a completed interaction (`--interaction-id`) or a local clip (`--video`)
+uploaded to the Files API. Both commands default to `gemini-omni-1.2-flash`
+and accept an Omni `--model` and up to six `--reference-images`.
+
+- `edit-video` changes a clip up to 15 seconds long.
+- `extend-video` uses the final 10 seconds of the source as context and appends
+  3–10 seconds per turn (default 10). The returned video includes the original
+  and can be at most 30 seconds long. For a 24-second source, choose
+  `--duration 6` or less.
 
 ```bash
 multix gemini edit-video --prompt "make it night time" --interaction-id <id>
@@ -120,10 +148,9 @@ with `Edit this video:` or `Extend this video:` unless it already says so.
 Without it the model guesses from the wording: "the ball turns blue" sent as an
 extension came back as an edit.
 
-Only a completed interaction can be continued. Editing or extending an uploaded
-video is unavailable in the EEA, Switzerland and the UK; editing a generated
-video with `--interaction-id` works there. Stored interactions and uploaded
-files expire (Files API uploads after about 48 hours).
+In the EEA, Switzerland and the UK, editing and extension are available only
+for model-generated videos through `--interaction-id`. Stored interactions
+and uploaded files expire. Files API uploads last about 48 hours.
 
 ### Status, resume and cancel
 
@@ -148,21 +175,20 @@ request is used for polling and download, and follow-ups use the key whose
 project holds the interaction. A network failure on submit is not retried,
 because the video may already be generating and billed.
 
-Omni is paid-tier only. The session record holds a cost estimate from the
-reported token usage (video output $17.50, input $1.50, text and thought output
-$9 per 1M tokens; roughly $0.10 per second at 720p). The bill is what Google
-reports.
+The session estimates cost from reported usage at
+[Google's Omni 1.2 Flash rates](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash).
+Per million tokens, video output costs $12, text and thought output $9 and
+input $1.50. A 10-second 720p clip costs about $0.70 for video output alone.
+Google's bill determines the final amount.
 
 ### Migrating from Veo
 
-Google shuts the Veo 3.1 preview models down on the Gemini API on 2026-10-22;
-the Veo 3.0 models already shut down on 2026-06-30. `gemini-omni-flash-preview`
-also shuts down on 2026-10-22, so use `gemini-omni-1.1-flash`.
+Google retired Veo 3.0, the Veo 3.1 previews and `gemini-omni-flash-preview`.
+Requests for the deprecated `gemini-omni-1.1-flash` now route to
+`gemini-omni-1.2-flash`. Remove the old model override to use the new default.
 
 ```bash
-# Before: Veo, 1080p by default
-multix gemini generate-video --prompt "Ocean waves" --model veo-3.1-generate-preview
-# After: Omni Flash, 720p by default
+# Preserve the 1080p resolution of an earlier Veo workflow
 multix gemini generate-video --prompt "Ocean waves" --resolution 1080p
 ```
 

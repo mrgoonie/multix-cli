@@ -134,6 +134,23 @@ describe("CLI catalog", () => {
     expect(missing).toEqual([]);
   });
 
+  it("returns task-specific Gemini inputs for editing images and video", () => {
+    expect(
+      catalogPayload({}, "gemini", { task: "image-edit", model: "gemini-nano-banana-3" }),
+    ).toMatchObject({
+      verified: { command: "gemini image-to-image", inputs: { ref: { required: true } } },
+    });
+    const video = catalogPayload({}, "gemini", {
+      task: "video-edit",
+      model: "gemini-omni-1.2-flash",
+    });
+    expect(video).toMatchObject({
+      verified: { command: "gemini edit-video", required_any: [["video"], ["interaction_id"]] },
+      usage: expect.stringContaining("gemini edit-video"),
+    });
+    expect(video.verified).not.toHaveProperty("inputs.duration");
+  });
+
   it("marks price options in the group view, by whether the option has a default", () => {
     const view = catalogPayload({}, "openai") as {
       commands: { command: string; options: { name: string; uncapped_spend?: string }[] }[];
@@ -148,5 +165,9 @@ describe("CLI catalog", () => {
       .find((c) => c.command === "gemini generate")
       ?.options.find((o) => o.name === "size");
     expect(size?.uncapped_spend).toBe("when given, this option sets the price of each output");
+    const editSize = gemini.commands
+      .find((c) => c.command === "gemini image-to-image")
+      ?.options.find((o) => o.name === "size");
+    expect(editSize?.uncapped_spend).toBe(size?.uncapped_spend);
   });
 });

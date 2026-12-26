@@ -121,7 +121,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Gemini model to use",
+              "description": "Gemini model (default gemini-helium). Options: gemini-4-carbon, gemini-4-neon, gemini-4-hydrogen, gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -190,7 +190,7 @@
             {
               "long": "--prompt",
               "flags": "--prompt <text>",
-              "description": "Transcription prompt",
+              "description": "Prompt for multimodal models only",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -201,7 +201,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Gemini model to use",
+              "description": "Gemini model: gemini-helium (default), gemini-transcribe-1 (recorded audio with word timestamps in --format json)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -280,7 +280,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Gemini model to use",
+              "description": "Gemini model (default gemini-helium). Options: gemini-4-carbon, gemini-4-neon, gemini-4-hydrogen, gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -339,7 +339,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Gemini image model to use",
+              "description": "Gemini image model (default gemini-nano-banana-3)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -349,13 +349,23 @@
             {
               "long": "--aspect-ratio",
               "flags": "--aspect-ratio <ratio>",
-              "description": "Aspect ratio (1:1|2:3|3:2|3:4|4:3|4:5|5:4|9:16|16:9|21:9)",
+              "description": "Aspect ratio (1:1|2:3|3:2|3:4|4:3|4:5|5:4|9:16|16:9|21:9|1:4|1:8|4:1|8:1)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false,
               "default": "1:1"
+            },
+            {
+              "long": "--size",
+              "flags": "--size <sz>",
+              "description": "Image size (1K|2K|4K|8K), 8K only on gemini-nano-banana-3",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
             },
             {
               "long": "--num-images",
@@ -367,16 +377,6 @@
               "variadic": false,
               "negatable": false,
               "default": "1"
-            },
-            {
-              "long": "--size",
-              "flags": "--size <sz>",
-              "description": "Image size (1K|2K|4K)",
-              "required": false,
-              "takesValue": true,
-              "valueOptional": false,
-              "variadic": false,
-              "negatable": false
             },
             {
               "long": "--output",
@@ -423,7 +423,7 @@
         },
         {
           "command": "gemini image-to-image",
-          "description": "Edit/compose images with Gemini 2.5 Flash Image (Nano Banana) using one or more reference images",
+          "description": "Edit/compose images with Gemini (Nano Banana) using one or more reference images",
           "positionals": [],
           "options": [
             {
@@ -450,13 +450,33 @@
             {
               "long": "--model",
               "flags": "-m, --model <id>",
-              "description": "Gemini image model (default gemini-2.5-flash-image)",
+              "description": "Gemini image model (default gemini-nano-banana-3)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
               "variadic": false,
               "negatable": false,
               "short": "-m"
+            },
+            {
+              "long": "--aspect-ratio",
+              "flags": "--aspect-ratio <ratio>",
+              "description": "Aspect ratio (1:1|2:3|3:2|3:4|4:3|4:5|5:4|9:16|16:9|21:9|1:4|1:8|4:1|8:1), matches the input when omitted",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--size",
+              "flags": "--size <sz>",
+              "description": "Image size (1K|2K|4K|8K), 8K only on gemini-nano-banana-3",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
             },
             {
               "long": "--output",
@@ -519,7 +539,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Video model: gemini-omni-1.1-flash (default) or veo-*",
+              "description": "Video model: gemini-omni-1.2-flash (default) or legacy veo-*",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -550,7 +570,7 @@
             {
               "long": "--duration",
               "flags": "--duration <seconds>",
-              "description": "Omni only: video length, 3-10 seconds (model default when omitted)",
+              "description": "Omni only: video length of 3-15 seconds (10 max with first and last frames), default 10 seconds",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -560,7 +580,7 @@
             {
               "long": "--reference-images",
               "flags": "--reference-images <paths...>",
-              "description": "Images: Omni uses 1-2 as first/last frame or more as subject references; Veo: first=opening, second=closing",
+              "description": "Omni uses 1-2 images as first/last frames or 3-6 as subject references. Veo uses opening and closing frames",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -676,7 +696,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Video model: gemini-omni-1.1-flash (default) or veo-*",
+              "description": "Video model: gemini-omni-1.2-flash (default) or legacy veo-*",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -707,7 +727,7 @@
             {
               "long": "--duration",
               "flags": "--duration <seconds>",
-              "description": "Omni only: video length, 3-10 seconds (model default when omitted)",
+              "description": "Omni only: video length of 3-15 seconds (10 max with first and last frames), default 10 seconds",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -806,7 +826,7 @@
             {
               "long": "--video",
               "flags": "--video <path>",
-              "description": "Local video (at most 10 s) to upload instead of --interaction-id",
+              "description": "Local video to edit (up to 15 s) instead of --interaction-id",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -816,7 +836,7 @@
             {
               "long": "--reference-images",
               "flags": "--reference-images <paths...>",
-              "description": "Optional reference images for the change",
+              "description": "Up to 6 reference images for the change",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -826,7 +846,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Gemini Omni model (default gemini-omni-1.1-flash)",
+              "description": "Gemini Omni model (default gemini-omni-1.2-flash)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -909,7 +929,7 @@
         },
         {
           "command": "gemini extend-video",
-          "description": "Extend a Gemini Omni video with a 3-10 s continuation at its end",
+          "description": "Extend a Gemini Omni video by 3-10 s per turn (up to 30 s total)",
           "positionals": [],
           "options": [
             {
@@ -935,7 +955,7 @@
             {
               "long": "--video",
               "flags": "--video <path>",
-              "description": "Local video (at most 10 s) to upload instead of --interaction-id",
+              "description": "Local video to extend (up to 30 s including the continuation) instead of --interaction-id",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -945,7 +965,7 @@
             {
               "long": "--reference-images",
               "flags": "--reference-images <paths...>",
-              "description": "Optional reference images for the change",
+              "description": "Up to 6 reference images for the change",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -955,7 +975,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Gemini Omni model (default gemini-omni-1.1-flash)",
+              "description": "Gemini Omni model (default gemini-omni-1.2-flash)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -985,7 +1005,7 @@
             {
               "long": "--duration",
               "flags": "--duration <seconds>",
-              "description": "Omni only: length of the new continuation, 3-10 seconds (model default when omitted)",
+              "description": "Omni only: continuation of 3-10 seconds, default 10 seconds",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -18266,7 +18286,7 @@
             {
               "long": "--model",
               "flags": "--model <id>",
-              "description": "Gemini model to use (default: gemini-3.6-flash)",
+              "description": "Gemini model to use (default: gemini-helium)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

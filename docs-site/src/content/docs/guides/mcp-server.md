@@ -178,7 +178,7 @@ The server chooses the output directory,
 file name (such as `elevenlabs voices design --output-prefix` or a dub
 language) accept only letters, digits, `_` and `-`, the OpenAI image commands
 always use the API driver, the Gemini video commands always use Gemini Omni
-Flash, the Gemini and BytePlus video commands get an allowed resolution (720p
+1.2 Flash, the Gemini and BytePlus video commands get an allowed resolution (720p
 when permitted) when the caller omits it, and `@file` values are rejected. Commands that
 change your own provider account (for example deleting an ElevenLabs voice)
 run like any other, with your key.
@@ -214,7 +214,7 @@ the option that makes a run uncapped):
   take a resolution (some Atlas models do not, and are then always uncapped).
   For `openrouter image-to-video` the value is a request the model may round;
 - options that set the price of each image, which no operator cap bounds:
-  `--size` of `gemini generate`, `byteplus generate` / `image-to-image`;
+  `--size` of `gemini generate` / `image-to-image` and `byteplus generate` / `image-to-image`,
   `--size` / `--quality` of `openai generate` / `image-to-image`; `--size` /
   `--resolution` of `atlas image` / `image-to-image`; `--image-size` of
   `openrouter generate` and `fal image`; `--width` / `--height` of `leonardo
@@ -264,9 +264,9 @@ works like the image list, with its own `<group>:<model>` entries such as
 `runway video`, `byteplus video`, `image-to-video` and `reference-to-video`,
 `minimax generate-video`, `leonardo video` and `image-to-video`,
 `openrouter image-to-video`, `sume video`, `toapis video` and the `gemini`
-video commands). A model the server forces counts too: the `gemini` video
-commands always run `gemini-omni-1.1-flash`, so they need
-`gemini:gemini-omni-1.1-flash` in the list. Unset, any model runs. Video
+video commands). The server always uses `gemini-omni-1.2-flash` for these
+Gemini commands. If you use an allowlist, include `gemini:gemini-omni-1.2-flash`
+even if it already lists 1.1. Unset, any model runs. Video
 commands without `--model` (`cloudflare generate-video`, `heygen`, `topview`,
 `elevenlabs dub`) are not affected. If your list still has legacy
 `byteplus:seedance-2.0`, `byteplus:seedance-2.0-fast` or
@@ -274,13 +274,17 @@ commands without `--model` (`cloudflare generate-video`, `heygen`, `topview`,
 `byteplus:dreamina-seedance-2-0-260128` and
 `byteplus:dreamina-seedance-2-0-fast-260128`.
 
-**Gemini edit and extend.** `gemini extend-video --duration` is the length of
-the new continuation and is capped like any other duration, but the returned
-video also contains the source. The cap therefore bounds each call, not the
-clip: extending a stored interaction again (`--interaction-id`) makes it longer
-each time, and `gemini edit-video` keeps the source's length. The server cannot
-see a stored interaction's length, so it does not bound a chain beyond
-Google's own limit of 40 seconds in total; every call is billed to your own
+**Gemini duration.** For generation and extensions, `multix_run` supplies
+`min(5, MULTIX_MCP_MAX_VIDEO_SECONDS)` seconds when you omit `duration`.
+The standalone CLI defaults to 10 seconds. Generation accepts 3–15 whole
+seconds within the server cap, or 3–10 with both first and last frames.
+
+`gemini edit-video` keeps the source length and
+accepts clips up to 15 seconds. For `gemini extend-video`, `--duration` and
+`MULTIX_MCP_MAX_VIDEO_SECONDS` apply to the new continuation (3–10 seconds).
+The returned video includes the source. The server cannot measure the length
+of a stored `--interaction-id`, so check the combined length before extending
+again. Google limits the full video to 30 seconds and bills each call to your
 Gemini key.
 
 **Leonardo.** `leonardo video` has no `--duration`: the CLI asks the
