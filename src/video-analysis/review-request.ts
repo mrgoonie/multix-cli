@@ -11,6 +11,7 @@ import {
   ISSUE_TYPES,
   VERDICTS,
   parseAnalysis,
+  usableSegments,
 } from "./analysis-document.js";
 
 export const REVIEW_MODEL_DEFAULT = "gemini-helium";
@@ -67,6 +68,17 @@ ${prompt.replaceAll("</prompt>", "")}
 </prompt>`;
 }
 
+/** A paid answer that cannot be read: the caller keeps its text. */
+export class UnreadableAnswer extends ProviderError {
+  constructor(
+    message: string,
+    readonly answer: string,
+    cause?: unknown,
+  ) {
+    super(message, "gemini", { cause });
+  }
+}
+
 export interface ReviewRequest {
   /** The video, inline or uploaded. */
   video: ContentPart;
@@ -95,15 +107,19 @@ export async function reviewVideo(request: ReviewRequest): Promise<Analysis> {
     },
     { apiKey, timeoutMs: TIMEOUT_MS },
   );
+  const text = extractText(response);
   let answer: { summary?: unknown; segments?: unknown };
   try {
-    answer = JSON.parse(extractText(response));
+    answer = JSON.parse(text);
   } catch (cause) {
-    throw new ProviderError("The model did not answer with JSON", "gemini", { cause });
+    throw new UnreadableAnswer("The model did not answer with JSON", text, cause);
   }
+  const segments = usableSegments(answer?.segments);
+  if (segments.length === 0) throw new UnreadableAnswer("The answer has no usable ranges", text);
   const usage = response.usageMetadata;
   return parseAnalysis({
-    ...answer,
+    summary: answer.summary,
+    segments,
     generation,
     analyzer: {
       model,

@@ -46,10 +46,9 @@ registerCommands(program);
 // --json, --dry-run, classified errors and the run history for every command.
 // Files go to the media library afterwards only if `multix library sync` was turned on.
 // Videos are analyzed afterwards only with MULTIX_ANALYZE_VIDEOS=1.
-installAgentRuntime(program, pkg.version as string, async (warn) => {
+installAgentRuntime(program, pkg.version as string, async (warn, note) => {
   await syncAfterRun(resolveRemoteUrl, warn);
-  const note = (message: string) => void process.stderr.write(`${message}\n`);
-  await analyzeAfterRun(run.recordedId, warn, note);
+  await analyzeAfterRun(run.recordedId, { warn, note, server: () => resolveRemoteUrl() });
 });
 
 program.parseAsync(process.argv).catch(async (err: unknown) => {

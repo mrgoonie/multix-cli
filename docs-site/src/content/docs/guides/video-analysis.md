@@ -47,7 +47,10 @@ made on this machine, the prompt, provider, model and settings are taken from
 Set `MULTIX_ANALYZE_VIDEOS=1` in your shell or `~/.multix/.env` (never read
 from a project `.env`, because it spends money) to analyze every video that a
 multix command on this machine makes, right after it. `MULTIX_ANALYZE_MODEL`
-changes the model. A failed analysis only warns: the video and the command's
+changes the model. With `multix library sync on`, the video and its analysis
+also go to your media library. The analysis is a separate paid request that is
+not in the run's cost receipt, so nothing is analyzed when `--max-cost` is
+given. A failed analysis only warns: the video and the command's
 result are unchanged. It needs the run history, so it does nothing with
 `MULTIX_HISTORY=0`. Jobs that run on a multix server are not analyzed by
 themselves.

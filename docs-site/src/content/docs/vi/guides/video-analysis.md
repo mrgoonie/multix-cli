@@ -47,7 +47,10 @@ thay thế chúng.
 Đặt `MULTIX_ANALYZE_VIDEOS=1` trong shell hoặc `~/.multix/.env` (không bao giờ
 đọc từ `.env` của project vì nó tiêu tiền) để phân tích mọi video mà lệnh
 multix trên máy này tạo ra, ngay sau khi tạo. `MULTIX_ANALYZE_MODEL` đổi model.
-Phân tích lỗi chỉ cảnh báo: video và kết quả của lệnh không đổi. Tính năng cần
+Khi đã bật `multix library sync on`, video và
+bản phân tích cũng được đưa vào thư viện media. Phân tích là một request tính phí
+riêng, không nằm trong biên nhận chi phí của lần chạy, nên khi có `--max-cost`
+thì không phân tích gì. Phân tích lỗi chỉ cảnh báo: video và kết quả của lệnh không đổi. Tính năng cần
 lịch sử chạy nên không làm gì khi `MULTIX_HISTORY=0`. Job chạy trên multix
 server không tự được phân tích.
 

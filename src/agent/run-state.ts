@@ -121,6 +121,8 @@ export interface RunState {
   requestModel?: string;
   /** The action's `<model>` argument (`replicate run <model>`, `fal run <model>`). */
   positionalModel?: string;
+  /** Value of the action's `[prompt]` argument, which has no flag to read it back from argv. */
+  positionalPrompt?: string;
   /**
    * The generation request: the first successful non-GET request that named a
    * model (body, path, or the command's model in its path), the model it asked

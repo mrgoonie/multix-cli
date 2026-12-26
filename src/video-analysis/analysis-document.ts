@@ -27,7 +27,7 @@ export type IssueType = (typeof ISSUE_TYPES)[number];
 
 export const MAX_SEGMENTS = 300;
 export const MAX_PROMPT_CHARS = 20_000;
-const MAX_PARAMS_CHARS = 8_000;
+export const MAX_PARAMS_CHARS = 8_000;
 const MAX_TEXT = 1_000;
 const MAX_TAGS = 20;
 const MAX_ISSUES = 20;
@@ -151,6 +151,34 @@ export function parseGeneration(value: unknown): Generation {
     params: JSON.parse(json),
     job_id: optional(raw.job_id, 128),
   };
+}
+
+/**
+ * The ranges of a model's answer that can be kept. The answer is paid for, so
+ * one bad range is left out, and an unknown verdict counts as `minor`, rather
+ * than losing the rest.
+ */
+export function usableSegments(value: unknown): unknown[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .flatMap((entry) => {
+      const raw = entry as Record<string, unknown> | null;
+      if (!raw || typeof raw !== "object") return [];
+      const start = count(raw.start_s);
+      const end = count(raw.end_s);
+      if (start === null || end === null || end - start < 0.001 || end > 86_400) return [];
+      const verdict = VERDICTS.includes(raw.verdict as Verdict) ? raw.verdict : "minor";
+      const issues = Array.isArray(raw.issues) ? raw.issues : [];
+      return [
+        {
+          ...raw,
+          verdict,
+          tags: Array.isArray(raw.tags) ? raw.tags.slice(0, MAX_TAGS) : [],
+          issues: issues.filter((i) => i && typeof i === "object").slice(0, MAX_ISSUES),
+        },
+      ];
+    })
+    .slice(0, MAX_SEGMENTS);
 }
 
 /** Check and normalise an analysis from a model, a file or a client; segments come back in order. */

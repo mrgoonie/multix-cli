@@ -7,7 +7,7 @@ import type { HistoryEntry } from "../../../src/agent/history-store.js";
 import { run } from "../../../src/agent/run-state.js";
 import { registerVideoCommands } from "../../../src/commands/video/index.js";
 import { _resetGeminiKeyCooldowns } from "../../../src/providers/gemini/key-pool.js";
-import { parseAnalysis } from "../../../src/video-analysis/analysis-document.js";
+import { parseAnalysis, usableSegments } from "../../../src/video-analysis/analysis-document.js";
 import { analyzeAfterRun } from "../../../src/video-analysis/analyze-after-run.js";
 import { readSidecar } from "../../../src/video-analysis/analyze-file.js";
 import { generationFromHistory } from "../../../src/video-analysis/generation-from-history.js";
@@ -115,7 +115,7 @@ describe("video analyze", () => {
 
   it("takes prompt and settings of a multix video from the run history", () => {
     const file = video();
-    expect(generationFromHistory(file, [entry("byteplus video", "clip.mp4")])).toEqual({
+    expect(generationFromHistory(file, undefined, [entry("byteplus video", "clip.mp4")])).toEqual({
       provider: "byteplus",
       model: "seedance-2.0",
       prompt: "A door",
@@ -139,13 +139,45 @@ describe("video analyze", () => {
       process.env.MULTIX_HISTORY_FILE as string,
       `${JSON.stringify(entry("byteplus video", "clip.mp4"))}\n`,
     );
-    const note = () => {};
-    await analyzeAfterRun("h_1", note, note);
+    const after = { warn: () => {}, note: () => {} };
+    await analyzeAfterRun("h_1", after);
     expect(requests).toEqual([]);
     process.env.MULTIX_ANALYZE_VIDEOS = "1";
-    await analyzeAfterRun("h_1", note, note);
+    await analyzeAfterRun("h_1", after);
+    await analyzeAfterRun("h_1", after);
     expect(requests).toHaveLength(1);
     expect(fs.existsSync(`${file}.analysis.json`)).toBe(true);
+  });
+
+  it("keeps the good ranges of an answer that has a bad one", () => {
+    const segments = [...ANSWER.segments, { start_s: 3, end_s: 3, verdict: "pass" }];
+    expect(usableSegments(segments)).toHaveLength(2);
+    expect(usableSegments([{ start_s: 0, end_s: 1, verdict: "great" }])).toMatchObject([
+      { verdict: "minor" },
+    ]);
+  });
+
+  it("finds the prompt of a positional argument and of the run that sent a downloaded job", () => {
+    const sent = {
+      ...entry("fal video", "none"),
+      id: "h_0",
+      argv: ["fal", "video", "A door"],
+      positional_prompt: "A door",
+      outputs: [],
+      job: { provider: "fal", id: "job-1", attempt: 1 },
+    } as HistoryEntry;
+    const download = {
+      ...entry("fal status", "clip.mp4"),
+      argv: ["fal", "status", "job-1", "--download"],
+      job: { provider: "fal", id: "job-1", attempt: 1 },
+    } as HistoryEntry;
+    expect(generationFromHistory(video(), undefined, [sent, download])?.prompt).toBe("A door");
+  });
+
+  it("does not take the prompt of a run whose file was written over", () => {
+    const made = entry("byteplus video", "clip.mp4");
+    made.outputs = [{ path: "clip.mp4", bytes: 5, sha256: "a".repeat(64) }];
+    expect(generationFromHistory(video(), "b".repeat(64), [made])).toBeNull();
   });
 
   it("refuses an analysis whose ranges make no sense", () => {

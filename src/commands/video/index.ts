@@ -7,10 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
 import { run } from "../../agent/run-state.js";
-import { ValidationError } from "../../core/errors.js";
+import { ProviderError, ValidationError } from "../../core/errors.js";
 import { createLogger } from "../../core/logger.js";
-import { describeFile, uploadLocalFile } from "../../media-library/file-upload.js";
-import type { RemoteLibrary } from "../../media-library/remote-library.js";
+import { describeFile } from "../../media-library/file-upload.js";
 import { requireGeminiKeys } from "../../providers/gemini/key-pool.js";
 import {
   type Analysis,
@@ -33,6 +32,7 @@ import {
   REVIEW_FPS_MAX,
   REVIEW_MODEL_DEFAULT,
 } from "../../video-analysis/review-request.js";
+import { assertUploadable, saveToLibrary } from "../../video-analysis/save-to-library.js";
 import { matchesSegment } from "../../video-analysis/segment-match.js";
 import { validateProject } from "../agent/history-sync.js";
 import { URL_OPTION, connect, print } from "../library/library-client.js";
@@ -74,8 +74,8 @@ function parseFps(value: string): number {
 }
 
 /** What the options say, over what the run history knows about a file multix made. */
-function generationFor(video: string, opts: AnalyzeCliOptions): Generation {
-  const known = generationFromHistory(video);
+function generationFor(video: string, sha256: string, opts: AnalyzeCliOptions): Generation {
+  const known = generationFromHistory(video, sha256);
   const prompt = opts.promptFile ? fs.readFileSync(opts.promptFile, "utf8") : opts.prompt;
   return parseGeneration({
     provider: opts.genProvider ?? known?.provider,
@@ -84,25 +84,6 @@ function generationFor(video: string, opts: AnalyzeCliOptions): Generation {
     params: { ...known?.params, ...parseParams(opts.param) },
     job_id: opts.jobId ?? known?.job_id,
   });
-}
-
-/** Send the video (once: the same bytes are not stored twice) and keep its analysis with it. */
-export async function saveToLibrary(
-  library: RemoteLibrary,
-  video: string,
-  analysis: Analysis,
-  project?: string,
-): Promise<string> {
-  const file = { ...(await describeFile(video)), path: video, name: path.basename(video) };
-  const { provider, model } = analysis.generation;
-  const { asset } = await uploadLocalFile(library, file, {
-    source: "uploaded",
-    project,
-    provider: provider ?? undefined,
-    model: model ?? undefined,
-  });
-  await library.analyses.save(asset.id, analysis, String(asset.version));
-  return `${asset.ref.replace(/@\d+$/, "")}@${asset.version}`;
 }
 
 const segmentLine = (s: Analysis["segments"][number]): string =>
@@ -115,12 +96,18 @@ async function analyze(videos: string[], opts: AnalyzeCliOptions): Promise<void>
   const project = validateProject(opts.project);
   // Everything that can be refused is refused before the first paid request.
   for (const video of videos) assertVideo(video);
-  const prepared = videos.map((video) => ({ video, generation: generationFor(video, opts) }));
+  const prepared = [];
+  for (const video of videos) {
+    const { sha256, bytes } = await describeFile(video);
+    if (opts.save) assertUploadable(video, bytes);
+    prepared.push({ video, generation: generationFor(video, sha256, opts) });
+  }
   requireGeminiKeys();
   const library = opts.save ? connect(opts, "library:write") : null;
   const logger = createLogger({ verbose: opts.verbose ?? false });
 
   const results = [];
+  const unsaved: string[] = [];
   for (const { video, generation } of prepared) {
     const analysis = await analyzeVideoFile(video, {
       generation,
@@ -131,7 +118,14 @@ async function analyze(videos: string[], opts: AnalyzeCliOptions): Promise<void>
     });
     const sidecar = await writeSidecar(video, analysis);
     // The sidecar is on disk first, so a failed upload costs no second analysis.
-    const ref = library ? await saveToLibrary(library, video, analysis, project) : null;
+    let ref: string | null = null;
+    if (library) {
+      try {
+        ref = await saveToLibrary(library, video, analysis, project);
+      } catch (error) {
+        unsaved.push(`${video}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     results.push({ video, sidecar, ref, analysis });
     if (!run.json) {
       console.log(`${video}\n${analysis.summary}`);
@@ -139,13 +133,26 @@ async function analyze(videos: string[], opts: AnalyzeCliOptions): Promise<void>
       console.log(`Saved ${sidecar}${ref ? ` and ${ref}` : ""}`);
     }
   }
+  if (unsaved.length) {
+    throw new ProviderError(
+      `Analyzed, but not saved to the library (send later with multix video save): ${unsaved.join("; ")}`,
+      "multix",
+    );
+  }
   if (run.json) console.log(JSON.stringify({ videos: results }));
 }
 
 async function save(sidecars: string[], opts: { project?: string; url?: string }): Promise<void> {
   const project = validateProject(opts.project);
   const read = sidecars.map((file) => readSidecar(file));
-  for (const { video } of read) assertVideo(video);
+  for (const { video, sha256 } of read) {
+    assertVideo(video);
+    const now = await describeFile(video);
+    assertUploadable(video, now.bytes);
+    if (sha256 && sha256 !== now.sha256) {
+      throw new ValidationError(`${video} changed since it was analyzed; analyze it again`);
+    }
+  }
   const library = connect(opts, "library:write");
   const saved = [];
   for (const { video, analysis } of read) {

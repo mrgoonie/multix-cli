@@ -14,7 +14,7 @@ import { logActivity } from "./account-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 
 /** Room for the most ranges, issues and the longest prompt an analysis may hold. */
-const MAX_ANALYSIS_BYTES = 1024 * 1024;
+const MAX_ANALYSIS_BYTES = 8 * 1024 * 1024;
 
 /** The answer to an analysis request; undefined when the path is not one. */
 export async function routeAnalyses(

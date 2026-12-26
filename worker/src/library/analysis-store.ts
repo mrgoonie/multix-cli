@@ -45,8 +45,8 @@ export class AnalysisStore {
 
   /** False when the library has no such version. */
   save(assetId: string, version: number, analysis: Analysis): boolean {
-    const file = this.sql.exec<{ name: string }>(
-      "SELECT a.name FROM assets a JOIN asset_versions v ON v.asset_id = a.id WHERE a.id = ? AND v.version = ?",
+    const file = this.sql.exec(
+      "SELECT a.id FROM assets a JOIN asset_versions v ON v.asset_id = a.id WHERE a.id = ? AND v.version = ?",
       assetId,
       version,
     )[0];
@@ -66,7 +66,7 @@ export class AnalysisStore {
         JSON.stringify(analyzer),
         generation.provider,
         generation.model,
-        foldText(`${file.name} ${generation.prompt ?? ""}`),
+        foldText(generation.prompt ?? ""),
         this.index.now(),
       );
       segments.forEach((segment, position) => {
@@ -121,7 +121,7 @@ export class AnalysisStore {
       values.push(...more);
     };
     for (const word of queryWords(filter.q)) {
-      add("instr(s.search_text || ' ' || x.context_text, ?) > 0", word);
+      add("instr(s.search_text || ' ' || a.search_text || ' ' || x.context_text, ?) > 0", word);
     }
     if (filter.verdicts?.length) {
       add(`s.verdict IN (${filter.verdicts.map(() => "?").join(", ")})`, ...filter.verdicts);
