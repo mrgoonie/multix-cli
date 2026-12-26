@@ -15,6 +15,8 @@ import { classifyError } from "../../src/core/error-classify.js";
 import { _resetOutputDir } from "../../src/core/output-dir.js";
 import { parseAnalysis } from "../../src/video-analysis/analysis-document.js";
 import { writeSidecar } from "../../src/video-analysis/analyze-file.js";
+import { LIBRARY_SCHEMA_VERSION } from "../src/library/library-schema.js";
+import { storageBindingOf } from "../src/library/storage-binding.js";
 import { analysisD1 } from "./analysis-d1.js";
 import { OTHER_BUCKET, SETTINGS, world } from "./library-helpers.js";
 import { BOTH, READ, librarySetup } from "./library-rest.js";
@@ -714,6 +716,36 @@ describe("video analyses", () => {
     expect((await post("purge", { skip_wait: true, plan: preview.body.plan })).body.purged).toBe(1);
     expect(await count()).toBe(0);
     expect(await db.prepare("SELECT count(*) AS n FROM video_analyses").first("n")).toBe(0);
+  }, 30_000);
+
+  it("restores the analysis and its ranges from the library snapshot into an empty D1", async () => {
+    const analysisDb = await analysisD1();
+    const { a, core, video, put, clock } = await withVideo();
+    expect((await put(video.id, analysisOf("restored take"))).status).toBe(200);
+    const from = core(a.userId).api;
+    const snapshot = from.stageSnapshot("source", null);
+    if (!snapshot) throw new Error("No library snapshot");
+    const to = world({ analysisDb }).core(a.userId).api;
+    for (let n = 1; n <= snapshot.parts.length; n++) {
+      const part = from.snapshotPart("source", n);
+      if (!part) throw new Error("Incomplete library snapshot");
+      to.stageRestorePart("target", n, part);
+    }
+    const result = to.commitRestore("target", {
+      backupId: "source",
+      snapshotAt: clock.now(),
+      schemaVersion: LIBRARY_SCHEMA_VERSION,
+      project: null,
+      counts: snapshot.counts,
+      parts: snapshot.parts.length,
+      startedAt: clock.now(),
+      connected: await storageBindingOf(SETTINGS),
+      moved: [],
+    });
+    expect(result).toMatchObject({ report: { tables: { asset_analyses: { added: 1 } } } });
+    const query = { q: "restored", limit: 3, offset: 0 };
+    expect(await to.segments(query)).toEqual(await from.segments(query));
+    expect(await analysisDb.prepare("SELECT count(*) AS n FROM video_segments").first("n")).toBe(2);
   }, 30_000);
 
   it("keeps one analysis per video and finds its ranges the same way over REST and MCP", async () => {
