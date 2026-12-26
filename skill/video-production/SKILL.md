@@ -204,6 +204,16 @@ multix topview prediction <id> [--wait] [--download]
 |---|---|
 | `OPENROUTER_VIDEO_MODEL` | Default OpenRouter video model (default `google/veo-3.1`) |
 
+## Judge the result and reuse good parts
+
+```bash
+multix video analyze shot.mp4 --prompt-file shot.txt   # ranges with pass/minor/fail; paid
+multix video search door --local ./renders --verdict pass,minor
+```
+
+A flawed clip often has usable ranges: cut them out instead of generating again.
+Check a range yourself before relying on the verdict.
+
 ## Quick examples
 
 ```bash

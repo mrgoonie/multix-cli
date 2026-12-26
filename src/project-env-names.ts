@@ -80,6 +80,9 @@ export const PROJECT_ENV_EXCLUDED: ReadonlySet<string> = new Set([
   // automatic fallback between them.
   "MULTIX_ROUTE_PROVIDERS",
   "MULTIX_ROUTE_FALLBACK",
+  // Would let a repository turn on a paid analysis of every generated video, or pick its model.
+  "MULTIX_ANALYZE_VIDEOS",
+  "MULTIX_ANALYZE_MODEL",
   // Per-run: links the attempts of one routed run in the history.
   "MULTIX_ROUTE_RUN",
   // Decides which ffmpeg or interpreter runs; `media verify` hands it to custom rules.

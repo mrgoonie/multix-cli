@@ -41,6 +41,7 @@ import { registerMediaCommands } from "./media/index.js";
 import { registerSceneCommands } from "./scene/index.js";
 import { registerSpeechCommands } from "./speech/index.js";
 import { registerUpdateCommand } from "./update.js";
+import { registerVideoCommands } from "./video/index.js";
 import { registerWorkflowCommands } from "./workflow/index.js";
 
 export function registerCommands(program: Command): void {
@@ -73,6 +74,7 @@ export function registerCommands(program: Command): void {
   registerSpeechCommands(program);
   registerGenerateCommand(program);
   registerMediaCommands(program);
+  registerVideoCommands(program);
   registerSceneCommands(program);
   registerDocCommands(program);
   registerModelsCommand(program);

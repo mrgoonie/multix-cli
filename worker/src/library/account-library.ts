@@ -237,6 +237,18 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async lineage(...a: Parameters<LibraryCore["api"]["lineage"]>) {
     return this.library().api.lineage(...a);
   }
+  async saveAnalysis(...a: Parameters<LibraryCore["api"]["saveAnalysis"]>) {
+    return this.write(this.library().api.saveAnalysis(...a));
+  }
+
+  async analysis(...a: Parameters<LibraryCore["api"]["analysis"]>) {
+    return this.library().api.analysis(...a);
+  }
+
+  async segments(...a: Parameters<LibraryCore["api"]["segments"]>) {
+    return this.library().api.segments(...a);
+  }
+
   async uses(...a: Parameters<LibraryCore["api"]["uses"]>) {
     return this.library().api.uses(...a);
   }

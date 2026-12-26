@@ -25,6 +25,7 @@ const CASES: ReadonlyArray<[string[], string[]]> = [
   [["gemini", "generate", "--prompt", "a fox"], ["GEMINI_API_KEY"]],
   [["gemini", "generate-speech", "--text", "hi"], ["GEMINI_API_KEY"]],
   [["gemini", "analyze", "--files", "a.png"], ["GEMINI_API_KEY"]],
+  [["video", "analyze", "a.mp4"], ["GEMINI_API_KEY"]],
   [["gemini", "music-status", "int_abc123"], ["GEMINI_API_KEY"]],
   [["doc", "convert", "--input", "a.pdf"], ["GEMINI_API_KEY"]],
   [["openai", "generate-speech", "--text", "hi"], ["OPENAI_API_KEY"]],
@@ -119,6 +120,7 @@ describe("dry run without a provider key (smoke)", { timeout: TIMEOUT }, () => {
         "base64",
       ),
     );
+    fs.writeFileSync(path.join(tmp, "a.mp4"), "MOVIE");
     const wav = Buffer.alloc(44 + 16_000);
     wav.write("RIFF", 0);
     wav.writeUInt32LE(wav.length - 8, 4);

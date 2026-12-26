@@ -128,7 +128,9 @@ function commandFromArgv(program: Command, argv: string[]): string[] {
 
 function setCommand(names: string[]): void {
   run.command = names.join(" ");
-  run.group = names[0] && !NON_PROVIDER_GROUPS.has(names[0]) ? names[0] : "";
+  // `video analyze` asks Gemini; the other `video` commands work on what is already analyzed.
+  const group = names[0] === "video" ? (names[1] === "analyze" ? "gemini" : "") : names[0];
+  run.group = group && !NON_PROVIDER_GROUPS.has(group) ? group : "";
 }
 
 /** Groups where a dry run means nothing (no provider request, or their own flag, as `update` has). */
@@ -447,6 +449,7 @@ export function finalizeRun(input: FinalizeInput): number {
 
   if (recorded && historyId) {
     run.outputsRecorded = outputs.length > 0 && historyEnabled();
+    if (run.outputsRecorded) run.recordedId = historyId;
     appendHistory({
       v: 1,
       id: historyId,
@@ -462,6 +465,7 @@ export function finalizeRun(input: FinalizeInput): number {
         : {}),
       ...(job ? { job } : {}),
       argv: redactArgv(run.argv),
+      ...(run.positionalPrompt ? { positional_prompt: redactArgv([run.positionalPrompt])[0] } : {}),
       ok: !failed,
       exit_code: exitCode,
       ...(dryRun ? { dry_run: true } : {}),
@@ -577,7 +581,10 @@ export function finalizeRun(input: FinalizeInput): number {
 export function installAgentRuntime(
   program: Command,
   cliVersion: string,
-  afterOutputs?: (warn: (message: string) => void) => Promise<void>,
+  afterOutputs?: (
+    warn: (message: string) => void,
+    note: (message: string) => void,
+  ) => Promise<void>,
 ): void {
   version = cliVersion;
   run.argv = process.argv.slice(2);
@@ -624,6 +631,7 @@ export function installAgentRuntime(
     }
     run.options = action.opts();
     run.positionalModel = positionalModel(action);
+    run.positionalPrompt = positionalPrompt(action);
     run.dryRun = Boolean(run.options.dryRun) && !ownDryRun.has(action);
     if (run.dryRun && LOCAL_GROUPS.has(names[0] ?? "")) {
       realExit(finalizeRun({ exitCode: 0, dryRunLocal: true }));
@@ -648,7 +656,10 @@ export function installAgentRuntime(
     const code = typeof process.exitCode === "number" ? process.exitCode : 0;
     process.exitCode = finalizeRun({ exitCode: code });
     if (run.outputsRecorded) {
-      await afterOutputs?.((message) => void realStderrWrite(`⚠ ${message}\n`));
+      await afterOutputs?.(
+        (message) => void realStderrWrite(`⚠ ${message}\n`),
+        (message) => void realStderrWrite(`${message}\n`),
+      );
     }
   });
 }
@@ -658,6 +669,14 @@ function positionalModel(action: Command): string | undefined {
   const at = action.registeredArguments.findIndex((a) => a.name() === "model");
   const value = at >= 0 ? action.processedArgs[at] : undefined;
   return typeof value === "string" && value.length > 0 && value.length <= 200 ? value : undefined;
+}
+
+/** The value of an action's `<prompt>` argument, when it has one. */
+function positionalPrompt(action: Command): string | undefined {
+  const at = action.registeredArguments.findIndex((a) => a.name() === "prompt");
+  const value = at >= 0 ? action.processedArgs[at] : undefined;
+  const text = Array.isArray(value) ? value.join(" ") : value;
+  return typeof text === "string" && text.trim() ? text : undefined;
 }
 
 /** Top-level error handler: classify, print, exit. */

@@ -10,6 +10,7 @@ import { type FetchLike, SNIPPET_MAX, fetchJson } from "../core/fetch-json.js";
 
 import { parseMediaReference } from "./media-reference.js";
 import { RemoteAi, type SimilarFiles } from "./remote-ai.js";
+import { RemoteAnalyses } from "./remote-analyses.js";
 import { RemoteBackups } from "./remote-backups.js";
 import { RemoteCosts } from "./remote-costs.js";
 import { RemoteLineage } from "./remote-lineage.js";
@@ -212,6 +213,11 @@ function toLibraryError(error: unknown): unknown {
 export class RemoteLibrary {
   /** How files were made, and making one again. */
   readonly lineage = new RemoteLineage(
+    (path, options) => this.call(path, options),
+    (id, version) => this.filePath(id, version),
+  );
+  /** What videos show second by second. */
+  readonly analyses = new RemoteAnalyses(
     (path, options) => this.call(path, options),
     (id, version) => this.filePath(id, version),
   );

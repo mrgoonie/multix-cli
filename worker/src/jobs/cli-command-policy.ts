@@ -144,6 +144,12 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "history show",
   "history stats",
   "history sync",
+  // Video analyses live beside files on this machine or in the library; a job has neither after it
+  // ends. Remote callers use multix_library (analysis, segments) and multix_library_manage.
+  "video analyze",
+  "video save",
+  "video search",
+  "video show",
   // An account on a server; remote callers have multix_library and a job's own files are added
   // by themselves.
   "library status",

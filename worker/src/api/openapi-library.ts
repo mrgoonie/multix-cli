@@ -16,6 +16,7 @@ import {
 import { MAX_UPLOAD_BYTES, UPLOAD_SOURCES } from "../library/upload-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
 import { AI_PATHS, AI_SCHEMAS } from "./openapi-library-ai.js";
+import { ANALYSIS_PATHS, ANALYSIS_SCHEMAS } from "./openapi-library-analyses.js";
 import { BACKUP_PATHS, BACKUP_SCHEMAS, BACKUP_STATUS } from "./openapi-library-backups.js";
 import { COST_PATHS, COST_SCHEMAS } from "./openapi-library-costs.js";
 import { FILTER_PARAMS } from "./openapi-library-filters.js";
@@ -66,6 +67,7 @@ export const LIBRARY_PATHS: Record<string, Json> = {
   ...ORGANISE_PATHS,
   ...GROUP_PATHS,
   ...REFERENCE_PATHS,
+  ...ANALYSIS_PATHS,
   ...LINEAGE_PATHS,
   ...COST_PATHS,
   ...BACKUP_PATHS,
@@ -313,6 +315,7 @@ export const LIBRARY_SCHEMAS: Record<string, Json> = {
   ...ORGANISE_SCHEMAS,
   ...GROUP_SCHEMAS,
   ...REFERENCE_SCHEMAS,
+  ...ANALYSIS_SCHEMAS,
   ...LINEAGE_SCHEMAS,
   ...COST_SCHEMAS,
   ...BACKUP_SCHEMAS,

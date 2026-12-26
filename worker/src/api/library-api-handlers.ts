@@ -40,6 +40,7 @@ import { json } from "../http-responses.js";
 import { editTarget } from "../library/library-organiser.js";
 import type { LibraryService } from "../library/library-service.js";
 import { type ApiCaller, logActivity } from "./account-api-handlers.js";
+import { routeAnalyses } from "./analysis-api-handlers.js";
 import { ApiError, readJsonObject } from "./api-http.js";
 import { routeLibraryAi } from "./library-ai-handlers.js";
 import { routeLibraryBackups } from "./library-backup-handlers.js";
@@ -160,6 +161,7 @@ export async function routeLibrary(
   const [collection, id, action] = parts;
   const answer =
     (await routeLineage(library, caller, request, parts, query(url), runs)) ??
+    (await routeAnalyses(library, caller, request, parts, query(url))) ??
     (await routeLibraryCosts(library, caller, request, parts, query(url))) ??
     (await routeLibraryBackups(library, caller, request, parts, query(url))) ??
     (await routeLibraryAi(library, caller, request, parts)) ??

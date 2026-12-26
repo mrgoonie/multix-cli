@@ -208,7 +208,7 @@ npm run check:mcp    # when worker/ or a client it imports changed
 - The media library (`worker/src/library/`): REST, MCP and the dashboard call
   `LibraryService` and never the index, so rules and errors stay the same
   everywhere. Bucket listings decide which files exist; job reports only add
-  detail. Never store credentials, signed links or prompts in the index. Applied
+  detail. Never store credentials or signed links in the index, and no prompts outside recorded runs and video analyses, which keep them with link queries removed. Applied
   migrations in `library-schema.ts` are immutable: add a new one.
 - The job container (`worker/container/`) is rolled out before the Worker
   (`worker/scripts/roll-out-job-container.mjs`, run by `deploy-mcp.yml`), so a

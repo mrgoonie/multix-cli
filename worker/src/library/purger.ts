@@ -40,6 +40,8 @@ const PER_FILE = [
   "ai_tags",
   "asset_embeddings",
   "asset_uses",
+  "asset_analyses",
+  "asset_segments",
   "collection_assets",
 ];
 
