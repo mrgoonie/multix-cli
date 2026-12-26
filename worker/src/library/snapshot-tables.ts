@@ -13,6 +13,7 @@ export const OLDEST_BACKUP_SCHEMA = 10;
 
 /** Tables a backup leaves out, and why. */
 export const NOT_IN_BACKUPS: Record<string, string> = {
+  analysis_pending: "local D1 delivery state, recreated for restored analyses",
   library_meta: "belongs to this server: its account name, schema and encrypted recovery key",
   captures: "jobs of this server whose files are still being looked for",
   skipped_files: "outputs of this server's jobs that never reached the bucket",

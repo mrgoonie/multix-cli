@@ -162,6 +162,8 @@ export interface WorkerEnv extends ServerSettings, LibrarySettings {
   MULTIX_USAGE?: AccountUsageNamespace;
   /** Durable Object namespace of AccountLibrary (media library index per account). */
   MULTIX_LIBRARY?: AccountLibraryNamespace;
+  /** Hosted video analyses. Self-hosted servers use the account's SQLite store. */
+  MULTIX_VIDEO_QA?: D1Database;
   /** Jobs one account may run at the same time (default 2, at most 50). */
   MULTIX_MAX_JOBS_PER_ACCOUNT?: string;
   /** Jobs the server may run at the same time (default 10, at most 1000; keep <= containers max_instances). */

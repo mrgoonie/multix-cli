@@ -1,6 +1,5 @@
 /**
- * The same library through every client: REST, MCP, `multix library --json`
- * and the dashboard answer with the same ids, pages and error codes.
+ * REST, MCP, the CLI and the dashboard answer with the same ids, pages and error codes.
  */
 
 import { createHash } from "node:crypto";
@@ -11,9 +10,13 @@ import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { run as cliRun } from "../../src/agent/run-state.js";
 import { registerLibraryCommands } from "../../src/commands/library/index.js";
+import { registerVideoCommands } from "../../src/commands/video/index.js";
 import { classifyError } from "../../src/core/error-classify.js";
 import { _resetOutputDir } from "../../src/core/output-dir.js";
-import { OTHER_BUCKET, SETTINGS } from "./library-helpers.js";
+import { parseAnalysis } from "../../src/video-analysis/analysis-document.js";
+import { writeSidecar } from "../../src/video-analysis/analyze-file.js";
+import { analysisD1 } from "./analysis-d1.js";
+import { OTHER_BUCKET, SETTINGS, world } from "./library-helpers.js";
 import { BOTH, READ, librarySetup } from "./library-rest.js";
 import { authorizeAndGetToken, hiddenField, mcpCall, registerClient } from "./oauth-harness.js";
 
@@ -62,13 +65,14 @@ async function clientsOf(w: Setup, account: Account) {
         : w.s3.fetch(url, init as never);
     }) as typeof fetch;
   };
-  /** `multix library <args> --json`: its data, or the code the server answered with. */
-  const cli = async (...args: string[]): Promise<Json> => {
+  /** A CLI command's JSON data, or the code the server answered with. */
+  const command = async (...args: string[]): Promise<Json> => {
     const program = new Command();
     registerLibraryCommands(program);
+    registerVideoCommands(program);
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      await program.parseAsync(["node", "multix", "library", ...args]);
+      await program.parseAsync(["node", "multix", ...args]);
       return { data: JSON.parse(String(log.mock.calls.at(-1)?.[0])) };
     } catch (error) {
       const info = classifyError(error);
@@ -77,12 +81,14 @@ async function clientsOf(w: Setup, account: Account) {
       log.mockRestore();
     }
   };
+  const cli = (...args: string[]) => command("library", ...args);
+  const videoCli = (...args: string[]) => command("video", ...args);
   const page = async (query = "") => {
     const response = await browser.request(`/dashboard/library${query}`);
     return { status: response.status, html: await response.text() };
   };
   useCli(await account.key(BOTH));
-  return { mcp, cli, useCli, page };
+  return { mcp, cli, videoCli, useCli, page };
 }
 
 /** One file of each source: made by a job, synced by the CLI and uploaded over MCP. */
@@ -482,8 +488,8 @@ const analysisOf = (prompt: string) => ({
 });
 
 describe("video analyses", () => {
-  async function withVideo() {
-    const w = await librarySetup();
+  async function withVideo(analysisDb?: D1Database) {
+    const w = await librarySetup({}, { analysisDb });
     const { a } = w;
     await a.connect(SETTINGS);
     const clients = await clientsOf(w, a);
@@ -496,6 +502,219 @@ describe("video analyses", () => {
       a.call(`/library/assets/${id}/analysis`, { method: "PUT", body: JSON.stringify(body) });
     return { ...w, ...clients, video, image, put };
   }
+
+  it("saves a CLI sidecar in D1 and finds the same ranges over REST, MCP and the CLI", async () => {
+    const db = await analysisD1();
+    const w = await librarySetup({}, { analysisDb: db });
+    const { a } = w;
+    await a.connect(SETTINGS);
+    const { videoCli, mcp } = await clientsOf(w, a);
+    const file = path.join(dir, "door.mp4");
+    fs.writeFileSync(file, "MOVIE");
+    const input = analysisOf("Midnight at the station");
+    const analysis = parseAnalysis({
+      ...input,
+      generation: {
+        ...input.generation,
+        params: { seed: 17, resolution: "480p" },
+        job_id: "job-7",
+      },
+    });
+    const sidecar = await writeSidecar(file, analysis);
+    const saved = await videoCli("save", sidecar, "--project", "film-ep4");
+    expect(saved).toMatchObject({ data: { videos: [{ video: file }] } });
+    const [video] = (await a.call("/library/assets?kind=video")).body.assets;
+    const ref = `${video.ref}@1`;
+    expect(saved.data.videos[0].ref).toBe(ref);
+
+    // All three clients could agree even if the binding was ignored.
+    const key = { account_id: a.userId, asset_id: video.id, version: 1 };
+    const row = await db.prepare("SELECT * FROM video_analyses").first();
+    expect(row).toMatchObject({ ...key, summary: analysis.summary });
+    expect(JSON.parse(String(row?.generation_json))).toEqual(analysis.generation);
+    expect(JSON.parse(String(row?.analyzer_json))).toEqual(analysis.analyzer);
+    const ranges = await db.prepare("SELECT * FROM video_segments ORDER BY position").all();
+    expect(ranges.results).toMatchObject([
+      { ...key, start_s: 0, end_s: 2, verdict: "pass" },
+      { ...key, start_s: 2, end_s: 4, verdict: "fail" },
+    ]);
+
+    const kept = (await a.call(`/library/assets/${video.id}/analysis`)).body;
+    expect(kept).toEqual({ ...analysis, id: video.id, version: 1, ref, name: "door.mp4" });
+    expect((await mcp("multix_library", { action: "analysis", id: ref })).data).toEqual(kept);
+    expect((await videoCli("show", ref)).data).toEqual(kept);
+    const filters = {
+      q: "cua midnight",
+      provider: "kling",
+      model: "kling-4.5",
+      project: "film-ep4",
+    };
+    const query = new URLSearchParams({ ...filters, verdict: "pass,minor", min_seconds: "2" });
+    const rest = (await a.call(`/library/segments?${query}`)).body;
+    expect(rest).toMatchObject({ segments: [{ ref, start_s: 0, end_s: 2 }], next_cursor: null });
+    const found = await mcp("multix_library", {
+      action: "segments",
+      ...filters,
+      verdict: ["pass", "minor"],
+      min_seconds: 2,
+    });
+    expect(found.data).toEqual(rest);
+    const cli = await videoCli(
+      "search",
+      "cua",
+      "midnight",
+      "--verdict",
+      "pass,minor",
+      "--min-seconds",
+      "2",
+      "--provider",
+      "kling",
+      "--gen-model",
+      "kling-4.5",
+      "--project",
+      "film-ep4",
+    );
+    expect(cli.data).toEqual(rest);
+    expect((await videoCli("search", "--min-seconds", "3")).data.segments).toEqual([]);
+    expect((await videoCli("search", "--project", "film-ep5")).data.segments).toEqual([]);
+  }, 30_000);
+
+  it("replaces only the selected D1 version and keeps its ranges private to the account", async () => {
+    const db = await analysisD1();
+    const { a, account, video, put, core, mcp, videoCli, s3, clock } = await withVideo(db);
+    const id = video.id;
+    expect((await put(id, analysisOf("first take"))).status).toBe(200);
+    const index = core(a.userId).index;
+    const original = index.get(id);
+    if (!original) throw new Error("Expected a scanned video");
+    const key = `${original.key}.v2.mp4`;
+    s3.seed(`${SETTINGS.bucket}/${key}`, "SECOND");
+    index.record({ ...original, key, bytes: 6, storedAt: clock.now() }, id);
+    expect((await a.call(`/library/assets/${id}/analysis`)).status).toBe(404);
+    expect((await videoCli("search")).data.segments).toEqual([]);
+
+    expect((await put(id, analysisOf("second take"))).body.version).toBe(2);
+    // Replace the analysis of the older version while version 2 is current.
+    const replacement = analysisOf("revised first take");
+    const again = await mcp("multix_library_manage", {
+      action: "save_analysis",
+      id,
+      version: 1,
+      analysis: { ...replacement, segments: replacement.segments.slice(0, 1) },
+    });
+    expect(again).toMatchObject({ failed: false, data: { id, version: 1, segments: 1 } });
+    expect((await videoCli("show", `${video.ref}@1`)).data).toMatchObject({
+      version: 1,
+      generation: { prompt: "revised first take" },
+      segments: [{ verdict: "fail" }],
+    });
+    expect((await videoCli("show", id)).data.generation.prompt).toBe("second take");
+    expect((await videoCli("search")).data.segments).toMatchObject([
+      { ref: `${video.ref}@2`, verdict: "pass", position: 0 },
+      { ref: `${video.ref}@2`, verdict: "fail", position: 1 },
+    ]);
+    const counts = await db
+      .prepare(
+        "SELECT version, count(*) AS n FROM video_segments GROUP BY version ORDER BY version",
+      )
+      .all();
+    expect(counts.results).toEqual([
+      { version: 1, n: 1 },
+      { version: 2, n: 2 },
+    ]);
+
+    const b = await account({ id: 2, login: "hubot" });
+    await b.connect(SETTINGS);
+    expect((await b.call("/library/segments")).body.segments).toEqual([]);
+    expect((await b.call(`/library/assets/${id}/analysis?version=1`)).status).toBe(404);
+    await b.seed("11111111-1111-4111-8111-111111111111", "door.mp4", "OTHER");
+    await b.scan();
+    const [other] = (await b.call("/library/assets?kind=video")).body.assets;
+    const own = await b.call(`/library/assets/${other.id}/analysis`, {
+      method: "PUT",
+      body: JSON.stringify(analysisOf("private footage")),
+    });
+    expect(own.status).toBe(200);
+    expect((await b.call("/library/segments?verdict=pass")).body.segments).toMatchObject([
+      { asset_id: other.id },
+    ]);
+    expect((await videoCli("search", "private")).data.segments).toEqual([]);
+  }, 30_000);
+
+  it("migrates older SQLite reports on activation and pages across batches without reanalysis", async () => {
+    const old = world().core("owner");
+    const report = parseAnalysis(analysisOf("archive"));
+    for (let i = 0; i < 50; i++) {
+      const name = `clip-${i}.mp4`;
+      const { assetId } = old.index.record({
+        key: name,
+        name,
+        source: "generated",
+        bindingId: "sb_a",
+        bytes: 10,
+        storedAt: 1_000,
+      });
+      await old.api.saveAnalysis(assetId, 1, report);
+    }
+    const options = { q: "archive", limit: 3, offset: 97 };
+    const expected = await old.api.segments(options);
+    expect(expected).toHaveLength(3);
+    const analysisDb = await analysisD1();
+    const hosted = world({ analysisDb });
+    const core = hosted.open("owner", old.index.sql);
+    await hosted.settle("owner");
+    expect(await analysisDb.prepare("SELECT count(*) AS n FROM video_segments").first("n")).toBe(
+      100,
+    );
+    expect(await core.api.segments(options)).toEqual(expected);
+    expect(hosted.open("owner", old.index.sql).nextDue()).toBeNull();
+    const id = expected[0]?.assetId;
+    if (!id) throw new Error("The last page is missing");
+    const offline = world().open("owner", old.index.sql);
+    const revised = parseAnalysis(analysisOf("offline revision"));
+    await offline.api.saveAnalysis(id, 1, revised);
+    const rebound = hosted.open("owner", old.index.sql);
+    expect(await rebound.api.analysis(id, 1)).toEqual(revised);
+    await Promise.all([
+      rebound.api.saveAnalysis(id, 1, report),
+      rebound.api.saveAnalysis(id, 1, revised),
+    ]);
+    expect(await rebound.api.analysis(id, 1)).toEqual(revised);
+  }, 30_000);
+
+  it("returns 503 on a D1 failure, retries after restart and removes purged reports", async () => {
+    const db = await analysisD1();
+    const { a, video, put, core, open, clock, settle } = await withVideo(db);
+    await db.prepare("CREATE UNIQUE INDEX one_segment ON video_segments (asset_id)").run();
+    const failed = await put(video.id, analysisOf("retry this"));
+    expect(failed.status).toBe(503);
+    expect(JSON.stringify(failed.body)).not.toContain("UNIQUE");
+    await db.prepare("DROP INDEX one_segment").run();
+    const restarted = open(a.userId, core(a.userId).index.sql);
+    expect(restarted.nextDue()).toBeGreaterThan(clock.now());
+    clock.advance(60_000);
+    await settle(a.userId);
+    const count = () => db.prepare("SELECT count(*) AS n FROM video_segments").first("n");
+    expect(await count()).toBe(2);
+    const key = await a.key([...BOTH, "library:purge"]);
+    const post = (path: string, extra = {}) =>
+      a.call(
+        `/library/${path}`,
+        { method: "POST", body: JSON.stringify({ ids: [video.id], ...extra }) },
+        key,
+      );
+    expect((await post("trash")).body.trashed).toBe(1);
+    expect((await a.call("/library/segments")).body.segments).toEqual([]);
+    expect(await count()).toBe(2);
+    const preview = await post("purge", { skip_wait: true });
+    await db.prepare("ALTER TABLE video_analyses RENAME TO unavailable_analyses").run();
+    expect((await post("purge", { skip_wait: true, plan: preview.body.plan })).status).toBe(503);
+    await db.prepare("ALTER TABLE unavailable_analyses RENAME TO video_analyses").run();
+    expect(await count()).toBe(2);
+    expect((await post("purge", { skip_wait: true, plan: preview.body.plan })).body.purged).toBe(1);
+    expect(await count()).toBe(0);
+    expect(await db.prepare("SELECT count(*) AS n FROM video_analyses").first("n")).toBe(0);
+  }, 30_000);
 
   it("keeps one analysis per video and finds its ranges the same way over REST and MCP", async () => {
     const { a, mcp, video, put } = await withVideo();

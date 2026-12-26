@@ -524,6 +524,17 @@ const MIGRATIONS: readonly Step[][] = [
       PRIMARY KEY (asset_id, version, position)
     )`,
   ],
+  [
+    // Only pointers. The pending data itself belongs to the regular library snapshot.
+    `CREATE TABLE analysis_pending (
+      ticket INTEGER PRIMARY KEY,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      due_at INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (asset_id, version)
+    )`,
+    "CREATE INDEX analysis_due ON analysis_pending (due_at, ticket)",
+  ],
 ];
 
 /** One project for each label files carry already. */

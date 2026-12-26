@@ -97,3 +97,36 @@ for good deletes its analysis.
 
 An agent that analyzed a video some other way can keep it with
 `save_analysis`; `/api/v1/openapi.json` has the shape.
+
+## Where the library keeps analyses
+
+A Cloudflare Worker with the `MULTIX_VIDEO_QA` binding uses D1 to save and
+read analyses and search time ranges. Without that binding, including on the
+self-hosted Node server, the library uses SQLite. The CLI commands, MCP tools
+and REST endpoints are the same. Videos stay in your R2 or S3-compatible bucket.
+
+The account's library Durable Object decides which files are visible and keeps
+a recovery copy of each analysis for [backups](/guides/library-backups/) and
+retries. It copies existing and restored analyses into D1 as you use them.
+This does not call Gemini or start paid analysis of server jobs.
+
+If the library reports `unavailable`, retry later. If `--save` failed after
+Gemini finished, run `multix video save shot.mp4.analysis.json` to retry the
+upload without paying for another analysis.
+
+### Cloudflare Worker setup
+
+1. Create a D1 database in your own Cloudflare account. In `worker/wrangler.jsonc`,
+   set `database_name` and `database_id` on the `MULTIX_VIDEO_QA` binding to your database.
+2. Before deploying the Worker, check the target database and record a
+   [D1 Time Travel bookmark](https://developers.cloudflare.com/d1/reference/time-travel/).
+   From `worker/`, run `npx wrangler d1 migrations apply MULTIX_VIDEO_QA --remote`
+   to apply pending migrations from `worker/migrations/*.sql`.
+3. After deployment, read a saved analysis and search for one of its ranges
+   from another session on the same server and account.
+
+To return to SQLite, deploy this Worker without the binding. To resume D1,
+reconnect the same database. The library queues changes during the rollback.
+Do not use Time Travel or swap in an empty database for this rollback.
+Rewinding D1 alone can lose new analyses or bring back deleted ones, because
+the library only imports its existing reports once.

@@ -46,7 +46,7 @@ export class AnalysisStore {
   /** False when the library has no such version. */
   save(assetId: string, version: number, analysis: Analysis): boolean {
     const file = this.sql.exec(
-      "SELECT a.id FROM assets a JOIN asset_versions v ON v.asset_id = a.id WHERE a.id = ? AND v.version = ?",
+      "SELECT a.id FROM assets a JOIN asset_versions v ON v.asset_id = a.id WHERE a.id = ? AND v.version = ? AND a.trashed_at IS NULL",
       assetId,
       version,
     )[0];
@@ -83,6 +83,12 @@ export class AnalysisStore {
           segmentText(segment),
         );
       });
+      this.sql.exec(
+        `INSERT OR REPLACE INTO analysis_pending (asset_id, version)
+         SELECT ?, ? FROM library_meta WHERE key = 'd1_video_qa'`,
+        assetId,
+        version,
+      );
     });
     return true;
   }

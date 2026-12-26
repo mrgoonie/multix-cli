@@ -156,7 +156,12 @@ export interface PurgePlan {
 export type PurgeResult =
   | PurgePlan
   | {
-      problem: "plan_changed" | "purge_blocked" | "storage_error" | "storage_not_configured";
+      problem:
+        | "plan_changed"
+        | "purge_blocked"
+        | "storage_error"
+        | "storage_not_configured"
+        | "analysis_pending";
       files?: PurgeFile[];
     };
 

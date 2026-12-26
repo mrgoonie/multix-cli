@@ -53,6 +53,7 @@ import { findDuplicates } from "./duplicate-finder.js";
 import { EmbeddingStore } from "./embedding-store.js";
 import { ReferenceFinder } from "./file-references.js";
 import { type FolderResult, FolderStore } from "./folder-store.js";
+import { HostedAnalyses } from "./hosted-analyses.js";
 import { LibraryError } from "./library-errors.js";
 import { LibraryIndex } from "./library-index.js";
 import { type ConnectedStorage, LibraryReconciler } from "./library-reconciler.js";
@@ -121,6 +122,7 @@ import { UploadStore } from "./upload-store.js";
 
 export interface LibraryCoreOptions {
   sql: SqlPort;
+  analysisDb?: D1Database;
   /** The account id; remembered in the database, so later runs may leave it out. */
   name?: string;
   now?: () => number;
@@ -174,9 +176,9 @@ export interface LibraryApi {
   versions(id: string): Asset[];
   /** Null when there is no such file or version; `version` null: the current one. */
   lineage(id: string, version: number | null, depth?: number): Lineage | null;
-  saveAnalysis(id: string, version: number, analysis: Analysis): boolean;
-  analysis(id: string, version: number): Analysis | null;
-  segments(filter: SegmentFilter): FoundSegment[];
+  saveAnalysis(id: string, version: number, analysis: Analysis): Promise<boolean>;
+  analysis(id: string, version: number): Promise<Analysis | null>;
+  segments(filter: SegmentFilter): Promise<FoundSegment[]>;
   uses(id: string, version: number | null, limit: number): RunDetails[];
   run(id: string): RunDetails | null;
   /** Runs of one chain (`traceId`), oldest first. */
@@ -313,7 +315,11 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   const backfills = new BackfillStore(sql, now);
   const checks = new BackfillStore(sql, now, "check");
   const lineage = new LineageStore(index);
-  const analyses = new AnalysisStore(index);
+  const recovery = new AnalysisStore(index);
+  const hosted = options.analysisDb
+    ? new HostedAnalyses(index, recovery, options.analysisDb, userId)
+    : undefined;
+  const analyses = hosted ?? recovery;
   const costs = new CostStore(sql, now);
   const uploads = new UploadStore(sql, now, index, lineage);
   const snapshots = new SnapshotStore(sql, now);
@@ -449,9 +455,9 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     finishUpload: (id, object) => uploads.finish(id, object),
     versions: (id) => index.versions(id),
     lineage: (id, version, depth) => lineage.graph(id, version, depth),
-    saveAnalysis: (id, version, analysis) => analyses.save(id, version, analysis),
-    analysis: (id, version) => analyses.get(id, version),
-    segments: (filter) => analyses.search(filter),
+    saveAnalysis: async (id, version, analysis) => analyses.save(id, version, analysis),
+    analysis: async (id, version) => analyses.get(id, version),
+    segments: async (filter) => analyses.search(filter),
     uses: (id, version, limit) => lineage.uses(id, version, limit),
     run: (id) => lineage.run(id),
     trace: (traceId) => lineage.trace(traceId),
@@ -510,7 +516,18 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     policies: () => policies.list(),
     setPolicy: (scope, change) => policies.set(scope, change),
     cleanup: (request) => cleaner.run(request),
-    purge: (request) => purger.run(request),
+    async purge(request) {
+      const result = await purger.run(request);
+      if (hosted && !("problem" in result)) {
+        const purged = result.files.filter((f) => f.state === "purged");
+        try {
+          await hosted.finishPurge(purged.map((f) => f.id));
+        } catch {
+          return { problem: "analysis_pending" };
+        }
+      }
+      return result;
+    },
     async startCheck(binding) {
       const folders = index.foldersOf(binding.id, await accountName(userId));
       return checks.start(binding.id, folders, false);
@@ -556,10 +573,13 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
       const times = [captures, uploads, backfills, checks, restores, aiRunner]
         .map((queue) => queue.nextDue())
         .filter((t) => t !== null);
+      const pending = hosted?.nextDue();
+      if (pending != null) times.push(pending);
       return times.length > 0 ? Math.min(...times) : null;
     },
     async reconcile() {
       await reconciler.run();
+      await hosted?.drain();
       await aiRunner.run();
     },
   };
