@@ -159,7 +159,7 @@ export const VI: Messages = {
   apiKeys: {
     heading: "Khóa API",
     intro: (origin) =>
-      `Dành cho REST API (<a href="/api/docs">tài liệu</a>, URL gốc <span class="mono">${escapeHtml(origin)}/api/v1</span>). Một khóa hoạt động thay tài khoản của bạn trong phạm vi các quyền bạn chọn. Chỉ lưu bản băm. Khóa đã thu hồi có thể còn hoạt động tối đa một phút.`,
+      `Dành cho REST API (<a href="/api/docs">tài liệu</a>, URL gốc <span class="mono">${escapeHtml(origin)}/api/v1</span>). Một khóa hoạt động thay tài khoản của bạn trong phạm vi các quyền bạn chọn. Chỉ lưu bản băm. Việc đổi quyền hoặc thu hồi khóa có thể mất khoảng một phút để có hiệu lực ở mọi nơi.`,
     none: "Chưa có khóa API nào.",
     created: (date) => `Tạo lúc ${escapeHtml(date)}`,
     revoke: "Thu hồi",
@@ -173,7 +173,10 @@ export const VI: Messages = {
     newLabel: "khóa API mới",
     scopes: "Quyền",
     noScopes: "không có",
-    scopesLegend: "Quyền của khóa mới (không đổi được sau khi tạo)",
+    scopesLegend: "Quyền của khóa mới (chọn ít nhất một quyền)",
+    editScopes: "Chỉnh quyền",
+    editScopesLegend: "Chọn ít nhất một quyền. Bỏ chọn để gỡ quyền đó khỏi khóa.",
+    saveScopes: "Lưu quyền",
     scopeHelp: {
       account: "khóa nhà cung cấp, lưu trữ và khóa API",
       jobs: "danh mục, review model, job và sự kiện job: tiêu tín dụng nhà cung cấp",
@@ -489,10 +492,14 @@ export const VI: Messages = {
     disconnected: "Đã ngắt kết nối client. Client phải đăng nhập lại để dùng tài khoản của bạn.",
     invalid: "Giá trị chưa được lưu: phải dài 1–1024 ký tự, không có khoảng trắng hay xuống dòng.",
     "api-key-revoked": "Đã thu hồi khóa API. Khóa có thể còn hoạt động tối đa một phút.",
-    "api-key-not-found": "Không thu hồi khóa API nào: không tìm thấy khóa, có thể đã bị xóa.",
+    "api-key-scopes-updated":
+      "Đã lưu quyền của khóa API. Thay đổi có thể mất khoảng một phút để có hiệu lực ở mọi nơi.",
+    "api-key-scopes-stale":
+      "Quyền của khóa này đã thay đổi. Hãy tải lại trang và kiểm tra các quyền trước khi lưu lại.",
+    "api-key-not-found": "Không tìm thấy khóa API. Có thể khóa đã bị thu hồi.",
     "api-key-invalid-name": "Chưa tạo khóa API: tên phải dài 1–64 ký tự in được.",
     "api-key-limit": "Chưa tạo khóa API: hãy thu hồi một khóa trước, mỗi tài khoản có tối đa 10.",
-    "api-key-invalid-scopes": "Chưa tạo khóa API: hãy chọn ít nhất một quyền.",
+    "api-key-invalid-scopes": "Hãy chọn ít nhất một quyền trong danh sách.",
     "r2-saved":
       "Đã lưu cấu hình lưu trữ đầu ra. Quyền truy cập đã được kiểm tra bằng liệt kê, tải lên và xóa.",
     "r2-removed": "Đã xóa cấu hình lưu trữ đầu ra.",

@@ -1,7 +1,7 @@
 ---
 name: video-production
 description: Generate, edit and extend video with multix — text-to-video and image-to-video (i2v) on Gemini Omni Flash (plus legacy Veo), MiniMax Hailuo, OpenRouter (Veo, Seedance, Kling), Leonardo (Motion, Veo, Kling, Hailuo, Seedance, LTX), BytePlus Seedance reference-to-video, Cloudflare AI Gateway via Replicate, fal.ai and Runway Gen-4.5 / Gen-4 Turbo, plus HeyGen Video Agent, scripted avatar videos, video translation, dubbing and lipsync, and TopView product marketing videos, talking/product avatars, product photos and API Platform models (Seedance, Wan). Sume catalog video, ToAPIs reseller video and Meta Muse Video 2 (`multix meta video`) are in the root multix skill. Includes a provider decision tree and resume/cancel rules for async jobs.
-version: 1.41.0 # x-release-please-version
+version: 1.42.0 # x-release-please-version
 license: MIT
 metadata:
   tasks: video, image-to-video, video-edit, avatar-video
@@ -68,14 +68,17 @@ multix byteplus reference-to-video --prompt "<use Image 1 as ...>" --ref-image .
 multix fal video "a dancer under neon lights" [-m <model>] [--image-url <https-url>] [--duration <n>] [--aspect-ratio 16:9] [--seed <n>] [-v]
 
 # Kling 4.5 Preview (preview; fal or Atlas Cloud) through the generic runners, priced before sending
-multix fal run kling/v4.5-preview/text-to-video --input '{"prompt":"<text>","duration":5,"resolution":"480p"}' --max-cost 0.3
-multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'          # separate charge; price unknown
+multix fal run kling/v4.5-preview/text-to-video --input '{"prompt":"<text>","duration":5,"resolution":"480p"}' --estimate
+multix fal run kling/v4.5-preview/reference-to-video --input '{"prompt":"@Image1 runs across @image_2","image_urls":["https://example.invalid/fox.png","https://example.invalid/field.png"],"duration":10,"resolution":"480p"}' --max-cost 0.66 --dry-run --json
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}' --estimate
 multix atlas run kwaivgi/kling-v4.5-preview/image-to-video --input '{"image":"https://...","duration":5}' --estimate
 ```
 
 Kling 4.5 Preview notes:
-- `duration` 3-45 s (default 10), `resolution` `480p` (Draft Mode, returns a draft id) or `1080p` (default). Converting a draft to 1080p (`kling/v4.5-preview/draft-to-video` on fal, `kwaivgi/kling-v4.5-preview/draft-complete` on Atlas) is a separate, separately billed request: never submit it unless the user asks.
-- fal: $0.049/s at 480p, $0.197/s at 1080p and per second of a converted draft; `--max-cost` works on a set duration. Atlas: listed $0.06006/s and $0.22386/s, but Atlas quotes each request; with `ATLASCLOUD_API_KEY` the estimate is Atlas's own quote. A conversion's price (and fal `duration: null`) is unknown, so `--max-cost` refuses it.
+- For fal reference-to-video, describe the role of each of 1–9 ordered `image_urls` in the prompt (`@Image1` or `@image_1`, counting from 1). Check for unmentioned images and out-of-range numbers. fal combines references into a single opening frame. Use `image-to-video` with `start_image_url` and/or `end_image_url` for frame control. Never drop references to use another route.
+- Verify each image is at least 300 px on each side, width/height 0.4–2.5 and ≤30 MiB. Remote metadata is unknown. Local `--file 'image_urls[]=./fox.png'` entries append after URLs in the CLI input.
+- Generic runners take `duration` 3–45 s (default 10) and `resolution` `480p` (draft) or `1080p` (default). fal costs $0.066/s at 480p and $0.246/s at 1080p or for conversion. A 10 s draft costs $0.66, direct HD $2.46, draft plus conversion $3.12. Atlas lists $0.06006/s and $0.22386/s. With `ATLASCLOUD_API_KEY` the CLI can get the account's quote.
+- Keep fal `draft_id` and `draft_expires_at` (Unix milliseconds). Supply both for a local expiry check before conversion. Convert only when separately requested, on the same account. Conversion is billed separately (`draft-to-video` on fal, `draft-complete` on Atlas). A fal conversion or `duration: null` has unknown cost and `--max-cost` refuses it.
 
 Gemini Omni notes:
 - Generation defaults to 10 s at 720p. Choose 3–15 whole seconds, or 3–10 s for first/last frame interpolation. `generate-video --reference-images` takes one opening frame, two endpoints or 3–6 subject references.
@@ -98,6 +101,7 @@ User wants to generate a video?
   │   └── BytePlus Seedance 2.0-2.6 (direct)              → multix byteplus video
   ├── Image-to-video?
   │   ├── Gemini Omni Flash (local file, first/last frame) → multix gemini i2v
+  │   ├── fal Kling 4.5 Preview (1–9 ordered references)  → multix fal run kling/v4.5-preview/reference-to-video
   │   ├── OpenRouter frame or ordered-reference mode    → multix openrouter i2v
   │   ├── Leonardo (needs imageId from Leonardo upload)    → multix leonardo i2v
   │   └── BytePlus Seedance 2.0-2.6 (local file or URL)   → multix byteplus i2v

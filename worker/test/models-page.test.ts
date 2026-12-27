@@ -236,7 +236,7 @@ describe("live snapshot cache", () => {
 });
 
 describe("models page: Kling 4.5 Preview", () => {
-  const AT = new Date("2026-12-16T12:00:00Z");
+  const AT = new Date("2026-12-27T12:00:00Z");
   const listing = {
     ...snapshot,
     listings: [
@@ -256,6 +256,7 @@ describe("models page: Kling 4.5 Preview", () => {
     "atlas:kwaivgi/kling-v4.5-preview/text-to-video",
     "atlas:kwaivgi/kling-v4.5-preview/image-to-video",
     "atlas:kwaivgi/kling-v4.5-preview/draft-complete",
+    "fal:kling/v4.5-preview/reference-to-video",
   ];
 
   it("agrees with the catalogue on ids and keeps list, estimate and listing apart", () => {

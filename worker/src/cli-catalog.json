@@ -17096,6 +17096,16 @@
               "default": []
             },
             {
+              "long": "--reference-image",
+              "flags": "--reference-image <url>",
+              "description": "Kling 4.5 Preview routing on fal only: repeat 1-9 HTTPS URLs in prompt order for a composite first frame",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
               "long": "--end-image",
               "flags": "--end-image <path|url>",
               "description": "Last frame of an image-to-video run",
@@ -25363,6 +25373,16 @@
               "long": "--image",
               "flags": "--image <path|url>",
               "description": "First frame, or the subject of a 3D model",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--reference-image",
+              "flags": "--reference-image <url>",
+              "description": "Kling 4.5 Preview routing on fal only: repeat 1-9 HTTPS URLs in prompt order for a composite first frame",
               "required": false,
               "takesValue": true,
               "valueOptional": false,

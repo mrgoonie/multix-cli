@@ -20,14 +20,15 @@ import { catalogQuery } from "../../../src/catalog/catalog-query.js";
 import { KLING_PREVIEW_RATE_CARDS, RATE_CARDS } from "../../../src/catalog/rate-cards.js";
 import { BudgetError } from "../../../src/core/errors.js";
 
-const AT = new Date("2026-12-16T12:00:00Z");
+const AT = new Date("2026-12-27T12:00:00Z");
 const FAL_T2V = "kling/v4.5-preview/text-to-video";
 const FAL_I2V = "kling/v4.5-preview/image-to-video";
+const FAL_REF = "kling/v4.5-preview/reference-to-video";
 const FAL_DRAFT = "kling/v4.5-preview/draft-to-video";
 const ATLAS_T2V = "kwaivgi/kling-v4.5-preview/text-to-video";
 const ATLAS_I2V = "kwaivgi/kling-v4.5-preview/image-to-video";
 const ATLAS_DRAFT = "kwaivgi/kling-v4.5-preview/draft-complete";
-const IDS = [FAL_T2V, FAL_I2V, FAL_DRAFT, ATLAS_T2V, ATLAS_I2V, ATLAS_DRAFT];
+const IDS = [FAL_T2V, FAL_I2V, FAL_REF, FAL_DRAFT, ATLAS_T2V, ATLAS_I2V, ATLAS_DRAFT];
 
 const fal = (model: string, input?: Record<string, unknown>) =>
   estimateKlingPreviewCost({ command: "fal run", model, ...(input ? { input } : {}), at: AT });
@@ -53,7 +54,7 @@ describe("verified Kling 4.5 Preview endpoints", () => {
       expect(cap).toMatchObject({
         preview: true,
         command: `${provider} run`,
-        source: { verified_at: "2026-12-16" },
+        source: { verified_at: provider === "fal" ? "2026-12-27" : "2026-12-16" },
       });
       expect(cap?.source.url).toMatch(/^https:\/\/(fal\.ai|static\.atlascloud\.ai)\//);
     }
@@ -88,29 +89,29 @@ describe("verified Kling 4.5 Preview endpoints", () => {
 describe("fal list prices", () => {
   it("prices a 5 s 480p draft, a direct 1080p run and draft plus completion", () => {
     const draft = fal(FAL_T2V, { prompt: "fox", duration: 5, resolution: "480p" });
-    expect(draft).toMatchObject({ status: "estimated", high_usd: 0.245, upper_bound: "proven" });
+    expect(draft).toMatchObject({ status: "estimated", high_usd: 0.33, upper_bound: "proven" });
     expect(draft.units.output_video_seconds).toEqual({ low: 5, expected: 5, high: 5 });
     expect(draft.assumptions.join(" ")).toMatch(
-      /separate request billed about \$0\.985 \(\$1\.23 with this draft\).*never submits it/,
+      /separate request billed about \$1\.23 \(\$1\.56 with this draft\).*never submits it/,
     );
     const direct = fal(FAL_I2V, {
       start_image_url: "https://x/a.png",
       duration: 5,
       resolution: "1080p",
     });
-    expect(direct).toMatchObject({ high_usd: 0.985, upper_bound: "proven" });
+    expect(direct).toMatchObject({ high_usd: 1.23, upper_bound: "proven" });
     expect(direct.assumptions.join(" ")).not.toMatch(/Draft Mode/);
     expect(klingPreviewDraftPlan(FAL_T2V, 5, { at: AT })).toEqual({
       seconds: 5,
-      draft_usd: 0.245,
-      completion_usd: 0.985,
-      total_usd: 1.23,
+      draft_usd: 0.33,
+      completion_usd: 1.23,
+      total_usd: 1.56,
     });
   });
 
   it("applies the endpoint defaults (10 s, 1080p) and says so", () => {
     const e = fal(FAL_T2V, { prompt: "fox" });
-    expect(e.high_usd).toBe(1.97);
+    expect(e.high_usd).toBe(2.46);
     expect(e.assumptions[0]).toMatch(/resolution 1080p and duration 10 s/);
   });
 
@@ -151,7 +152,7 @@ describe("fal list prices", () => {
 
   it("enforces --max-cost on a proven list price", () => {
     const e = fal(FAL_T2V, { prompt: "fox", duration: 5, resolution: "1080p" });
-    expect(() => checkBudget(e, 1, "strict")).not.toThrow();
+    expect(() => checkBudget(e, 1.23, "strict")).not.toThrow();
     expect(() => checkBudget(e, 0.5, "strict")).toThrow(/exceeds --max-cost/);
   });
 
@@ -174,6 +175,72 @@ describe("fal list prices", () => {
       at: new Date("2027-09-01T00:00:00Z"),
     });
     expect(later).toMatchObject({ status: "unknown", reason: "stale" });
+  });
+});
+
+describe("fal ordered references", () => {
+  const urls = Array.from({ length: 10 }, (_, i) => `https://example.invalid/${i}.png`);
+  const input = { prompt: "@Image1", image_urls: urls.slice(0, 1) };
+  it("checks image count, both binding styles and known schema limits", () => {
+    const nine = { prompt: "@Image9 with @image_1", image_urls: urls.slice(0, 9) };
+    expect(fal(FAL_REF, nine).high_usd).toBe(2.46);
+    expect(fal(FAL_REF, nine).assumptions.join(" ")).toContain(
+      "Missing prompt bindings for @Image2",
+    );
+    expect(fal(FAL_REF, { ...input, prompt: "Unbound" }).assumptions.join(" ")).toContain(
+      "Missing prompt bindings for @Image1",
+    );
+    for (const fields of [
+      { prompt: " " },
+      { prompt: "@image_0" },
+      { prompt: "@Image2" },
+      { prompt: "@image_10" },
+      { image_urls: [] },
+      { image_urls: urls },
+      { image_urls: [null] },
+      { image_urls: ["./file.png"] },
+      { duration: 2 },
+      { duration: 46 },
+      { duration: 5.5 },
+      { resolution: "720p" },
+      { resolution: null },
+      { aspect_ratio: "2:1" },
+      { start_image_url: urls[0] },
+      { prompt: "川".repeat(22001) },
+    ]) {
+      const result = fal(FAL_REF, { ...input, ...fields });
+      expect(result).toMatchObject({ status: "unknown", reason: "unsupported", high_usd: null });
+      expect(() => checkBudget(result, 5, "estimate")).toThrow(BudgetError);
+    }
+    expect(fal(FAL_REF, { prompt: "x" }).reason).toBe("missing_input");
+    expect(fal(FAL_I2V, { ...input, start_image_url: urls[1] }).reason).toBe("unsupported");
+  });
+  it("shows defaults, unknown remote metadata and separate draft conversion without inferring a cap", () => {
+    const hd = fal(FAL_REF, input);
+    expect(hd).toMatchObject({ high_usd: 2.46, upper_bound: "proven" });
+    expect(hd.assumptions.join(" ")).toMatch(
+      /resolution 1080p and duration 10 s.*dimensions.*unknown/,
+    );
+    const draft = fal(FAL_REF, { ...input, resolution: "480p", duration: 10 });
+    expect(draft.high_usd).toBe(0.66);
+    expect(() => checkBudget(draft, 0.66, "strict")).not.toThrow();
+    expect(() => checkBudget(draft, 0.65, "strict")).toThrow(BudgetError);
+    expect(klingPreviewDraftPlan(FAL_REF, 10, { at: AT })).toEqual({
+      seconds: 10,
+      draft_usd: 0.66,
+      completion_usd: 2.46,
+      total_usd: 3.12,
+    });
+    const inferred = fal(FAL_REF, { ...input, duration: null });
+    expect(inferred).toMatchObject({
+      reason: "unknown_duration",
+      high_usd: null,
+      upper_bound: "none",
+    });
+    expect(() => checkBudget(inferred, 100, "estimate")).toThrow(BudgetError);
+    expect(fal(FAL_DRAFT, { draft_id: "d", draft_expires_at: AT.getTime() }).detail).toMatch(
+      /expired/,
+    );
   });
 });
 
@@ -234,7 +301,7 @@ describe("estimateCommand routing", () => {
       { input: '{"prompt":"fox","duration":5,"resolution":"480p"}' },
       { model: FAL_T2V, at: AT },
     );
-    expect(e.high_usd).toBe(0.245);
+    expect(e.high_usd).toBe(0.33);
     // A model id with the wrong command is not routed here.
     expect(estimateCommand("fal run", { input: "{}" }, { model: ATLAS_T2V, at: AT })).toMatchObject(
       {
@@ -291,7 +358,7 @@ describe("catalogue agreement", () => {
     );
     const rows = (res.comparison as { rows: Array<Record<string, unknown>> }).rows;
     expect(rows.find((r) => r.provider === "fal")).toMatchObject({
-      total_usd: 0.245,
+      total_usd: 0.33,
       price_rank: 1,
     });
     const atlasRow = rows.find((r) => r.provider === "atlas");
@@ -303,7 +370,11 @@ describe("catalogue agreement", () => {
     const v3 = RATE_CARDS.filter((c) => c.provider === "fal" && c.family.startsWith("kling-v3"));
     expect(v3).toHaveLength(14);
     expect(v3.every((c) => c.last_checked === "2026-10-28")).toBe(true);
-    expect(KLING_PREVIEW_RATE_CARDS.every((c) => c.last_checked === "2026-12-16")).toBe(true);
+    expect(
+      KLING_PREVIEW_RATE_CARDS.every(
+        (c) => c.last_checked === (c.provider === "fal" ? "2026-12-27" : "2026-12-16"),
+      ),
+    ).toBe(true);
     expect(
       RATE_CARDS.find((c) => c.id === "fal/kling-v3-pro-text-to-video-audio-off@api"),
     ).toMatchObject({
@@ -345,14 +416,25 @@ describe("CLI pre-flight", () => {
     run.options = {
       input: '{"duration":5,"resolution":"480p"}',
       file: ["start_image_url=frame.png"],
-      maxCost: "0.3",
+      maxCost: "0.33",
     };
     expect(await preflightCost([FAL_I2V])).toBe(false);
-    expect(run.estimate).toMatchObject({ high_usd: 0.245, upper_bound: "proven" });
+    expect(run.estimate).toMatchObject({ high_usd: 0.33, upper_bound: "proven" });
     expect(run.budget?.ok).toBe(true);
     expect(calls).toEqual([]);
     run.options = { input: '{"draft_id":"d1"}', maxCost: "5" };
     await expect(preflightCost([FAL_DRAFT])).rejects.toThrow(/is unknown/);
+  });
+
+  it("validates reference bindings on CLI estimates without a request", async () => {
+    const calls = stubCalculate({});
+    run.command = "fal run";
+    run.options = {
+      input: JSON.stringify({ prompt: "@Image2", image_urls: ["https://example.invalid/one.png"] }),
+      estimate: true,
+    };
+    await expect(preflightCost([FAL_REF])).rejects.toThrow(/out of range/);
+    expect(calls).toEqual([]);
   });
 
   it("asks Atlas's calculate endpoint for an asked atlas run and never when not asked", async () => {

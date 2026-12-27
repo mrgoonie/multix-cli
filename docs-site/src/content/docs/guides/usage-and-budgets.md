@@ -181,8 +181,8 @@ Every account has its own database. No request can read another account's runs.
 
 ## REST API
 
-These routes need an API key with a usage [scope](/guides/rest-api/#scopes).
-Existing keys do not have one: create a new key.
+These routes need a usage scope. You can [add the required scope](/guides/rest-api/#scopes)
+to your existing API key in the Dashboard.
 
 | Scope | Allows |
 |---|---|

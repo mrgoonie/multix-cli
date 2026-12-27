@@ -58,7 +58,7 @@ If you changed the storage folder (`prefix`) in the past, name the old ones:
 
 ## Upload files from your machine
 
-Create an API key with the `library:write` scope and set it as `MULTIX_API_KEY`.
+Set `MULTIX_API_KEY` to a key with the [`library:write` scope](/guides/rest-api/#scopes).
 Then name the files:
 
 ```bash
@@ -870,9 +870,9 @@ label and sort files, use the trash, start a scan, or make and restore
 [search by meaning](#search-by-meaning) (with `usage:manage` to change what
 it may send and spend). Using library files in a run needs `jobs`
 and `library:read`; making a file again also needs `library:write`. The cost
-report and the state of the alerts need `library:read` and `usage`. None is ticked
-by default, and keys created earlier do not have them: create a new key. Each
-account sees only its own files.
+report and the state of the alerts need `library:read` and `usage`. Library and
+usage scopes are opt-in. You can add them to an existing key under **API keys**
+in the Dashboard. Each account sees only its own files.
 
 ## Turn it off
 

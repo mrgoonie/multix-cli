@@ -18,10 +18,15 @@
 
 import type { RateCard } from "../catalog/catalog-types.js";
 import { KLING_PREVIEW_RATE_CARDS } from "../catalog/rate-cards.js";
+import { ValidationError } from "../core/errors.js";
 import type { CostEstimate } from "./cost-estimate.js";
 import { resolveRate } from "./pricing-catalog.js";
 
-export type KlingPreviewOperation = "text-to-video" | "image-to-video" | "draft-completion";
+export type KlingPreviewOperation =
+  | "text-to-video"
+  | "image-to-video"
+  | "reference-to-video"
+  | "draft-completion";
 
 export interface KlingPreviewEndpoint {
   provider: "fal" | "atlas";
@@ -75,6 +80,16 @@ export const KLING_PREVIEW_ENDPOINTS: readonly KlingPreviewEndpoint[] = [
   },
   {
     provider: "fal",
+    model: "kling/v4.5-preview/reference-to-video",
+    operation: "reference-to-video",
+    command: "fal run",
+    resolutions: ["480p", "1080p"],
+    required: ["prompt", "image_urls"],
+    duration_nullable: true,
+    completion: FAL_DRAFT,
+  },
+  {
+    provider: "fal",
     model: FAL_DRAFT,
     operation: "draft-completion",
     command: "fal run",
@@ -113,7 +128,10 @@ export const KLING_PREVIEW_ENDPOINTS: readonly KlingPreviewEndpoint[] = [
 ];
 
 export function klingPreviewEndpoint(model: string | undefined): KlingPreviewEndpoint | undefined {
-  return KLING_PREVIEW_ENDPOINTS.find((e) => e.model === model?.trim());
+  // Match the same leading slash normalization as fal's submitPath.
+  const id = model?.trim();
+  const falId = id?.replace(/^\/+/, "");
+  return KLING_PREVIEW_ENDPOINTS.find((e) => e.model === (e.provider === "fal" ? falId : id));
 }
 
 /** The endpoint `command <model>` runs, when it is a Kling 4.5 Preview endpoint of that command. */
@@ -187,10 +205,49 @@ type Checked =
 
 const isSet = (v: unknown) => v !== undefined && v !== null && v !== "";
 
+const bindings = (prompt: string) =>
+  new Set(Array.from(prompt.matchAll(/@(?:Image|image_)([0-9]+)/g), (m) => Number(m[1])));
+
+function referenceError({
+  prompt,
+  image_urls: images,
+  aspect_ratio,
+  enable_safety_checker,
+  ...other
+}: Record<string, unknown>): string | undefined {
+  if (typeof prompt !== "string" || !prompt.trim()) return "A non-empty prompt is required";
+  const chars = Array.from(prompt);
+  const otherChars = chars.filter((c) => c.charCodeAt(0) > 127).length;
+  if ((chars.length - otherChars) * 22 + otherChars * 52 > 52000 * 22)
+    return "prompt exceeds Kling's 52000 English / 22000 other character limit";
+  if (!Array.isArray(images) || images.length < 1 || images.length > 9)
+    return "image_urls must contain 1–9 ordered reference images";
+  for (const [i, url] of images.entries()) {
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url) || !URL.canParse(url))
+      return `image_urls[${i}] must be an HTTP(S) image URL`;
+  }
+  for (const n of bindings(prompt)) {
+    if (n < 1 || n > images.length)
+      return `@Image${n} is out of range for ${images.length} reference images (1-based)`;
+  }
+  if (
+    aspect_ratio !== undefined &&
+    !["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"].includes(aspect_ratio as string)
+  )
+    return "Unsupported reference-to-video aspect_ratio";
+  if (enable_safety_checker !== undefined && typeof enable_safety_checker !== "boolean")
+    return "enable_safety_checker must be boolean";
+  if (other.resolution === null) return "resolution must be 480p or 1080p";
+  if ("start_image_url" in other || "end_image_url" in other)
+    return "Use image-to-video for exact start or end frames, without image_urls";
+  return undefined;
+}
+
 /** Check a request body against the endpoint's schema; never throws. */
 export function checkKlingPreviewInput(
   e: KlingPreviewEndpoint,
   input: Record<string, unknown>,
+  at = new Date(),
 ): Checked {
   const missing = e.required.filter((f) => !isSet(input[f]));
   if (e.required_any && !e.required_any.some((f) => isSet(input[f]))) {
@@ -198,6 +255,37 @@ export function checkKlingPreviewInput(
   }
   if (missing.length) {
     return { ok: false, reason: "missing_input", detail: `${e.model} needs ${missing.join(", ")}` };
+  }
+  if (e.provider === "fal") {
+    if (e.operation === "reference-to-video") {
+      const detail = referenceError(input);
+      if (detail) return { ok: false, reason: "unsupported", detail };
+    } else if (input.image_urls !== undefined) {
+      return {
+        ok: false,
+        reason: "unsupported",
+        detail: "Use kling/v4.5-preview/reference-to-video for image_urls",
+      };
+    }
+    if (e.operation === "draft-completion") {
+      if (typeof input.draft_id !== "string" || !input.draft_id.trim())
+        return { ok: false, reason: "missing_input", detail: "Expected a non-empty draft_id" };
+      const expiry = input.draft_expires_at;
+      if (expiry !== undefined && expiry !== null) {
+        if (typeof expiry !== "number" || !Number.isSafeInteger(expiry))
+          return {
+            ok: false,
+            reason: "unsupported",
+            detail: "draft_expires_at must be a Unix timestamp in milliseconds",
+          };
+        if (expiry <= at.getTime())
+          return {
+            ok: false,
+            reason: "unsupported",
+            detail: "This fal draft has expired and cannot be converted",
+          };
+      }
+    }
   }
   const rejected = (e.rejected ?? []).filter(
     (f) => input[f] !== undefined && !(f === "resolution" && input[f] === DEFAULT_RESOLUTION),
@@ -235,6 +323,18 @@ export function checkKlingPreviewInput(
     };
   }
   return { ok: true, resolution, seconds: d, defaulted };
+}
+
+/** Guard uncapped submissions too. Only the new operation, mixed modes and draft conversion need the stricter checks. */
+export function assertFalKlingInput(e: KlingPreviewEndpoint, input: Record<string, unknown>): void {
+  if (
+    e.operation !== "reference-to-video" &&
+    e.operation !== "draft-completion" &&
+    input.image_urls === undefined
+  )
+    return;
+  const check = checkKlingPreviewInput(e, input);
+  if (!check.ok) throw new ValidationError(check.detail);
 }
 
 type Rate =
@@ -321,7 +421,7 @@ export function estimateKlingPreviewCost(req: KlingPreviewEstimateInput): CostEs
       `Cannot price ${req.command} ${e.model} without a readable --input`,
     );
   }
-  const checked = checkKlingPreviewInput(e, req.input);
+  const checked = checkKlingPreviewInput(e, req.input, at);
   if (!checked.ok) return unknown(head, at, checked.reason, checked.detail);
 
   const assumptions: string[] = [];
@@ -333,6 +433,18 @@ export function estimateKlingPreviewCost(req: KlingPreviewEstimateInput): CostEs
   assumptions.push(
     "Kling 4.5 Preview is a preview: the provider may change its inputs and prices.",
   );
+  if (e.operation === "reference-to-video") {
+    const images = req.input.image_urls as string[];
+    const mentioned = bindings(req.input.prompt as string);
+    const missing = images.map((_, i) => i + 1).filter((n) => !mentioned.has(n));
+    assumptions.push(
+      `Effective resolution ${checked.resolution}, duration ${checked.seconds === null ? "null (inferred)" : `${checked.seconds} s`}. fal combines ${images.length} ordered references into the first frame. Remote image dimensions, aspect ratio and bytes are unknown until provider validation.`,
+    );
+    if (missing.length)
+      assumptions.push(
+        `Missing prompt bindings for ${missing.map((n) => `@Image${n}`).join(", ")}. Images remain in order.`,
+      );
+  }
   const quote = req.quote;
   if (e.provider === "atlas" && quote && !isQuote(quote)) {
     assumptions.push(`Atlas's price quote for this request could not be read (${quote.error}).`);

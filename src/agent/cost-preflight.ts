@@ -22,7 +22,7 @@ import type { CostEstimate } from "../budget/cost-estimate.js";
 import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/cost-receipt.js";
 import { isMeshyV75 } from "../budget/fal-meshy-cost.js";
 import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
-import { klingPreviewRun } from "../budget/kling-preview-cost.js";
+import { assertFalKlingInput, klingPreviewRun } from "../budget/kling-preview-cost.js";
 import { isRateCardRun } from "../budget/rate-card-cost.js";
 import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
 import { atlasMediaPriceSnapshot } from "../commands/agent/atlas-media-prices.js";
@@ -36,6 +36,7 @@ import {
 } from "../providers/atlascloud/commands/env.js";
 import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
 import { BYTEPLUS_DEFAULTS } from "../providers/byteplus/models.js";
+import { parseFileFlags, previewReferenceFiles } from "../providers/fal/local-files.js";
 import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
 import { dictionariesFromJson, turnsToSpeakerText } from "../providers/fish/tts-request.js";
@@ -375,6 +376,13 @@ async function klingPreviewDefaults(
   const body = atlasRunInput(options.input) ?? (options.input === undefined ? {} : undefined);
   if (command === "fal run") {
     if (!body) return { model };
+    if (
+      klingPreviewRun(command, model)?.operation === "reference-to-video" &&
+      Array.isArray(options.file) &&
+      options.file.length
+    ) {
+      return { model, falInput: await previewReferenceFiles(body, parseFileFlags(options.file)) };
+    }
     const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
     return { model, falInput: { ...body, ...files } };
   }
@@ -475,6 +483,8 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   if (kling) {
     // Priced on every run (no network unless asked), so the receipt carries the estimate.
     const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
+    if (estimateOnly && kling.provider === "fal")
+      assertFalKlingInput(kling, defaults.falInput ?? {});
     run.estimate = estimateCommand(run.command, o, defaults);
   } else if (rateCardRun) {
     run.estimate = estimateCommand(run.command, o, passThroughDefaults(o, positional));

@@ -1,11 +1,12 @@
 /**
- * Dashboard card for REST API keys: create with chosen scopes, list (name,
- * prefix, scopes, creation time) and revoke. A new key is rendered once, in the response to the
- * create request, and is never stored or shown again.
+ * Dashboard card for creating, listing, editing scopes and revoking REST API keys.
+ * A new key is rendered once, in the response to the create request, and is
+ * never stored or shown again.
  */
 
 import {
   API_KEY_SCOPES,
+  type ApiKeyScope,
   DEFAULT_API_KEY_SCOPES,
   effectiveScopes,
 } from "../accounts/api-key-scopes.js";
@@ -35,14 +36,13 @@ ${copyField(created.key, t.apiKeys.newLabel, "new-api-key-value", lang)}
 </section>`;
 }
 
-/** Checkboxes for the scopes of a new key; only the default ones start ticked. */
-function scopeChoices(t: Messages): string {
+function scopeChoices(t: Messages, legend: string, selected: readonly ApiKeyScope[]): string {
   const a = t.apiKeys;
   const boxes = API_KEY_SCOPES.map((scope) => {
-    const checked = DEFAULT_API_KEY_SCOPES.includes(scope) ? " checked" : "";
+    const checked = selected.includes(scope) ? " checked" : "";
     return `<label class="scope-choice"><input type="checkbox" name="scope" value="${scope}"${checked}> <span class="mono">${scope}</span> <small class="muted">${escapeHtml(a.scopeHelp[scope])}</small></label>`;
   }).join("");
-  return `<fieldset class="scopes"><legend>${escapeHtml(a.scopesLegend)}</legend>${boxes}</fieldset>`;
+  return `<fieldset class="scopes"><legend>${escapeHtml(legend)}</legend>${boxes}</fieldset>`;
 }
 
 export function apiKeysCard(
@@ -53,12 +53,25 @@ export function apiKeysCard(
 ): string {
   const a = t.apiKeys;
   const rows = keys
-    .map(
-      (
-        k,
-      ) => `<tr><td><strong>${escapeHtml(k.name)}</strong> <span class="mono muted">${escapeHtml(k.prefix)}…</span><br><small class="muted">${a.created(formatDate(k.createdAt))} · ${escapeHtml(a.scopes)}: <span class="mono">${escapeHtml(effectiveScopes(k.scopes).join(", ") || a.noScopes)}</span></small></td>
-<td class="end"><form method="post" action="/dashboard/api-keys">${hidden("csrf", csrf)}${hidden("id", k.id)}<button class="btn danger small" name="intent" value="revoke" aria-label="${escapeHtml(`${a.revoke} ${k.name}`)}">${escapeHtml(a.revoke)}</button></form></td></tr>`,
-    )
+    .map((k) => {
+      const scopes = effectiveScopes(k.scopes);
+      const fields = hidden("csrf", csrf) + hidden("id", k.id);
+      return `<tr><td>
+<div class="row spread">
+<div><strong>${escapeHtml(k.name)}</strong> <span class="mono muted">${escapeHtml(k.prefix)}…</span></div>
+<form method="post" action="/dashboard/api-keys">${fields}<button class="btn danger small" name="intent" value="revoke" aria-label="${escapeHtml(`${a.revoke} ${k.name}`)}">${escapeHtml(a.revoke)}</button></form>
+</div>
+<small class="muted">${a.created(formatDate(k.createdAt))} · ${escapeHtml(a.scopes)}: <span class="mono">${escapeHtml(scopes.join(", ") || a.noScopes)}</span></small>
+<details>
+<summary class="small" style="cursor:pointer;padding:var(--mx-space-2) 0" aria-label="${escapeHtml(`${a.editScopes} ${k.name}`)}">${escapeHtml(a.editScopes)}</summary>
+<form method="post" action="/dashboard/api-keys" class="row" autocomplete="off">
+${fields}${hidden("original_scopes", scopes.join(","))}
+${scopeChoices(t, a.editScopesLegend, scopes)}
+<button class="btn small" name="intent" value="update-scopes" aria-label="${escapeHtml(`${a.saveScopes} ${k.name}`)}">${escapeHtml(a.saveScopes)}</button>
+</form>
+</details>
+</td></tr>`;
+    })
     .join("");
   const list = rows ? `<table>${rows}</table>` : `<p class="muted">${escapeHtml(a.none)}</p>`;
   const create =
@@ -67,7 +80,7 @@ export function apiKeysCard(
 ${hidden("csrf", csrf)}
 <input type="text" name="name" required maxlength="64" placeholder="${escapeHtml(a.namePlaceholder)}" aria-label="${escapeHtml(a.nameLabel)}" spellcheck="false">
 <button class="btn small" name="intent" value="create">${escapeHtml(a.create)}</button>
-${scopeChoices(t)}
+${scopeChoices(t, a.scopesLegend, DEFAULT_API_KEY_SCOPES)}
 </form>`
       : `<p class="muted"><small>${escapeHtml(a.limit(MAX_API_KEYS_PER_ACCOUNT))}</small></p>`;
   return `<section class="card" id="api-keys" aria-labelledby="api-keys-h">

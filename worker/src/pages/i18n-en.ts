@@ -167,7 +167,7 @@ export const EN = {
   apiKeys: {
     heading: "API keys",
     intro: (origin: string) =>
-      `For the REST API (<a href="/api/docs">reference</a>, base URL <span class="mono">${escapeHtml(origin)}/api/v1</span>). A key acts as your account within the scopes you choose. Only a hash is stored. A revoked key can keep working for up to a minute.`,
+      `For the REST API (<a href="/api/docs">reference</a>, base URL <span class="mono">${escapeHtml(origin)}/api/v1</span>). A key acts as your account within the scopes you choose. Only a hash is stored. Scope changes and revocations can take about a minute to take effect everywhere.`,
     none: "No API keys yet.",
     created: (date: string) => `Created ${escapeHtml(date)}`,
     revoke: "Revoke",
@@ -181,7 +181,10 @@ export const EN = {
     newLabel: "New API key",
     scopes: "Scopes",
     noScopes: "none",
-    scopesLegend: "Scopes of the new key (fixed once it is created)",
+    scopesLegend: "Scopes of the new key (choose at least one)",
+    editScopes: "Edit scopes",
+    editScopesLegend: "Choose at least one scope. Clear a checkbox to remove that scope.",
+    saveScopes: "Save scopes",
     scopeHelp: {
       account: "provider keys, storage and API keys",
       jobs: "catalogs, model reviews, jobs and job events: spends provider credits",
@@ -498,10 +501,14 @@ export const EN = {
     invalid:
       "That value was not saved: it must be 1–1024 characters without spaces or line breaks.",
     "api-key-revoked": "API key revoked. It can keep working for up to a minute.",
-    "api-key-not-found": "No API key was revoked: it was not found, it may already be gone.",
+    "api-key-scopes-updated":
+      "API key scopes saved. Changes can take about a minute to take effect everywhere.",
+    "api-key-scopes-stale":
+      "The scopes of this key have changed. Reload the page and review them before saving again.",
+    "api-key-not-found": "API key not found. It may already have been revoked.",
     "api-key-invalid-name": "API key not created: the name must be 1–64 printable characters.",
     "api-key-limit": "API key not created: revoke a key first, an account can hold at most 10.",
-    "api-key-invalid-scopes": "API key not created: choose at least one scope.",
+    "api-key-invalid-scopes": "Choose at least one scope from the list.",
     "r2-saved": "Output storage saved. Access was checked with a list, upload and delete.",
     "r2-removed": "Output storage removed.",
     "r2-invalid-account":

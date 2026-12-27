@@ -415,11 +415,12 @@ bị bỏ qua.
 
 ### API key cho REST API
 
-Thẻ **API keys** trong `/dashboard` tạo và thu hồi API key của tài khoản
-(`mxk_…`, chỉ hiển thị một lần, tối đa 10 key mỗi tài khoản) cho REST API tại
-`/api/v1`, giúp script và CI quản lý provider key, lưu trữ đầu ra và chạy job mà
-không cần MCP. Xem [REST API](/vi/guides/rest-api/) và tài liệu tham chiếu tại
-`/api/docs`.
+Trong mục **Khóa API** ở `/dashboard`, bạn có thể tạo, thu hồi hoặc
+[chỉnh quyền](/vi/guides/rest-api/#scope) cho API key của tài khoản.
+Mỗi key (`mxk_…`) chỉ hiển thị một lần. Mỗi tài khoản có tối đa 10 key.
+Script và CI dùng các key này để quản lý provider key, nơi lưu đầu ra và chạy
+job qua [REST API](/vi/guides/rest-api/) tại `/api/v1` mà không cần MCP.
+Xem tài liệu tham chiếu tại `/api/docs`.
 
 ### Lưu trữ đầu ra
 

@@ -54,6 +54,7 @@ export interface RouteInput {
   model: string;
   prompt?: string;
   image_url?: string;
+  image_urls?: string[];
   end_image_url?: string;
   duration_s?: number;
   resolution?: string;
@@ -93,6 +94,13 @@ export function routeRequest(input: RouteInput): RouteRequest {
     model: input.model,
     ...(input.prompt ? { prompt: input.prompt } : {}),
     ...(image ? { image } : {}),
+    ...(input.image_urls
+      ? {
+          image_urls: input.image_urls.map((url, i) =>
+            assertPublicHttpsUrl(url, `image_urls[${i}]`),
+          ),
+        }
+      : {}),
     ...(end ? { end_image: end } : {}),
     ...(input.duration_s !== undefined ? { duration_s: input.duration_s } : {}),
     ...(input.resolution ? { resolution: input.resolution } : {}),

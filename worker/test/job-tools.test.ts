@@ -761,7 +761,7 @@ describe("multix_run: runs the operator caps cannot bound", () => {
     );
     expect(estimate.structuredContent.estimate).toMatchObject({
       status: "estimated",
-      high_usd: 0.245,
+      high_usd: 0.33,
       upper_bound: "proven",
     });
     const over = await callTool(
@@ -788,11 +788,43 @@ describe("multix_run: runs the operator caps cannot bound", () => {
     const ran = await callTool(
       falEnv("budget"),
       "multix_run",
-      { ...kling, max_cost_usd: 0.3, wait_seconds: 10 },
+      { ...kling, max_cost_usd: 0.33, wait_seconds: 10 },
       { jobs: jobsContext(backend) },
     );
     expect(ran.isError).toBeUndefined();
     expect(backend.specs.size).toBe(1);
+  });
+
+  it("checks ordered Kling references before starting a job, even without a cap", async () => {
+    const backend = new FakeBackend(succeeded, 0);
+    const input = {
+      prompt: "@Image2 follows @image_1",
+      image_urls: ["https://example.invalid/b.png", "https://example.invalid/a.png"],
+      resolution: "480p",
+    };
+    const submit = (data: object, fields: object = {}) =>
+      callTool(
+        falEnv("allow"),
+        "multix_run",
+        {
+          command: "fal run",
+          args: ["kling/v4.5-preview/reference-to-video"],
+          options: { input: JSON.stringify(data) },
+          ...fields,
+        },
+        { jobs: jobsContext(backend) },
+      );
+    const quote = await submit(input, { estimate: true, max_cost_usd: 0.66 });
+    expect(quote.structuredContent).toMatchObject({
+      estimate: { high_usd: 0.66 },
+      budget: { ok: true },
+    });
+    expect((await submit(input, { max_cost_usd: 0.65 })).isError).toBe(true);
+    expect((await submit({ ...input, duration: null }, { max_cost_usd: 10 })).isError).toBe(true);
+    expect((await submit({ ...input, prompt: "@Image3" })).content[0].text).toMatch(/out of range/);
+    expect(backend.specs.size).toBe(0);
+    await submit(input, { max_cost_usd: 0.66 });
+    expect([...backend.specs.values()][0]?.argv).toContain(`--input=${JSON.stringify(input)}`);
   });
 
   it("prices Meshy 7.5 by configuration and tells the three budget refusals apart", async () => {
@@ -865,6 +897,7 @@ describe("multix_run: runs the operator caps cannot bound", () => {
     const jobs = jobsContext(new FakeBackend(succeeded));
     for (const [group, model] of [
       ["fal", "kling/v4.5-preview/image-to-video"],
+      ["fal", "kling/v4.5-preview/reference-to-video"],
       ["atlas", "kwaivgi/kling-v4.5-preview/draft-complete"],
     ]) {
       const view = (await callTool(env, "multix_catalog", { group, model }, { jobs }))
@@ -874,7 +907,7 @@ describe("multix_run: runs the operator caps cannot bound", () => {
         model,
         preview: true,
         command: `${group} run`,
-        source: { verified_at: "2026-12-16" },
+        source: { verified_at: group === "fal" ? "2026-12-27" : "2026-12-16" },
       });
     }
   });

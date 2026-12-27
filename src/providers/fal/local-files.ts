@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { resolveKey } from "../../core/env-loader.js";
 import { ConfigError, ValidationError } from "../../core/errors.js";
+import { readImageHeaderFromFile } from "../../core/image-header.js";
 import type { Logger } from "../../core/logger.js";
 import { UPLOAD_EXTENSIONS, uploadMimeTypeFor } from "../atlascloud/upload-mime.js";
 import { uploadToFalStorage } from "./storage.js";
@@ -174,6 +175,42 @@ function setField(input: Record<string, unknown>, flag: FileFlag, url: string): 
   if (current === undefined) target[last] = [url];
   else if (Array.isArray(current)) current.push(url);
   else throw new ValidationError(`Invalid --file: ${flag.field.join(".")}[] is not an array`);
+}
+
+/** Mirror fal's append order for Kling estimates and dry runs without uploading. */
+export async function previewReferenceFiles(
+  input: Record<string, unknown>,
+  flags: FileFlag[],
+): Promise<Record<string, unknown>> {
+  const preview = structuredClone(input);
+  for (const flag of flags) {
+    if (flag.field.join(".") !== "image_urls" || !flag.append) {
+      throw new ValidationError("Use --file 'image_urls[]=path' for reference images");
+    }
+    setField(
+      preview,
+      flag,
+      `https://placeholder.invalid/reference-${(preview.image_urls as unknown[] | undefined)?.length ?? 0}`,
+    );
+  }
+  if (Array.isArray(preview.image_urls) && preview.image_urls.length > 9) {
+    throw new ValidationError("image_urls must contain 1–9 ordered reference images");
+  }
+  for (const flag of flags) {
+    const { abs, size, mime } = await inspectLocalMedia(flag.file);
+    if (!mime.startsWith("image/") || size > 30 * 1024 * 1024) {
+      throw new ValidationError("Each Kling reference must be an image up to 30 MiB");
+    }
+    const header = readImageHeaderFromFile(abs);
+    if (!header) throw new ValidationError("Expected a readable PNG, JPEG or WebP reference");
+    const { width, height } = header;
+    if (Math.min(width, height) < 300 || width / height < 0.4 || width / height > 2.5) {
+      throw new ValidationError(
+        `Kling reference ${width}x${height} needs at least 300 px per side and aspect ratio 2:5 to 5:2`,
+      );
+    }
+  }
+  return preview;
 }
 
 /**

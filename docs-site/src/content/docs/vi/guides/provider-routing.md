@@ -25,6 +25,13 @@ trang nguồn và ngày kiểm tra. multix gửi rõ mọi thiết lập, nên h
 bao giờ áp hai mặc định khác nhau cho một request. Thiết lập mà model không có sẽ
 bị từ chối thay vì bị bỏ qua.
 
+Với `kling-v4.5-preview`, lặp lại `--reference-image <url>` cho 1–9 URL HTTPS
+công khai theo thứ tự trong `catalog route video` hoặc `generate video --route`.
+Qua MCP hoặc REST, dùng `task: "image-to-video"` và mảng `image_urls`.
+[Ảnh tham chiếu](/vi/commands/fal/#kling-45-preview) chỉ dùng được trên fal.
+Không kết hợp với khung đầu hoặc cuối. Nếu fal không khả dụng, lệnh dừng để
+giữ nguyên các ảnh. Route mặc định chọn 5 giây, 1080p và 16:9.
+
 ## So sánh route
 
 ```bash
