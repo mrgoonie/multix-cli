@@ -481,6 +481,40 @@ describe("REST API account endpoints", () => {
 });
 
 describe("REST API jobs", () => {
+  it("estimates a Kling reference draft and refuses expired conversion or an insufficient cap without a job", async () => {
+    const { namespace, specs } = fakeNamespace();
+    const { browser } = await signedInBrowser({
+      MULTIX_JOBS: namespace,
+      MULTIX_JOB_QUOTA: fakeQuotaNamespace(),
+    });
+    const key = await createApiKey(browser);
+    const post = (op: string, input: object, extra: object) =>
+      api(browser, key, "/jobs", {
+        method: "POST",
+        body: JSON.stringify({
+          command: "fal run",
+          args: [`kling/v4.5-preview/${op}`],
+          options: { input: JSON.stringify(input) },
+          ...extra,
+        }),
+      });
+    const ref = {
+      prompt: "@image_1 walks",
+      image_urls: ["https://example.invalid/a.png"],
+      resolution: "480p",
+    };
+    const quote = await post("reference-to-video", ref, { estimate: true, max_cost_usd: 0.66 });
+    expect(await body(quote)).toMatchObject({ estimate: { high_usd: 0.66 }, budget: { ok: true } });
+    const denied = await post("reference-to-video", ref, { max_cost_usd: 0.65 });
+    expect((await body(denied)).error.message).toMatch(/exceeds max_cost_usd/);
+    const expired = await post(
+      "draft-to-video",
+      { draft_id: "d", draft_expires_at: 1 },
+      { max_cost_usd: 10 },
+    );
+    expect((await body(expired)).error.message).toMatch(/expired/);
+    expect(specs.size).toBe(0);
+  });
   it("runs a CLI command with the account's keys and scrubs them from the output", async () => {
     const { namespace, specs } = fakeNamespace();
     const { browser } = await signedInBrowser({

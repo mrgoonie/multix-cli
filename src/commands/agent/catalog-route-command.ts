@@ -17,6 +17,7 @@ import {
   atlasPrices,
   localEvidence,
   parsePolicy,
+  referenceImageOption,
   routeRequest,
 } from "../generate/route-run.js";
 import { groupReady } from "./provider-group-keys.js";
@@ -27,6 +28,7 @@ interface RouteFlags {
   routeProviders?: string;
   routeRegion?: string;
   image?: string;
+  referenceImage?: string[];
   duration?: string;
   resolution?: string;
   aspectRatio?: string;
@@ -71,6 +73,7 @@ export function registerRouteCommand(catalog: Command): void {
     )
     .option("--route-region <region>", "Only routes that state this processing region")
     .option("--image <path|url>", "First frame, or the subject of a 3D model")
+    .addOption(referenceImageOption())
     .option("--duration <s>", "Video length in seconds")
     .option("--resolution <res>", "Resolution, e.g. 1080p")
     .option("--aspect-ratio <ratio>", "Aspect ratio, e.g. 16:9")

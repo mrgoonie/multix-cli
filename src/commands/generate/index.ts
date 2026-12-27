@@ -38,7 +38,7 @@ import {
 import { DEFAULT_ATTEMPTS, FALLBACK_FLAG, MAX_ATTEMPTS } from "../../routing/route-gate.js";
 import { PORTABLE_MODELS } from "../../routing/route-models.js";
 import { ROUTE_POLICIES } from "../../routing/route-types.js";
-import { ROUTE_PROVIDERS_ENV, runRouted } from "./route-run.js";
+import { ROUTE_PROVIDERS_ENV, referenceImageOption, runRouted } from "./route-run.js";
 
 /** Default for --wait-timeout (milliseconds) on every provider command that has one. */
 export const WAIT_TIMEOUT_ENV = "MULTIX_WAIT_TIMEOUT";
@@ -52,6 +52,7 @@ export interface GenerateOpts {
   routeFallback?: boolean;
   routeAttempts?: string;
   image: string[];
+  referenceImage?: string[];
   endImage?: string;
   video?: string;
   audio?: string;
@@ -134,6 +135,11 @@ export function planGenerate(
 ): { provider: string; model?: string; plan: GeneratePlan } {
   if (!isGenerateTask(task)) {
     throw new ConfigError(`Unknown task "${task}". Valid: ${GENERATE_TASKS.join(", ")}`);
+  }
+  if (opts.referenceImage) {
+    throw new ConfigError(
+      "--reference-image needs --route with a portable model and no explicit provider or preset",
+    );
   }
   const route = resolveRoute(opts.provider, opts.model);
   const input = buildInput(task, words, opts);
@@ -221,6 +227,7 @@ export function registerGenerateCommand(program: Command): void {
       collect,
       [] as string[],
     )
+    .addOption(referenceImageOption())
     .option("--end-image <path|url>", "Last frame of an image-to-video run")
     .option("--video <path|url>", "Source video (lipsync)")
     .option("--audio <path|url>", "Audio track (lipsync)")

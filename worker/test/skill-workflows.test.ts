@@ -665,13 +665,13 @@ describe("workflow runs", () => {
         },
       ],
     };
-    // 5 s at the 480p list price: a proven ceiling of $0.245.
+    // 5 s at the 480p list price: a proven ceiling of $0.33.
     const { registries, backend, jobs, manager } = setup();
     Object.assign(jobs.keys, { FAL_KEY: "fal-secret-value-1234" });
     await publishWorkflow(registries, kling);
-    await authorize(manager(), URI, { max_cost_usd: 0.3 });
+    await authorize(manager(), URI, { max_cost_usd: 0.33 });
     const run = await manager().start(URI);
-    expect(run.steps[0]).toMatchObject({ status: "running", estimate_usd: 0.245 });
+    expect(run.steps[0]).toMatchObject({ status: "running", estimate_usd: 0.33 });
     expect(backend.started).toHaveLength(1);
 
     const { registries: r2, backend: b2, jobs: j2, manager: m2 } = setup();

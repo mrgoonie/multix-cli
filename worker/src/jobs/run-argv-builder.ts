@@ -8,6 +8,7 @@
  * No shell is involved, so quoting is not a concern.
  */
 
+import { assertFalKlingInput, klingPreviewRun } from "../../../src/budget/kling-preview-cost.js";
 import { ValidationError } from "../../../src/core/errors.js";
 import {
   DEFAULT_DECISION_MODEL,
@@ -334,6 +335,19 @@ export function prepareRun(
     targets,
     assetRefs,
   });
+  const kling = path === "fal run" ? klingPreviewRun(path, positionals[0]) : undefined;
+  if (kling) {
+    const raw = values.get("input");
+    let input: unknown;
+    try {
+      input = JSON.parse(Array.isArray(raw) ? (raw[0] ?? "{}") : "{}");
+    } catch {
+      throw new ValidationError("Provide fal input as an inline JSON object");
+    }
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      throw new ValidationError("Provide fal input as an inline JSON object");
+    assertFalKlingInput(kling, input as Record<string, unknown>);
+  }
   const argv = [...path.split(" ")];
   const mediaArgs: { index: number; pinned: string }[] = [];
   for (const [name, value] of values) {

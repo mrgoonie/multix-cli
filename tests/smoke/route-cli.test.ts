@@ -84,6 +84,40 @@ describe("provider routing (smoke)", { timeout: 60_000 }, () => {
     expect(submits()).toEqual([]);
   });
 
+  it("routes ordered reference URLs only to fal, without falling back to exact frames", async () => {
+    const flags = [
+      "--model",
+      "kling-v4.5-preview",
+      "--reference-image",
+      "https://example.com/b.png",
+      "--reference-image",
+      "https://example.com/a.png",
+      "--duration",
+      "10",
+      "--resolution",
+      "480p",
+      "--json",
+    ];
+    const id = "fal:kling/v4.5-preview/reference-to-video";
+    const plan = await cli(["catalog", "route", "video", ...flags]);
+    expect(plan.json().data).toMatchObject({ order: [id], candidates: [{ price: { usd: 0.66 } }] });
+    expect(plan.stdout).not.toContain("Missing prompt bindings");
+    const args = [
+      "generate",
+      "video",
+      "@image_2 carries @Image1",
+      "--route",
+      "priority",
+      ...flags,
+      "--dry-run",
+    ];
+    const dry = await cli(args);
+    expect(dry.json().routing.plan.order).toEqual([id]);
+    const refused = await cli([...args, "--provider", "atlas"]);
+    expect(refused.exitCode).not.toBe(0);
+    expect(submits()).toEqual([]);
+  });
+
   it("runs once on the selected provider when fallback was not asked for", async () => {
     const r = await cli([...ROUTED, "--json"], { FAKE_FAL: "refused" });
     expect(r.exitCode).not.toBe(0);

@@ -38,6 +38,17 @@ const KEYS = {
 const env = (extra: Partial<Env> = {}) =>
   fullEnv({ ...KEYS, MULTIX_ROUTE_FALLBACK: "true", ...extra });
 const REQUEST = { task: "3d", model: "tripo-h3.1", prompt: "a clay mug", policy: "price" };
+const REFERENCE = {
+  model: "kling-v4.5-preview",
+  task: "image-to-video",
+  providers: ["atlas", "fal"],
+  image_urls: ["https://example.com/b.png", "https://example.com/a.png"],
+  prompt: "@Image2 carries @image_1",
+  duration_s: 10,
+  resolution: "480p",
+  max_cost_usd: 0.66,
+};
+const REF_ID = "fal:kling/v4.5-preview/reference-to-video";
 const RUN = { ...REQUEST, providers: ["fal", "wavespeed"], max_cost_usd: 1, wait_seconds: 5 };
 
 type Outcome = Partial<JobRunSummary> & { status?: JobView["status"] };
@@ -405,6 +416,25 @@ describe("routing over REST and in the dashboard", () => {
     await call(account, "PATCH", "/provider-keys", { keys: KEYS });
     return { browser, call, account, jobs };
   }
+
+  it("plans ordered references identically on REST and MCP, then starts only the fal job", async () => {
+    const { call, account } = await signedIn();
+    const { jobs, specs } = setup();
+    const expected = { selected: REF_ID, order: [REF_ID], candidates: [{ price: { usd: 0.66 } }] };
+    const planned = await call(account, "POST", "/routes/plan", REFERENCE);
+    expect(await planned.json()).toMatchObject(expected);
+    expect((await plan(REFERENCE, jobs)).structuredContent).toMatchObject(expected);
+    const invalid = await call(account, "POST", "/routes/run", { ...REFERENCE, prompt: "@Image3" });
+    expect(invalid.status).toBe(400);
+    const { structuredContent: result } = await run(REFERENCE, jobs);
+    const argv = specs.get(result.job_id)?.argv ?? [];
+    expect(argv).toContain("kling/v4.5-preview/reference-to-video");
+    expect(JSON.parse(argv.find((a) => a.startsWith("--input="))?.slice(8) ?? "")).toMatchObject({
+      image_urls: REFERENCE.image_urls,
+      prompt: REFERENCE.prompt,
+    });
+    expect(specs.size).toBe(1);
+  });
 
   it("plans and runs with the same rules, and checks bodies and scopes", async () => {
     const { browser, call, account, jobs } = await signedIn();

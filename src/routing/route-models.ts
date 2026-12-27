@@ -24,8 +24,8 @@ export interface PortableRoute {
   provider: RouteProvider;
   model: string;
   task: RouteTask;
-  /** 3D: whether this endpoint starts from an image or from text. */
-  from?: "image" | "text";
+  /** A 3D input mode, or a video route for ordered references only. */
+  from?: "image" | "text" | "references";
   /** Accepts a local file through `--file` (the CLI uploads it). */
   uploads: boolean;
   /** Processing regions the provider states for this endpoint. */
@@ -87,7 +87,7 @@ function route(
   task: RouteTask,
   fields: Fields,
   mediaFields: MediaFields = () => ({}),
-  from?: "image" | "text",
+  from?: PortableRoute["from"],
 ): PortableRoute {
   return {
     provider,
@@ -167,6 +167,19 @@ const seedance25: PortableModel = {
   ],
 };
 
+const klingPreviewReferences: PortableRoute = {
+  ...route("fal", "kling/v4.5-preview/reference-to-video", "image-to-video", (r, c) => ({
+    prompt: r.prompt,
+    image_urls: r.image_urls,
+    duration: c.duration_s,
+    resolution: c.resolution,
+    aspect_ratio: c.aspect_ratio,
+  })),
+  from: "references",
+  uploads: false,
+  checked: "2026-12-27",
+};
+
 const klingPreview: PortableModel = {
   id: "kling-v4.5-preview",
   name: "Kling 4.5 Preview",
@@ -194,6 +207,7 @@ const klingPreview: PortableModel = {
         (r, c) => ({ prompt: r.prompt, duration: c.duration_s, resolution: c.resolution }),
         provider === "fal" ? START_END : (r) => ({ image: r.image, last_image: r.end_image }),
       ),
+      ...(provider === "fal" ? [klingPreviewReferences] : []),
     ];
   }),
 };

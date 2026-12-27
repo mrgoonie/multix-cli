@@ -11,7 +11,8 @@ envelope `multix.result/v1` đều là của chính lệnh provider. Mỗi provi
 key riêng (xem [Biến môi trường](/vi/reference/environment/)).
 
 Task: `image` (text-to-image, hoặc sửa ảnh với `--image`), `video`
-(text-to-video, hoặc image-to-video với `--image` và tùy chọn `--end-image`),
+(text-to-video, hoặc image-to-video với `--image` và tùy chọn `--end-image`,
+hoặc ảnh tham chiếu qua `--reference-image` khi định tuyến Kling 4.5 Preview),
 `lipsync`, `upscale`, `3d` (text-to-3D từ prompt, hoặc image-to-3D từ một hay
 nhiều góc nhìn `--image`).
 
@@ -73,6 +74,7 @@ multix generate 3d --provider wavespeed --image front.png --image left.png --mod
 | `--model <id>` | Model id, hoặc `<provider>:<model>`. Mặc định là model mặc định của lệnh provider. |
 | `--image <path\|url>` | Ảnh đầu vào, lặp lại được: sửa ảnh, frame đầu, chủ thể lip-sync, nguồn upscale, góc nhìn của vật thể cho 3D. |
 | `--end-image <path\|url>` | Frame cuối của lần chạy image-to-video (cần `--image`). |
+| `--reference-image <url>` | 1–9 URL HTTPS công khai theo thứ tự cho `--model kling-v4.5-preview` với `--route` (chỉ fal). Lặp lại cờ này cho từng ảnh. Không dùng chung với `--image` hoặc `--end-image`. |
 | `--video`, `--audio` | Video nguồn và track âm thanh (lip-sync). |
 | `--aspect-ratio`, `--resolution`, `--duration`, `--num-images` | Được ánh xạ sang flag và giá trị riêng của provider. |
 | `--generate-audio` / `--no-generate-audio` | Âm thanh cho model video có tạo âm thanh. |

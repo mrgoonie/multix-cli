@@ -10,8 +10,8 @@
  * https://www.atlascloud.ai/pricing/models (our_price, after Atlas's discount;
  * Atlas marks token-billed rows as estimates and bills the final tokens).
  *
- * Kling 4.5 Preview (checked 2026-12-16): fal's pricingInfoOverride on each
- * endpoint page; Atlas Cloud's price rows for the model (GET /pricing/models,
+ * Kling 4.5 Preview: fal's pricingInfoOverride on each endpoint (2026-12-27),
+ * Atlas Cloud's price rows (2026-12-16) for the model (GET /pricing/models,
  * the same figures as the model's README). Atlas flags these models
  * requires_runtime_quote, so its cards are estimates: the price of one request
  * is what Atlas's /model/calculate quotes for the account.
@@ -195,6 +195,7 @@ function tripo(
   };
 }
 
+const FAL_PREVIEW_CHECKED = "2026-12-27";
 const KLING_PREVIEW_CHECKED = "2026-12-16";
 const KLING_PREVIEW_FAMILY = "kling-v4.5-preview";
 const ATLAS_KLING_PREVIEW_NOTE =
@@ -202,8 +203,7 @@ const ATLAS_KLING_PREVIEW_NOTE =
 
 /** fal Kling 4.5 Preview: 480p (Draft Mode) and 1080p per second of output. */
 function klingPreviewFal(
-  operation: "text-to-video" | "image-to-video",
-  prices: { "480p": number; "1080p": number },
+  operation: "text-to-video" | "image-to-video" | "reference-to-video",
 ): RateCard[] {
   const endpoint = `kling/v4.5-preview/${operation}`;
   return (["480p", "1080p"] as const).map((resolution) => ({
@@ -212,19 +212,19 @@ function klingPreviewFal(
       provider: "fal",
       models: [endpoint],
       family: KLING_PREVIEW_FAMILY,
-      task: operation === "image-to-video" ? "image-to-video" : "video",
+      task: operation === "text-to-video" ? "video" : "image-to-video",
       config: { resolution },
       basis: "list",
-      components: perSecond(prices[resolution]),
+      components: perSecond(resolution === "480p" ? 0.066 : 0.246),
       source: falPage(endpoint),
       ...(resolution === "480p"
         ? {
             notes:
-              "Draft Mode. Converting the draft to 1080p with kling/v4.5-preview/draft-to-video is a separate request, billed $0.197 per second of the draft.",
+              "Draft Mode. Converting the draft to 1080p with kling/v4.5-preview/draft-to-video is a separate request, billed $0.246 per second of the draft.",
           }
         : {}),
     }),
-    last_checked: KLING_PREVIEW_CHECKED,
+    last_checked: FAL_PREVIEW_CHECKED,
   }));
 }
 
@@ -269,18 +269,19 @@ const KLING_PREVIEW_FAL_DRAFT: RateCard = {
     task: "video-edit",
     config: { resolution: "1080p" },
     basis: "list",
-    components: perSecond(0.197),
+    components: perSecond(0.246),
     source: falPage("kling/v4.5-preview/draft-to-video"),
     notes:
       "Billed per second of the draft being converted; the request names only the draft_id, so its length is the draft's.",
   }),
-  last_checked: KLING_PREVIEW_CHECKED,
+  last_checked: FAL_PREVIEW_CHECKED,
 };
 
 /** Kling 4.5 Preview cards, kept apart so the cost estimator can read them. */
 export const KLING_PREVIEW_RATE_CARDS: readonly RateCard[] = [
-  ...klingPreviewFal("text-to-video", { "480p": 0.049, "1080p": 0.197 }),
-  ...klingPreviewFal("image-to-video", { "480p": 0.049, "1080p": 0.197 }),
+  ...klingPreviewFal("text-to-video"),
+  ...klingPreviewFal("image-to-video"),
+  ...klingPreviewFal("reference-to-video"),
   KLING_PREVIEW_FAL_DRAFT,
   ...klingPreviewAtlas("text-to-video", { "480p": 0.06006, "1080p": 0.22386 }),
   ...klingPreviewAtlas("image-to-video", { "480p": 0.06006, "1080p": 0.22386 }),

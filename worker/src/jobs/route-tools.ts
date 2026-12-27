@@ -35,6 +35,14 @@ export const ROUTE_FIELDS = {
     .max(2048)
     .optional()
     .describe("First frame, or the subject of a 3D model: a public https URL"),
+  image_urls: z
+    .array(z.string().max(2048))
+    .min(1)
+    .max(9)
+    .optional()
+    .describe(
+      "image-to-video on fal Kling 4.5 Preview: ordered public HTTPS references for a composite first frame, mutually exclusive with exact frames",
+    ),
   end_image_url: z.string().max(2048).optional().describe("image-to-video: last frame, https URL"),
   duration_s: z.number().int().min(1).max(60).optional(),
   resolution: z.string().max(20).optional().describe("e.g. 1080p; only models that offer a choice"),

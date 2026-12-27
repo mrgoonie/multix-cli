@@ -262,12 +262,16 @@ type KlingPreviewShape = Pick<
 
 /** fal Kling 4.5 Preview: https://fal.ai/models/kling/v4.5-preview/<operation>. */
 function falKlingPreview(
-  operation: "text-to-video" | "image-to-video" | "draft-to-video",
+  operation: "text-to-video" | "image-to-video" | "reference-to-video" | "draft-to-video",
 ): ModelCapability {
   const model = `kling/v4.5-preview/${operation}`;
   const falDuration: InputSpec = {
     ...KLING_PREVIEW_DURATION,
     note: "3-45 seconds; null lets the model read it from the prompt (30 s when none is found), which multix cannot price",
+  };
+  const falResolution: InputSpec = {
+    ...KLING_PREVIEW_RESOLUTION,
+    note: "480p returns draft_id and draft_expires_at (Unix ms). Request 1080p conversion separately before expiry for an additional charge.",
   };
   const safety: InputSpec = { type: "boolean", default: true };
   const shapes: Record<typeof operation, KlingPreviewShape> = {
@@ -283,7 +287,7 @@ function falKlingPreview(
           values: ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
           default: "16:9",
         },
-        resolution: KLING_PREVIEW_RESOLUTION,
+        resolution: falResolution,
         enable_safety_checker: safety,
       },
     },
@@ -294,7 +298,7 @@ function falKlingPreview(
       inputs: {
         prompt: {
           type: "string",
-          note: `optional; @image_1 / @image_2 name the frames; ${KLING_PREVIEW_PROMPT_NOTE}`,
+          note: `required with end_image_url, otherwise optional. @image_1 / @image_2 name the frames. ${KLING_PREVIEW_PROMPT_NOTE}`,
         },
         start_image_url: {
           type: "string",
@@ -302,10 +306,35 @@ function falKlingPreview(
         },
         end_image_url: { type: "string", note: "last frame; same limits as the first frame" },
         duration: falDuration,
-        resolution: KLING_PREVIEW_RESOLUTION,
+        resolution: falResolution,
         enable_safety_checker: safety,
       },
       required_any: [["start_image_url"], ["end_image_url"]],
+    },
+    "reference-to-video": {
+      name: "Kling 4.5 Preview Reference-to-Video (fal)",
+      tasks: ["image-to-video"],
+      example: `multix fal run ${model} --dry-run --json --input '{"prompt":"@Image1 rolls down a hill","image_urls":["https://example.invalid/ball.png"],"resolution":"480p"}'`,
+      inputs: {
+        prompt: {
+          type: "string",
+          required: true,
+          note: `Bind by position with @Image1 or @image_1. ${KLING_PREVIEW_PROMPT_NOTE}`,
+        },
+        image_urls: {
+          type: "array",
+          required: true,
+          note: "1–9 ordered images combined into a composite first frame, without timed keyframes. Each side >=300 px, <=30 MiB, aspect 2:5 to 5:2.",
+        },
+        duration: falDuration,
+        resolution: falResolution,
+        aspect_ratio: {
+          type: "string",
+          values: ["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+          default: "auto",
+        },
+        enable_safety_checker: safety,
+      },
     },
     "draft-to-video": {
       name: "Kling 4.5 Preview Draft-to-Video (fal)",
@@ -315,7 +344,7 @@ function falKlingPreview(
         draft_id: {
           type: "string",
           required: true,
-          note: "draft_id of a 480p text-to-video or image-to-video run of the same account, at most 14 days old; billed per second of that draft at the 1080p rate",
+          note: "draft_id from a 480p text, frame or reference run of the same account before draft_expires_at (Unix milliseconds). Completion is billed per second of that draft at the 1080p rate",
         },
       },
     },
@@ -333,7 +362,20 @@ function falKlingPreview(
     outputs: [{ field: "video", modality: "video" }],
     async: true,
     preview: true,
-    source: { url: falSchema(model), verified_at: KLING_PREVIEW_VERIFIED },
+    ...(operation === "reference-to-video"
+      ? {
+          limits: {
+            min_images: 1,
+            max_images: 9,
+            min_width: 300,
+            min_height: 300,
+            max_file_size: 31457280,
+            min_aspect_ratio: 0.4,
+            max_aspect_ratio: 2.5,
+          },
+        }
+      : {}),
+    source: { url: falSchema(model), verified_at: "2026-12-27" },
   };
 }
 
@@ -679,6 +721,7 @@ export const MODEL_CAPABILITIES: readonly ModelCapability[] = [
   },
   falKlingPreview("text-to-video"),
   falKlingPreview("image-to-video"),
+  falKlingPreview("reference-to-video"),
   falKlingPreview("draft-to-video"),
   atlasKlingPreview("text-to-video"),
   atlasKlingPreview("image-to-video"),
