@@ -140,39 +140,7 @@ export async function extractFrames(input: string, opts: FramesOptions): Promise
       const columns = Math.ceil(Math.sqrt(frames.length));
       const rows = Math.ceil(frames.length / columns);
       const tileWidth = opts.sheetWidth ?? 320;
-      const res = await execa(
-        "ffmpeg",
-        [
-          "-nostdin",
-          "-hide_banner",
-          "-loglevel",
-          "error",
-          "-protocol_whitelist",
-          "file",
-          "-start_number",
-          "1",
-          "-i",
-          "frame-%03d.png",
-          "-vf",
-          `scale=${tileWidth}:-2,tile=${columns}x${rows}`,
-          "-frames:v",
-          "1",
-          "-y",
-          "sheet.png",
-        ],
-        {
-          cwd: stage,
-          reject: false,
-          stdin: "ignore",
-          timeout: opts.timeoutMs,
-          cancelSignal: opts.signal,
-        },
-      );
-      if (res.exitCode !== 0)
-        throw new ProviderError(
-          `ffmpeg could not build the contact sheet: ${String(res.stderr).trim().slice(-300)}`,
-          "ffmpeg",
-        );
+      await tileFrames(stage, columns, rows, { ...opts, tileWidth });
       sheet = {
         file: "sheet.png",
         sha256: sha256(path.join(stage, "sheet.png")),
@@ -205,4 +173,49 @@ export async function extractFrames(input: string, opts: FramesOptions): Promise
   } finally {
     fs.rmSync(stage, { recursive: true, force: true });
   }
+}
+
+/** Compose the numbered frame sequence in a private staging directory. */
+export async function tileFrames(
+  stage: string,
+  columns: number,
+  rows: number,
+  opts: { tileWidth?: number; padding?: number; timeoutMs?: number; signal?: AbortSignal },
+): Promise<void> {
+  // Video frames use their source aspect. Still images have already been fitted to their cells.
+  const scale = opts.tileWidth ? `scale=${opts.tileWidth}:-2,` : "";
+  const padding = opts.padding ? `:padding=${opts.padding}` : "";
+  const res = await execa(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-protocol_whitelist",
+      "file",
+      "-start_number",
+      "1",
+      "-i",
+      "frame-%03d.png",
+      "-vf",
+      `${scale}tile=${columns}x${rows}${padding}`,
+      "-frames:v",
+      "1",
+      "-y",
+      "sheet.png",
+    ],
+    {
+      cwd: stage,
+      reject: false,
+      stdin: "ignore",
+      timeout: opts.timeoutMs,
+      cancelSignal: opts.signal,
+    },
+  );
+  if (res.exitCode !== 0)
+    throw new ProviderError(
+      `ffmpeg could not build the contact sheet: ${String(res.stderr).trim().slice(-300)}`,
+      "ffmpeg",
+    );
 }

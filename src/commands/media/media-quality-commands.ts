@@ -1,6 +1,6 @@
 /**
- * The read-only quality commands of the `media` group. They run offline on
- * local files and never call a provider: inspect, verify, frames,
+ * The local quality commands of the `media` group. They run offline on
+ * local files and never call a provider: inspect, verify, frames, sheet,
  * check-receipt and profiles. With --json each prints one JSON document,
  * which becomes the `data` of the multix.result/v1 envelope.
  */
@@ -14,6 +14,7 @@ import { defaultLogger as logger } from "../../core/logger.js";
 import { MAX_FRAMES, extractFrames } from "./media-frames.js";
 import { type InspectReport, inspectMedia } from "./media-inspect.js";
 import { checkReceipt } from "./media-receipt.js";
+import { composeSheet } from "./media-sheet.js";
 import { type VerifyReceipt, verifyMedia } from "./media-verify.js";
 import { BUILTIN_PROFILES, builtinProfile, loadProfileFile } from "./verify-profiles.js";
 
@@ -339,6 +340,57 @@ export function registerMediaQualityCommands(media: Command): void {
             ...manifest.frames.map((f) => `  ${f.file}  t=${f.pts_time_s ?? f.requested_s}s`),
             `  manifest ${path.join(opts.outputDir, "frames.json")}`,
           ].join("\n"),
+        );
+      },
+    );
+
+  media
+    .command("sheet <images...>")
+    .description(
+      "Fit ordered local PNG, JPEG or WebP stills into a clean reference sheet, left to right then top to bottom. Empty cells stay black. No upload.",
+    )
+    .requiredOption(
+      "--output-dir <dir>",
+      "Directory for sheet.png, sheet.json and optional review.png. Never overwrites.",
+    )
+    .requiredOption("--columns <n>", "Grid columns")
+    .requiredOption("--rows <n>", `Grid rows (at most ${MAX_FRAMES} cells total)`)
+    .option("--tile-width <px>", "Width of each cell", "640")
+    .option("--tile-height <px>", "Height of each cell", "360")
+    .option("--padding <px>", "Black gap between cells", "0")
+    .option("--numbered", "Also write review.png with one-based labels (requires FFmpeg drawtext)")
+    .option("--timeout <s>", "Time limit per ffmpeg call", "300")
+    .action(
+      async (
+        images: string[],
+        opts: {
+          outputDir: string;
+          columns: string;
+          rows: string;
+          tileWidth: string;
+          tileHeight: string;
+          padding: string;
+          numbered?: boolean;
+          timeout: string;
+        },
+      ) => {
+        const manifest = await cancellable((signal) =>
+          composeSheet(images, {
+            outDir: opts.outputDir,
+            columns: Number(opts.columns),
+            rows: Number(opts.rows),
+            tileWidth: Number(opts.tileWidth),
+            tileHeight: Number(opts.tileHeight),
+            padding: numberFlag("--padding", opts.padding, { min: 0 }),
+            numbered: opts.numbered,
+            timeoutMs: timeoutMs(opts.timeout),
+            signal,
+          }),
+        );
+        emit(
+          manifest,
+          () =>
+            `Wrote sheet.png, ${manifest.review ? "review.png, " : ""}and sheet.json to ${opts.outputDir}`,
         );
       },
     );
