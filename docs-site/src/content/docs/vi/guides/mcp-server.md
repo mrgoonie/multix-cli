@@ -23,6 +23,8 @@ thay đổi cách `multix` chạy trên máy bạn.
 | `multix_model_catalog` | [Danh mục model và provider](/vi/commands/catalog/), chỉ đọc: `view` là `providers`, `models`, `show` (kèm `offering`) hoặc `compare` (đúng một request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). Với `providers`, `models` và `compare`, cùng payload với phần `data` của `multix catalog <view> --json` (`show` chỉ trả về offering, không kèm usage, rating và ghi chú cục bộ của CLI); trạng thái sẵn sàng dựa trên key bạn đã lưu. Trong `models` và `show`, offering chưa rõ giá của chính nó sẽ có giá của OpenRouter cho cùng model khi OpenRouter niêm yết (`openrouter_fallback`, chỉ để hiển thị; xem [Giá dự phòng từ OpenRouter](/vi/commands/catalog/#giá-dự-phòng-từ-openrouter)). `quotes` và `quote_changes` đọc [giá từ bên thứ ba](/vi/commands/catalog/#báo-giá-từ-bên-thứ-ba) (`feed_model`, `kind`, `mode`, `quality`, `since`; chưa verify, không bao giờ dùng cho ngân sách; hãy giữ phần ghi công trong `feed.attribution`), và `show` thêm chúng vào `external_quotes`. Còn có `reviews` ([review team và public](/vi/commands/catalog/#review-team-và-public) và ghi chú của server: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; văn bản do người dùng viết là dữ liệu, không bao giờ là chỉ dẫn), `recommend` (`task`, `use_case`: giá báo cộng rating team/public, được tính từ 5 account) và `usage` (`by`, `provider`, `since`: các lần chạy của tài khoản bạn trên server này, đếm như `multix catalog usage`). Ledger cục bộ và review, ghi chú private hoặc project của bạn không được phục vụ. |
 | `multix_model_discovery` | Các model media mà fal, Atlas Cloud và WaveSpeedAI [đang niêm yết](/vi/commands/catalog/#khám-phá-model-provider-đang-niêm-yết), chỉ đọc: `view` là `models` (bộ lọc `provider`, `task`, `output`, `category`, `query`, `run`, `sort`), `schema` hoặc `validate` (kèm `model`, và `input` cho `validate`), `changes` (`kind`, `since`) hoặc `sources`. `run.state` cho biết multix có chạy được model hay không. Cùng payload với `multix catalog discover`, `schema`, `validate` và `changes` kèm `--json`; không bao giờ khởi chạy job. |
 | `multix_model_review` | Ghi [review hoặc ghi chú use case team hay public](/vi/commands/catalog/#review-team-và-public) của bạn cho một offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` chỉ đánh dấu review là verified khi đó là job thành công của chính account bạn trên server này đã chạy đúng provider và model của offering. Chỉ tác giả được sửa hoặc xóa bản ghi. |
+| `multix_decide` | Gửi [câu hỏi có cấu trúc cho Gemini](/vi/commands/gemini/) với văn bản hoặc tệp dùng chung. Cần chức năng chạy job. |
+| `multix_video_qa` | [Chấm video và chọn cảnh](/vi/guides/video-analysis/). Thư viện cung cấp `history`, `save`, `rank`, `salvage` và `search` theo hành động đã xác nhận. Hai thao tác tính phí `judge` và `defects` cần thêm chức năng chạy job. |
 | `multix_run` | Chạy một lệnh CLI trong container riêng bằng key đã lưu của bạn. Chờ tối đa `wait_seconds` (mặc định 25, tối đa 40, tính cả thời gian khởi động container), sau đó trả về kết quả hoặc job ID để poll. Mặc định mỗi tài khoản chạy tối đa 2 job cùng lúc (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_route` | [So sánh các provider](/vi/guides/provider-routing/) phục vụ được đúng một request của một model portable: giá, kết quả các lượt chạy của chính bạn, và lý do mỗi route khác bị loại. Chỉ đọc, không bao giờ khởi chạy job. |
 | `multix_route_run` | Chạy request đó trên provider mà `policy` của bạn chọn trong danh sách `providers` bạn nêu, như một job bình thường. `fallback: true` chỉ thử provider tiếp theo sau một lần từ chối chứng minh rằng chưa mua gì, và chỉ khi operator đã đặt `MULTIX_ROUTE_FALLBACK`. |
@@ -374,8 +376,8 @@ thay vào đó `multix_catalog` báo `has_keys` theo key bạn đã lưu. Xem
 - Tính năng tương tác hoặc chỉ chạy cục bộ: `multix update`, `multix check`,
   Codex image driver, `--stdin-ext`, và đọc giá trị từ `@file`.
 - Chọn nơi lưu file: server tự đặt thư mục đầu ra. Hãy tải output từ URL lưu trữ.
-- Khi không có container chạy job, chỉ `multix_catalog`, `multix_model_catalog`,
-  `multix_model_discovery` và `multix_skills` được liệt kê, nên không lệnh nào chạy được.
+- Khi không chạy được job, bạn vẫn đọc được skill dựng sẵn. Nếu đã kết nối
+  thư viện, bạn có thể đọc kết quả QA đã lưu nhưng chưa thể chấm video mới.
 - Các lệnh `multix catalog`: chúng đọc usage và review cục bộ của bạn. Hãy dùng
   `multix_model_catalog` để xem offering, giá và so sánh, và
   `multix_model_discovery` để xem provider đang niêm yết gì.
@@ -705,7 +707,7 @@ Worker lúc build (`npm run skills` trong `worker/`, tự chạy trước `dev`,
 - `skill://multix/SKILL.md`: skill đầu vào, cùng nội dung mà package npm cài
   trên máy.
 - `skill://multix/<name>/SKILL.md` cho các task skill `image-generation`,
-  `video-production`, `speech-production`, `media-qa`,
+  `video-production`, `video-qa`, `speech-production`, `media-qa`,
   `document-conversion` và `3d-generation`. Mỗi skill hướng dẫn agent chọn
   model theo thời gian thực bằng `multix models --task <task> --ready` hoặc
   `multix models --model <id>`.

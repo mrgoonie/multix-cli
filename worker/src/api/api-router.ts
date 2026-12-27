@@ -225,6 +225,18 @@ function segments(pathname: string): string[] {
   return parts;
 }
 
+function filmCommand(parts: string[]) {
+  switch (parts.join("/")) {
+    case "decisions":
+      return "gemini decide";
+    case "video/judge":
+      return "video judge";
+    case "video/defects":
+      return "video defects";
+    default:
+      return undefined;
+  }
+}
 async function route(
   app: AppContext,
   deps: AppDeps,
@@ -304,16 +316,17 @@ async function route(
     return routeModelPresets(new PresetStore(app.env.ACCOUNTS_KV, userId), request, parts.slice(1));
   }
 
-  if (resource === "jobs") {
+  const command = filmCommand(parts);
+  if (resource === "jobs" || command) {
     const jobs = jobsContextFor(app.env, app, userId, keys, deps, {
       source: "rest",
       clientId: `api_key:${caller.keyId}`,
       scopes: caller.scopes,
     });
-    if (!id) {
+    if (command || !id) {
       if (method !== "POST") methodNotAllowed("POST");
       const limits = limitsFrom(toolEnvFor(serverSettings(app.env), keys));
-      return postJob(jobs, limits, request, new PresetStore(app.env.ACCOUNTS_KV, userId));
+      return postJob(jobs, limits, request, new PresetStore(app.env.ACCOUNTS_KV, userId), command);
     }
     if (!action) {
       if (method !== "GET") methodNotAllowed("GET");
@@ -554,6 +567,7 @@ export async function handleApi(
       routeName === "catalog" ||
       routeName === "model-catalog" ||
       routeName === "jobs" ||
+      !!filmCommand(parts) ||
       routeName === "routes" ||
       routeName === "workflow-runs" ||
       (routeName === "workflows" && parts[3] === "plan") ||

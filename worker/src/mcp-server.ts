@@ -30,6 +30,7 @@ import { BudgetError, MultixError } from "../../src/core/errors.js";
 import { type Env, limitsFrom, secretValues } from "./config.js";
 import { type EventsContext, registerEventMethods } from "./events/events-methods.js";
 import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
+import { registerFilmTools } from "./jobs/film-tools.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
 import { registerRerunTool } from "./jobs/rerun-tool.js";
@@ -198,6 +199,9 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
   const skills: SkillsContext = deps.skills ?? { userId: "anonymous" };
 
   // `env` holds only the caller's own provider keys (toolEnvFor in index.ts).
+  registerFilmTools(server, limits, deps.jobs, deps.library, (tool, fields, body) =>
+    runTool(env, tool, fields, body),
+  );
   registerJobTools(
     server,
     limits,

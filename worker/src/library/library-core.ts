@@ -6,6 +6,7 @@
 
 import type { MediaReference } from "../../../src/media-library/media-reference.js";
 import type { Analysis } from "../../../src/video-analysis/analysis-document.js";
+import type { QaRun } from "../../../src/video-qa/types.js";
 import type { R2Settings } from "../accounts/r2-settings.js";
 import type { SqlPort } from "../usage/sql-port.js";
 import { AiPlanner } from "./ai-planner.js";
@@ -54,6 +55,7 @@ import { EmbeddingStore } from "./embedding-store.js";
 import { ReferenceFinder } from "./file-references.js";
 import { type FolderResult, FolderStore } from "./folder-store.js";
 import { HostedAnalyses } from "./hosted-analyses.js";
+import { importJobQa } from "./import-job-qa.js";
 import { LibraryError } from "./library-errors.js";
 import { LibraryIndex } from "./library-index.js";
 import { type ConnectedStorage, LibraryReconciler } from "./library-reconciler.js";
@@ -94,6 +96,7 @@ import { NONE } from "./organise-input.js";
 import { PolicyStore } from "./policy-store.js";
 import type { ProjectResult } from "./project-store.js";
 import { Purger } from "./purger.js";
+import { type FoundQa, type QaFilter, type QaMatch, QaStore } from "./qa-store.js";
 import { RestoreStore } from "./restore-store.js";
 import { ShareStore } from "./share-store.js";
 import type {
@@ -177,6 +180,16 @@ export interface LibraryApi {
   /** Null when there is no such file or version; `version` null: the current one. */
   lineage(id: string, version: number | null, depth?: number): Lineage | null;
   saveAnalysis(id: string, version: number, analysis: Analysis): Promise<boolean>;
+  saveQa(id: string, version: number, run: QaRun): Promise<boolean>;
+  importJobQa(jobId: string, digest: string): Promise<void>;
+  qaRuns(
+    id: string,
+    version: number,
+    limit: number,
+    key?: string,
+    match?: QaMatch,
+  ): Promise<QaRun[]>;
+  queryQa(filter: QaFilter): Promise<FoundQa[]>;
   analysis(id: string, version: number): Promise<Analysis | null>;
   segments(filter: SegmentFilter): Promise<FoundSegment[]>;
   uses(id: string, version: number | null, limit: number): RunDetails[];
@@ -320,6 +333,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     ? new HostedAnalyses(index, recovery, options.analysisDb, userId)
     : undefined;
   const analyses = hosted ?? recovery;
+  const qa = new QaStore(index, userId, options.analysisDb);
   const costs = new CostStore(sql, now);
   const uploads = new UploadStore(sql, now, index, lineage);
   const snapshots = new SnapshotStore(sql, now);
@@ -456,6 +470,10 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     versions: (id) => index.versions(id),
     lineage: (id, version, depth) => lineage.graph(id, version, depth),
     saveAnalysis: async (id, version, analysis) => analyses.save(id, version, analysis),
+    saveQa: (id, version, run) => qa.save(id, version, run),
+    importJobQa: (id, digest) => importJobQa(qa, options, userId, id, digest),
+    qaRuns: (id, version, limit, key, match) => qa.runs(id, version, limit, key, match),
+    queryQa: (filter) => qa.query(filter),
     analysis: async (id, version) => analyses.get(id, version),
     segments: async (filter) => analyses.search(filter),
     uses: (id, version, limit) => lineage.uses(id, version, limit),
@@ -519,9 +537,10 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     async purge(request) {
       const result = await purger.run(request);
       if (hosted && !("problem" in result)) {
-        const purged = result.files.filter((f) => f.state === "purged");
+        const purged = result.files.filter((f) => f.state === "purged").map((f) => f.id);
         try {
-          await hosted.finishPurge(purged.map((f) => f.id));
+          await hosted.finishPurge(purged);
+          await qa.hosted?.finishPurge(purged);
         } catch {
           return { problem: "analysis_pending" };
         }
@@ -573,13 +592,16 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
       const times = [captures, uploads, backfills, checks, restores, aiRunner]
         .map((queue) => queue.nextDue())
         .filter((t) => t !== null);
-      const pending = hosted?.nextDue();
-      if (pending != null) times.push(pending);
+      for (const queue of [hosted, qa.hosted]) {
+        const pending = queue?.nextDue();
+        if (pending != null) times.push(pending);
+      }
       return times.length > 0 ? Math.min(...times) : null;
     },
     async reconcile() {
       await reconciler.run();
       await hosted?.drain();
+      await qa.hosted?.drain();
       await aiRunner.run();
     },
   };

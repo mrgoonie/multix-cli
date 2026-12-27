@@ -62,7 +62,7 @@ import { sumeCatalogSnapshot } from "../providers/sume/node-catalog.js";
 import { toapisDefaultModel } from "../providers/toapis/commands/env.js";
 import { readPlatformCatalog } from "../providers/topview/node-catalog-cache.js";
 import { topviewPlatformBaseUrl } from "../providers/topview/node-client.js";
-import { untrackedFetch } from "./fetch-telemetry.js";
+import { tracksProviderUsage, untrackedFetch } from "./fetch-telemetry.js";
 import { probeDuration } from "./output-file-inspect.js";
 import { jobIdentity, run } from "./run-state.js";
 
@@ -563,7 +563,10 @@ export function costReceiptFor(opts: {
     model: opts.model,
     // A provider's own CLI spends quota without a fetch call: count it as a
     // billable request whose cost multix cannot see.
-    calls: [...run.calls, ...run.externalRuns.map(() => ({ method: "EXEC", status: 200 }))],
+    calls: [
+      ...run.calls.filter(tracksProviderUsage),
+      ...run.externalRuns.map(() => ({ method: "EXEC", status: 200 })),
+    ],
     usage: opts.usage,
     ...(isFreeCommand(run.command) ? { free: true } : {}),
     estimate: run.estimate,
@@ -586,7 +589,9 @@ export function formatEstimate(e: CostEstimate, budget?: BudgetCheck): string {
     lines.push(`Estimate: unknown (${e.reason}) — ${e.detail}`);
   } else {
     lines.push(
-      `Estimate: ${usd(e.expected_usd)} expected, ${usd(e.low_usd)}–${usd(e.high_usd)} range (${e.upper_bound === "proven" ? "proven ceiling" : "high end is an estimate, not a cap"})`,
+      e.expected_usd === null && e.upper_bound === "proven"
+        ? `Estimate: up to $${e.high_usd} (proven ceiling)`
+        : `Estimate: ${usd(e.expected_usd)} expected, ${usd(e.low_usd)}–${usd(e.high_usd)} range (${e.upper_bound === "proven" ? "proven ceiling" : "high end is an estimate, not a cap"})`,
     );
     lines.push(`  model: ${e.provider} ${e.model}`);
     const counted = Object.entries(e.units)

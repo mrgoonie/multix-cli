@@ -242,6 +242,9 @@ function walk(
   if (!obj) return;
   if (isHold(obj, path)) held.add(path);
   for (const [key, child] of Object.entries(obj)) {
+    // Decisions question IDs and option labels are supplied by the caller.
+    // A "credits" or "charged_usd" probability is not a provider charge.
+    if (key === "answers" && asRecord(child)) continue;
     const childPath = path ? `${path}.${key}` : key;
     const n = num(child) ?? decimalAmount(key, child);
     if (n !== undefined) {

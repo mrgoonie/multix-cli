@@ -178,6 +178,8 @@ describe("verified model registry", () => {
     const cases = [
       ["analysis", "gemini-helium", "gemini analyze"],
       ["analysis", "gemini-4-carbon", "gemini analyze"],
+      ["analysis", "gemini-decision-2", "gemini decide"],
+      ["analysis", "gemini-decision-1", "gemini decide"],
       ["transcription", "gemini-transcribe-1", "gemini transcribe"],
       ["transcription", "gemini-helium", "gemini transcribe"],
       ["image", "gemini-nano-banana-3", "gemini generate"],

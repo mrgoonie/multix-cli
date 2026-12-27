@@ -4,6 +4,8 @@
  */
 
 import type { Analysis, Segment } from "../video-analysis/analysis-document.js";
+import type { selectFootage } from "../video-qa/selection.js";
+import type { QaRun } from "../video-qa/types.js";
 
 export interface LibrarySegment extends Segment {
   asset_id: string;
@@ -52,6 +54,32 @@ export class RemoteAnalyses {
 
   async get(id: string, version?: string): Promise<StoredAnalysis> {
     return this.call(await this.path(id, version));
+  }
+
+  async saveQa(
+    id: string,
+    run: QaRun,
+    version?: string,
+  ): Promise<{ id: string; version: number; key: string }> {
+    const { path, query } = await this.filePath(id, version);
+    return this.call(`${path}/qa?${query}`, { method: "PUT", body: run });
+  }
+
+  async qaHistory(
+    id: string,
+    filter: Record<string, string | undefined> = {},
+  ): Promise<{ ref: string; runs: unknown[] }> {
+    const { path, query } = await this.filePath(id);
+    const params = new URLSearchParams(query);
+    for (const [k, v] of Object.entries(filter)) if (v) params.set(k, v);
+    return this.call(`${path}/qa?${params}`);
+  }
+  async selectQa(
+    filter: Record<string, string | undefined>,
+  ): Promise<ReturnType<typeof selectFootage> & { next_cursor: string | null }> {
+    const query = new URLSearchParams();
+    for (const [k, v] of Object.entries(filter)) if (v) query.set(k, v);
+    return this.call(`/library/video-qa?${query}`);
   }
 
   search(filter: Record<string, string | undefined>): Promise<SegmentPage> {

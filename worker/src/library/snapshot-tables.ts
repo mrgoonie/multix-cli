@@ -14,6 +14,7 @@ export const OLDEST_BACKUP_SCHEMA = 10;
 /** Tables a backup leaves out, and why. */
 export const NOT_IN_BACKUPS: Record<string, string> = {
   analysis_pending: "local D1 delivery state, recreated for restored analyses",
+  qa_pending: "local D1 delivery state, recreated for restored QA runs",
   library_meta: "belongs to this server: its account name, schema and encrypted recovery key",
   captures: "jobs of this server whose files are still being looked for",
   skipped_files: "outputs of this server's jobs that never reached the bucket",
@@ -150,6 +151,19 @@ export const SNAPSHOT_TABLES: Record<string, SnapshotTable> = {
       "verdict",
       "segment_json",
       "search_text",
+    ],
+    project: "t.asset_id IN a",
+  },
+  asset_qa_runs: {
+    columns: [
+      "asset_id",
+      "version",
+      "run_key",
+      "sha256",
+      "action",
+      "preset",
+      "created_at",
+      "run_json",
     ],
     project: "t.asset_id IN a",
   },

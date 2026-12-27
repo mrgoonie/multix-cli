@@ -23,6 +23,9 @@ const catalog = (tasks: Task[], outputs: Modality[], scope: string): CommandCapa
 
 export const COMMAND_CAPABILITIES: Readonly<Record<string, CommandCapability>> = {
   "gemini analyze": fixed(["analysis"], ["text"]),
+  "gemini decide": fixed(["analysis"], ["text"]),
+  "video judge": fixed(["analysis"], ["text"]),
+  "video defects": fixed(["analysis"], ["text"]),
   "video analyze": fixed(["analysis"], ["text"]),
   "gemini transcribe": fixed(["transcription"], ["text"]),
   "gemini extract": fixed(["analysis"], ["text"]),
@@ -283,6 +286,10 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "library sync off",
   "video save",
   "video search",
+  "video rank",
+  "video salvage",
+  "video qa-save",
+  "video qa-history",
   "video show",
   "library sync run",
   "library upload",

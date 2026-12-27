@@ -40,6 +40,60 @@ const segment: Json = {
 };
 
 export const ANALYSIS_SCHEMAS: Record<string, Json> = {
+  VideoQaRun: {
+    type: "object",
+    required: [
+      "format",
+      "key",
+      "sha256",
+      "model",
+      "preset",
+      "rubric_version",
+      "created_at",
+      "duration_s",
+      "fps",
+      "adaptive",
+      "ranges",
+      "usage",
+    ],
+    properties: {
+      format: { const: "multix.qa/v1" },
+      model: { const: "gemini-decision-2" },
+      key: { type: "string", pattern: "^[a-f0-9]{64}$" },
+      sha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
+      preset: { type: "string" },
+      rubric_version: { type: "string" },
+      created_at: { type: "string", format: "date-time" },
+      duration_s: { type: "number" },
+      fps: { type: "number" },
+      adaptive: { type: "boolean" },
+      refinement_error: { enum: ["sampling", "request_size", "provider"] },
+      action: { type: "string" },
+      ranges: {
+        type: "array",
+        minItems: 1,
+        maxItems: 128,
+        items: {
+          type: "object",
+          required: ["start_s", "end_s", "score", "decision", "scores", "defects"],
+          properties: {
+            start_s: { type: "number" },
+            end_s: { type: "number" },
+            score: { type: "number", minimum: 0, maximum: 10 },
+            decision: { enum: ["keep", "trim", "reject", "review"] },
+            scores: { type: "object" },
+            defects: { type: "array", items: { type: "object" } },
+            verified: { type: "boolean" },
+            sample_times_s: { type: "array", items: { type: "number" } },
+          },
+        },
+      },
+      usage: {
+        type: "object",
+        required: ["requests", "input_tokens", "output_tokens", "cost_usd"],
+      },
+    },
+  },
   VideoAnalysis: {
     type: "object",
     required: ["segments", "analyzer"],
@@ -83,6 +137,69 @@ export const ANALYSIS_SCHEMAS: Record<string, Json> = {
 };
 
 export const ANALYSIS_PATHS: Record<string, Json> = {
+  "/library/assets/{id}/qa": {
+    get: {
+      summary: "Read independent QA history for one video version",
+      operationId: "getVideoQaHistory",
+      parameters: [
+        ASSET_ID,
+        VERSION,
+        param("key", filterText, "Run key"),
+        param("limit", { type: "integer", minimum: 1, maximum: 20 }, "Runs"),
+        param(
+          "detail",
+          { enum: ["compact", "standard", "full"] },
+          "Use full to retrieve the complete VideoQaRun",
+        ),
+      ],
+      responses: {
+        ...ok("Version and runs", { type: "object" }),
+        ...ERRORS,
+        ...NOT_FOUND,
+        ...UNAVAILABLE,
+      },
+    },
+    put: {
+      summary: "Save a complete, versioned QA report",
+      operationId: "saveVideoQa",
+      parameters: [ASSET_ID, VERSION],
+      requestBody: {
+        required: true,
+        content: { "application/json": { schema: ref("VideoQaRun") } },
+      },
+      responses: {
+        ...ok("Video id, version and key", { type: "object" }),
+        ...ERRORS,
+        ...NOT_FOUND,
+        ...UNAVAILABLE,
+        ...BODY_ERRORS,
+      },
+    },
+  },
+  "/library/video-qa": {
+    get: {
+      summary: "Rank, salvage or find observed actions in scored footage",
+      operationId: "selectVideoQa",
+      parameters: [
+        param("op", { enum: ["rank", "salvage", "search"] }, "Selection operation"),
+        ...["id", "action", "preset", "project", "key", "cursor"].map((key) =>
+          param(key, filterText, key),
+        ),
+        VERSION,
+        ...["top", "limit", "handle_frames"].map((key) =>
+          param(key, { type: "integer", minimum: 0 }, key),
+        ),
+        param("min_seconds", { type: "number", minimum: 0 }, "Minimum continuous usable time"),
+        param("planner", { type: "boolean" }, "Include planner takes"),
+      ],
+      responses: {
+        ...ok("Usable spans and next cursor", { type: "object" }),
+        ...ERRORS,
+        ...NOT_FOUND,
+        ...UNAVAILABLE,
+      },
+    },
+  },
   "/library/assets/{id}/analysis": {
     get: {
       summary: "Read what a video shows second by second",

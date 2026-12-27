@@ -25,6 +25,21 @@ export async function routeAnalyses(
   query: Record<string, string>,
 ): Promise<Response | undefined> {
   if (rest.length > 0) return undefined;
+  if (collection === "video-qa" && !id) {
+    if (request.method !== "GET") throw notAllowed("GET");
+    return json(200, await library.analyses.selectQa(query));
+  }
+  if (collection === "assets" && id && action === "qa") {
+    if (request.method === "GET") return json(200, await library.analyses.history(id, query));
+    if (request.method !== "PUT") throw notAllowed("GET, PUT");
+    const saved = await library.analyses.saveQa(
+      id,
+      await readJsonObject(request, 256 * 1024),
+      query.version,
+    );
+    await logActivity(caller, "library.qa_saved", saved.id);
+    return json(200, saved);
+  }
   if (collection === "segments" && !id) {
     if (request.method !== "GET") throw notAllowed("GET");
     return json(200, await library.analyses.search(query));

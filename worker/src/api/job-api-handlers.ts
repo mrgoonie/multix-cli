@@ -149,9 +149,14 @@ export async function postJob(
   limits: Limits,
   request: Request,
   presets?: PresetStore,
+  command?: string,
 ): Promise<Response> {
   const body = withIdempotencyHeader(request, await readJsonObject(request));
-  return jobResponse(await startRun(jobs, limits, body, presets));
+  if (command) body.command = command;
+  if (body.estimate !== undefined && typeof body.estimate !== "boolean")
+    throw new ApiError(400, "bad_request", "estimate must be true or false");
+  const result = await startRun(jobs, limits, body, presets, body.estimate === true);
+  return body.estimate ? json(200, result) : jobResponse(result);
 }
 
 export async function getJob(jobs: JobToolsContext | undefined, jobId: string): Promise<Response> {

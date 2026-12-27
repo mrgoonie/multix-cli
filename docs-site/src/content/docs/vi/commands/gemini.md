@@ -6,6 +6,27 @@ description: Dùng Gemini để phân tích đa phương thức, extract tài li
 Lệnh Gemini cần `GEMINI_API_KEY`. Các key phụ `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, … được dùng khi một key hết quota; xem [Biến môi trường](/vi/reference/environment/#xoay-vòng-gemini-key). Chạy `multix gemini <command> --help` trước
 khi tự động hóa workflow.
 
+## Đánh giá bằng câu hỏi có cấu trúc
+
+Dùng `gemini decide` khi cần giá trị và độ tin cậy để chương trình xử lý tiếp. Mỗi câu hỏi nhận cùng dữ liệu đầu vào gồm văn bản, ảnh, video, âm thanh hoặc PDF. Viết yêu cầu đầy đủ cho từng câu vì model không thấy câu trả lời của các câu khác.
+
+```bash
+multix gemini decide --files take.mp4 --questions '{"bag":{"type":"noul","instructions":"Có thấy người giao hàng đặt túi xuống không?"}}'
+multix gemini decide --text "Ngoại cảnh lúc bình minh" --questions checks.json --output decisions.json
+```
+
+Truyền `--text`, `--files <paths...>` hoặc cả hai. Đặt các câu hỏi trong một object JSON trực tiếp hoặc tệp `.json` trên máy. [Decisions API](https://aistudio.google.com/docs/decisions-api) nhận từ 1 đến 1.000 câu hỏi trong giới hạn chung 262.144 token.
+
+| Loại câu hỏi | Cách đọc kết quả |
+|---|---|
+| `noul` | Xác suất câu trả lời là có, từ 0 đến 1. Có thể giải thích hai lựa chọn qua `criteria.true_description` và `false_description`. |
+| `choice` | Đặt mã và mô tả từng lựa chọn trong `criteria`. Xem cả lựa chọn đứng đầu lẫn xác suất từng nhãn. Thêm nhãn chưa rõ nếu có khả năng không nhãn nào đúng. |
+| `score` | Trong `criteria`, mô tả từng mức từ thấp đến cao. Điểm kỳ vọng bắt đầu từ 0 và có thể là số lẻ. Kiểm tra phân bố xác suất trước khi quyết định. |
+
+Mỗi câu trả lời có `confidence`. Khi độ tin cậy thấp, chuyển cho người duyệt. JSON có `model`, `answers`, `usage` và `costUsd` theo giá niêm yết. Chỉ token đầu vào bị tính phí. Xem `--estimate` trước khi đặt `--max-cost`. Model mặc định là `gemini-decision-2`. Nếu đổi sang `--model gemini-decision-1`, hãy kiểm tra lại ngưỡng quyết định. Ảnh, video và PDF mặc định dùng độ phân giải `medium`, có thể chọn `low` hoặc `high`.
+
+Qua MCP, gọi `multix_decide` với object `questions` và `text` hoặc `files`. [REST API](/vi/guides/rest-api/) nhận `POST /api/v1/decisions` với tùy chọn và đầu vào của job. Xem [QA video](/vi/guides/video-analysis/) nếu cần lưu điểm theo đoạn và phiên bản tệp.
+
 ## Analyze, transcribe và extract
 
 `analyze`, `transcribe` và `extract` mặc định dùng Gemini Helium (`gemini-helium`).

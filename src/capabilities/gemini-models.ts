@@ -1,4 +1,5 @@
 /** Native Gemini routes verified against Google AI Studio and the Models API. */
+import { DECISION_MAX_INPUT_TOKENS, DECISION_MODELS } from "../providers/gemini/decisions.js";
 import {
   ASPECT_RATIOS,
   GEMINI_ANALYSIS_MODELS,
@@ -96,6 +97,31 @@ function speech(model: string): ModelCapability {
 
 export const GEMINI_CAPABILITIES: readonly ModelCapability[] = [
   ...GEMINI_ANALYSIS_MODELS.map(analysis),
+  ...DECISION_MODELS.map(
+    (model): ModelCapability => ({
+      provider: "gemini",
+      model,
+      name: `Gemini Decision ${model.slice(-1)}`,
+      tasks: ["analysis"],
+      command: "gemini decide",
+      example: `multix gemini decide --text "A bird flies." --questions '{"bird":{"type":"noul","instructions":"Is a bird mentioned?"}}' --model ${model}`,
+      inputs: {
+        text: { type: "string", note: "Shared text or serialized JSON" },
+        files: { type: "array", note: "Ordered images, audio, video or PDFs" },
+        questions: {
+          type: "string",
+          required: true,
+          note: "Inline JSON map of noul, choice or score questions, or a local .json file on the CLI",
+        },
+        resolution: { type: "string", values: ["low", "medium", "high"], default: "medium" },
+      },
+      required_any: [["files"], ["text"]],
+      outputs: [{ field: "answers", modality: "text", formats: ["json"] }],
+      limits: { max_input_tokens: DECISION_MAX_INPUT_TOKENS, max_questions: 1000 },
+      async: false,
+      source: { url: "https://aistudio.google.com/docs/decisions-api", verified_at: "2026-12-27" },
+    }),
+  ),
   banana("gemini-nano-banana-3", "3"),
   banana("gemini-nano-banana-2.1", "2.1"),
   {

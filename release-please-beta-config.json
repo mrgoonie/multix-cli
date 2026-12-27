@@ -28,6 +28,10 @@
         },
         {
           "type": "generic",
+          "path": "skill/video-qa/SKILL.md"
+        },
+        {
+          "type": "generic",
           "path": "skill/speech-production/SKILL.md"
         },
         {

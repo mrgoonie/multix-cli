@@ -80,6 +80,7 @@ This file covers what every task shares: the protocol above, setup, keys, output
 | `video-production` | [video-production/SKILL.md](video-production/SKILL.md) | Text/image-to-video, Gemini Omni edit/extend, Runway, HeyGen avatar video/translation/lipsync, TopView product videos/avatars/photos and API Platform models, provider decision tree |
 | `speech-production` | [speech-production/SKILL.md](speech-production/SKILL.md) | `multix speech`, provider TTS, Fish Audio, voice cloning, STT/transcription, music and SFX, `multix scene` dialogue |
 | `media-qa` | [media-qa/SKILL.md](media-qa/SKILL.md) | Optimize/convert/split/batch media; offline inspect, verify, frames and sha256-bound QA receipts |
+| `video-qa` | [video-qa/SKILL.md](video-qa/SKILL.md) | Gemini Decisions, `multix_video_qa`, verified action search, defect ranges, ranking and salvage |
 | `document-conversion` | [document-conversion/SKILL.md](document-conversion/SKILL.md) | Documents to Markdown; Gemini analyze/transcribe/extract on media and docs |
 | `3d-generation` | [3d-generation/SKILL.md](3d-generation/SKILL.md) | 3D models from images or a prompt: WaveSpeedAI (Seed3D, Tripo, Hunyuan3D, Meshy), fal.ai `fal 3d`, Atlas Cloud, BytePlus Hyper3D / Hitem3d |
 

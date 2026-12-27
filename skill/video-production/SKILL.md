@@ -15,6 +15,8 @@ Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`:
 
 ## When to use
 
+Before paying for a retake, check [video QA](../video-qa/SKILL.md) for verified action search, ranking and salvage.
+
 - Generate video from text or from a reference image (image-to-video, alias `i2v`)
 - **Edit or extend a Gemini Omni video** (`gemini edit-video`, `gemini extend-video`) and check/resume/cancel it (`gemini video-status`, `gemini video-cancel`)
 - **Generate video via OpenRouter routed models** (Veo, Seedance, Kling — use `multix openrouter video-models` to list)

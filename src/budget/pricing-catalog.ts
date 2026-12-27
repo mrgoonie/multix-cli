@@ -23,11 +23,14 @@
  */
 
 import type { Task } from "../capabilities/capability-types.js";
+import { DECISION_MODELS, DECISION_USD_PER_MILLION } from "../providers/gemini/decisions.js";
 
 export const PRICING_SCHEMA = "multix.pricing/v1";
 
 /** What a price is charged on. */
 export type PriceMeter =
+  /** All input modalities at a single rate (Gemini Decisions). */
+  | "input_tokens"
   /** Text tokens sent to the model. */
   | "input_text_tokens"
   /** Tokens an image sent to the model counts for. */
@@ -441,6 +444,23 @@ export const PRICING_CATALOG: PriceEntry[] = [
     source: GEMINI_PRICING,
     verified: true,
   },
+  ...DECISION_MODELS.map(
+    (model): PriceEntry => ({
+      id: `gemini/${model}@paid-standard`,
+      provider: "gemini",
+      models: [model],
+      task: "analysis",
+      tier: "paid-standard",
+      currency: "USD",
+      region: "global",
+      windows: [{ components: [perM("input_tokens", DECISION_USD_PER_MILLION)] }],
+      last_checked: "2026-12-27",
+      source: `${GEMINI_PRICING}#${model === "gemini-decision-1" ? "gemini-decision" : model}`,
+      verified: true,
+      notes:
+        "All modalities share one input rate. Each question adds tokens. No output tokens are billed.",
+    }),
+  ),
   {
     id: "gemini/lyria-3-clip-preview@paid-standard",
     provider: "gemini",

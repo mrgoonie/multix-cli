@@ -218,6 +218,7 @@ export async function runJob(spec, options = {}) {
             MULTIX_DISABLE_HOME_ENV: "1",
             MULTIX_HISTORY_FILE: historyFile,
             MULTIX_OUTPUT_DIR: outDir,
+            MULTIX_JOB_OUTPUT: "1",
             NO_COLOR: "1",
             ...spec.env,
             ...options.egressEnv,

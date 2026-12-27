@@ -231,6 +231,29 @@ function withScopes(paths: Record<string, Json>): Record<string, Json> {
   return paths;
 }
 
+function filmOperation(operationId: string, command: string, example: Json) {
+  return {
+    post: {
+      operationId,
+      summary: `Run ${command}`,
+      description: `Same job fields as POST /jobs without command. Set estimate to preview without starting a job. ${
+        command === "gemini decide"
+          ? "Pass options.questions as a serialized JSON object."
+          : "Video QA needs a library input, jobs, library:read and library:write. Reports attach to the pinned source."
+      }`,
+      requestBody: jsonBody(ref("FilmJobInput"), { ...example, estimate: true }),
+      responses: {
+        ...ok("Estimate or completed job", { type: "object" }),
+        ...ok("Job still running", ref("Job"), "202"),
+        ...JOB_ERRORS,
+        ...ERRORS,
+        ...BODY_ERRORS,
+        ...REFERENCE_ERRORS,
+        ...RUN_CONFLICTS,
+      },
+    },
+  };
+}
 export function openApiDocument(origin: string): Json {
   const document = buildDocument(origin);
   withScopes(document.paths as Record<string, Json>);
@@ -744,6 +767,28 @@ function buildDocument(origin: string): Json {
           },
         },
       },
+      "/decisions": filmOperation("decide", "gemini decide", {
+        options: {
+          text: "It is raining",
+          questions: JSON.stringify({
+            rain: {
+              type: "noul",
+              instructions: "Is rain mentioned?",
+              criteria: {
+                true_description: "Rain is explicit",
+                false_description: "Rain is absent",
+              },
+            },
+          }),
+        },
+      }),
+      "/video/judge": filmOperation("judgeVideo", "video judge", {
+        inputs: { video: "multix://media/med_example@1" },
+        options: { preset: "cinematic" },
+      }),
+      "/video/defects": filmOperation("inspectVideoDefects", "video defects", {
+        inputs: { video: "multix://media/med_example@1" },
+      }),
       "/jobs": {
         post: {
           summary: "Run a CLI command",
@@ -1528,9 +1573,12 @@ function buildDocument(origin: string): Json {
           },
         },
         RunInput: {
+          allOf: [ref("FilmJobInput"), { type: "object", required: ["command"] }],
+        },
+        FilmJobInput: {
           type: "object",
-          required: ["command"],
           properties: {
+            estimate: { type: "boolean", description: "Only estimate this job. No provider call." },
             command: {
               type: "string",
               description: "Command path from GET /catalog, e.g. gemini generate",

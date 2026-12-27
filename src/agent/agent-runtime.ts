@@ -74,7 +74,8 @@ const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b`);
  * this run's spend (another run's generation, a quote, an account balance):
  * counting them here would bill them in history.
  */
-const SPEND_LOOKUPS = /^(openrouter generation|sume estimate|topview credit)\b/;
+const SPEND_LOOKUPS =
+  /^(openrouter generation|sume estimate|topview credit|video (rank|salvage|qa-history|qa-save))\b/;
 /** Groups that run locally (ffmpeg/ImageMagick): dry run stops before the action. */
 const LOCAL_GROUPS = new Set(["media"]);
 /**
@@ -128,8 +129,13 @@ function commandFromArgv(program: Command, argv: string[]): string[] {
 
 function setCommand(names: string[]): void {
   run.command = names.join(" ");
-  // `video analyze` asks Gemini; the other `video` commands work on what is already analyzed.
-  const group = names[0] === "video" ? (names[1] === "analyze" ? "gemini" : "") : names[0];
+  // These commands send footage to Gemini. The others only read or save existing analyses.
+  const group =
+    names[0] === "video"
+      ? ["analyze", "judge", "defects"].includes(names[1] ?? "")
+        ? "gemini"
+        : ""
+      : names[0];
   run.group = group && !NON_PROVIDER_GROUPS.has(group) ? group : "";
 }
 

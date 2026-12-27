@@ -57,6 +57,7 @@ export function jobsContextFor(
       return seconds < MAX_PRESIGN_SECONDS ? { ...rest, linkExpirySeconds: seconds } : rest;
     },
     usage: usageLedgerFor(env, deps, userId),
+    mayWriteQa: caller?.scopes?.includes("library:write") ?? true,
     library,
     media: new MediaResolver({
       index: library,

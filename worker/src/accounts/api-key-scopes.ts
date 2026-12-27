@@ -99,6 +99,8 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   "model-reviews": "jobs",
   "model-notes": "jobs",
   jobs: "jobs",
+  decisions: "jobs",
+  video: "jobs",
   routes: "jobs",
   "model-presets": "jobs",
   events: "jobs",
