@@ -14,7 +14,7 @@ import {
   shouldUseFileApi,
   uploadLocalFile,
 } from "../local-files.js";
-import { getDefaultModel } from "../models.js";
+import { ANALYSIS_MODEL_HELP, getDefaultModel } from "../models.js";
 import { formatResults } from "../result-formatter.js";
 import type { AnalysisResult, OutputFormat } from "../result-formatter.js";
 import { inferTaskFromFile } from "../task-resolver.js";
@@ -26,7 +26,7 @@ export function registerAnalyzeCommand(parent: Command): void {
     .requiredOption("--files <paths...>", "Input file paths to analyze (use - to read piped stdin)")
     .option("--stdin-ext <ext>", "Extension for piped stdin when auto-detection fails (e.g. mp3)")
     .option("--prompt <text>", "Analysis prompt", "Analyze this content")
-    .option("--model <id>", "Gemini model to use")
+    .option("--model <id>", ANALYSIS_MODEL_HELP)
     .option("--format <fmt>", "Output format: text|json|csv|markdown", "text")
     .option("--output <path>", "Write results to file instead of stdout")
     .option("-v, --verbose", "Verbose logging")

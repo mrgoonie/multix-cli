@@ -322,8 +322,9 @@ const gemini: GenerateAdapter = {
         a.opt("--size", input.resolution?.toUpperCase()).opt("--output", input.output);
         return { command: "gemini generate", args: a.list, variant: "image", writesOutput: true };
       }
-      const a = check(input, "gemini image edit", [...BASE, "images"]);
+      const a = check(input, "gemini image edit", [...BASE, "images", "aspectRatio", "resolution"]);
       a.opt("--prompt", input.prompt).each("--ref", input.images).opt("--model", input.model);
+      a.opt("--aspect-ratio", input.aspectRatio).opt("--size", input.resolution?.toUpperCase());
       a.opt("--output", input.output);
       return {
         command: "gemini image-to-image",

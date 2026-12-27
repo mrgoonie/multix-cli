@@ -51,7 +51,10 @@ import { requireGeminiKeys, withGeminiKey } from "./key-pool.js";
 import { INLINE_MAX_BYTES, uploadLocalFile } from "./local-files.js";
 import {
   type Interaction,
+  OMNI_DEFAULT_DURATION_SECONDS,
   OMNI_IMAGE_MIME_TYPES,
+  OMNI_MAX_DURATION_SECONDS,
+  OMNI_MAX_EXTENDED_SECONDS,
   type OmniInputPart,
   type OmniRequestOptions,
   base64DecodedBytes,
@@ -60,6 +63,7 @@ import {
   extractOmniVideo,
   interactionFailureMessage,
   isTerminalInteraction,
+  validateOmniFormat,
 } from "./omni.js";
 import { getMimeType } from "./task-resolver.js";
 
@@ -217,7 +221,7 @@ function requireFile(p: string, label: string): void {
 
 /** Inline small images; upload larger images and every video with the given key. */
 async function buildMediaParts(
-  media: OmniLocalMedia,
+  media: OmniRunOptions,
   apiKey: string,
   logger: Logger,
 ): Promise<OmniInputPart[]> {
@@ -225,6 +229,23 @@ async function buildMediaParts(
   if (media.videoPath) {
     logger.info(`Uploading ${path.basename(media.videoPath)} to the Gemini Files API...`);
     const ref = await uploadLocalFile(media.videoPath, { apiKey, logger });
+    // Files API metadata is optional. Google checks lengths for stored turns
+    // and for uploads where no duration is available.
+    const duration = ref.videoMetadata?.videoDuration;
+    if (duration && /^\d+(?:\.\d+)?s$/.test(duration)) {
+      const seconds = Number.parseFloat(duration);
+      const { task, durationSeconds = OMNI_DEFAULT_DURATION_SECONDS } = media.request;
+      if (task === "edit" && seconds > OMNI_MAX_DURATION_SECONDS) {
+        throw new ValidationError(
+          `Gemini Omni can edit up to ${OMNI_MAX_DURATION_SECONDS} seconds of video (got ${duration})`,
+        );
+      }
+      if (task === "extend" && seconds + durationSeconds > OMNI_MAX_EXTENDED_SECONDS) {
+        throw new ValidationError(
+          `Gemini Omni extensions are limited to ${OMNI_MAX_EXTENDED_SECONDS} seconds total (source ${duration} plus ${durationSeconds}s)`,
+        );
+      }
+    }
     parts.push({ type: "video", uri: ref.uri, mime_type: ref.mimeType });
   }
   for (const p of media.imagePaths ?? []) {
@@ -334,6 +355,7 @@ export async function runOmniVideo(
 ): Promise<{ interactionId?: string; dest?: string; recordPath: string }> {
   const { logger, request } = opts;
   const store = request.store ?? true;
+  validateOmniFormat(request, opts.imagePaths?.length);
   checkOmniMedia(opts);
   if (!store && !opts.wait) {
     throw new ValidationError("--no-wait needs a stored interaction; drop --no-store");

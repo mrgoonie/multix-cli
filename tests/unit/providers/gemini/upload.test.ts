@@ -275,7 +275,12 @@ describe("gemini uploadFile (resumable, streamed)", () => {
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       if (url.includes("upload_id=")) {
         return finalized("final", {
-          file: { ...FILE_REF, state: "PROCESSING", mimeType: "video/mp4" },
+          file: {
+            ...FILE_REF,
+            state: "PROCESSING",
+            mimeType: "video/mp4",
+            videoMetadata: { videoDuration: "8.25s" },
+          },
         });
       }
       if (url === `${GOOGLE}/v1beta/${FILE_REF.name}`) {
@@ -291,6 +296,7 @@ describe("gemini uploadFile (resumable, streamed)", () => {
       { apiKey: "test-key-0000" },
     );
     expect(ref.state).toBe("ACTIVE");
+    expect(ref.videoMetadata?.videoDuration).toBe("8.25s");
     expect(polls).toEqual(["test-key-0000"]);
   });
 

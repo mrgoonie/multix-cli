@@ -67,6 +67,31 @@ describe("Gemini media classification", () => {
     expect(canonicalGeminiId(42)).toBeUndefined();
   });
 
+  it("routes current Gemini IDs only to compatible commands", () => {
+    for (const model of ["gemini-nano-banana-3", "gemini-nano-banana-2.1"]) {
+      expect(geminiMediaFamily(model)?.tasks).toEqual(["image", "image-edit"]);
+    }
+    for (const model of [
+      "gemini-helium",
+      "gemini-4-neon",
+      "gemini-4-hydrogen",
+      "gemini-4-carbon",
+      "gemini-3.8-flash",
+    ]) {
+      expect(geminiMediaFamily(model)?.tasks).toEqual(["analysis", "transcription"]);
+      expect(geminiCommandFor(model, "analysis")).toBe("gemini analyze");
+    }
+    expect(geminiMediaFamily("gemini-3x8-flash")).toBeUndefined();
+    expect(geminiCommandFor("gemini-transcribe-1", "transcription")).toBe("gemini transcribe");
+    expect(geminiCommandFor("gemini-transcribe-1", "analysis")).toBeUndefined();
+    for (const id of ["gemini-transcribe-live-1", "gemini-3.5-transcribe-live"]) {
+      expect(geminiMediaFamily(id)?.tasks).toEqual(["transcription"]);
+      expect(geminiCommandFor(id, "transcription")).toBeUndefined();
+    }
+    expect(geminiCommandFor("gemini-live-1", "speech")).toBeUndefined();
+    expect(geminiMediaFamily("gemini-live-duplex-1")?.output).toBe("audio");
+  });
+
   it("classifies documented media families and leaves text-only models out", () => {
     expect(geminiMediaFamily("lyria-4")?.output).toBe("music");
     expect(geminiMediaFamily("gemini-3-pro-image-preview")?.tasks).toEqual(["image", "image-edit"]);
@@ -131,7 +156,7 @@ describe("discoverGeminiCatalog", () => {
     const none = await discoverGeminiCatalog("music", { dir, keySource: {} });
     expect(none.source).toMatchObject({ provider: "gemini", state: "unavailable" });
     expect(none.source.error).toMatch(/GEMINI_API_KEY/);
-    const unsupported = await discoverGeminiCatalog("transcription", { dir, keySource: keys("k") });
+    const unsupported = await discoverGeminiCatalog("upscale", { dir, keySource: keys("k") });
     expect(unsupported.source.state).toBe("unsupported");
   });
 

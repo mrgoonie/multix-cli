@@ -44,14 +44,17 @@ npx -p @mrgoonie/multix multix --help
 # Check your setup
 multix check
 
-# Generate an image with Gemini
+# Generate an image with Nano Banana 3
 multix gemini generate --prompt "A sunset over mountains" --aspect-ratio 16:9
 
 # Generate an image with OpenAI
 multix openai generate --prompt "A clean product photo of a glass espresso cup"
 
-# Analyze an image
+# Analyze an image with Gemini Helium
 multix gemini analyze --files photo.jpg --prompt "Describe this"
+
+# Get word timestamps for recorded audio
+multix gemini transcribe --files interview.mp3 --model gemini-transcribe-1 --format json
 
 # Convert a PDF to Markdown
 multix doc convert --input report.pdf
@@ -70,7 +73,7 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | Provider | What multix runs there | Key |
 |---|---|---|
 | [OpenAI](https://multix.zuey.me/commands/openai/) | Image and image edits, TTS, STT, optional Codex image driver | `OPENAI_API_KEY` |
-| [Gemini](https://multix.zuey.me/commands/gemini/) | Analyze, transcribe, extract, image, Omni Flash video generation and editing, Flash TTS, Lyria music | `GEMINI_API_KEY` |
+| [Gemini](https://multix.zuey.me/commands/gemini/) | Helium for analysis, transcription and extraction, Transcribe 1 for word timestamps, Nano Banana 3 images and edits up to 8K, Omni 1.2 Flash video, Flash TTS, Lyria music | `GEMINI_API_KEY` |
 | [MiniMax](https://multix.zuey.me/commands/minimax/) | Image, video, speech, music | `MINIMAX_API_KEY` |
 | [OpenRouter](https://multix.zuey.me/commands/openrouter/) | Image, video from frames or reference images, TTS, STT | `OPENROUTER_API_KEY` |
 | [Leonardo.Ai](https://multix.zuey.me/commands/leonardo/) | Image, video, upscale | `LEONARDO_API_KEY` |

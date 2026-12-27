@@ -3,7 +3,7 @@
  *
  * The source is either a stored interaction (--interaction-id, sent as
  * previous_interaction_id on the key whose project holds it) or a local video
- * (--video, uploaded to the Files API; at most 10 s, and unavailable in the
+ * (--video, uploaded to the Files API and unavailable in the
  * EEA, Switzerland and the UK). edit-video rewrites the clip; extend-video
  * appends a 3–10 s continuation to its end.
  */
@@ -13,7 +13,14 @@ import { ValidationError } from "../../../core/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { GEMINI_OMNI_MODEL_DEFAULT, isOmniVideoModel } from "../models.js";
 import { runOmniVideo } from "../omni-flow.js";
-import type { OmniVideoTask } from "../omni.js";
+import {
+  OMNI_MAX_DURATION_SECONDS,
+  OMNI_MAX_EXTENDED_SECONDS,
+  OMNI_MAX_EXTENSION_SECONDS,
+  OMNI_MAX_REFERENCE_IMAGES,
+  OMNI_MIN_DURATION_SECONDS,
+  type OmniVideoTask,
+} from "../omni.js";
 import { printOmniResult } from "./generate-video.js";
 import {
   type OmniFlowOpts,
@@ -46,8 +53,16 @@ function registerFollowUp(
       "--interaction-id <id>",
       "Stored Omni interaction to continue (previous_interaction_id)",
     )
-    .option("--video <path>", "Local video (at most 10 s) to upload instead of --interaction-id")
-    .option("--reference-images <paths...>", "Optional reference images for the change")
+    .option(
+      "--video <path>",
+      spec.task === "edit"
+        ? `Local video to edit (up to ${OMNI_MAX_DURATION_SECONDS} s) instead of --interaction-id`
+        : `Local video to extend (up to ${OMNI_MAX_EXTENDED_SECONDS} s including the continuation) instead of --interaction-id`,
+    )
+    .option(
+      "--reference-images <paths...>",
+      `Up to ${OMNI_MAX_REFERENCE_IMAGES} reference images for the change`,
+    )
     .option("--model <id>", `Gemini Omni model (default ${GEMINI_OMNI_MODEL_DEFAULT})`);
   addVideoFormatOptions(cmd, { duration: spec.task === "extend", followUp: true });
   addOmniFlowOptions(cmd)
@@ -103,7 +118,7 @@ export function registerGeminiEditVideoCommands(parent: Command): void {
   registerFollowUp(parent, {
     name: "extend-video",
     task: "extend",
-    description: "Extend a Gemini Omni video with a 3-10 s continuation at its end",
+    description: `Extend a Gemini Omni video by ${OMNI_MIN_DURATION_SECONDS}-${OMNI_MAX_EXTENSION_SECONDS} s per turn (up to ${OMNI_MAX_EXTENDED_SECONDS} s total)`,
     promptHelp: 'What happens next, e.g. "the camera follows the ball out the door"',
   });
 }

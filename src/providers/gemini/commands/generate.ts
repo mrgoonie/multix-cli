@@ -7,7 +7,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
 import { run } from "../../../agent/run-state.js";
-import { ValidationError } from "../../../core/errors.js";
 import {
   finalizeGeneratedImages,
   imageFormatOption,
@@ -18,24 +17,15 @@ import { getOutputDir } from "../../../core/output-dir.js";
 import { outputStamp } from "../../../core/output-name.js";
 import { extractImages, generateContent } from "../client.js";
 import { withGeminiKey } from "../key-pool.js";
-import {
-  ASPECT_RATIOS,
-  type AspectRatio,
-  IMAGE_MODEL_DEFAULT,
-  IMAGE_SIZES,
-  type ImageSize,
-  getDefaultModel,
-} from "../models.js";
+import { addImageOptions, resolveImageOptions } from "./image-shared.js";
 
 export function registerGenerateCommand(parent: Command): void {
-  parent
+  const cmd = parent
     .command("generate")
     .description("Generate images with Gemini (Nano Banana)")
-    .requiredOption("--prompt <text>", "Image generation prompt")
-    .option("--model <id>", "Gemini image model to use")
-    .option("--aspect-ratio <ratio>", `Aspect ratio (${ASPECT_RATIOS.join("|")})`, "1:1")
+    .requiredOption("--prompt <text>", "Image generation prompt");
+  addImageOptions(cmd, "generate")
     .option("--num-images <n>", "Number of images to generate (1-4)", "1")
-    .option("--size <sz>", `Image size (${IMAGE_SIZES.join("|")})`)
     .option("--output <path>", "Copy first generated image to this path")
     .addOption(imageFormatOption())
     .addOption(noWebpOption())
@@ -53,38 +43,11 @@ export function registerGenerateCommand(parent: Command): void {
         verbose?: boolean;
       }) => {
         const logger = createLogger({ verbose: opts.verbose ?? false });
-        const model = opts.model ?? getDefaultModel("generate");
+        const { model, generationConfig, timeoutMs } = resolveImageOptions(opts);
         const numImages = Math.min(Math.max(Number.parseInt(opts.numImages, 10) || 1, 1), 4);
-
-        if (/^(models\/)?imagen-/.test(model)) {
-          throw new ValidationError(
-            `Imagen models are no longer served on the Gemini API; use ${IMAGE_MODEL_DEFAULT} or another Nano Banana model`,
-          );
-        }
-
-        // Validate aspect ratio
-        if (!ASPECT_RATIOS.includes(opts.aspectRatio as AspectRatio)) {
-          throw new ValidationError(
-            `Invalid aspect ratio: ${opts.aspectRatio}. Valid: ${ASPECT_RATIOS.join(", ")}`,
-          );
-        }
-
-        // Validate size
-        if (opts.size && !IMAGE_SIZES.includes(opts.size as ImageSize)) {
-          throw new ValidationError(`Invalid size: ${opts.size}. Valid: ${IMAGE_SIZES.join(", ")}`);
-        }
 
         logger.debug(`Generating ${numImages} image(s) with model: ${model}`);
         logger.debug(`Aspect ratio: ${opts.aspectRatio}${opts.size ? `, size: ${opts.size}` : ""}`);
-
-        // Build image config
-        const imageConfig: Record<string, string> = { aspectRatio: opts.aspectRatio };
-        if (opts.size) imageConfig.imageSize = opts.size;
-
-        const generationConfig: Record<string, unknown> = {
-          responseModalities: ["IMAGE"],
-          imageConfig,
-        };
 
         const savedFiles: string[] = [];
         let failure: { error: unknown; request: number } | undefined;
@@ -103,7 +66,7 @@ export function registerGenerateCommand(parent: Command): void {
                     contents: [{ parts: [{ text: opts.prompt }] }],
                     generationConfig,
                   },
-                  { apiKey, logger },
+                  { apiKey, logger, timeoutMs },
                 ),
               { logger },
             );

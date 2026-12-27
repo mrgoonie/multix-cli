@@ -398,14 +398,19 @@ describe("prepareRun: argv", () => {
     const generate = run({ command: "gemini generate-video", options: { prompt: "a fox" } });
     expect(generate.argv).toContain("--duration=5");
     // Omni only, and an allowed resolution is sent when the caller omits it.
-    expect(generate.argv).toContain("--model=gemini-omni-1.1-flash");
+    expect(generate.argv).toContain("--model=gemini-omni-1.2-flash");
+    const redirected = run({
+      command: "gemini generate-video",
+      options: { prompt: "a fox", model: "gemini-omni-1.1-flash" },
+    });
+    expect(redirected.argv).toContain("--model=gemini-omni-1.2-flash");
     expect(generate.argv).toContain("--resolution=720p");
     rejects(
       {
         command: "gemini generate-video",
         options: { prompt: "p", model: "veo-3.1-generate-preview" },
       },
-      /model must be gemini-omni-1.1-flash/,
+      /model must be gemini-omni-1.2-flash/,
     );
     const i2v = run({
       command: "gemini image-to-video",
@@ -431,7 +436,7 @@ describe("prepareRun: argv", () => {
     expect(edit.argv.some((a) => a.startsWith("--duration"))).toBe(false);
     // The source's resolution is not checked, so an allowed one is sent.
     expect(parsedEdit.opts.resolution).toBe("720p");
-    expect(parsedEdit.opts.model).toBe("gemini-omni-1.1-flash");
+    expect(parsedEdit.opts.model).toBe("gemini-omni-1.2-flash");
 
     const extend = run({
       command: "gemini extend-video",
@@ -441,14 +446,14 @@ describe("prepareRun: argv", () => {
     expect(parsedExtend.opts.interactionId).toBe("int_123");
     expect(parsedExtend.opts.wait).toBe(false);
     expect(parsedExtend.opts.duration).toBe("5");
-    expect(parsedExtend.opts.model).toBe("gemini-omni-1.1-flash");
+    expect(parsedExtend.opts.model).toBe("gemini-omni-1.2-flash");
     for (const command of ["gemini edit-video", "gemini extend-video"]) {
       rejects(
         {
           command,
           options: { prompt: "p", "interaction-id": "int_1", model: "gemini-omni-2-pro" },
         },
-        /model must be gemini-omni-1.1-flash/,
+        /model must be gemini-omni-1.2-flash/,
       );
     }
 
@@ -1279,13 +1284,13 @@ describe("prepareRun: runs the caps cannot bound", () => {
   it("limits video commands to the MULTIX_MCP_ALLOWED_VIDEO_MODELS of their group", () => {
     const allowed = limitsFrom({
       MULTIX_MCP_ALLOWED_VIDEO_MODELS:
-        " byteplus:dreamina-seedance-2-0-260128, fal:fal-ai/example/text-to-video ,gemini:gemini-omni-1.1-flash,",
+        " byteplus:dreamina-seedance-2-0-260128, fal:fal-ai/example/text-to-video ,gemini:gemini-omni-1.2-flash,",
     });
     expect(limitsFrom({}).allowedVideoModels).toEqual([]);
     expect(allowed.allowedVideoModels).toEqual([
       "byteplus:dreamina-seedance-2-0-260128",
       "fal:fal-ai/example/text-to-video",
-      "gemini:gemini-omni-1.1-flash",
+      "gemini:gemini-omni-1.2-flash",
     ]);
     expect(allowed.allowedImageModels).toEqual([]);
     const runWith = (request: RunRequest) => prepareRun(request, allowed);

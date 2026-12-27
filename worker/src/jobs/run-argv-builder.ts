@@ -9,6 +9,7 @@
  */
 
 import { ValidationError } from "../../../src/core/errors.js";
+import { GEMINI_OMNI_MODEL_DEFAULT } from "../../../src/providers/gemini/model-catalog.js";
 import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
 import type { Limits } from "../config.js";
 import type { OptionScalar } from "../library/lineage-types.js";
@@ -209,7 +210,14 @@ export function prepareRun(
     }
     const forced = policy.forced?.[name];
     if (forced !== undefined) {
-      if (raw !== forced) throw new ValidationError(`--${name} must be ${forced} on this server`);
+      // Google redirects the old Omni ID. Apply caps and the operator allowlist to the current ID.
+      const redirectedOmni =
+        group === "gemini" &&
+        name === "model" &&
+        forced === GEMINI_OMNI_MODEL_DEFAULT &&
+        raw === "gemini-omni-1.1-flash";
+      if (raw !== forced && !redirectedOmni)
+        throw new ValidationError(`--${name} must be ${forced} on this server`);
       continue;
     }
     const value = optionValue(option, name, raw, isRepeatable(option, policy));

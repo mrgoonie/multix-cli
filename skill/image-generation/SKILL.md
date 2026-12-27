@@ -23,7 +23,7 @@ Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`:
 | Provider | Command | Notes |
 |---|---|---|
 | OpenAI | `multix openai generate --prompt "<text>" [--driver api\|codex\|auto] [--model gpt-image-2] [--size 1024x1024] [--quality medium] [--format png]` | API first; Codex driver is experimental image-only fallback |
-| Gemini | `multix gemini generate --prompt "<text>" [--model gemini-3.1-flash-image] [--aspect-ratio 16:9] [--size 1K\|2K\|4K] [--num-images N]` | Nano Banana 2 (default), `gemini-3.1-flash-lite-image` (fast, low cost), `gemini-3-pro-image`, `gemini-nano-banana-2.1`. Imagen 4 is no longer served |
+| Gemini | `multix gemini generate --prompt "<text>" [--model gemini-nano-banana-3] [--aspect-ratio 16:9] [--size 1K\|2K\|4K\|8K] [--num-images N]` | Nano Banana 3 is the default for generation and edits. Only this model accepts `--size 8K`. |
 | MiniMax | `multix minimax generate --prompt "<text>" [--model image-01] [--aspect-ratio 1:1] [-n N]` | |
 | OpenRouter | `multix openrouter generate --prompt "<text>" [--model <id>] [--aspect-ratio 16:9] [--image-size 2K] [--num-images N]` | Default `google/gemini-3.1-flash-image` |
 | Leonardo | `multix leonardo generate "<text>" [-w 1024 -h 1024] [--alchemy] [--ultra] [--quality HIGH]` | Polls until done, downloads automatically |
@@ -34,7 +34,7 @@ Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`:
 | Replicate | `multix replicate image "<text>" [-m <owner/name>] [--aspect-ratio 16:9] [-n N] [--seed <n>]` | Default `black-forest-labs/flux-schnell`; also `multix replicate run <model> --input <json\|@file>` for any model |
 | Runway | `multix runway image "<text>" [-m gen4_image\|gen4_image_turbo] [--ratio 1920:1080] [--reference <path\|url> --reference-tag <tag>]` | Default `gen4_image`; up to 3 references cited as `@tag`; Turbo needs one |
 
-Aspect ratios (most providers): `1:1 2:3 3:2 3:4 4:3 4:5 5:4 9:16 16:9 21:9`.
+Aspect ratios (most providers): `1:1 2:3 3:2 3:4 4:3 4:5 5:4 9:16 16:9 21:9`. Nano Banana 3 also accepts `1:4`, `1:8`, `4:1` and `8:1`. Gemini generation defaults to `1:1`. For edits, omit `--aspect-ratio` to match the input.
 
 Runway input, output and cost rules (shared with Runway video) are in [../video-production/SKILL.md](../video-production/SKILL.md#runway).
 
@@ -64,8 +64,9 @@ multix cloudflare generate --prompt "a cyberpunk cat" \
 Every supported provider exposes `image-to-image` and the alias `i2i`. Refs accept local file path OR URL.
 
 ```bash
-# Gemini Nano Banana — multi-ref editing/composition
-multix gemini i2i --prompt "make it watercolor" --ref ./photo.jpg [--ref ./style.png] [--model gemini-2.5-flash-image] [--output <path>] [-v]
+# Gemini Nano Banana 3 — multi-ref editing/composition
+multix gemini i2i --prompt "make it watercolor" --ref ./photo.jpg [--ref ./style.png] \
+  [--model gemini-nano-banana-3] [--size 1K|2K|4K|8K] [--aspect-ratio 16:9] [--output <path>] [-v]
 
 # OpenAI — API image edits or experimental Codex driver
 multix openai i2i --prompt "make it watercolor" --ref ./photo.jpg [--ref ./style.png] \

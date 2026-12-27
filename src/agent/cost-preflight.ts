@@ -40,7 +40,7 @@ import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
 import { dictionariesFromJson, turnsToSpeakerText } from "../providers/fish/tts-request.js";
 import { refuseMusicLive } from "../providers/gemini/commands/music-live.js";
-import { IMAGE_MODEL_FALLBACK, getDefaultModel } from "../providers/gemini/models.js";
+import { getDefaultModel } from "../providers/gemini/models.js";
 import { MUSIC_LIVE_COMMAND } from "../providers/gemini/music-live-retired.js";
 import {
   fetchIteraComputePriceEstimate,
@@ -166,7 +166,7 @@ export function musicPlanLengthMs(path: unknown): number | undefined {
 /** The default model of each image or video command, env overrides applied (as the command reads it). */
 const MEDIA_MODEL_DEFAULTS: Readonly<Record<string, (o: Record<string, unknown>) => string>> = {
   "gemini generate": () => getDefaultModel("generate"),
-  "gemini image-to-image": () => IMAGE_MODEL_FALLBACK,
+  "gemini image-to-image": () => getDefaultModel("generate"),
   "minimax generate": () => MINIMAX_DEFAULTS.image,
   "minimax image-to-image": () => MINIMAX_DEFAULTS.image,
   "minimax generate-video": () => MINIMAX_DEFAULTS.video,

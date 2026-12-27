@@ -175,7 +175,7 @@ Server tự chọn thư mục đầu ra, `--output`
 phải là tên file thuần, option mà CLI ghép vào tên file (như
 `elevenlabs voices design --output-prefix` hoặc mã ngôn ngữ khi lồng tiếng) chỉ
 nhận chữ cái, chữ số, `_` và `-`, các lệnh ảnh OpenAI luôn dùng API driver,
-các lệnh video Gemini luôn dùng Gemini Omni Flash, các lệnh video Gemini và
+các lệnh video Gemini luôn dùng Gemini Omni 1.2 Flash, các lệnh video Gemini và
 BytePlus nhận một độ phân giải được phép (ưu tiên 720p) khi người gọi bỏ trống,
 và giá trị `@file`
 bị từ chối. Lệnh thay đổi chính tài khoản provider của bạn (ví
@@ -213,7 +213,7 @@ hạn):
   luôn không bị giới hạn). Với `openrouter image-to-video`, giá trị này là yêu
   cầu mà model có thể làm tròn;
 - option quyết định giá mỗi ảnh mà không giới hạn nào của operator chặn được:
-  `--size` của `gemini generate`, `byteplus generate` / `image-to-image`;
+  `--size` của `gemini generate` / `image-to-image` và `byteplus generate` / `image-to-image`,
   `--size` / `--quality` của `openai generate` / `image-to-image`; `--size` /
   `--resolution` của `atlas image` / `image-to-image`; `--image-size` của
   `openrouter generate` và `fal image`; `--width` / `--height` của `leonardo
@@ -265,9 +265,9 @@ lượng và độ phân giải không chặn được. `MULTIX_MCP_ALLOWED_VIDE
 `byteplus video`, `image-to-video` và `reference-to-video`,
 `minimax generate-video`, `leonardo video` và `image-to-video`,
 `openrouter image-to-video`, `sume video`, `toapis video` và các lệnh video của
-`gemini`). Model do server ép buộc cũng được tính: các lệnh video của `gemini`
-luôn chạy `gemini-omni-1.1-flash`, nên cần có `gemini:gemini-omni-1.1-flash`
-trong danh sách. Không đặt thì mọi model đều chạy. Các lệnh video không có
+`gemini`). Server luôn dùng `gemini-omni-1.2-flash` cho các lệnh video Gemini.
+Nếu giới hạn model, hãy thêm `gemini:gemini-omni-1.2-flash` vào danh sách kể cả
+khi đã có bản 1.1. Không đặt thì mọi model đều chạy. Các lệnh video không có
 `--model` (`cloudflare generate-video`, `heygen`, `topview`, `elevenlabs dub`)
 không bị ảnh hưởng. Nếu danh sách của bạn còn các mục cũ
 `byteplus:seedance-2.0`, `byteplus:seedance-2.0-fast` hoặc
@@ -275,14 +275,18 @@ không bị ảnh hưởng. Nếu danh sách của bạn còn các mục cũ
 `byteplus:dreamina-seedance-2-0-260128` và
 `byteplus:dreamina-seedance-2-0-fast-260128`.
 
-**Gemini edit và extend.** `gemini extend-video --duration` là độ dài của đoạn
-nối tiếp mới và bị giới hạn như mọi thời lượng khác, nhưng video trả về còn chứa
-cả clip nguồn. Vì vậy giới hạn áp dụng cho từng lần gọi, không phải cho cả clip:
-mỗi lần extend tiếp một interaction đã lưu (`--interaction-id`), clip lại dài
-thêm, và `gemini edit-video` giữ nguyên độ dài của nguồn. Server không biết độ
-dài của interaction đã lưu nên không giới hạn một chuỗi extend ngoài giới hạn
-40 giây tổng cộng của Google; mọi lần gọi đều được tính phí trên key Gemini của
-chính bạn.
+**Thời lượng video Gemini.** Khi tạo hoặc nối dài video mà bạn bỏ qua
+`duration`, `multix_run` gửi `min(5, MULTIX_MCP_MAX_VIDEO_SECONDS)` giây.
+Chạy CLI trực tiếp thì mặc định là 10 giây. Khi tạo video, chọn số giây
+nguyên từ 3 đến 15 trong giới hạn của server, hoặc từ 3 đến 10 nếu chỉ định
+cả khung hình đầu và cuối.
+
+`gemini edit-video` giữ nguyên thời lượng
+video gốc và nhận clip dài tối đa 15 giây. Với `gemini extend-video`, `--duration`
+và `MULTIX_MCP_MAX_VIDEO_SECONDS` áp dụng cho đoạn nối thêm (3–10 giây).
+Video trả về gồm cả clip gốc. Server không đọc được thời lượng video đã lưu từ
+`--interaction-id`, nên hãy kiểm tra tổng thời lượng trước khi nối tiếp.
+Google giới hạn cả video ở 30 giây và tính phí từng lần gọi trên key Gemini của bạn.
 
 **Leonardo.** `leonardo video` không có `--duration`: CLI yêu cầu các model
 viết thường (`kling-2.6`, `hailuo-2_3`, `seedance-2.0` và các model khác trong

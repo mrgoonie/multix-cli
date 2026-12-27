@@ -36,16 +36,16 @@ https://multix.zuey.me/llms.txt
    verified model.
    `multix models --task <task> --live` also lists what the fal, OpenRouter
    and Atlas Cloud catalogs serve now (and WaveSpeedAI's, with
-   `WAVESPEED_API_KEY`), and, with `GEMINI_API_KEY`, the Gemini media models
-   (image, video, speech, music and other audio) that key's Models API list
-   names. Gemini reports no output modality, so a model counts as media only
-   when it belongs to a family Google documents as producing media; text-only
-   models and unknown families are left out. That list is what one key can
-   use, cached per key (never shared), so its source carries `scope: "key"`;
-   without a key the Gemini source is `unavailable` and verified Gemini models
-   stay `listed: null`. A discovered Gemini id that a gemini command accepts
-   (for example `gemini-2.5-flash-image` with `gemini generate`) names that
-   `command`; other ids say no multix command runs them. With
+   `WAVESPEED_API_KEY`). With `GEMINI_API_KEY`, it also checks the Gemini Models
+   API for media generation, analysis and transcription models. The API omits
+   output modality, so multix matches documented families and skips unknown
+   ones. For example, `gemini-helium` appears under both `analysis` and
+   `transcription`, while `gemini-transcribe-1` appears only under `transcription`.
+   `multix models --model gemini-transcribe-1` shows verified inputs and an
+   example offline. The live list is cached separately for each key
+   (`scope: "key"`). Without a key the Gemini source is `unavailable` and
+   `listed` stays `null`. Each discovered ID names a compatible `command` if
+   one exists. With
    `META_API_KEY`, it also reads Meta's keyed `GET /v1/models` list, cached
    per key the same way: Muse Image, Muse Video and Muse Voice Transcribe
    models, and SAM under task `analysis`, each with the `multix meta` command
@@ -97,15 +97,15 @@ https://multix.zuey.me/llms.txt
   "ok": true,
   "command": "gemini generate",
   "provider": "gemini",
-  "model": "gemini-2.5-flash-image",
-  "model_requested": "gemini-2.5-flash-image",
-  "model_resolved": "gemini-2.5-flash-image",
+  "model": "gemini-nano-banana-3",
+  "model_requested": "gemini-nano-banana-3",
+  "model_resolved": "gemini-nano-banana-3",
   "duration_ms": 8120,
   "outputs": [
     { "path": "gemini-image-1.webp", "bytes": 184220, "mime": "image/webp",
       "sha256": "…", "width": 1024, "height": 1024 }
   ],
-  "usage": { "tokens": { "input": 12, "output": 1290, "total": 1302 } },
+  "usage": { "tokens": { "input": 12, "output": 1120, "total": 1132 } },
   "http": { "requests": 1, "errors": 0, "ms": 7900 },
   "history_id": "h_mfz3k2ab1c9d",
   "exit_code": 0,
@@ -194,7 +194,7 @@ Estimate: $0.00136 expected, $0.00136–$0.00136 range (proven ceiling)
 | `atlas 3d`, and `atlas run` with a 3D model | Atlas Cloud's live price list (`/api/v1/pricing/models`, cached like `multix models --live`): one price per 3D model, by configuration. `atlas 3d` sets none of the settings the price depends on, so the model's default-settings price applies; `atlas run` narrows the configurations to the settings its `--input` sets. A finished prediction's `data.price` (what Atlas charged) is `cost.actual_usd` (`provider_reported`) for a run that waited and for `atlas status`. Without it, when the estimate names one price for exactly the request's settings, a successful run that waited for its result reports that price (`computed`, `actual_source: "list_price"`); an `--async` submit does not | Proven only for a single price Atlas does not re-quote (Hi3D); the others are estimated (Atlas quotes the final price at submit time), so `--max-cost` needs `--cost-policy estimate`. With no readable list, or one older than 7 days, the estimate is `unknown`. Over MCP, Atlas 3D is not priced. |
 | `fal run` / `atlas run` of a Kling 4.5 Preview endpoint | Seconds of the requested `duration` (default 10) at the requested `resolution` (default 1080p): fal $0.049/s at 480p and $0.197/s at 1080p, Atlas's listed $0.06006/s and $0.22386/s. With `ATLASCLOUD_API_KEY`, the CLI prices an Atlas run with Atlas's own `POST /model/calculate` quote for the request (free, account-specific, never cached). A 480p draft's estimate names its 1080p conversion as a separate charge | fal: proven. Atlas: estimated, or proven when Atlas quoted the request. A draft conversion (the draft's length is not in the request), fal `duration: null`, an out-of-range `duration` or an unoffered `resolution` are `unknown`. Over MCP the model id comes from `args[0]`; Atlas quotes are CLI only. |
 | `fal run` of a Meshy 7.5 endpoint, and `fal 3d` with a Meshy 7.5 model | fal's list price for the configuration in `--input` (checked 2026-12-23): $0.80 for the base model, plus $0.40 for 2K (the default) or 4K textures or $0.60 for 8K, $0.20 Ultra geometry, $0.40 low-poly model, $0.20 auto-rigging and $0.12 for an animation | Proven. An option the endpoint does not list, an unlisted value, or a `texture_model` other than `meshy-7` is `unknown`, and `detail` names it. Other `fal 3d` models are `unknown`. Works the same over MCP and REST. |
-| Image and video commands `multix generate` routes to, default models (see [Image and video prices](#image-and-video-prices)) | Per image, per second of video, per video or per megapixel, from each provider's own price page (`src/budget/media-rates.ts`, checked 2026-12-16) | Proven when the units and price tier are fixed by the request (MiniMax, Runway, fal, Replicate, BytePlus Seedream, Cloudflare video, OpenRouter Veo with `--resolution` and `--duration`); estimated for Gemini, OpenAI and OpenRouter images and Gemini Omni video (token extras on top), BytePlus Seedance (billed by reported tokens) and an unset size or resolution (priced across the tiers). |
+| Image and video commands `multix generate` routes to, default models (see [Image and video prices](#image-and-video-prices)) | Per image, per second of video, per video or per megapixel, from each provider's own price page (`src/budget/media-rates.ts`) | Proven when the units and price tier are fixed by the request (MiniMax, Runway, fal, Replicate, BytePlus Seedream, Cloudflare video, OpenRouter Veo with `--resolution` and `--duration`); estimated for Gemini, OpenAI and OpenRouter images and Gemini Omni video (token extras on top), BytePlus Seedance (billed by reported tokens) and an unset size or resolution (priced across the tiers). |
 | `atlas image`, `atlas image-to-image`, `atlas video`, `atlas image-to-video` | Atlas Cloud's live price list (`/api/v1/pricing/models`, cached 24 h): per image (`/pic`) times `--num-images`, or per second (`/s`) times `--duration` (Atlas's quoted default duration when unset), at the rows matching `--resolution`/`--size`. Never the `base_price` of `/models`, which is the cheapest configuration at best. The list is fetched only when the run asks for a price | Estimated for models Atlas re-quotes at submit time (most of them), so `--max-cost` needs `--cost-policy estimate`. Other billing units (tokens, megapixels), no readable list, or one older than 7 days: `unknown`. Over MCP, Atlas images and video are not priced. |
 
 Any other command or model has estimate status `unknown`, never $0, and
@@ -202,14 +202,13 @@ Any other command or model has estimate status `unknown`, never $0, and
 
 ### Image and video prices
 
-`multix generate image|video --estimate` runs the provider command and prices
-its default model (env overrides such as `REPLICATE_IMAGE_MODEL` apply). Prices
-checked on 2026-12-16:
+`multix generate image|video --estimate` prices the provider command’s default
+model, including environment overrides such as `REPLICATE_IMAGE_MODEL`. Each
+rate in `src/budget/media-rates.ts` has its own verification date.
 
 | Command | Default model | Price (USD) | Source |
 | --- | --- | --- | --- |
-| `gemini generate` | `gemini-3.1-flash-image` | $0.045 / $0.067 / $0.101 / $0.151 per 0.5K / 1K / 2K / 4K image, plus input and text/thinking tokens | [Gemini API pricing](https://aistudio.google.com/docs/pricing) |
-| `gemini image-to-image` | `gemini-2.5-flash-image` | $0.039 per image, plus tokens | same |
+| `gemini generate`, `gemini image-to-image` | `gemini-nano-banana-3` | $0.0336 / $0.0504 / $0.1134 / $0.3402 per 1K / 2K / 4K / 8K output image. Input tokens (including references) and text output tokens cost extra. | [Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3) |
 | `minimax generate`, `minimax image-to-image` | `image-01` | $0.0035 per image | [MiniMax pricing](https://platform.minimax.io/docs/guides/pricing) |
 | `minimax generate-video` | `MiniMax-Hailuo-2.3` | $0.28 (768P 6 s), $0.56 (768P 10 s), $0.49 (1080P 6 s, the default) per video; 1080P 10 s has no price | same |
 | `openrouter generate` | `google/gemini-3.1-flash-image` | image output $60 / 1M tokens: $0.0672 per 1K image (Google's token counts), plus prompt/text tokens | [OpenRouter endpoints](https://openrouter.ai/api/v1/models/google/gemini-3.1-flash-image/endpoints) |
@@ -222,7 +221,7 @@ checked on 2026-12-16:
 | `runway image` | `gen4_image` | 5 credits (720p) or 8 credits (1080p) per image, $0.01 per credit | [Runway API pricing](https://docs.dev.runwayml.com/guides/pricing/) |
 | `runway video` | `gen4.5` | 12 credits per second | same |
 | `atlas image`, `atlas video` and their image-input forms | `black-forest-labs/flux-schnell`, `bytedance/seedance-v1-pro-fast/*` | Atlas's live list | [Atlas pricing](https://www.atlascloud.ai/pricing/models) |
-| `gemini generate-video`, `gemini image-to-video` | `gemini-omni-1.2-flash` with `--model` (the default `gemini-omni-1.1-flash` has no price) | video output $12 / 1M tokens: $0.0232 / $0.0695 / $0.1043 / $0.2085 per second at 360p / 720p (default) / 1080p / 4k, plus input tokens; no `--duration` is priced at up to 15 s, the longest the model may pick | [Gemini API pricing](https://aistudio.google.com/docs/pricing) |
+| `gemini generate-video`, `gemini image-to-video` | `gemini-omni-1.2-flash` | Video output costs about $0.0232 / $0.0695 / $0.1043 / $0.2085 per second at 360p / 720p / 1080p / 4k. The CLI estimates 10 s at 720p by default. Input and text output tokens cost extra. The former 1.1 ID routes to 1.2 at the same rates. | [Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash) |
 | `openai generate`, `openai image-to-image` | `gpt-image-2` (Image API; `--driver codex` is not priced) | OpenAI's output cost per image: low $0.006 / $0.005, medium $0.053 / $0.041, high $0.211 / $0.165 at 1024x1024 / 1024x1536 or 1536x1024, plus text and image input tokens; `--size auto` is not priced (the model may pick sizes up to a 3840 px edge) | [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation) |
 | `openrouter image-to-video` | `google/veo-3.1` | $0.40 per second at 720p/1080p, $0.60 at 4K (with audio, Veo's default; without audio $0.20 / $0.40); `--duration` 4, 6 or 8, up to 8 s when unset | [OpenRouter video models](https://openrouter.ai/api/v1/videos/models) |
 | `openrouter image-to-video` | `meta/muse-video-2` | Image references at 720p, 4–30 seconds, $0.08 per second. No verified price for `--no-generate-audio`. | [OpenRouter video models](https://openrouter.ai/api/v1/videos/models) |
@@ -233,7 +232,7 @@ Not priced, and why (`--estimate` reports `unknown` with this reason; `--max-cos
 
 | Command | Reason |
 | --- | --- |
-| `gemini generate-video`, `gemini image-to-video` (default model) | Google's pricing page prices `gemini-omni-1.2-flash` but not the default `gemini-omni-1.1-flash`; pass `--model gemini-omni-1.2-flash`. Veo models are not priced. |
+| `gemini generate-video`, `gemini image-to-video` with `veo-*` | The Gemini video rate card covers Omni 1.2 Flash and its 1.1 alias. |
 | `openrouter image-to-video` (other models) | Prices are available for `google/veo-3.1` and `meta/muse-video-2` only. |
 | `leonardo generate`, `image-to-image`, `video`, `image-to-video`, `upscale` | Leonardo bills API credits; the credits per generation come only from its signed-in pricing calculator, and it publishes no USD price per credit or per run. The credits a run reports (`apiCreditCost`) are recorded in `usage.credits`. |
 | `cloudflare generate` | Workers AI bills flux-1-schnell per 512x512 tile ($0.0000528) and per step ($0.0001056), and Cloudflare does not document the output size, so the tile count is not known. |

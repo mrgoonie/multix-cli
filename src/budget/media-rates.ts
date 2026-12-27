@@ -11,6 +11,8 @@
  * priced from their live price lists instead (see their providers' modules).
  */
 
+import { OMNI_PRICE_PER_M_TOKENS } from "../providers/gemini/omni.js";
+
 export type MediaUnit = "image" | "second" | "video" | "megapixel";
 
 export interface MediaRate {
@@ -71,6 +73,7 @@ const seedanceRate = (
 });
 
 /** Gemini image output tokens per image by size, from the Gemini pricing page. */
+const NANO_BANANA_TOKENS = { "1K": 1120, "2K": 1680, "4K": 3780 } as const;
 const GEMINI_31_FLASH_IMAGE_TOKENS = { "0.5K": 747, "1K": 1120, "2K": 1680, "4K": 2520 } as const;
 /** Gemini 2.5 Flash Image: "Output images up to 1024x1024px consume 1290 tokens". */
 const GEMINI_25_FLASH_IMAGE_TOKENS = 1290;
@@ -91,13 +94,33 @@ export const MEDIA_RATES: readonly MediaRate[] = [
   {
     id: "gemini/gemini-omni-1.2-flash@paid-standard",
     provider: "gemini",
-    models: ["gemini-omni-1.2-flash"],
+    models: ["gemini-omni-1.2-flash", "gemini-omni-1.1-flash"],
     unit: "second",
-    usd: perImageFromTokens(GEMINI_OMNI_TOKENS_PER_SECOND, 12),
-    last_checked: CHECKED,
+    usd: perImageFromTokens(GEMINI_OMNI_TOKENS_PER_SECOND, OMNI_PRICE_PER_M_TOKENS.videoOutput),
+    last_checked: "2026-12-26",
     source: GEMINI_PRICING_PAGE,
     notes:
       "Video output $12 per 1M tokens, 1931/5792/8688/17376 tokens per second at 360p/720p/1080p/4k; text, image and video input ($1.50 per 1M tokens) is billed on top.",
+  },
+  {
+    id: "gemini/gemini-nano-banana-3@paid-standard",
+    provider: "gemini",
+    models: ["gemini-nano-banana-3"],
+    unit: "image",
+    usd: perImageFromTokens({ ...NANO_BANANA_TOKENS, "8K": 11340 }, 30),
+    last_checked: "2026-12-26",
+    source: GEMINI_PRICING_PAGE,
+    notes: "Image output $30 per 1M tokens. Input and text output are billed separately.",
+  },
+  {
+    id: "gemini/gemini-nano-banana-2.1@paid-standard",
+    provider: "gemini",
+    models: ["gemini-nano-banana-2.1"],
+    unit: "image",
+    usd: perImageFromTokens(NANO_BANANA_TOKENS, 30),
+    last_checked: "2026-12-26",
+    source: GEMINI_PRICING_PAGE,
+    notes: "Image output $30 per 1M tokens. Input and text output are billed separately.",
   },
   {
     id: "gemini/gemini-3.1-flash-image@paid-standard",

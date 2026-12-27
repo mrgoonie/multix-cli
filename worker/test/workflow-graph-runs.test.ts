@@ -217,14 +217,27 @@ describe("workflow graph plan", () => {
     expect((await w.manager().list()).runs).toEqual([]);
   });
 
+  it("prices the server default of five seconds of Gemini Omni video at 720p", async () => {
+    const w = graphSetup();
+    await w.publish(
+      graph([{ id: "video", command: "gemini generate-video", options: { prompt: "x" } }]),
+    );
+    const plan = (await w.manager().plan(URI)) as View;
+    expect(plan.cost).toMatchObject({ estimated_usd: 0.34752, unknown_steps: [] });
+  });
+
   it("leaves the total unknown when one step has no price, and names the step", async () => {
     const w = graphSetup();
-    const video = { id: "video", command: "gemini generate-video", options: { prompt: "x" } };
-    await w.publish(graph([video, music("song")]));
+    const image = {
+      id: "image",
+      command: "gemini generate",
+      options: { prompt: "x", model: "gemini-3-pro-image" },
+    };
+    await w.publish(graph([image, music("song")]));
     const plan = (await w.manager().plan(URI)) as View;
     expect(plan.cost).toMatchObject({
       estimated_usd: PRICE.music,
-      unknown_steps: ["video"],
+      unknown_steps: ["image"],
       high_usd: null,
     });
     expect(plan.ok).toBe(true);
@@ -234,10 +247,10 @@ describe("workflow graph plan", () => {
       .plan(URI, {}, { max_cost_usd: 50, cost_policy: "estimate" })) as View;
     expect(capped).toMatchObject({
       ok: false,
-      refused: { step: "video", code: "BUDGET_UNPROVEN" },
+      refused: { step: "image", code: "BUDGET_UNPROVEN" },
     });
     await w.authorize({ max_cost_usd: 50, cost_policy: "estimate" });
-    await expect(w.manager().start(URI)).rejects.toThrow(/"video": BUDGET_UNPROVEN/);
+    await expect(w.manager().start(URI)).rejects.toThrow(/"image": BUDGET_UNPROVEN/);
     expect(w.backend.submitted).toEqual([]);
   });
 
