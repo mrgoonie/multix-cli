@@ -224,7 +224,7 @@ async function syncOn(opts: ServerOptions & { since?: string; project?: string }
   const account = await library.account();
   if (!account.api_key_scopes?.includes("library:write")) {
     throw new ValidationError(
-      `This API key may not add files. Create one with the library:write scope at ${library.url}/dashboard`,
+      `This API key may not add files. Enable the library:write scope at ${library.url}/dashboard`,
     );
   }
   const key = { server: library.url, account: account.id };

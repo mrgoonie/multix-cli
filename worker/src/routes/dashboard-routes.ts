@@ -8,7 +8,7 @@
  *   GET/POST /dashboard/setup             create the bootstrap admin once (local sign-in)
  *   POST /dashboard/secrets               save or remove one provider key
  *   POST /dashboard/storage               check and save, or remove, the account's R2 settings
- *   POST /dashboard/api-keys              create (shown once) or revoke a REST API key
+ *   POST /dashboard/api-keys              create, edit scopes or revoke a REST API key
  *   POST /dashboard/connections/revoke    disconnect one MCP client (revoke its grant)
  *   POST /dashboard/logout                end every dashboard session of the account
  *   …/library[/…]                         media library: library-dashboard-routes.ts, -posts.ts
@@ -229,6 +229,26 @@ async function handlePost(
       logEvent("info", "api_key_revoked", { user: account.id });
       await recordActivity(usage, { actor, kind: "api_key.revoked", target: id });
       return redirect("/dashboard?notice=api-key-revoked");
+    }
+    if (form.get("intent") === "update-scopes") {
+      const id = String(form.get("id") ?? "");
+      const original = form.get("original_scopes");
+      const scopes = parseApiKeyScopes(form.getAll("scope"));
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(id))
+        return redirect("/dashboard?notice=api-key-not-found");
+      if (!scopes || typeof original !== "string")
+        return redirect("/dashboard?notice=api-key-invalid-scopes");
+      const result = await store.updateScopes(account.id, id, original, scopes);
+      if (result === "not-found") return redirect("/dashboard?notice=api-key-not-found");
+      if (result === "stale") return redirect("/dashboard?notice=api-key-scopes-stale");
+      logEvent("info", "api_key_scopes_updated", { user: account.id, scopes: scopes.join(",") });
+      await recordActivity(usage, {
+        actor,
+        kind: "api_key.scopes_updated",
+        target: id,
+        meta: { previous: original, scopes: scopes.join(",") },
+      });
+      return redirect("/dashboard?notice=api-key-scopes-updated");
     }
     const name = String(form.get("name") ?? "").trim();
     if (!API_KEY_NAME_RE.test(name)) return redirect("/dashboard?notice=api-key-invalid-name");

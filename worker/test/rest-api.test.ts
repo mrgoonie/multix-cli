@@ -157,6 +157,96 @@ describe("REST API keys", () => {
     expect(list).toMatch(/runner<\/strong>[\s\S]*Scopes: <span class="mono">jobs<\/span>/);
   });
 
+  it("lets the owner expand and reduce the same key through the dashboard only", async () => {
+    const { env, browser } = await signedInBrowser();
+    const key = await createApiKey(browser, "runner", ["jobs"]);
+    const store = new ApiKeyStore(env.ACCOUNTS_KV);
+    const [record] = await store.list("gh-1");
+    if (!record) throw new Error("missing key");
+    const page = await (await browser.request("/dashboard")).text();
+    expect(page).toContain('name="original_scopes" value="jobs"');
+    expect(page).toContain('value="update-scopes"');
+    const csrf = hiddenField(page, "csrf");
+    const signedOut = newBrowser(env, githubFetch(OCTOCAT).fetch);
+    const withoutSession = await signedOut.request("/dashboard/api-keys", {
+      method: "POST",
+      headers: { origin: ORIGIN, authorization: `Bearer ${key}` },
+      body: new URLSearchParams({
+        csrf,
+        id: record.id,
+        intent: "update-scopes",
+        original_scopes: "jobs",
+        scope: "account",
+      }),
+    });
+    expect(withoutSession.headers.get("location")).toBe("/dashboard");
+    const edit = (original: string, scopes: readonly string[], token = csrf, id = record.id) =>
+      browser.post("/dashboard/api-keys", [
+        ["csrf", token],
+        ["id", id],
+        ["intent", "update-scopes"],
+        ["original_scopes", original],
+        ...scopes.map((s): [string, string] => ["scope", s]),
+      ]);
+    expect((await edit("jobs", ["account"], "bad")).status).toBe(403);
+    for (const scopes of [[], ["jobs", "fake"]]) {
+      expect((await edit("jobs", scopes)).headers.get("location")).toContain(
+        "api-key-invalid-scopes",
+      );
+    }
+    const foreign = await store.create("gh-2", "other", ["jobs"]);
+    expect(
+      (await edit("jobs", ["account"], csrf, foreign.record.id)).headers.get("location"),
+    ).toContain("api-key-not-found");
+    expect((await store.verify(foreign.key))?.scopes).toEqual(["jobs"]);
+    expect((await api(browser, key, "/api-keys")).status).toBe(403);
+    expect((await edit("jobs", API_KEY_SCOPES)).headers.get("location")).toContain(
+      "api-key-scopes-updated",
+    );
+    expect(await store.list("gh-1")).toEqual([{ ...record, scopes: API_KEY_SCOPES }]);
+    expect(await body(await api(browser, key, "/me"))).toMatchObject({
+      api_key_id: record.id,
+      api_key_scopes: API_KEY_SCOPES,
+    });
+    expect((await api(browser, key, "/api-keys")).status).toBe(200);
+    const patch = await api(signedOut, key, `/api-keys/${record.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ scopes: ["jobs"] }),
+    });
+    expect(patch.status).toBe(405);
+    expect((await edit("jobs", ["jobs"])).headers.get("location")).toContain(
+      "api-key-scopes-stale",
+    );
+    const after = await (await browser.request("/dashboard")).text();
+    expect(after).not.toContain(key);
+    expect(after).not.toContain(record.hash);
+    expect(after).toContain('name="scope" value="library:write" checked');
+    expect(
+      (await edit(API_KEY_SCOPES.join(","), ["jobs", "jobs"])).headers.get("location"),
+    ).toContain("api-key-scopes-updated");
+    expect((await api(browser, key, "/api-keys")).status).toBe(403);
+    expect(await store.revoke("gh-1", record.id)).toBe(true);
+    expect((await edit("jobs", API_KEY_SCOPES)).headers.get("location")).toContain(
+      "api-key-not-found",
+    );
+    expect(await store.verify(key)).toBeNull();
+  });
+
+  it("does not grant access from a stale record after revocation or a dangling lookup", async () => {
+    const kv = fakeKv();
+    const store = new ApiKeyStore(kv);
+    const { key, record } = await store.create("gh-1", "runner", ["jobs"]);
+    const path = `apikeys:gh-1:${record.id}`;
+    await kv.delete(path);
+    expect(await store.verify(key)).toBeNull();
+    await kv.put(path, JSON.stringify(record), { metadata: record });
+    await store.revoke("gh-1", record.id);
+    // A concurrent edit may finish writing its account record after the revoke.
+    await kv.put(path, JSON.stringify(record), { metadata: record });
+    expect(await store.updateScopes("gh-1", record.id, "jobs", ["account"])).toBe("not-found");
+    expect(await store.verify(key)).toBeNull();
+  });
+
   it("refuses routes outside a key's scopes but lets a key revoke itself", async () => {
     const { browser } = await signedInBrowser();
     const key = await createApiKey(browser, "runner", ["jobs"]);
@@ -198,6 +288,13 @@ describe("REST API keys", () => {
     });
     expect(authorize.status).toBe(403);
     expect(await authorize.json()).toMatchObject({ error: { code: "insufficient_scope" } });
+    const store = new ApiKeyStore(kv);
+    expect(
+      await store.updateScopes("gh-1", record.id, DEFAULT_API_KEY_SCOPES.join(","), [
+        "library:read",
+      ]),
+    ).toBe("updated");
+    expect((await store.verify(key))?.scopes).toEqual(["library:read"]);
   });
 
   it("says so when a dashboard revoke matches no key", async () => {

@@ -32,17 +32,30 @@ first characters, its scopes and when it was created; **Revoke** deletes it. A r
 can keep working for up to about a minute in other Cloudflare locations,
 because the key store (KV) is eventually consistent.
 
-A key acts as your account within its scopes: with all of them it can read
-which provider keys are set, change provider keys and output storage, run jobs
-that spend your provider credits, and revoke API keys. It cannot create API
-keys or change its scopes; that is only possible in the dashboard. Treat it like a password and keep it in a secret store or an
-environment variable, not in source code.
+A key with all scopes can see which provider keys are set, change provider
+keys and output storage, run jobs that spend your provider credits, and revoke
+API keys. Treat it like a password. Keep it in a secret store or an environment
+variable and out of source code.
 
-### Scopes
+## Scopes
 
-Each key holds the scopes ticked when it was created; they never change. A
-request outside them answers `403` with the code `insufficient_scope` and a
-`WWW-Authenticate` header that names the scope it needs. Each operation in the
+To change an existing key's scopes, sign in to `/dashboard` as the account owner.
+Under **API keys**, find the key by name and prefix and choose **Edit scopes**.
+Check or uncheck scopes, leave at least one selected and choose **Save scopes**.
+If the dashboard reports that the scopes changed, reload the page and review
+the current selection before trying again. Avoid editing the same key in two
+tabs at once. Concurrent saves can overwrite each other while KV synchronizes.
+
+Only a signed-in dashboard session can create keys or edit their scopes.
+Neither REST nor MCP can do this.
+
+The key value stays the same, so scripts and CI can keep using it. The change
+applies to **everyone who has the key**. Other Cloudflare locations may still
+apply the previous scopes for about a minute. To check the scopes in effect,
+call `GET /me` with the same key and read `api_key_scopes`.
+
+If the key lacks a required scope, the API returns `403` with the code
+`insufficient_scope`. The `WWW-Authenticate` header names the missing scope. Each operation in the
 [OpenAPI document](https://multix.zuey.me/api/v1/openapi.json) lists its
 scope under `security`.
 
@@ -62,20 +75,18 @@ scope under `security`.
 | `library:purge` | Only `POST /library/purge`: previewing and doing the [permanent deletion](/guides/media-library/#delete-files-for-good) of files in the trash. `library:write` does not include it. |
 | `library:ai` | Sending library content to your AI provider to [describe files](/guides/media-library/#let-ai-describe-your-files) or [search by meaning](/guides/media-library/#search-by-meaning), and taking that back. Changing its settings also needs `usage:manage`. No other scope includes it. |
 
-`GET /me` (which returns the key's `api_key_scopes`) needs no scope, and a key
-may always revoke itself with `DELETE /api-keys/{id}`.
+`GET /me` needs no scope, and a key may always revoke itself with
+`DELETE /api-keys/{id}`.
 
 `workflows:authorize` is never ticked by default. Give it only to a key you use
 yourself, not to a key handed to an agent or CI: with it, a key that can also
 publish skills could approve a workflow it wrote. Keys created before scopes
-existed hold `account`, `jobs`, `skills` and `workflows`; for anything else,
-create a new key with that scope.
+existed keep `account`, `jobs`, `skills` and `workflows` until you edit them.
 
 The [usage scopes](/guides/usage-and-budgets/#rest-api) are not ticked by default
 either. Do not give `usage:manage` to an agent whose spending a budget limits.
 
-The [media library](/guides/media-library/) scopes are not ticked by default, and
-keys created before them do not have them.
+The [media library](/guides/media-library/) scopes are also opt-in.
 
 ## Authenticate
 
@@ -101,7 +112,7 @@ All paths are relative to `/api/v1`.
 |---|---|---|
 | `GET` | `/openapi.json` | OpenAPI 3.1 document. Public, no key needed. |
 | `POST` | `/bootstrap/claim` | Self-hosted servers only: claim the server's owner once with `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>` instead of an API key; returns the owner's `account_id` and, while the owner has no password, a one-time `set_password_url`. `404` unless enabled. See [Claim the owner from a server](/guides/self-hosted-server/#claim-the-owner-from-a-server). |
-| `GET` | `/me` | The calling account (`id`, `login`, `name`) and the id of the API key used. |
+| `GET` | `/me` | The calling account (`id`, `login`, `name`) and the key's `api_key_id` and `api_key_scopes`. |
 | `GET` | `/provider-keys` | Every provider key name with `set` and `updated_at`. Values are never returned. |
 | `PATCH` | `/provider-keys` | Set and remove several keys at once: `{ "keys": { "NAME": "value" \| null } }`. The whole body is validated before anything is written. |
 | `PUT` | `/provider-keys/{name}` | Set one key: `{ "value": "…" }`. |
@@ -129,7 +140,7 @@ All paths are relative to `/api/v1`.
 | `POST` | `/routes/run` | Run it on an approved route; same fields as `multix_route_run`. Answers like `POST /jobs`, plus `plan`, `routing` and `trace_id`. |
 | `GET` | `/jobs/{id}` | Job status, outputs, stdout and the tail of stderr. |
 | `POST` | `/jobs/{id}/cancel` | Stop a running job. |
-| `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`), never the keys. |
+| `GET` | `/api-keys` | The account's API keys (`id`, `name`, `prefix`, `created_at`, `scopes`), never the key values. |
 | `DELETE` | `/api-keys/{id}` | Revoke an API key. A key may revoke itself. |
 | `GET` | `/usage/summary` | [Usage](/guides/usage-and-budgets/) of a period: totals, series and breakdowns. Filters: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
 | `GET` | `/usage/events`, `/usage/events/{id}` | The recorded runs, newest first, and one run with its timings and adjustments. |
