@@ -159,6 +159,7 @@ describe.skipIf(!available)("film QA against decoded video", { timeout: 60_000 }
       expect(result.ranges.map((r) => r.frame?.time_s)).toEqual([0.5, 1.5]);
       expect(result.ranges[1]?.decision).toBe("reject");
       expect(result.usage).toMatchObject({ requests: 3, input_tokens: 1200 });
+      expect(result.ranges[0]?.frame?.decision_labels?.bag).toBe("yes");
       expect(result.ranges[0]?.frame?.labels.bag).toBe(mode === "ok" ? "no" : "yes");
       expect(result.ranges[0]?.scores.bag?.probabilities?.yes).toBe(
         mode === "confident" ? 0.99 : 0.8,
@@ -177,6 +178,79 @@ describe.skipIf(!available)("film QA against decoded video", { timeout: 60_000 }
         f.helium.summary = "A bag";
         f.time_s = 1;
         expect(() => parseQaRun(result)).toThrow("timestamp");
+      }
+    },
+  );
+
+  it.each(["provider", "overflow", "sampling"])(
+    "retains paid evidence on midpoint %s",
+    async (mode) => {
+      const name = `extra-${mode}.mp4`;
+      fs.copyFileSync(file("test.mp4"), file(name));
+      const opts = options(name, [], false);
+      let n = 0;
+      const result = await judgeVideo({
+        ...opts,
+        hybrid: true,
+        adaptive: false,
+        windowSeconds: 0.25,
+        frameQuestions: "bag",
+        custom: {
+          bag: {
+            type: "choice",
+            instructions: "Is there a bag?",
+            criteria: { yes: "Bag", no: "No bag" },
+          },
+        },
+        fetch: async (url, init) => {
+          if (String(url).endsWith(":countTokens")) return Response.json({ totalTokens: 150 });
+          if (String(url).endsWith(":generateContent")) {
+            const reviews = Array.from({ length: 6 }, (_, i) => ({
+              id: `f${i}`,
+              summary: "A bag.",
+              answers: [{ key: "bag", label: "yes" }],
+            }));
+            return Response.json({
+              usageMetadata: { promptTokenCount: 150, candidatesTokenCount: 30 },
+              candidates: [{ content: { parts: [{ text: JSON.stringify({ reviews }) }] } }],
+            });
+          }
+          const body: Body = JSON.parse(String(init?.body));
+          if (!body.questions.bag && opts.fetch) {
+            if (mode === "sampling") fs.unlinkSync(file(name));
+            return opts.fetch(url, init);
+          }
+          n++;
+          if (mode === "provider" && n === 2) return Response.json({}, { status: 400 });
+          const p = mode === "provider" ? 0.99 : 0.8;
+          return Response.json({
+            answers: {
+              bag: {
+                type: "choice",
+                choice: "yes",
+                confidence: p,
+                probabilities: { yes: p, no: 1 - p },
+              },
+            },
+            usage: { total_input_tokens: 30 },
+          });
+        },
+      });
+      expect(result.ranges).toHaveLength(8);
+      expect(result.ranges[0]?.scores.action).toBeDefined();
+      if (mode === "overflow") {
+        expect(result.ranges.filter((r) => r.frame?.helium)).toHaveLength(6);
+        expect(result.ranges.filter((r) => r.decision === "review")).toHaveLength(2);
+      } else {
+        const failed = mode === "provider";
+        expect(n).toBe(failed ? 2 : 0);
+        expect(result.hybrid).toMatchObject({
+          frame_error: mode,
+          missing_frames: failed ? 7 : 8,
+          total_cost_usd: failed ? null : 0.0001,
+        });
+        expect(result.ranges.at(-1)?.decision).toBe("review");
+        expect(result.usage.requests).toBe(failed ? 2 : 1);
       }
     },
   );

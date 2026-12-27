@@ -40,6 +40,14 @@ export function validateAction(value: unknown): string {
   );
   return value.trim();
 }
+export function combinedCost(run: QaRun, hybrid: NonNullable<QaRun["hybrid"]>) {
+  return run.refinement_error === "provider" ||
+    hybrid.frame_error === "provider" ||
+    (hybrid.helium_error && !hybrid.helium)
+    ? null
+    : run.usage.cost_usd + (hybrid.helium?.cost_usd ?? 0);
+}
+
 export function parseQaRun(raw: unknown): QaRun {
   fields(
     raw,
@@ -91,7 +99,10 @@ export function parseQaRun(raw: unknown): QaRun {
   check(Array.isArray(run.ranges) && run.ranges.length > 0 && run.ranges.length <= 128, "ranges");
   const h = run.hybrid;
   if (h !== undefined) {
-    fields(h, "audio frame_questions missing_frames helium helium_error total_cost_usd");
+    fields(
+      h,
+      "audio frame_questions missing_frames frame_error helium helium_error total_cost_usd",
+    );
     check(
       ["present", "absent", "silent"].includes(h.audio) &&
         Array.isArray(h.frame_questions) &&
@@ -105,6 +116,8 @@ export function parseQaRun(raw: unknown): QaRun {
         ) &&
         Number.isInteger(h.missing_frames) &&
         between(h.missing_frames, 0, run.ranges.length) &&
+        (h.frame_error === undefined ||
+          (h.missing_frames > 0 && ["provider", "sampling"].includes(h.frame_error))) &&
         (h.helium_error === undefined || h.helium_error === "provider"),
       "hybrid",
     );
@@ -121,10 +134,7 @@ export function parseQaRun(raw: unknown): QaRun {
         "Helium usage",
       );
     }
-    check(
-      h.total_cost_usd === (h.helium_error && !usage ? null : u.cost_usd + (usage?.cost_usd ?? 0)),
-      "hybrid cost",
-    );
+    check(h.total_cost_usd === combinedCost(run, h), "hybrid cost");
   }
   let prev = 0;
   let reviewed = 0;
@@ -176,7 +186,7 @@ export function parseQaRun(raw: unknown): QaRun {
     }
     if (r.frame !== undefined) {
       const f = r.frame;
-      fields(f, "time_s labels helium");
+      fields(f, "time_s labels decision_labels helium");
       check(h && between(f.time_s, r.start_s, r.end_s) && f.time_s < r.end_s, "frame timestamp");
       const valid = (labels: Record<string, string>) =>
         labels &&
@@ -192,6 +202,12 @@ export function parseQaRun(raw: unknown): QaRun {
         valid(f.labels) && Object.keys(f.labels).length === h.frame_questions.length,
         "frame labels",
       );
+      if (f.decision_labels !== undefined)
+        check(
+          valid(f.decision_labels) &&
+            Object.keys(f.decision_labels).length === h.frame_questions.length,
+          "Decision labels",
+        );
       observed++;
       if (f.helium !== undefined) {
         fields(f.helium, "summary answers");

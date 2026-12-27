@@ -54,7 +54,7 @@ Use `--frame-questions` for a comma-separated list of distinct custom `choice` I
 
 - Re-estimate after changing these options. Decision 2 answers all selected questions together per midpoint, up to 32 extra calls or 56 with adaptive review. Helium can review up to six stills in one batch. Read `hybrid.total_cost_usd` for the combined cost. A `null` total is unknown. The report's `usage` covers Decision 2 only.
 - Check `hybrid.audio`. An absent track produces no silence defect. Silence throughout a clip or for at least 2 s at −50 dB, and nonblack freezes of at least 1 s and two frame periods, require review. Black video for at least 0.5 s forces rejection. Keep existing rejections.
-- Compare `frame.time_s`, `frame.labels`, Decision 2 probabilities in `scores` and any `frame.helium` review. Helium prioritizes labels when confidence or chosen probability falls below 0.90. Inspect any disagreement, value below 0.70, missing midpoint (`hybrid.missing_frames`) or failed review (`hybrid.helium_error`) before cutting. A still cannot verify motion or sound.
+- Compare `frame.time_s`, final `frame.labels`, original `frame.decision_labels`, Decision 2 probabilities in `scores` and any `frame.helium` review. With frame questions, only labels with confidence or chosen probability below 0.90 go to Helium. Extra candidates beyond six require manual review. Check `hybrid.frame_error` before reusing partial scores. Inspect any disagreement, value below 0.70, missing midpoint (`hybrid.missing_frames`) or failed review (`hybrid.helium_error`) before cutting. A still cannot verify motion or sound.
 
 ## Choose the edit
 

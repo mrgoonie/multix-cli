@@ -22,6 +22,7 @@ export type QaRange = {
   frame?: {
     time_s: number;
     labels: Record<string, string>;
+    decision_labels?: Record<string, string>;
     helium?: { summary: string; answers: Record<string, string> };
   };
   verified?: boolean;
@@ -44,6 +45,7 @@ export type QaRun = {
     audio: "absent" | "present" | "silent";
     frame_questions: string[];
     missing_frames: number;
+    frame_error?: "sampling" | "provider";
     helium?: {
       model: "gemini-helium";
       input_tokens: number;
