@@ -54,6 +54,13 @@ multix video qa-save "$REPORT" --id "$VIDEO_ID" --version 1
 multix video qa-history "$VIDEO_ID" --version 1 --key "$RUN_KEY" --detail full
 ```
 
+You can also pass a pinned reference or alias. Both commands below read the saved report directly from the library without downloading the video. A local path reads the sidecars next to the file.
+
+```bash
+multix video qa-history "multix://media/${VIDEO_ID}@1" --key "$RUN_KEY" --detail full --json
+multix video qa-history "@film/take@1" --key "$RUN_KEY" --detail full --json
+```
+
 Several QA runs can coexist for a version. Verify the key and source SHA-256 from a second session on the same account. These reports are independent of the single Helium analysis below.
 
 ## Analyze a video

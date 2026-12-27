@@ -54,6 +54,13 @@ multix video qa-save "$REPORT" --id "$VIDEO_ID" --version 1
 multix video qa-history "$VIDEO_ID" --version 1 --key "$RUN_KEY" --detail full
 ```
 
+Bạn cũng có thể dùng URI hoặc bí danh kèm số phiên bản. Hai lệnh dưới đây đọc báo cáo từ thư viện mà không tải video về máy. Nếu truyền đường dẫn đến video trên máy, CLI sẽ đọc các tệp `*.qa.json` bên cạnh video.
+
+```bash
+multix video qa-history "multix://media/${VIDEO_ID}@1" --key "$RUN_KEY" --detail full --json
+multix video qa-history "@film/take@1" --key "$RUN_KEY" --detail full --json
+```
+
 Mỗi phiên bản giữ được nhiều lần chấm. Mở phiên khác trên cùng server và tài khoản để đối chiếu mã lần chấm và SHA-256 của video. Các báo cáo này độc lập với bản phân tích Helium bên dưới.
 
 ## Phân tích một video
