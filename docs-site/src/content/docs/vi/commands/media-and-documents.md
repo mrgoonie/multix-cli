@@ -93,6 +93,45 @@ Lệnh chỉ chạy trên CLI cục bộ, giữ nguyên ảnh gốc, bỏ qua l�
 thư viện, không cần mạng hay key. Để trích khung hình từ video, dùng
 [`media frames --sheet`](#frames).
 
+## So sánh ảnh đã lưu bằng cách chấm mù
+
+Dùng CLI cục bộ để chuẩn bị ảnh đã lưu từ [quy trình](/vi/guides/workflows/)
+cho người chấm. Lệnh dùng lại bộ ghép bảng FFmpeg với `drawtext`, bỏ qua
+lịch sử và đồng bộ thư viện, không gọi mô hình.
+
+Thử từ thư mục gốc của mã nguồn sau khi build. Hai mô hình giả lập có ba
+lượt thử mỗi bên. Một lượt thất bại nên bảng có năm ô được đánh số.
+
+```bash
+node dist/cli.js media blind tests/fixtures/blind-images/manifest.json --seed 71 --output-dir trial
+# Điền trial/review/scores.json trước khi xem kết quả.
+node dist/cli.js media reveal trial/answer-key.json --scores trial/review/scores.json --json
+```
+
+1. Làm theo cấu trúc JSON của ví dụ. Trong `attempts`, ghi 1–100 lượt thử,
+   mỗi lượt gồm `prompt`, `resolution`, `provider`, `model`, `version`, số nguyên
+   dương `attempt`, `seed` tạo ảnh nếu có hỗ trợ, `elapsed_ms` và `actual_usd`
+   từ biên nhận. Ghi `null` nếu chưa biết phí. Ghi `file` cục bộ theo đường
+   dẫn tương đối với tệp JSON hoặc `error` khi lỗi. Tính cả lượt thử lại,
+   bỏ qua lượt hỏi trạng thái và giữ các thiết lập khác tương đương.
+2. Chọn thư mục mới. Lệnh gom các lượt giống hệt nhau về mô tả và độ phân
+   giải. Mỗi nhóm có ảnh tạo một PNG đánh số theo thứ tự nhóm trong tệp.
+   Seed xáo trộn độc lập với seed tạo ảnh. Giữ nguyên dữ liệu, thứ tự,
+   seed, FFmpeg và phông chữ để lặp lại.
+3. **Chỉ gửi `review/`** kèm đề bài trung lập cho từng nhóm. Ví dụ yêu cầu
+   một hình vuông màu cam ở giữa nền xanh hải quân. Bảng bỏ tên tệp và
+   siêu dữ liệu. Kiểm tra dấu nhận diện nằm trong điểm ảnh trước khi gửi.
+   Giữ kín đáp án dạng văn bản, đầu vào và seed xáo trộn.
+4. Trong `scores.json`, mã `1.2` chỉ ô số 2 của `1.png`. Giữ nguyên các mã.
+   Chấm `composition`, `prompt_adherence`, `identity` và `texture` từ 1 (kém)
+   đến 5 (xuất sắc) và đặt `accepted` là `true` hoặc `false`. Lệnh mở đáp án
+   yêu cầu đúng mã đợt chấm và mỗi ô có đủ điểm đúng một lần.
+5. Xem điểm từng lượt ở `data.attempts` và thống kê theo nhóm và phiên bản
+   mô hình ở `data.results`. Tính cả lượt lỗi và phí thử lại. Nếu thiếu phí,
+   `total_usd` và `per_accepted_usd` là null. Xem tổng phí đã biết và số lượt
+   chưa rõ phí ở `unknown_costs`. Nếu không có ảnh đạt thì đơn giá cũng là null.
+   Chỉ kết luận trong phạm vi thử nghiệm này, không xếp hạng chung.
+
 ## Kiểm tra và xác minh media
 
 `media inspect`, `verify`, `frames`, `check-receipt` và `profiles` chạy

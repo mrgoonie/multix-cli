@@ -94,6 +94,45 @@ This command runs only in the local CLI. It leaves originals untouched,
 skips run history and library sync, and needs no network or key.
 For sampling a video, use [`media frames --sheet`](#frames).
 
+## Compare saved images blind
+
+The local CLI can prepare a human review from saved [workflow](/guides/workflows/)
+outputs. It uses the same FFmpeg sheet renderer with `drawtext`. It skips
+history and library sync, and never calls a model.
+
+Try the offline fixture from a built repository checkout. Two mock models each
+made three attempts. One failed, so the sheet has five numbered tiles.
+
+```bash
+node dist/cli.js media blind tests/fixtures/blind-images/manifest.json --seed 71 --output-dir trial
+# Fill in trial/review/scores.json before revealing the results.
+node dist/cli.js media reveal trial/answer-key.json --scores trial/review/scores.json --json
+```
+
+1. For your own run, copy the fixture's JSON shape. In `attempts`, supply 1–100
+   entries with the exact `prompt`, `resolution`, `provider`, `model`, `version`,
+   positive `attempt` number, generation `seed` when supported, `elapsed_ms` and
+   `actual_usd` from the receipt. Use `null` for unknown costs. Include a local
+   `file` relative to the manifest or an `error` for a failed attempt. Count
+   retries, exclude polls and keep other settings comparable.
+2. Use a fresh output directory. The CLI groups by exact prompt and resolution.
+   Each group with images gets a numbered PNG in manifest group order. The
+   shuffle seed is independent of the generation seeds. Keep the same manifest,
+   files, seed, FFmpeg and font to repeat the review.
+3. **Share only `review/`** and a neutral brief per group. For the fixture,
+   ask for one orange square centered on navy. The sheets discard filenames
+   and embedded metadata. Check for watermarks in the pixels before sharing.
+   Keep the plaintext answer key, inputs and shuffle seed private.
+4. In `scores.json`, ID `1.2` means tile 2 of `1.png`. Keep all IDs. Rate
+   `composition`, `prompt_adherence`, `identity` and `texture` from 1 (poor)
+   to 5 (excellent) and set `accepted` to `true` or `false`. The reveal command
+   requires one complete score for each tile and the matching review ID.
+5. Inspect `data.attempts` for score mappings and `data.results` per group and
+   model version. Each row counts failures and all charges, including retries.
+   Unknown charges leave `total_usd` and `per_accepted_usd` null, with a known
+   subtotal and `unknown_costs` count. Zero accepted also gives a null unit cost.
+   Results describe this test only. They produce no global ranking.
+
 ## Inspect and verify media
 
 `media inspect`, `verify`, `frames`, `check-receipt` and `profiles` run
