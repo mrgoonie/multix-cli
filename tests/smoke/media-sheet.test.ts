@@ -12,6 +12,7 @@ const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
 const ff = (...args: string[]) =>
   execFileSync("ffmpeg", ["-nostdin", "-loglevel", "error", ...args]);
+const rgb = (image: string) => ff("-i", image, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
 const hash = (file: string) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 describe.skipIf(!hasFfmpeg)("media sheet", { timeout: 60_000 }, () => {
@@ -100,7 +101,6 @@ describe.skipIf(!hasFfmpeg)("media sheet", { timeout: 60_000 }, () => {
     const review = path.join(outDir, "review.png");
     expect(manifest.sheet).toEqual({ file: "sheet.png", sha256: hash(clean) });
     expect(manifest.review).toEqual({ file: "review.png", sha256: hash(review) });
-    const rgb = (image: string) => ff("-i", image, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
     const pixels = rgb(clean);
     const labels = rgb(review);
     expect(labels.equals(pixels)).toBe(false);
@@ -121,6 +121,15 @@ describe.skipIf(!hasFfmpeg)("media sheet", { timeout: 60_000 }, () => {
     expect(fs.existsSync(file("plain/review.png"))).toBe(false);
     expect(plain.sheet).toEqual(manifest.sheet);
     expect(sources.map(hash)).toEqual(digests);
+  });
+
+  it("composites semi-transparent pixels onto black", async () => {
+    const image = file("half.png");
+    ff("-f", "lavfi", "-i", "color=0xff000080:s=64x64,format=rgba", "-frames:v", "1", image);
+    const outDir = file("alpha");
+    await composeSheet([image], { ...grid, columns: 1, rows: 1, outDir });
+    const pixels = rgb(path.join(outDir, "sheet.png"));
+    expect(pixels.equals(Buffer.alloc(64 * 64 * 3, Buffer.from([128, 0, 0])))).toBe(true);
   });
 
   it("rejects overflow, unsafe dimensions, remote inputs and corrupt stills without publishing", async () => {
