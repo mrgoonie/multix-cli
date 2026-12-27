@@ -6,6 +6,27 @@ description: Use Gemini for multimodal analysis, document extraction, image/vide
 Gemini commands require `GEMINI_API_KEY`. Extra keys in `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, … are used when a key hits its quota; see [Environment variables](/reference/environment/#gemini-key-rotation). Run `multix gemini <command> --help`
 before automating a workflow.
 
+## Typed decisions
+
+Use `gemini decide` when a program needs a value and a confidence estimate. Ask independent questions over one shared text, images, videos, audio files or PDFs. Give each question its own instructions. The model cannot see other answers.
+
+```bash
+multix gemini decide --files take.mp4 --questions '{"bag":{"type":"noul","instructions":"Does the courier visibly put the bag down?"}}'
+multix gemini decide --text "Exterior at dawn" --questions checks.json --output decisions.json
+```
+
+Supply `--text`, `--files <paths...>` or both, and an inline question map or a local `.json` file. The [Decisions API](https://aistudio.google.com/docs/decisions-api) accepts 1–1,000 questions within a shared 262,144-token limit.
+
+| Question | How to read the answer |
+|---|---|
+| `noul` | Probability of yes, from 0 to 1. Optionally define `criteria.true_description` and `false_description`. |
+| `choice` | Map option IDs to descriptions in `criteria`. Inspect the winning option and all probabilities. Include an unknown category if no label may fit. |
+| `score` | Supply ordered descriptions from lowest to highest in `criteria`. The score is an expected level starting at 0 and can be fractional. Check the distribution before acting. |
+
+Each answer has `confidence`. Route uncertain answers to a reviewer. The JSON includes `model`, `answers`, `usage` and `costUsd` at list price. Only input tokens are billed. Use `--estimate` before setting `--max-cost`. Default model `gemini-decision-2` also accepts a switch to `--model gemini-decision-1`. Recheck thresholds when changing models. Image, video and PDF resolution defaults to `medium`, with `low` and `high` available.
+
+Over MCP use `multix_decide` with a `questions` object and `text` or `files`. The [REST API](/guides/rest-api/) accepts `POST /api/v1/decisions` with job options and inputs. Use [video QA](/guides/video-analysis/) for scores tied to source time ranges and saved file versions.
+
 ## Analyze, transcribe, and extract
 
 `analyze`, `transcribe` and `extract` default to Gemini Helium (`gemini-helium`).

@@ -1,6 +1,6 @@
 ---
 title: Phân tích video và tái sử dụng
-description: Cho Gemini chấm video đã tạo theo từng đoạn thời gian, lưu kết quả cùng prompt và model, rồi tìm lại đoạn dùng được để cắt ra (multix video, MCP multix_library, REST /api/v1/library/segments).
+description: Mô tả cảnh bằng Gemini Helium, kiểm tra hành động bằng Gemini Decision 2 và chọn đoạn dùng được qua CLI, multix_video_qa và REST.
 ---
 
 Một clip do AI tạo thường chỉ hỏng vài cảnh: vật thể nhảy vị trí, bàn tay biến
@@ -16,6 +16,45 @@ và chia thành các đoạn thời gian. Mỗi đoạn có mô tả, kết lu�
 
 Đây là ý kiến của model và có thể sai theo cả hai chiều. Hãy xem lại đoạn đó
 trước khi tin.
+
+## Chấm điểm, so sánh và cắt cảnh
+
+Dùng `video analyze` ở phần sau để đọc mô tả cảnh và thông tin lúc tạo video. Để chấm riêng từng đoạn bằng Gemini Decision 2, cần `GEMINI_API_KEY` và ffprobe. Muốn kiểm tra kỹ vùng nghi lỗi, cài thêm ffmpeg. Xem chi phí dự kiến trước khi chạy.
+
+```bash
+multix video judge take.mp4 --preset action --adaptive --estimate
+multix video judge take.mp4 --preset action --adaptive --detail standard \
+  --prompt "Người giao hàng đến công viên" --action "đặt túi lên ghế đá" \
+  --reference courier.png --storyboard board.pdf --max-cost 0.06
+multix video qa-history take.mp4 --detail full --limit 2
+multix video search --verified --action "đặt túi lên ghế đá" --local .
+multix video rank . --preset action --top 3 --min-seconds 1
+multix video salvage take.mp4 --handle-frames 2 --planner
+```
+
+Mức trần trong ví dụ đủ cho hai lượt gọi theo giá niêm yết. Lượt đầu chấm toàn bộ các đoạn. `video defects` tương đương `video judge --adaptive`. Lệnh có thể gọi thêm **một lần** với tối đa 96 ảnh JPEG lấy từ tối đa tám đoạn nghi lỗi, tổng cộng không quá 30 giây. FFmpeg lấy tối đa 12 khung hình mỗi giây và chia mỗi đoạn thành tối đa bốn phần theo thời điểm khung hình thực tế. Đọc `sample_times_s` trước khi cắt vì lỗi có thể xuất hiện giữa hai mẫu.
+
+- `--window-seconds` mặc định là 2 giây, cho phép 0,25–30 giây và tối đa 32 đoạn. Nếu video dài hơn, tăng khoảng thời gian hoặc chia video. `--resolution` nhận `low`, `medium` (mặc định) hoặc `high`.
+- Chọn `--preset cinematic` (mặc định), `anime`, `dialogue`, `action` hoặc `product`. Các tiêu chí gồm hình thể, nhận dạng, vật lý, chuyển động, tính liên tục, bố cục, độ ổn định qua từng khung hình, máy quay, khả năng dựng và phong cách. Có âm thanh thì kiểm tra tiếng. Có mô tả ý đồ thì kiểm tra mức độ bám sát. Dùng ảnh tham chiếu và storyboard để đối chiếu tạo hình.
+- Bổ sung tối đa tám [câu hỏi Decisions](/vi/commands/gemini/#đánh-giá-bằng-câu-hỏi-có-cấu-trúc) bằng `--rubric checks.json` trên máy hoặc `--rubric-json` trực tiếp. Khi đó có thể đặt tên preset theo dự án. Dùng mã riêng và tối đa mười mức điểm hoặc lựa chọn mỗi câu. Danh sách nhãn lựa chọn dài tối đa 128 byte JSON và không chứa liên kết. Câu hỏi có/không theo hướng tích cực và thang điểm thứ tự góp vào điểm chung. Câu phân loại chỉ lưu xác suất.
+- Chế độ mặc định `compact` trả quyết định, lỗi và điểm từng đoạn. `standard` thêm mốc khung hình, điểm và độ tin cậy từng tiêu chí. `full` có cả xác suất, SHA-256 của video và phiên bản bộ tiêu chí. Thời gian tính bằng giây từ đầu video, không tính mốc kết thúc.
+
+Một **lỗi nặng** có xác suất từ 0,75 và độ tin cậy từ 0,70 vẫn loại cả đoạn dù điểm trung bình cao. Kết quả chọn cảnh bỏ qua `reject` và `review`. Khi chưa đủ dữ kiện, độ tin cậy thấp hoặc hai lượt chấm mâu thuẫn, cần xem lại. Ưu tiên `keep` trước `trim` (lỗi nhỏ hoặc điểm dưới 7/10). Hành động được xác nhận khi xác suất từ 0,75 và độ tin cậy từ 0,70. Tìm bằng cùng câu mô tả, không phân biệt chữ hoa và thường. Chỉ thấy hành động trong prompt thì chưa đủ.
+
+`rank` lấy đoạn đủ điều kiện tốt nhất của mỗi video. `salvage` lấy các đoạn dùng được, mặc định lùi hai khung hình ở cạnh giáp vùng không an toàn. `--planner` xuất thêm danh sách video gốc và khoảng cần loại. Hai lệnh nhận đường dẫn video, thư mục hoặc ID thư viện. Bỏ đối số này để đọc thư viện và lọc theo `--project` nếu cần. Kiểm tra cả hình lẫn tiếng qua từng điểm cắt.
+
+Nếu không trích được khung hình, dữ liệu quá lớn hoặc lượt gọi thứ hai gặp lỗi, báo cáo giữ lượt đầu và ghi `refinement_error`. Hãy xem lại đoạn nghi ngờ trước khi cắt. Số token chỉ tính các phản hồi thành công. Khi nhập báo cáo thủ công cần có mã kiểm tra của video. Nếu video cũ thiếu mã, hãy chấm trực tiếp trên server với đúng phiên bản.
+
+### Lưu và đọc lại điểm
+
+Kết quả nằm cạnh video trong các tệp `*.qa.json` có mã nhận diện. Cùng nội dung video, thiết lập và tệp tham chiếu thì dùng lại kết quả. `--refresh` chấm lại có tính phí và giữ bản cũ. Dùng `--save --project film-ep4` để tải video cùng kết quả lên thư viện. Nếu video đã có trên thư viện, gắn báo cáo bằng đường dẫn tệp và đúng phiên bản nguồn để khỏi chấm lại.
+
+```bash
+multix video qa-save "$REPORT" --id "$VIDEO_ID" --version 1
+multix video qa-history "$VIDEO_ID" --version 1 --key "$RUN_KEY" --detail full
+```
+
+Mỗi phiên bản giữ được nhiều lần chấm. Mở phiên khác trên cùng server và tài khoản để đối chiếu mã lần chấm và SHA-256 của video. Các báo cáo này độc lập với bản phân tích Helium bên dưới.
 
 ## Phân tích một video
 
@@ -86,6 +125,26 @@ thùng rác không xuất hiện khi tìm, và xóa hẳn tệp sẽ xóa cả p
 
 ## MCP và REST
 
+Đọc hướng dẫn tích hợp qua `multix_skills` với `{"action":"read","uri":"skill://multix/video-qa/SKILL.md"}`. Để xem giá, gửi nội dung sau đến `multix_video_qa` sau khi thay mã tham chiếu bằng video trong thư viện của bạn.
+
+```json
+{"op":"judge","video":"multix://media/med_0123456789abcdef0123456789abcdef","preset":"action","query":"đặt túi lên ghế đá","options":{"adaptive":true},"estimate":true}
+```
+
+Để chạy trong ngân sách đã duyệt, bỏ `estimate`, đặt `max_cost_usd` và gọi `multix_job_status` nếu job còn chạy. Dùng `reuse: true` để tìm kết quả có sẵn. Khi job trên server thành công, hệ thống gắn `video-qa.json` với đúng phiên bản đầu vào trong thư viện. Kiểm tra bằng `history` sau khi chạy xong. Video nguồn phải thuộc thư viện và tài khoản cần có nơi lưu đầu ra.
+
+Hai endpoint gửi video dùng [định dạng job REST](/vi/guides/rest-api/#chạy-job-và-theo-dõi) và bỏ trường `command`. Truyền tham chiếu thư viện trong `inputs.video`, tệp bổ sung ở `inputs.reference` và `inputs.storyboard`, thiết lập ở `options`, ví dụ `{"preset":"action","action":"đặt túi lên ghế đá","adaptive":true}`. Truyền `rubric-json` dưới dạng chuỗi JSON nếu thêm tiêu chí. Đọc thư viện cần `library:read`, lưu cần `library:write`. Chấm từ xa cần cả hai quyền và `jobs`.
+
+| Thao tác | `multix_video_qa` | REST |
+|---|---|---|
+| Chấm video | `op: "judge"` hoặc `"defects"`, `video`, có thể thêm mảng `reference` và `storyboard` | `POST /api/v1/video/judge` hoặc `/api/v1/video/defects` |
+| So sánh video đã chấm | `op: "rank"` hoặc `"salvage"`, tùy chọn `id`, `preset`, `project`, `min_seconds`, `top`, `handle_frames`, `planner` | `GET /api/v1/library/video-qa?op=rank` hoặc `?op=salvage` |
+| Tìm hành động đã xác nhận | `op: "search"` và `query` là câu mô tả hành động đã kiểm tra | `GET /api/v1/library/video-qa?op=search&action=...` |
+| Đọc lịch sử | `op: "history"`, `id`, có thể thêm `version`, `key`, `limit`, `detail` | `GET /api/v1/library/assets/{id}/qa` |
+| Lưu báo cáo | `op: "save"`, `id`, `version`, `report` | `PUT /api/v1/library/assets/{id}/qa?version=1` với JSON `multix.qa/v1` nguyên bản, tối đa 256 KiB |
+
+Truyền `next_cursor` vào `cursor` để đọc trang tiếp theo. Dùng các endpoint sau cho bản phân tích mô tả cảnh được lưu riêng.
+
 | | MCP | REST |
 |---|---|---|
 | Tìm đoạn | `multix_library` `segments` (`q`, `verdict`, `min_seconds`, `provider`, `model`, `project`, `id`) | `GET /api/v1/library/segments` |
@@ -97,8 +156,8 @@ trúc nằm ở `/api/v1/openapi.json`.
 
 ## Thư viện lưu bản phân tích ở đâu?
 
-Khi có binding `MULTIX_VIDEO_QA`, Cloudflare Worker dùng D1 để lưu và đọc
-bản phân tích, đồng thời tìm từng đoạn video. Khi không có binding này, thư viện
+Khi có binding `MULTIX_VIDEO_QA`, Cloudflare Worker dùng D1 cho bản phân tích
+Helium và báo cáo Decisions theo phiên bản video. Khi không có binding này, thư viện
 dùng SQLite, kể cả trên server Node tự triển khai. Lệnh CLI, công cụ MCP và
 endpoint REST đều giữ nguyên. Video vẫn nằm trong bucket R2 hoặc bucket tương
 thích S3 của bạn.

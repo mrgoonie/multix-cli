@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BUILTIN_CATALOG } from "../src/skills/builtin-skills.js";
 import { PRIVATE_TTL_MS, PUBLIC_TTL_MS, SKILLS_EXTENSION } from "../src/skills/skills-methods.js";
 import { MAX_TOOL_TEXT_BYTES } from "../src/skills/skills-tool.js";
 import { modernRpc } from "./events-helpers.js";
@@ -167,7 +168,8 @@ describe("MCP Skills Extension (2026-07-28)", () => {
     expect(second.result.nextCursor).toBeUndefined();
     const all = [...first.result.skills, ...second.result.skills].map((s) => s.uri);
     expect(new Set(all).size).toBe(all.length);
-    expect(all).toHaveLength(67);
+    expect(all).toHaveLength(60 + BUILTIN_CATALOG.skills.length);
+    expect(all).toContain("skill://multix/video-qa/SKILL.md");
   });
 });
 

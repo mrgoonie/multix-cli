@@ -9,8 +9,17 @@
  */
 
 import { ValidationError } from "../../../src/core/errors.js";
+import {
+  DEFAULT_DECISION_MODEL,
+  validateDecisionModel,
+  validateDecisionQuestions,
+  validateDecisionResolution,
+} from "../../../src/providers/gemini/decisions.js";
 import { GEMINI_OMNI_MODEL_DEFAULT } from "../../../src/providers/gemini/model-catalog.js";
 import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
+import { validatePreset } from "../../../src/video-qa/presets.js";
+import { detailLevel } from "../../../src/video-qa/selection.js";
+import { validateAction } from "../../../src/video-qa/validation.js";
 import type { Limits } from "../config.js";
 import type { OptionScalar } from "../library/lineage-types.js";
 import { assertPublicHttpsUrl } from "../url-guard.js";
@@ -274,6 +283,40 @@ export function prepareRun(
     }
   }
 
+  if (path === "gemini decide" || path === "video judge" || path === "video defects") {
+    const arg = (name: string) => {
+      const value = values.get(name);
+      return Array.isArray(value) ? value[0] : undefined;
+    };
+    const model = arg("model") ?? DEFAULT_DECISION_MODEL;
+    validateDecisionModel(model);
+    validateDecisionResolution(arg("resolution") ?? "medium");
+    const raw = arg(path === "gemini decide" ? "questions" : "rubric-json");
+    let questions: unknown;
+    if (raw !== undefined) {
+      try {
+        questions = JSON.parse(raw);
+      } catch {
+        throw new ValidationError("Provide questions as an inline JSON object");
+      }
+      validateDecisionQuestions(questions);
+    }
+    if (path === "gemini decide") {
+      if (!arg("text")?.trim() && !resolved.paths.has("files"))
+        throw new ValidationError("Provide text or files");
+    } else {
+      if (model !== DEFAULT_DECISION_MODEL)
+        throw new ValidationError("Video QA requires gemini-decision-2");
+      if (arg("action") !== undefined) validateAction(arg("action"));
+      detailLevel(arg("detail"));
+      const window = Number(arg("window-seconds") ?? 2);
+      if (!(window >= 0.25 && window <= 30)) throw new ValidationError("Invalid window-seconds");
+      validatePreset(
+        arg("preset") ?? "cinematic",
+        questions as Parameters<typeof validatePreset>[1],
+      );
+    }
+  }
   if (path === "openrouter image-to-video") {
     assertVideoGuidance({
       firstFrame: values.has("image-url"),

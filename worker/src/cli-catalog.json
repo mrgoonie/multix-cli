@@ -80,7 +80,7 @@
     },
     {
       "group": "gemini",
-      "description": "Gemini: analyze, transcribe, extract data, generate images (Nano Banana), video (Omni Flash, Veo), speech (Flash TTS), and music (Lyria)",
+      "description": "Gemini: analyze, decide, transcribe, extract data, generate images (Nano Banana), video (Omni Flash, Veo), speech (Flash TTS), and music (Lyria)",
       "commands": [
         {
           "command": "gemini analyze",
@@ -153,6 +153,86 @@
               "long": "--verbose",
               "flags": "-v, --verbose",
               "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
+            }
+          ]
+        },
+        {
+          "command": "gemini decide",
+          "description": "Evaluate typed questions against shared inputs and return JSON answers, usage and list-price cost",
+          "positionals": [],
+          "options": [
+            {
+              "long": "--text",
+              "flags": "--text <str>",
+              "description": "Shared text or serialized JSON (alone or before the files)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--files",
+              "flags": "--files <paths...>",
+              "description": "Ordered local images, audio, videos or PDFs",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": true,
+              "negatable": false
+            },
+            {
+              "long": "--questions",
+              "flags": "--questions <json>",
+              "description": "Inline JSON or local JSON file mapping IDs to {type, instructions, criteria} (noul, choice or score)",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <id>",
+              "description": "Decisions model: gemini-decision-2 or gemini-decision-1",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "gemini-decision-2"
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <level>",
+              "description": "Image, video and PDF detail: low, medium or high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "medium"
+            },
+            {
+              "long": "--output",
+              "flags": "--output <path>",
+              "description": "Also save the result JSON to this file",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging on stderr",
               "required": false,
               "takesValue": false,
               "valueOptional": false,
@@ -17728,6 +17808,738 @@
       "description": "Analyze generated videos and find reusable time ranges in them",
       "commands": [
         {
+          "command": "video judge",
+          "description": "Score time ranges with Gemini Decisions (paid)",
+          "positionals": [
+            {
+              "name": "video",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "--model <id>",
+              "description": "Film QA model",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "gemini-decision-2"
+            },
+            {
+              "long": "--preset",
+              "flags": "--preset <name>",
+              "description": "Film QA preset",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "cinematic"
+            },
+            {
+              "long": "--rubric",
+              "flags": "--rubric <file>",
+              "description": "Additional Decisions questions in local JSON",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--rubric-json",
+              "flags": "--rubric-json <json>",
+              "description": "Additional Decisions questions inline",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--reference",
+              "flags": "--reference <files...>",
+              "description": "Reference images or PDFs",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": true,
+              "negatable": false
+            },
+            {
+              "long": "--storyboard",
+              "flags": "--storyboard <file>",
+              "description": "Storyboard image or PDF",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--prompt",
+              "flags": "--prompt <brief>",
+              "description": "What should happen in this shot",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--action",
+              "flags": "--action <text>",
+              "description": "Check an exact action for verified search",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <level>",
+              "description": "low, medium, high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "medium"
+            },
+            {
+              "long": "--window-seconds",
+              "flags": "--window-seconds <n>",
+              "description": "Coarse window length in seconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "2"
+            },
+            {
+              "long": "--adaptive",
+              "flags": "--adaptive",
+              "description": "Recheck suspicious windows at higher temporal resolution",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--save",
+              "flags": "--save",
+              "description": "Save this video and QA to the library",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "New paid evaluation, preserving the previous record",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <name>",
+              "description": "Project for --save",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--detail",
+              "flags": "--detail <level>",
+              "description": "compact, standard or full",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "video defects",
+          "description": "Inspect suspect ranges with an adaptive frame pass (paid)",
+          "positionals": [
+            {
+              "name": "video",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--model",
+              "flags": "--model <id>",
+              "description": "Film QA model",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "gemini-decision-2"
+            },
+            {
+              "long": "--preset",
+              "flags": "--preset <name>",
+              "description": "Film QA preset",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "cinematic"
+            },
+            {
+              "long": "--rubric",
+              "flags": "--rubric <file>",
+              "description": "Additional Decisions questions in local JSON",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--rubric-json",
+              "flags": "--rubric-json <json>",
+              "description": "Additional Decisions questions inline",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--reference",
+              "flags": "--reference <files...>",
+              "description": "Reference images or PDFs",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": true,
+              "negatable": false
+            },
+            {
+              "long": "--storyboard",
+              "flags": "--storyboard <file>",
+              "description": "Storyboard image or PDF",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--prompt",
+              "flags": "--prompt <brief>",
+              "description": "What should happen in this shot",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--action",
+              "flags": "--action <text>",
+              "description": "Check an exact action for verified search",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--resolution",
+              "flags": "--resolution <level>",
+              "description": "low, medium, high",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "medium"
+            },
+            {
+              "long": "--window-seconds",
+              "flags": "--window-seconds <n>",
+              "description": "Coarse window length in seconds",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "2"
+            },
+            {
+              "long": "--adaptive",
+              "flags": "--adaptive",
+              "description": "Recheck suspicious windows at higher temporal resolution",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--save",
+              "flags": "--save",
+              "description": "Save this video and QA to the library",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--refresh",
+              "flags": "--refresh",
+              "description": "New paid evaluation, preserving the previous record",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <name>",
+              "description": "Project for --save",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--detail",
+              "flags": "--detail <level>",
+              "description": "compact, standard or full",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "video qa-save",
+          "description": "Attach a QA JSON report to a matching video version",
+          "positionals": [
+            {
+              "name": "report",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--id",
+              "flags": "--id <id>",
+              "description": "Library video id or pinned ref",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--version",
+              "flags": "--version <n>",
+              "description": "Specific version",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "video qa-history",
+          "description": "Read local or library QA history without running a model",
+          "positionals": [
+            {
+              "name": "video",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--version",
+              "flags": "--version <n>",
+              "description": "Specific version",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--key",
+              "flags": "--key <digest>",
+              "description": "Specific judgement",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Number of runs, 1 to 20",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--detail",
+              "flags": "--detail <level>",
+              "description": "compact, standard or full",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "video rank",
+          "description": "Select reusable footage from a file, folder or library",
+          "positionals": [
+            {
+              "name": "target",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--action",
+              "flags": "--action <text>",
+              "description": "Require observed action",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--preset",
+              "flags": "--preset <name>",
+              "description": "QA preset",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--top",
+              "flags": "--top <n>",
+              "description": "Maximum results",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-seconds",
+              "flags": "--min-seconds <n>",
+              "description": "Minimum usable duration",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--handle-frames",
+              "flags": "--handle-frames <n>",
+              "description": "Trim this many frames at unsafe edges",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--planner",
+              "flags": "--planner",
+              "description": "Also export planner takes",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <name>",
+              "description": "Library project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--key",
+              "flags": "--key <digest>",
+              "description": "Specific judgement",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--version",
+              "flags": "--version <n>",
+              "description": "Specific version",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Videos per library page, up to 20",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "Next library page",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "video salvage",
+          "description": "Select reusable footage from a file, folder or library",
+          "positionals": [
+            {
+              "name": "target",
+              "description": "",
+              "required": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--action",
+              "flags": "--action <text>",
+              "description": "Require observed action",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--preset",
+              "flags": "--preset <name>",
+              "description": "QA preset",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--top",
+              "flags": "--top <n>",
+              "description": "Maximum results",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--min-seconds",
+              "flags": "--min-seconds <n>",
+              "description": "Minimum usable duration",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--handle-frames",
+              "flags": "--handle-frames <n>",
+              "description": "Trim this many frames at unsafe edges",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--planner",
+              "flags": "--planner",
+              "description": "Also export planner takes",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--project",
+              "flags": "--project <name>",
+              "description": "Library project",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--key",
+              "flags": "--key <digest>",
+              "description": "Specific judgement",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--version",
+              "flags": "--version <n>",
+              "description": "Specific version",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--limit",
+              "flags": "--limit <n>",
+              "description": "Videos per library page, up to 20",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--cursor",
+              "flags": "--cursor <cursor>",
+              "description": "Next library page",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
           "command": "video analyze",
           "description": "Judge a video range by range with Gemini and write <video>.analysis.json beside it (paid)",
           "positionals": [
@@ -17921,6 +18733,66 @@
             }
           ],
           "options": [
+            {
+              "long": "--verified",
+              "flags": "--verified",
+              "description": "Only spans with a positively observed action in Decisions QA",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--action",
+              "flags": "--action <text>",
+              "description": "Exact action previously checked",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--preset",
+              "flags": "--preset <name>",
+              "description": "Filter by QA preset",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--planner",
+              "flags": "--planner",
+              "description": "Include planner takes",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--top",
+              "flags": "--top <n>",
+              "description": "Maximum matching spans",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--handle-frames",
+              "flags": "--handle-frames <n>",
+              "description": "Trim unsafe boundaries by this many frames",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
             {
               "long": "--verdict",
               "flags": "--verdict <list>",

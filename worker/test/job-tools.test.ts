@@ -167,6 +167,7 @@ describe("CLI runner tools", () => {
     expect(names).toEqual(
       expect.arrayContaining([
         "multix_catalog",
+        "multix_decide",
         "multix_model_catalog",
         "multix_run",
         "multix_job_status",
@@ -176,7 +177,7 @@ describe("CLI runner tools", () => {
         "multix_skills",
       ]),
     );
-    expect(names).toHaveLength(8);
+    expect(names).toHaveLength(9);
     const without = await rpc(env, "tools/list");
     expect(without.result.tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "multix_catalog",

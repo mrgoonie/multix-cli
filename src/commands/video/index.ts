@@ -37,6 +37,8 @@ import { matchesSegment } from "../../video-analysis/segment-match.js";
 import { validateProject } from "../agent/history-sync.js";
 import { URL_OPTION, connect, print } from "../library/library-client.js";
 
+import { type SelectionOptions, registerQaCommands, selectQa } from "./qa.js";
+
 interface AnalyzeCliOptions {
   prompt?: string;
   promptFile?: string;
@@ -163,7 +165,8 @@ async function save(sidecars: string[], opts: { project?: string; url?: string }
   if (run.json) console.log(JSON.stringify({ videos: saved }));
 }
 
-interface SearchCliOptions {
+interface SearchCliOptions extends SelectionOptions {
+  verified?: boolean;
   verdict?: string;
   minSeconds?: string;
   provider?: string;
@@ -242,6 +245,15 @@ function searchLocal(q: string, opts: SearchCliOptions): void {
 
 async function search(words: string[], opts: SearchCliOptions): Promise<void> {
   const q = words.join(" ");
+  if (opts.verified) {
+    if (opts.verdict || opts.provider || opts.genModel)
+      throw new ValidationError(
+        "--verified selects Decisions QA. Use --preset or --project to filter",
+      );
+    return selectQa("search", opts.local, { ...opts, action: opts.action ?? q });
+  }
+  if (opts.action || opts.preset || opts.planner || opts.top || opts.handleFrames)
+    throw new ValidationError("Use --verified for Decisions QA");
   if (opts.local) return searchLocal(q, opts);
   parseVerdicts(opts.verdict);
   const page = await connect(opts, "library:read").analyses.search({
@@ -277,6 +289,7 @@ export function registerVideoCommands(program: Command): void {
     .command("video")
     .description("Analyze generated videos and find reusable time ranges in them");
 
+  registerQaCommands(video);
   video
     .command("analyze <videos...>")
     .description(
@@ -311,6 +324,12 @@ export function registerVideoCommands(program: Command): void {
   video
     .command("search [words...]")
     .description("Find time ranges by what they show, in your media library or in a folder")
+    .option("--verified", "Only spans with a positively observed action in Decisions QA")
+    .option("--action <text>", "Exact action previously checked")
+    .option("--preset <name>", "Filter by QA preset")
+    .option("--planner", "Include planner takes")
+    .option("--top <n>", "Maximum matching spans")
+    .option("--handle-frames <n>", "Trim unsafe boundaries by this many frames")
     .option("--verdict <list>", "pass, minor and/or fail, separated by commas")
     .option("--min-seconds <n>", "Ranges at least this long")
     .option("--provider <name>", "Provider that made the video")

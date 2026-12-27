@@ -31,6 +31,8 @@ export class HostedAnalyses {
       sql.transaction(() => {
         sql.exec(`INSERT INTO analysis_pending (asset_id, version)
           SELECT asset_id, version FROM asset_analyses`);
+        sql.exec(`INSERT INTO qa_pending (asset_id, version, run_key)
+          SELECT asset_id, version, run_key FROM asset_qa_runs`);
         sql.exec("INSERT INTO library_meta (key, value) VALUES ('d1_video_qa', '1')");
       });
     }

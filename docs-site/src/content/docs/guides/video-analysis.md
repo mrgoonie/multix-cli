@@ -1,6 +1,6 @@
 ---
 title: Video analysis and reuse
-description: Judge a generated video time range by time range with Gemini, keep the result with the prompt and model that made it, and find the good ranges again to cut them out (multix video, MCP multix_library, REST /api/v1/library/segments).
+description: Describe scenes with Gemini Helium, verify actions with Gemini Decision 2 and recover usable footage through the CLI, multix_video_qa and REST.
 ---
 
 A generated clip often has a few broken shots: an object jumps, a hand is
@@ -16,6 +16,45 @@ verdict and the problems it has, so the good ranges can still be used.
 
 The verdicts are a model's opinion and can be wrong in both directions. Look at
 a range before you rely on it.
+
+## Score, compare and trim takes
+
+Use `video analyze` below for descriptions and the original generation record. For an independent decision about each time range, use Gemini Decision 2 with `GEMINI_API_KEY` and ffprobe. Adaptive sampling also needs ffmpeg. Check the estimate first.
+
+```bash
+multix video judge take.mp4 --preset action --adaptive --estimate
+multix video judge take.mp4 --preset action --adaptive --detail standard \
+  --prompt "A courier arrives at the park" --action "sets a bag on the bench" \
+  --reference courier.png --storyboard board.pdf --max-cost 0.06
+multix video qa-history take.mp4 --detail full --limit 2
+multix video search --verified --action "sets a bag on the bench" --local .
+multix video rank . --preset action --top 3 --min-seconds 1
+multix video salvage take.mp4 --handle-frames 2 --planner
+```
+
+The example cap covers two requests at the documented list price. One request scores all windows. `video defects` is the adaptive form of `video judge`. It can add **one** request with up to 96 JPEGs from up to eight suspect windows (30 seconds combined). FFmpeg samples up to 12 frames per second and splits each target into up to four intervals at measured frame times. Check `sample_times_s` before choosing a cut. A defect may start between samples.
+
+- `--window-seconds` defaults to 2 (0.25–30, up to 32 windows). For longer clips, increase the interval or split the input. `--resolution` accepts `low`, `medium` (default) or `high`.
+- Use `--preset cinematic` (default), `anime`, `dialogue`, `action` or `product`. The checks cover anatomy, identity, physics, motion, continuity, composition, temporal stability, camera, editability and style. A soundtrack adds audio checks. A brief adds prompt adherence. References and storyboards help compare appearance.
+- Supply up to eight additional [Decisions questions](/commands/gemini/#typed-decisions) with local `--rubric checks.json` or inline `--rubric-json`. This also permits a project preset name. Use distinct IDs and at most ten levels or options per question. Choice labels together must fit 128 JSON bytes and cannot contain links. Positive yes/no and ordered score questions contribute to quality. Classifications retain their probabilities without assuming a preferred label.
+- The default `compact` detail reports decisions, defects and scores for each range. `standard` adds sample times and individual scores with confidence. `full` includes probabilities, source SHA-256 and rubric version. Times are in source seconds, end exclusive.
+
+A **major defect** with probability at least 0.75 and confidence at least 0.70 vetoes a high overall score. `reject` and `review` are excluded from selections. Unknown, low-confidence or conflicting findings require review. Prefer `keep` over `trim` (minor issue or score below 7/10). A positive action check requires at least 0.75 probability and 0.70 confidence. Search with the same action text, ignoring case. A match in a prompt alone never verifies an action.
+
+`rank` returns the best qualifying span per take. `salvage` returns usable spans with two frames trimmed at unsafe edges by default. `--planner` also exports the original takes and exclusion intervals. Both commands accept a local video, folder or library ID. Omit the target to read the library and optionally filter by `--project`. Review the picture and sound across every proposed cut.
+
+If sampling fails, a request is too large or the second provider call fails, `refinement_error` flags a first-pass report. Inspect the affected ranges before cutting. Reported usage only covers successful responses. Manual imports require the video checksum. Use hosted QA on the pinned version when a backfilled file has no checksum.
+
+### Save and recover scores
+
+Local results live beside the video in fingerprinted `*.qa.json` files. Matching video bytes, settings and references reuse a result. `--refresh` starts a new paid run and keeps the old report. Use `--save --project film-ep4` to upload the video and attach its QA to the library. To attach an existing report to an uploaded video without rerunning the model, use the actual sidecar path and source version.
+
+```bash
+multix video qa-save "$REPORT" --id "$VIDEO_ID" --version 1
+multix video qa-history "$VIDEO_ID" --version 1 --key "$RUN_KEY" --detail full
+```
+
+Several QA runs can coexist for a version. Verify the key and source SHA-256 from a second session on the same account. These reports are independent of the single Helium analysis below.
 
 ## Analyze a video
 
@@ -89,6 +128,26 @@ for good deletes its analysis.
 
 ## MCP and REST
 
+Read the built-in instructions through `multix_skills` with `{"action":"read","uri":"skill://multix/video-qa/SKILL.md"}`. For a price check, send the following to `multix_video_qa` with your own library reference.
+
+```json
+{"op":"judge","video":"multix://media/med_0123456789abcdef0123456789abcdef","preset":"action","query":"sets a bag on the bench","options":{"adaptive":true},"estimate":true}
+```
+
+To run within an approved budget, remove `estimate`, set `max_cost_usd` and poll `multix_job_status` if a job is still running. Use `reuse: true` to request an existing result. A successful hosted job saves `video-qa.json` against the library input version. Check `history` after completion. The source must be a library file, and the account needs output storage.
+
+The [REST job format](/guides/rest-api/#run-a-job-and-poll-it) applies to the two submission routes without a `command` field. Pass the library reference in `inputs.video`, optional files in `inputs.reference` and `inputs.storyboard`, and settings in `options` such as `{"preset":"action","action":"sets a bag on the bench","adaptive":true}`. Use `rubric-json` as a JSON string for custom checks. Library reads use `library:read`. Saving needs `library:write`. Remote scoring requires both plus `jobs`.
+
+| Task | `multix_video_qa` | REST |
+|---|---|---|
+| Score a video | `op: "judge"` or `"defects"`, `video`, optional `reference` array and `storyboard` | `POST /api/v1/video/judge` or `/api/v1/video/defects` |
+| Compare saved takes | `op: "rank"` or `"salvage"`, optional `id`, `preset`, `project`, `min_seconds`, `top`, `handle_frames`, `planner` | `GET /api/v1/library/video-qa?op=rank` or `?op=salvage` |
+| Verify a match | `op: "search"` and `query` containing the previously checked action | `GET /api/v1/library/video-qa?op=search&action=...` |
+| Read runs | `op: "history"`, `id`, optional `version`, `key`, `limit`, `detail` | `GET /api/v1/library/assets/{id}/qa` |
+| Save a report | `op: "save"`, `id`, `version`, `report` | `PUT /api/v1/library/assets/{id}/qa?version=1` with raw `multix.qa/v1` JSON, up to 256 KiB |
+
+Follow `next_cursor` with `cursor` for more library results. To inspect the separate narrative analysis, use the following routes.
+
 | | MCP | REST |
 |---|---|---|
 | Search ranges | `multix_library` `segments` (`q`, `verdict`, `min_seconds`, `provider`, `model`, `project`, `id`) | `GET /api/v1/library/segments` |
@@ -100,8 +159,8 @@ An agent that analyzed a video some other way can keep it with
 
 ## Where the library keeps analyses
 
-A Cloudflare Worker with the `MULTIX_VIDEO_QA` binding uses D1 to save and
-read analyses and search time ranges. Without that binding, including on the
+A Cloudflare Worker with the `MULTIX_VIDEO_QA` binding uses D1 for Helium
+analyses and versioned Decisions QA reports. Without that binding, including on the
 self-hosted Node server, the library uses SQLite. The CLI commands, MCP tools
 and REST endpoints are the same. Videos stay in your R2 or S3-compatible bucket.
 

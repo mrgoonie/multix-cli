@@ -173,6 +173,7 @@ describe("built-in skill catalog", () => {
       "multix",
       "speech-production",
       "video-production",
+      "video-qa",
     ]);
     for (const skill of fresh.skills) expect(skill.capabilities.length).toBeGreaterThan(0);
   });

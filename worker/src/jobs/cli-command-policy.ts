@@ -151,6 +151,10 @@ export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "video save",
   "video search",
   "video show",
+  "video rank",
+  "video salvage",
+  "video qa-history",
+  "video qa-save",
   // An account on a server; remote callers have multix_library and a job's own files are added
   // by themselves.
   "library status",
@@ -320,6 +324,17 @@ const SPEECH_KEY_GROUPS = [
 
 export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "gemini analyze": { fileOptions: { files: "file" } },
+  "gemini decide": { fileOptions: { files: "file" } },
+  "video judge": {
+    filePositionals: ["video"],
+    fileOptions: { reference: "file", storyboard: "file" },
+    unsupported: ["save", "project", "url", "rubric", "refresh"],
+  },
+  "video defects": {
+    filePositionals: ["video"],
+    fileOptions: { reference: "file", storyboard: "file" },
+    unsupported: ["save", "project", "url", "rubric", "refresh"],
+  },
   "gemini transcribe": { fileOptions: { files: "file" } },
   "gemini extract": { fileOptions: { files: "file" } },
   "gemini generate": { caps: IMAGE_COUNT, priceOptions: IMAGE_SIZE },
@@ -741,6 +756,7 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
  */
 export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>> = {
   gemini: ["GEMINI_API_KEY"],
+  video: ["GEMINI_API_KEY"],
   doc: ["GEMINI_API_KEY"],
   minimax: ["MINIMAX_API_KEY"],
   openai: ["OPENAI_API_KEY"],

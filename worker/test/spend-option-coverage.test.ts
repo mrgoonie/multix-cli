@@ -28,6 +28,13 @@ const LOCAL_GROUPS: ReadonlySet<string> = new Set(["media"]);
  * option the walk finds; a stale one fails the test.
  */
 const NOT_SPEND: Readonly<Record<string, string>> = {
+  // The hard token ceiling covers all media and questions together per pass.
+  // qa-estimates.test.ts checks high resolution and both window size limits.
+  "gemini decide --resolution": "input detail within one 262144-token request",
+  "video judge --resolution": "input detail within at most two 262144-token requests",
+  "video defects --resolution": "input detail within at most two 262144-token requests",
+  "video judge --window-seconds": "groups checks within each request, never adds requests",
+  "video defects --window-seconds": "groups checks within each request, never adds requests",
   "elevenlabs transcribe --num-speakers": "a diarization hint; billing is by audio length",
   "elevenlabs dub --num-speakers": "a diarization hint; the command is uncapped anyway",
   "fish tts --chunk-length": "a text chunking size; billing is by the bytes of the text",

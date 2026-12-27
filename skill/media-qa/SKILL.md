@@ -13,6 +13,8 @@ The `media` commands are local utilities, not model-backed tasks, so they have n
 
 ## When to use
 
+For content, identity or motion defects and cut selection, read [video QA](../video-qa/SKILL.md). It separates paid model review from these offline measurements.
+
 - Optimize, resize, batch-convert, or split video/audio/image files
 - Inspect a media file or QA it offline against a profile (black/frozen frames, silence, clipping, duration, aspect) with a sha256-bound receipt (`multix media inspect|verify|check-receipt`)
 

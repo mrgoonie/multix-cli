@@ -120,6 +120,10 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Các [preset model](/vi/guides/model-presets/) của bạn và preset mặc định; `PATCH` `{ "default": "<name>" \| null }` đặt hoặc bỏ preset mặc định. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | Một preset: đọc, tạo hoặc thay thế (`{ "models", "description"?, "default"? }`), xóa. Cùng kho lưu với `multix_presets`. |
 | `POST` | `/jobs` | Chạy một lệnh CLI; cùng input với `multix_run`. |
+| `POST` | `/decisions` | [Gemini Decisions](/vi/commands/gemini/). Dùng nội dung job, bỏ `command`. Truyền `options.questions` dưới dạng chuỗi JSON cùng `options.text` hoặc `inputs.files`. |
+| `POST` | `/video/judge`, `/video/defects` | [Chấm video trong thư viện](/vi/guides/video-analysis/) bằng nội dung job, bỏ `command`. Đặt tham chiếu thư viện ở `inputs.video`. Cần `jobs`, `library:read` và `library:write`. |
+| `GET` | `/library/video-qa` | Chọn cảnh đã chấm theo `op` (`rank`, `salvage` hoặc `search`). Khi tìm cần truyền `action` đã kiểm tra. |
+| `GET`, `PUT` | `/library/assets/{id}/qa` | Đọc lịch sử QA hoặc gắn báo cáo `multix.qa/v1` nguyên bản. Chọn phiên bản nguồn bằng `?version=`. |
 | `GET` | `/routes` | Các model portable cho [định tuyến provider](/vi/guides/provider-routing/) và cam kết của từng provider. |
 | `POST` | `/routes/plan` | So sánh các route provider của đúng một request; cùng các trường với `multix_route`. Không gửi gì. Lượt chạy trước đây của bạn chỉ được tính khi key cũng có scope `usage`. |
 | `POST` | `/routes/run` | Chạy request đó trên một route được duyệt; cùng các trường với `multix_route_run`. Trả lời như `POST /jobs`, thêm `plan`, `routing` và `trace_id`. |
@@ -362,8 +366,9 @@ có hiệu lực), và không bao giờ chứa access key. multix không bao gi�
 ## Chạy job và theo dõi
 
 `POST /jobs` nhận input của `multix_run` (`command`, `options`, `args`,
-`inputs`, `wait_seconds`, `max_cost_usd`, `cost_policy`, `preset`; `estimate` chỉ có trên MCP; xem
-[Chạy lệnh CLI](/vi/guides/mcp-server/#chạy-lệnh-cli)). Khi không có
+`inputs`, `wait_seconds`, `max_cost_usd`, `cost_policy`, `preset`, `estimate`).
+Đặt `estimate: true` để xem giá mà chưa chạy job. Xem thêm
+[Chạy lệnh CLI](/vi/guides/mcp-server/#chạy-lệnh-cli). Khi không có
 `options.model`, lệnh nhận `--model` dùng [preset model](/vi/guides/model-presets/)
 mặc định của bạn, hoặc preset mà `preset` chỉ định (`"none"` để không dùng
 preset); khi đó phản hồi có trường `preset`. Dùng

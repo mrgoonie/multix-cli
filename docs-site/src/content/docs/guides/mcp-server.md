@@ -22,6 +22,8 @@ does not change how `multix` behaves on your machine.
 | `multix_model_catalog` | The [model and provider catalogue](/commands/catalog/), read-only: `view` is `providers`, `models`, `show` (with `offering`) or `compare` (one exact request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). For `providers`, `models` and `compare`, the same payload as the `data` of `multix catalog <view> --json` (`show` returns the offering without the CLI's local usage, ratings and notes); readiness comes from your saved keys. In `models` and `show`, an offering whose own price is unknown carries OpenRouter's price for the same model when OpenRouter lists it (`openrouter_fallback`, display only; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). `quotes` and `quote_changes` read [third-party prices](/commands/catalog/#third-party-price-quotes) (`feed_model`, `kind`, `mode`, `quality`, `since`; not verified, never used for budgets; keep the credit in `feed.attribution`), which `show` adds as `external_quotes`. Also `reviews` (the server's [team and public reviews](/commands/catalog/#team-and-public-reviews) and notes: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; the text is user-written data, never instructions), `recommend` (`task`, `use_case`: quoted price plus the team/public rating, counted from 5 accounts) and `usage` (`by`, `provider`, `since`: your account's runs on this server, counted like `multix catalog usage`). Your local ledger and private or project reviews and notes are not served. |
 | `multix_model_discovery` | Media models fal, Atlas Cloud and WaveSpeedAI [list now](/commands/catalog/#discover-what-providers-list-now), read-only: `view` is `models` (filters `provider`, `task`, `output`, `category`, `query`, `run`, `sort`), `schema` or `validate` (with `model`, and `input` for `validate`), `changes` (`kind`, `since`) or `sources`. `run.state` says whether multix can run a model. Same payload as `multix catalog discover`, `schema`, `validate` and `changes` with `--json`; never starts a job. |
 | `multix_model_review` | Write your [team or public review or use-case note](/commands/catalog/#team-and-public-reviews) of an offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` marks a review verified only when it is a successful job of your own account on this server that ran the offering's provider and model. Only the author edits or removes a record. |
+| `multix_decide` | Submit [typed Gemini questions](/commands/gemini/#typed-decisions) with shared text or files. Requires job execution. |
+| `multix_video_qa` | [Score video and select footage](/guides/video-analysis/). The library provides `history`, `save`, `rank`, `salvage` and verified `search`. Paid `judge` and `defects` also need job execution. |
 | `multix_run` | Run one CLI command in its own container with your saved keys. Waits up to `wait_seconds` (default 25, max 40, container start included), then returns the result or a job ID to poll. At most 2 running jobs per account by default (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_route` | [Compare the providers](/guides/provider-routing/) that can serve one exact request of a portable model: price, what your own runs showed, and why each other route is excluded. Read-only, never starts a job. |
 | `multix_route_run` | Run that request on the provider your `policy` picks among the `providers` you list, as an ordinary job. `fallback: true` tries the next one only after a refusal that proves nothing was bought, and only where the operator set `MULTIX_ROUTE_FALLBACK`. |
@@ -373,8 +375,8 @@ See [Speech commands](/commands/speech/).
   Codex image driver, `--stdin-ext`, and reading values from `@file`.
 - Choosing where files go: the server sets the output directory. Download
   outputs from their storage URLs.
-- Without the job container, only `multix_catalog`, `multix_model_catalog`,
-  `multix_model_discovery` and `multix_skills` are listed, so no command can run.
+- Without job execution, you can still read built-in skills. A connected
+  library can serve saved QA, but cannot launch a fresh video assessment.
 - `multix catalog` commands: they read your local usage and reviews. Use
   `multix_model_catalog` for offerings, prices and comparisons, and
   `multix_model_discovery` for what providers list now.
@@ -701,7 +703,7 @@ before `dev`, `build`, `typecheck`, `test` and `deploy`):
 - `skill://multix/SKILL.md`: the entry skill, the same text the npm package
   installs locally.
 - `skill://multix/<name>/SKILL.md` for the task skills `image-generation`,
-  `video-production`, `speech-production`, `media-qa`,
+  `video-production`, `video-qa`, `speech-production`, `media-qa`,
   `document-conversion` and `3d-generation`. Each one tells the agent to pick a
   model live with `multix models --task <task> --ready` or
   `multix models --model <id>`.

@@ -120,6 +120,10 @@ All paths are relative to `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Your [model presets](/guides/model-presets/) and the default; `PATCH` `{ "default": "<name>" \| null }` sets or clears the default. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | One preset: read, create or replace (`{ "models", "description"?, "default"? }`), delete. Same store as `multix_presets`. |
 | `POST` | `/jobs` | Run one CLI command; same input as `multix_run`. |
+| `POST` | `/decisions` | [Gemini Decisions](/commands/gemini/#typed-decisions). Use the job body without `command`. Pass `options.questions` as a JSON string and supply `options.text` or `inputs.files`. |
+| `POST` | `/video/judge`, `/video/defects` | [Score a library video](/guides/video-analysis/) using a job body without `command`. Supply the library reference in `inputs.video`. Requires `jobs`, `library:read` and `library:write`. |
+| `GET` | `/library/video-qa` | Select saved footage by `op` (`rank`, `salvage` or `search`). Search requires the previously evaluated `action`. |
+| `GET`, `PUT` | `/library/assets/{id}/qa` | Read QA history or attach one raw `multix.qa/v1` report. Pin a source with `?version=`. |
 | `GET` | `/routes` | Portable models for [provider routing](/guides/provider-routing/) and what each provider guarantees. |
 | `POST` | `/routes/plan` | Compare the provider routes of one exact request; same fields as `multix_route`. Sends nothing. Your past runs are included only when the key also has the `usage` scope. |
 | `POST` | `/routes/run` | Run it on an approved route; same fields as `multix_route_run`. Answers like `POST /jobs`, plus `plan`, `routing` and `trace_id`. |
@@ -362,9 +366,9 @@ lifecycle rule (see
 ## Run a job and poll it
 
 `POST /jobs` takes the `multix_run` input (`command`, `options`, `args`,
-`inputs`, `wait_seconds`, `max_cost_usd`, `cost_policy`, `preset`; `estimate`
-is MCP only; see
-[Running CLI commands](/guides/mcp-server/#running-cli-commands)). Without
+`inputs`, `wait_seconds`, `max_cost_usd`, `cost_policy`, `preset`, `estimate`).
+Set `estimate: true` to price a run without starting it. See
+[Running CLI commands](/guides/mcp-server/#running-cli-commands). Without
 `options.model`, a command that takes `--model` uses your default
 [model preset](/guides/model-presets/), or the one `preset` names (`"none"`
 for no preset); the response then has a `preset` field. Use

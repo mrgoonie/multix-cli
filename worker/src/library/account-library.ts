@@ -245,6 +245,19 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
     return this.withAnalysisAlarm(this.library().api.saveAnalysis(...a));
   }
 
+  async saveQa(...a: Parameters<LibraryCore["api"]["saveQa"]>) {
+    return this.withAnalysisAlarm(this.library().api.saveQa(...a));
+  }
+  async importJobQa(...a: Parameters<LibraryCore["api"]["importJobQa"]>) {
+    return this.withAnalysisAlarm(this.library().api.importJobQa(...a));
+  }
+  async qaRuns(...a: Parameters<LibraryCore["api"]["qaRuns"]>) {
+    return this.withAnalysisAlarm(this.library().api.qaRuns(...a));
+  }
+  async queryQa(...a: Parameters<LibraryCore["api"]["queryQa"]>) {
+    return this.withAnalysisAlarm(this.library().api.queryQa(...a));
+  }
+
   /** A failed D1 request must still leave an alarm for the durable retry. */
   private async withAnalysisAlarm<T>(result: Promise<T>): Promise<T> {
     try {

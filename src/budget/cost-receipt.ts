@@ -168,15 +168,15 @@ export function buildCostReceipt(input: ReceiptInput): CostReceipt {
   const reportedUsd = input.usage?.cost_usd;
   const reportedCredits = input.usage?.credits;
   let measured = measuredUnits(input.usage, input.model);
-  // Generic token counts are read as text-in / audio-out tokens, which only fits
-  // models whose rate prices those meters. Without such a rate (Meta Muse Image
-  // reports image tokens) drop them, so image tokens are not labelled as audio.
+  // The rate tells us whether to meter the total across all input modalities
+  // (Decisions), text-in / audio-out tokens, or neither (Meta Muse Image).
   if (measured.input_text_tokens !== undefined || measured.output_audio_tokens !== undefined) {
     const lookup = input.model ? resolveRate(input.provider, input.model, at) : undefined;
     const meters = lookup?.ok ? new Set(lookup.rate.components.map((c) => c.meter)) : new Set();
     if (!meters.has("input_text_tokens") && !meters.has("output_audio_tokens")) {
       const { input_text_tokens: _in, output_audio_tokens: _out, ...rest } = measured;
       measured = rest;
+      if (meters.has("input_tokens") && _in !== undefined) measured.input_tokens = _in;
     }
   }
 
@@ -218,7 +218,9 @@ export function buildCostReceipt(input: ReceiptInput): CostReceipt {
       reason = "Some billable requests failed or were cut off; they may have been charged.";
     } else if (computed !== undefined) {
       status = "computed";
-      actual = round6(computed);
+      // A single Gemini Decisions input token costs a tenth of a microdollar.
+      actual =
+        measured.input_tokens === undefined ? round6(computed) : Math.round(computed * 1e7) / 1e7;
       source = "computed_from_usage";
     } else if (input.list_price && role === "charge" && input.outcome === "ok") {
       status = "computed";

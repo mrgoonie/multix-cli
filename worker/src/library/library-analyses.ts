@@ -8,8 +8,15 @@ import {
   type Verdict,
   parseAnalysis,
 } from "../../../src/video-analysis/analysis-document.js";
+import {
+  type Evidence,
+  detailLevel,
+  selectFootage,
+  summarize,
+} from "../../../src/video-qa/selection.js";
+import { KEY, parseQaRun, validateAction } from "../../../src/video-qa/validation.js";
 import type { AccountLibraryStub } from "./account-library.js";
-import { bad, isEmpty, text, wholeNumber } from "./input-checks.js";
+import { bad, flag, isEmpty, oneOf, text, wholeNumber } from "./input-checks.js";
 import { LibraryError } from "./library-errors.js";
 import type { Asset } from "./library-types.js";
 
@@ -58,6 +65,15 @@ function checked(value: unknown): Analysis {
   }
 }
 
+function checkedInput<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    if (error instanceof ValidationError) bad(error.message);
+    throw error;
+  }
+}
+
 // A storage failure must not expose SQL errors or appear as an empty result.
 async function stored<T>(request: Promise<T>): Promise<T> {
   try {
@@ -73,6 +89,85 @@ export class LibraryAnalyses {
     /** The file an id or reference names, in the version it or the second argument names. */
     private readonly find: (id: unknown, version?: unknown) => Promise<Asset>,
   ) {}
+
+  async saveQa(id: unknown, raw: unknown, version?: unknown) {
+    const file = await this.find(id, version);
+    if (file.kind !== "video") bad("QA needs a video");
+    const run = checkedInput(() => parseQaRun(raw));
+    if (!file.sha256)
+      bad(
+        "Missing source digest. Run video judge on the pinned version or upload the original with a checksum",
+      );
+    if (file.sha256 !== run.sha256) bad("QA does not match this version");
+    if (!(await stored(this.index.saveQa(file.id, file.version, run))))
+      throw new LibraryError("not_found", "Video not found");
+    return { id: file.id, version: file.version, key: run.key };
+  }
+
+  async history(id: unknown, input: Record<string, unknown>) {
+    const file = await this.find(id, input.version);
+    const key = text(input.key, "key", 64);
+    if (key && !KEY.test(key)) bad("Invalid QA key");
+    const limit = wholeNumber(input.limit ?? 5, "limit", 1, 20);
+    const detail = checkedInput(() => detailLevel(input.detail));
+    const runs = await stored(this.index.qaRuns(file.id, file.version, limit, key));
+    return {
+      id: file.id,
+      version: file.version,
+      ref: `${MEDIA_REF_PREFIX}${file.id}@${file.version}`,
+      runs: runs.map((r) => summarize(r, detail)),
+    };
+  }
+
+  async selectQa(input: Record<string, unknown>) {
+    const op = oneOf(input.op, "op", ["rank", "salvage", "search"] as const) ?? "rank";
+    const action = isEmpty(input.action)
+      ? undefined
+      : checkedInput(() => validateAction(input.action));
+    if (op === "search" && !action)
+      bad("Verified search requires an action previously checked with judge");
+    const preset = text(input.preset, "preset", 48);
+    const project = text(input.project, "project", 128);
+    const limit = wholeNumber(input.limit ?? 20, "limit", 1, 20);
+    const offset = wholeNumber(input.cursor ?? 0, "cursor", 0, MAX_OFFSET);
+    const options = {
+      top: wholeNumber(input.top ?? 20, "top", 1, 200),
+      min_seconds: seconds(input.min_seconds),
+      handle_frames: isEmpty(input.handle_frames)
+        ? undefined
+        : wholeNumber(input.handle_frames, "handle_frames", 0, 120),
+      verified: !!action,
+      planner: flag(input.planner ?? false, "planner"),
+    };
+    let files: Evidence[];
+    let more = false;
+    if (input.id) {
+      const file = await this.find(input.id, input.version);
+      const key = text(input.key, "key", 64);
+      if (key && !KEY.test(key)) bad("Invalid QA key");
+      const [run] = await stored(
+        this.index.qaRuns(file.id, file.version, 1, key, { action, preset }),
+      );
+      files = run
+        ? [{ ref: `${MEDIA_REF_PREFIX}${file.id}@${file.version}`, name: file.name, run }]
+        : [];
+    } else {
+      if (input.key || input.version) bad("Supply a video id for a specific QA run or version");
+      const found = await stored(
+        this.index.queryQa({ action, preset, project, limit: limit + 1, offset }),
+      );
+      more = found.length > limit;
+      files = found.slice(0, limit).map((f) => ({
+        ref: `${MEDIA_REF_PREFIX}${f.assetId}@${f.version}`,
+        name: f.name,
+        run: f.run,
+      }));
+    }
+    return {
+      ...selectFootage(files, op, options),
+      next_cursor: more ? String(offset + limit) : null,
+    };
+  }
 
   /** Keep the analysis of a video; the one this version had is replaced. */
   async save(id: unknown, body: unknown, version?: unknown) {

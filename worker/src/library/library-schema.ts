@@ -535,6 +535,31 @@ const MIGRATIONS: readonly Step[][] = [
     )`,
     "CREATE INDEX analysis_due ON analysis_pending (due_at, ticket)",
   ],
+  [
+    // The account owns the searchable fields and a backup of each immutable QA run.
+    `CREATE TABLE asset_qa_runs (
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      run_key TEXT NOT NULL,
+      sha256 TEXT NOT NULL,
+      action TEXT NOT NULL,
+      preset TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      run_json TEXT NOT NULL,
+      PRIMARY KEY (asset_id, version, run_key)
+    )`,
+    "CREATE INDEX qa_history ON asset_qa_runs (asset_id, version, created_at DESC, run_key)",
+    "CREATE INDEX qa_latest ON asset_qa_runs (asset_id, version, action, preset, created_at DESC, run_key)",
+    `CREATE TABLE qa_pending (
+      ticket INTEGER PRIMARY KEY,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      run_key TEXT NOT NULL,
+      due_at INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (asset_id, version, run_key)
+    )`,
+    "CREATE INDEX qa_due ON qa_pending (due_at, ticket)",
+  ],
 ];
 
 /** One project for each label files carry already. */
