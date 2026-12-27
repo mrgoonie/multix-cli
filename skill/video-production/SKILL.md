@@ -1,7 +1,7 @@
 ---
 name: video-production
 description: Generate, edit and extend video with multix — text-to-video and image-to-video (i2v) on Gemini Omni Flash (plus legacy Veo), MiniMax Hailuo, OpenRouter (Veo, Seedance, Kling), Leonardo (Motion, Veo, Kling, Hailuo, Seedance, LTX), BytePlus Seedance reference-to-video, Cloudflare AI Gateway via Replicate, fal.ai and Runway Gen-4.5 / Gen-4 Turbo, plus HeyGen Video Agent, scripted avatar videos, video translation, dubbing and lipsync, and TopView product marketing videos, talking/product avatars, product photos and API Platform models (Seedance, Wan). Sume catalog video, ToAPIs reseller video and Meta Muse Video 2 (`multix meta video`) are in the root multix skill. Includes a provider decision tree and resume/cancel rules for async jobs.
-version: 1.37.0 # x-release-please-version
+version: 1.39.0 # x-release-please-version
 license: MIT
 metadata:
   tasks: video, image-to-video, video-edit, avatar-video
@@ -206,6 +206,16 @@ multix topview prediction <id> [--wait] [--download]
 | Variable | Purpose |
 |---|---|
 | `OPENROUTER_VIDEO_MODEL` | Default OpenRouter video model (default `google/veo-3.1`) |
+
+## Judge the result and reuse good parts
+
+```bash
+multix video analyze shot.mp4 --prompt-file shot.txt   # ranges with pass/minor/fail; paid
+multix video search door --local ./renders --verdict pass,minor
+```
+
+A flawed clip often has usable ranges: cut them out instead of generating again.
+Check a range yourself before relying on the verdict.
 
 ## Quick examples
 

@@ -13,6 +13,7 @@ export const OLDEST_BACKUP_SCHEMA = 10;
 
 /** Tables a backup leaves out, and why. */
 export const NOT_IN_BACKUPS: Record<string, string> = {
+  analysis_pending: "local D1 delivery state, recreated for restored analyses",
   library_meta: "belongs to this server: its account name, schema and encrypted recovery key",
   captures: "jobs of this server whose files are still being looked for",
   skipped_files: "outputs of this server's jobs that never reached the bucket",
@@ -125,6 +126,33 @@ export const SNAPSHOT_TABLES: Record<string, SnapshotTable> = {
     project: "t.asset_id IN a",
   },
   asset_uses: { columns: ["asset_id", "kind", "used_at"], project: "t.asset_id IN a" },
+  asset_analyses: {
+    columns: [
+      "asset_id",
+      "version",
+      "summary",
+      "generation_json",
+      "analyzer_json",
+      "provider",
+      "model",
+      "context_text",
+      "created_at",
+    ],
+    project: "t.asset_id IN a",
+  },
+  asset_segments: {
+    columns: [
+      "asset_id",
+      "version",
+      "position",
+      "start_s",
+      "end_s",
+      "verdict",
+      "segment_json",
+      "search_text",
+    ],
+    project: "t.asset_id IN a",
+  },
   collection_assets: {
     columns: ["collection_id", "asset_id", "added_at"],
     project: "t.asset_id IN a",

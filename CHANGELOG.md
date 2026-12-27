@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.39.0](https://github.com/mrgoonie/multix-cli/compare/v1.38.0...v1.39.0) (2026-12-26)
+
+
+### Added
+
+* **library:** save and search hosted video analyses in D1 ([#808](https://github.com/mrgoonie/multix-cli/issues/808)) ([6e40efa](https://github.com/mrgoonie/multix-cli/commit/6e40efa4564127eb31d26b2f5b7a148d65bc0a31)), closes [#807](https://github.com/mrgoonie/multix-cli/issues/807)
+
+## [1.38.0](https://github.com/mrgoonie/multix-cli/compare/v1.37.0...v1.38.0) (2026-12-26)
+
+
+### Added
+
+* **library:** analyze generated videos into searchable, reusable segments ([#805](https://github.com/mrgoonie/multix-cli/issues/805)) ([0c3f3d3](https://github.com/mrgoonie/multix-cli/commit/0c3f3d3ffd825e7f158ab9b588296a98f53d1c6d)), closes [#803](https://github.com/mrgoonie/multix-cli/issues/803)
+
 ## [1.37.0](https://github.com/mrgoonie/multix-cli/compare/v1.36.0...v1.37.0) (2026-12-24)
 
 
