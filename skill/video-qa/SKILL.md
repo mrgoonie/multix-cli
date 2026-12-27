@@ -1,7 +1,7 @@
 ---
 name: video-qa
 description: Judge video quality with Gemini Decisions, verify visible actions, localize defects with FFmpeg, rank takes, salvage clean ranges and retrieve versioned QA evidence through multix CLI, MCP and REST.
-version: 1.40.0 # x-release-please-version
+version: 1.41.0 # x-release-please-version
 license: MIT
 metadata:
   tasks: analysis, video, video-edit
