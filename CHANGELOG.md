@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.42.0](https://github.com/mrgoonie/multix-cli/compare/v1.41.0...v1.42.0) (2026-12-27)
+
+
+### Added
+
+* **dashboard:** edit API key scopes without rotating credentials ([#820](https://github.com/mrgoonie/multix-cli/issues/820)) ([43b400d](https://github.com/mrgoonie/multix-cli/commit/43b400dc46b93b51ffdff5c2288f8af5edfeebd7))
+
 ## [1.41.0](https://github.com/mrgoonie/multix-cli/compare/v1.40.0...v1.41.0) (2026-12-27)
 
 
