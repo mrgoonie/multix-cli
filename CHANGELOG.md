@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.43.0](https://github.com/mrgoonie/multix-cli/compare/v1.42.0...v1.43.0) (2026-12-27)
+
+
+### Added
+
+* **fal:** support ordered Kling 4.5 Preview references and current draft rates ([#819](https://github.com/mrgoonie/multix-cli/issues/819)) ([a071f51](https://github.com/mrgoonie/multix-cli/commit/a071f518ca409b70344e8e09f7709f51cac5b225)), closes [#815](https://github.com/mrgoonie/multix-cli/issues/815)
+* **media:** compose ordered local stills into a reference sheet ([#821](https://github.com/mrgoonie/multix-cli/issues/821)) ([3e06c03](https://github.com/mrgoonie/multix-cli/commit/3e06c0301e68d2e4008b48580367ab68068e5c34)), closes [#816](https://github.com/mrgoonie/multix-cli/issues/816)
+
 ## [1.42.0](https://github.com/mrgoonie/multix-cli/compare/v1.41.0...v1.42.0) (2026-12-27)
 
 
