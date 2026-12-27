@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.40.0](https://github.com/mrgoonie/multix-cli/compare/v1.39.0...v1.40.0) (2026-12-27)
+
+
+### Added
+
+* **gemini:** refresh native models, media pricing and transcription ([#810](https://github.com/mrgoonie/multix-cli/issues/810)) ([c357c26](https://github.com/mrgoonie/multix-cli/commit/c357c26dd52f115f8e34f7112ff9ea4ddd2418fa)), closes [#804](https://github.com/mrgoonie/multix-cli/issues/804)
+
 ## [1.39.0](https://github.com/mrgoonie/multix-cli/compare/v1.38.0...v1.39.0) (2026-12-26)
 
 
