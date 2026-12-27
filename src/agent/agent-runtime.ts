@@ -386,7 +386,7 @@ export function finalizeRun(input: FinalizeInput): number {
     Boolean(run.command) &&
     !UNRECORDED.test(run.command) &&
     // Local-only sheets must never enter the output ledger used by library sync.
-    run.command !== "media sheet" &&
+    !["media sheet", "media blind", "media reveal"].includes(run.command) &&
     (run.actionStarted || failed);
   const historyId = recorded ? newHistoryId(run.startedAt) : undefined;
   const optionModel =

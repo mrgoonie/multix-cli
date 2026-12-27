@@ -1,6 +1,6 @@
 /**
  * The local quality commands of the `media` group. They run offline on
- * local files and never call a provider: inspect, verify, frames, sheet,
+ * local files and never call a provider: inspect, verify, frames, sheet, blind, reveal,
  * check-receipt and profiles. With --json each prints one JSON document,
  * which becomes the `data` of the multix.result/v1 envelope.
  */
@@ -11,6 +11,7 @@ import type { Command } from "commander";
 import { run } from "../../agent/run-state.js";
 import { ValidationError } from "../../core/errors.js";
 import { defaultLogger as logger } from "../../core/logger.js";
+import { prepareBlind, revealBlind } from "./media-blind.js";
 import { MAX_FRAMES, extractFrames } from "./media-frames.js";
 import { type InspectReport, inspectMedia } from "./media-inspect.js";
 import { checkReceipt } from "./media-receipt.js";
@@ -394,6 +395,37 @@ export function registerMediaQualityCommands(media: Command): void {
         );
       },
     );
+
+  media
+    .command("blind <manifest>")
+    .description(
+      "Shuffle saved images by prompt and resolution. Give reviewers only review/, keep answer-key.json private.",
+    )
+    .requiredOption("--output-dir <dir>", "New local directory for review files and private key")
+    .requiredOption("--seed <value>", "Reproducible shuffle seed, independent of image generation")
+    .action(async (file: string, opts: { outputDir: string; seed: string }) => {
+      const data = await cancellable((signal) =>
+        prepareBlind(file, opts.outputDir, opts.seed, signal),
+      );
+      emit(
+        data,
+        () => `Prepared ${data.images} images. Share only review/. Keep answer-key.json private.`,
+      );
+    });
+
+  media
+    .command("reveal <key>")
+    .description(
+      "Match a complete blind scorecard to its local key and report spend per accepted image",
+    )
+    .requiredOption(
+      "--scores <file>",
+      "Completed review/scores.json with four ratings (1-5) and accepted (true/false) per image",
+    )
+    .action((key: string, opts: { scores: string }) => {
+      const report = revealBlind(key, opts.scores);
+      emit(report, () => JSON.stringify(report, null, 2));
+    });
 
   media
     .command("check-receipt <receipt> <file>")

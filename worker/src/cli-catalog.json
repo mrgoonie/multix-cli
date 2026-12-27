@@ -17663,6 +17663,64 @@
           ]
         },
         {
+          "command": "media blind",
+          "description": "Shuffle saved images by prompt and resolution. Give reviewers only review/, keep answer-key.json private.",
+          "positionals": [
+            {
+              "name": "manifest",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--output-dir",
+              "flags": "--output-dir <dir>",
+              "description": "New local directory for review files and private key",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--seed",
+              "flags": "--seed <value>",
+              "description": "Reproducible shuffle seed, independent of image generation",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "media reveal",
+          "description": "Match a complete blind scorecard to its local key and report spend per accepted image",
+          "positionals": [
+            {
+              "name": "key",
+              "description": "",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--scores",
+              "flags": "--scores <file>",
+              "description": "Completed review/scores.json with four ratings (1-5) and accepted (true/false) per image",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            }
+          ]
+        },
+        {
           "command": "media check-receipt",
           "description": "Check that a media verify receipt vouches for this exact file (sha256 match and a pass verdict)",
           "positionals": [
