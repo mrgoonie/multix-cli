@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.45.0](https://github.com/mrgoonie/multix-cli/compare/v1.44.1...v1.45.0) (2026-12-27)
+
+
+### Added
+
+* **video:** combine FFmpeg, Decision 2 and targeted Helium review ([#830](https://github.com/mrgoonie/multix-cli/issues/830)) ([b3f1e02](https://github.com/mrgoonie/multix-cli/commit/b3f1e026121a3d7d1b301a2ca7351c8188effe18))
+
 ## [1.44.1](https://github.com/mrgoonie/multix-cli/compare/v1.44.0...v1.44.1) (2026-12-27)
 
 
