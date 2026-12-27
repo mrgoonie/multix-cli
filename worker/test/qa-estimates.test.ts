@@ -2,30 +2,46 @@
 
 import { expect, it } from "vitest";
 import { DECISION_MAX_COST_USD } from "../../src/providers/gemini/decisions.js";
+import { HELIUM_MAX_COST_USD } from "../../src/video-qa/helium-price.js";
 import { runsSetup, send } from "./library-runs.js";
 import { authorizeAndGetToken, mcpCall, registerClient } from "./oauth-harness.js";
 
 const questions = { action: { type: "noul", instructions: "Does the child open a door?" } };
 const text = "The child opens a door.";
 const controls = { estimate: true, max_cost_usd: DECISION_MAX_COST_USD };
+const frameOptions = {
+  hybrid: true,
+  "frame-questions": "door",
+  "rubric-json": JSON.stringify({
+    door: {
+      type: "choice",
+      instructions: "Is the door open?",
+      criteria: { open: "Open", shut: "Closed" },
+    },
+  }),
+};
 
 async function setup() {
   const w = await runsSetup();
   const { browser } = w.a;
   const token = await authorizeAndGetToken(browser, await registerClient(browser));
-  const tool = async (name: string, args: object) => {
+  const tool = async (name: string, args: object, expectedError?: string) => {
     const response = await mcpCall(browser, token, "tools/call", { name, arguments: args });
     const { result } = (await response.json()) as {
       result: { isError?: boolean; structuredContent: unknown };
     };
-    expect(result.isError, JSON.stringify(result.structuredContent)).toBeFalsy();
+    if (expectedError) {
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({ error: { code: expectedError } });
+    } else expect(result.isError, JSON.stringify(result.structuredContent)).toBeFalsy();
     return result.structuredContent;
   };
   const post = (path: string, body: object, as?: string) => w.call(path, send("POST", body), as);
   return { ...w, post, tool };
 }
 
-function quote(command: string, passes: number) {
+function quote(command: string, passes: number, hybrid = false) {
+  const ceiling = passes * DECISION_MAX_COST_USD + (hybrid ? HELIUM_MAX_COST_USD : 0);
   return {
     estimate_only: true,
     command,
@@ -33,10 +49,10 @@ function quote(command: string, passes: number) {
       provider: "gemini",
       model: "gemini-decision-2",
       upper_bound: "proven",
-      high_usd: passes * DECISION_MAX_COST_USD,
-      units: { requests: { high: passes } },
+      high_usd: ceiling,
+      units: { requests: { high: passes + Number(hybrid) } },
     },
-    budget: { ok: passes === 1 },
+    budget: { ok: ceiling <= controls.max_cost_usd },
   };
 }
 
@@ -99,6 +115,74 @@ it("prices video QA on pinned media and budgets a second pass for adaptive inspe
     ).toMatchObject(expected);
   }
   expect(specs.size).toBe(0);
+});
+
+it("quotes one Helium batch plus every possible Decision pass over REST and MCP", async () => {
+  const { post, tool, specs, add } = await setup();
+  const video = `multix://media/${add("door.mp4")}@1`;
+  for (const [op, options, passes] of [
+    ["judge", { hybrid: true }, 1],
+    ["judge", frameOptions, 33],
+    ["judge", { ...frameOptions, adaptive: true }, 58],
+    ["defects", frameOptions, 58],
+  ] as const) {
+    const expected = quote(`video ${op}`, passes, true);
+    const rest = await post(`/video/${op}`, { ...controls, inputs: { video }, options });
+    expect(rest).toMatchObject({ status: 200, body: expected });
+    expect(await tool("multix_video_qa", { ...controls, op, video, options })).toMatchObject(
+      expected,
+    );
+  }
+  expect(specs.size).toBe(0);
+});
+
+it("rejects malformed frame questions and local rubrics before REST or MCP dispatch", async () => {
+  const { post, tool, specs, add } = await setup();
+  const video = `multix://media/${add("door.mp4")}@1`;
+  for (const options of [
+    { ...frameOptions, hybrid: false },
+    { ...frameOptions, "frame-questions": "door,door" },
+    { ...frameOptions, "frame-questions": "missing" },
+    { ...frameOptions, "rubric-json": JSON.stringify({ door: questions.action }) },
+    { ...frameOptions, "rubric-json": "invalid" },
+    { hybrid: true, rubric: "local.json" },
+  ]) {
+    const rest = await post("/video/judge", { inputs: { video }, options });
+    expect(rest).toMatchObject({ status: 400, body: { error: { code: "bad_request" } } });
+    await tool("multix_video_qa", { op: "judge", video, options }, "INVALID_INPUT");
+  }
+  expect(specs.size).toBe(0);
+});
+
+it("refuses a Decision-only cap and forwards hybrid options at the combined ceiling", async () => {
+  const { post, tool, specs, add } = await setup();
+  const video = `multix://media/${add("door.mp4")}@1`;
+  const decisions = 33 * DECISION_MAX_COST_USD;
+  const options = frameOptions;
+  const rest = (max_cost_usd: number) =>
+    post("/video/judge", { inputs: { video }, options, max_cost_usd });
+  const mcp = (max_cost_usd: number, error?: string) =>
+    tool("multix_video_qa", { op: "judge", video, options, max_cost_usd }, error);
+  expect(await rest(decisions)).toMatchObject({
+    status: 400,
+    body: { error: { reason: "BUDGET_EXCEEDED" } },
+  });
+  await mcp(decisions, "BUDGET_EXCEEDED");
+  expect(specs.size).toBe(0);
+
+  const ceiling = decisions + HELIUM_MAX_COST_USD;
+  expect((await rest(ceiling)).status).toBe(200);
+  expect(await mcp(ceiling)).toMatchObject({ job_id: expect.any(String) });
+  expect(specs.size).toBe(2);
+  for (const { argv } of specs.values()) {
+    expect(argv).toEqual(
+      expect.arrayContaining([
+        "--hybrid",
+        "--frame-questions=door",
+        `--rubric-json=${frameOptions["rubric-json"]}`,
+      ]),
+    );
+  }
 });
 
 it("submits one pinned job across retries and records the source before dispatch", async () => {

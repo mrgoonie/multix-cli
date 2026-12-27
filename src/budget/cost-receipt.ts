@@ -85,6 +85,7 @@ export interface ReceiptInput {
   model?: string;
   calls: ReceiptCall[];
   usage?: ReceiptUsage;
+  filmCostUsd?: number | null;
   /** A known-free operation (a price quote): its requests start no paid work. */
   free?: boolean;
   estimate?: CostEstimate;
@@ -196,7 +197,8 @@ export function buildCostReceipt(input: ReceiptInput): CostReceipt {
     source = "provider_reported";
   } else {
     let computed: number | undefined;
-    if (input.model && role === "charge") {
+    if (input.filmCostUsd !== undefined) computed = input.filmCostUsd ?? undefined;
+    else if (input.model && role === "charge") {
       const lookup = resolveRate(input.provider, input.model, at);
       if (lookup.ok) computed = computeActual(lookup.rate.components, measured);
     }
@@ -213,14 +215,16 @@ export function buildCostReceipt(input: ReceiptInput): CostReceipt {
       status = "uncertain";
       reason =
         "The run failed after a billable request was sent; the provider may have charged it. Check its usage page.";
-    } else if (partial && role === "charge") {
+    } else if ((partial || input.filmCostUsd === null) && role === "charge") {
       status = "uncertain";
       reason = "Some billable requests failed or were cut off; they may have been charged.";
     } else if (computed !== undefined) {
       status = "computed";
       // A single Gemini Decisions input token costs a tenth of a microdollar.
       actual =
-        measured.input_tokens === undefined ? round6(computed) : Math.round(computed * 1e7) / 1e7;
+        measured.input_tokens === undefined && input.filmCostUsd === undefined
+          ? round6(computed)
+          : Math.round(computed * 1e7) / 1e7;
       source = "computed_from_usage";
     } else if (input.list_price && role === "charge" && input.outcome === "ok") {
       status = "computed";

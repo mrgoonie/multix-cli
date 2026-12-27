@@ -18,7 +18,10 @@ import { type HttpCall, namesJob, run } from "./run-state.js";
 export function tracksProviderUsage(call: Pick<HttpCall, "host" | "path">): boolean {
   return (
     !["gemini decide", "video judge", "video defects"].includes(run.command) ||
-    `https://${call.host}${call.path}` === DECISIONS_URL
+    `https://${call.host}${call.path}` === DECISIONS_URL ||
+    (run.command !== "gemini decide" &&
+      `https://${call.host}${call.path}` ===
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent")
   );
 }
 

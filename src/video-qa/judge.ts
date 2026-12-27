@@ -10,7 +10,6 @@ import {
   validateDecisionFile,
 } from "../providers/gemini/decisions-media.js";
 import {
-  DECISION_MAX_COST_USD,
   DEFAULT_DECISION_MODEL,
   type DecisionInput,
   type DecisionQuestion,
@@ -20,8 +19,11 @@ import {
 } from "../providers/gemini/decisions.js";
 import { INLINE_MAX_BYTES } from "../providers/gemini/local-files.js";
 import { type Interval, detailWindows, inspectVideo, windows } from "./frames.js";
+import { frameRubric, qaBudget } from "./hybrid-settings.js";
+import { enrichQa } from "./hybrid.js";
 import { RUBRIC_VERSION, filmQuestions } from "./presets.js";
 import { assess, reconcile } from "./scoring.js";
+import { inspectTechnical } from "./technical.js";
 import type { QaRange, QaRun } from "./types.js";
 import { KEY, QA_MAX_BYTES, parseQaRun, validateAction } from "./validation.js";
 
@@ -32,6 +34,8 @@ export interface JudgeOptions {
   apiKey: string;
   preset: string;
   adaptive: boolean;
+  hybrid?: boolean;
+  frameQuestions?: string;
   references: string[];
   action?: string;
   prompt?: string;
@@ -115,7 +119,7 @@ async function evaluate(
 
 export async function judgeVideo(opts: JudgeOptions): Promise<QaRun> {
   const { file, key, sha256, adaptive, preset, maxCostUsd, resolution } = opts;
-  const ceiling = DECISION_MAX_COST_USD * (adaptive ? 2 : 1);
+  const { ceiling } = qaBudget(adaptive, opts.hybrid, !!opts.frameQuestions);
   if (maxCostUsd !== undefined && (!Number.isFinite(maxCostUsd) || ceiling > maxCostUsd))
     throw new BudgetError(
       `Film QA costs up to $${ceiling}, exceeding --max-cost`,
@@ -125,6 +129,8 @@ export async function judgeVideo(opts: JudgeOptions): Promise<QaRun> {
     throw new ValidationError("Expected QA and file digests");
   const action = opts.action !== undefined ? validateAction(opts.action) : undefined;
   const questions = filmQuestions(opts);
+  const stills = frameRubric(opts.hybrid, opts.frameQuestions, opts.custom);
+  for (const k of Object.keys(stills)) delete questions[k];
   validateDecisionResolution(resolution);
   validateDecisionFile(file);
   if (decisionMediaInfo(file, resolution).type !== "video")
@@ -139,7 +145,8 @@ export async function judgeVideo(opts: JudgeOptions): Promise<QaRun> {
   const intervals = windows(source.duration, opts.windowSeconds);
   const { audio: _audio, ...visual } = questions;
   const rubric = source.audio ? questions : visual;
-  if (adaptive) await assertFfmpeg();
+  if (adaptive || opts.hybrid) await assertFfmpeg();
+  const technical = opts.hybrid ? await inspectTechnical(source) : undefined;
   const input = await mediaInput(opts);
   const usage: QaRun["usage"] = { requests: 0, input_tokens: 0, output_tokens: 0, cost_usd: 0 };
   const ranges = await evaluate(opts, input, rubric, intervals, usage);
@@ -158,11 +165,15 @@ export async function judgeVideo(opts: JudgeOptions): Promise<QaRun> {
     ranges,
     usage,
   };
-  if (!adaptive) return parseQaRun(run);
+  const finish = async () => {
+    if (technical) await enrichQa(opts, run, source, technical, stills);
+    return parseQaRun(run);
+  };
+  if (!adaptive) return finish();
   const incomplete = (reason: NonNullable<QaRun["refinement_error"]>) => {
     run.refinement_error = reason;
     for (const range of ranges) if (range.decision === "trim") range.decision = "review";
-    return parseQaRun(run);
+    return finish();
   };
   let details: Awaited<ReturnType<typeof detailWindows>>;
   try {
@@ -170,7 +181,7 @@ export async function judgeVideo(opts: JudgeOptions): Promise<QaRun> {
   } catch {
     return incomplete("sampling");
   }
-  if (!details.length) return parseQaRun(run);
+  if (!details.length) return finish();
 
   for (const window of details) {
     for (const frame of window.samples) {
@@ -205,5 +216,5 @@ export async function judgeVideo(opts: JudgeOptions): Promise<QaRun> {
       parent.decision = "review";
     }
   }
-  return parseQaRun(run);
+  return finish();
 }

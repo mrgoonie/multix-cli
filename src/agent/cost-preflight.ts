@@ -578,6 +578,7 @@ export function costReceiptFor(opts: {
       ...run.externalRuns.map(() => ({ method: "EXEC", status: 200 })),
     ],
     usage: opts.usage,
+    filmCostUsd: run.filmCostUsd,
     ...(isFreeCommand(run.command) ? { free: true } : {}),
     estimate: run.estimate,
     ...listPrice(run.estimate),

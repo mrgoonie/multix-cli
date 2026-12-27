@@ -19,6 +19,7 @@ export function summarize(run: QaRun, detail: Detail = "compact") {
     created_at: run.created_at,
     duration_s: run.duration_s,
     usage: run.usage,
+    hybrid: run.hybrid,
     refinement_error: run.refinement_error,
     ranges: run.ranges.map(({ scores, sample_times_s, ...range }) =>
       detail === "compact"

@@ -16,6 +16,7 @@ import {
 } from "../../providers/gemini/decisions.js";
 import { requireGeminiKeys } from "../../providers/gemini/key-pool.js";
 import { assertUploadable } from "../../video-analysis/save-to-library.js";
+import { frameRubric } from "../../video-qa/hybrid-settings.js";
 import { RUBRIC_VERSION, filmQuestions, judgeVideo } from "../../video-qa/judge.js";
 import { type Evidence, detailLevel, selectFootage, summarize } from "../../video-qa/selection.js";
 import { KEY, validateAction } from "../../video-qa/validation.js";
@@ -35,6 +36,8 @@ interface JudgeCli {
   resolution: string;
   windowSeconds: string;
   adaptive?: boolean;
+  hybrid?: boolean;
+  frameQuestions?: string;
   refresh?: boolean;
   save?: boolean;
   url?: string;
@@ -65,8 +68,21 @@ async function judge(file: string, opts: JudgeCli, defects: boolean) {
     }
     if (!custom) throw new ValidationError("Expected a rubric object");
   }
-  const settings = { model, preset, prompt, action, resolution, windowSeconds, adaptive, custom };
+  const { hybrid, frameQuestions } = opts;
+  const settings = {
+    model,
+    preset,
+    prompt,
+    action,
+    resolution,
+    windowSeconds,
+    adaptive,
+    custom,
+    hybrid,
+    frameQuestions,
+  };
   const questions = run.dryRun && opts.rubric ? "<local rubric>" : filmQuestions(settings);
+  if (!(run.dryRun && opts.rubric && hybrid)) frameRubric(hybrid, frameQuestions, custom);
   if (run.dryRun) {
     await fetchJson({
       url: DECISIONS_URL,
@@ -78,6 +94,8 @@ async function judge(file: string, opts: JudgeCli, defects: boolean) {
         input: [file, ...references].map((f) => decisionMediaInfo(f, resolution)),
         windowSeconds,
         adaptive,
+        hybrid,
+        frameQuestions,
       },
     });
     return;
@@ -120,6 +138,7 @@ async function judge(file: string, opts: JudgeCli, defects: boolean) {
     ? path.join(getOutputDir(), "video-qa.json")
     : `${file}.${fingerprint}${key === fingerprint ? "" : `.${key}`}.qa.json`;
   if (!prior) {
+    if (report.hybrid) run.filmCostUsd = report.hybrid.total_cost_usd;
     if ((await describeFile(file)).sha256 !== source.sha256)
       throw new ValidationError("Video changed during QA");
     for (const [index, reference] of references.entries()) {
@@ -225,6 +244,11 @@ export function registerQaCommands(video: Command) {
       .option("--action <text>", "Check an exact action for verified search")
       .option("--resolution <level>", "low, medium, high", "medium")
       .option("--window-seconds <n>", "Coarse window length in seconds", "2")
+      .option("--hybrid", "Check FFmpeg events and ask Helium to review uncertain frames")
+      .option(
+        "--frame-questions <ids>",
+        "Comma-separated custom choice IDs to judge on individual midpoint frames with --hybrid",
+      )
       .option("--adaptive", "Recheck suspicious windows at higher temporal resolution")
       .option("--save", "Save this video and QA to the library")
       .option("--refresh", "New paid evaluation, preserving the previous record")

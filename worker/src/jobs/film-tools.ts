@@ -83,7 +83,7 @@ export function registerFilmTools(
     {
       title: "Score shots and recover usable ranges",
       description:
-        "judge/defects are paid jobs on a library video. Put CLI flags in options, or use query for an action. history/save by id, rank/salvage from saved QA, search by exact observed query. Read video-qa via multix_skills first.",
+        "judge/defects are paid jobs on a library video. Use options.hybrid for FFmpeg checks and Helium review, frame-questions for midpoint IDs in rubric-json, or query for an action. history/save by id, rank/salvage from saved QA, search by exact observed query. Read video-qa via multix_skills first.",
       inputSchema: toolInput({
         ...controls,
         op: z.enum(["judge", "defects", "save", "history", "rank", "salvage", "search"]),

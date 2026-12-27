@@ -28,6 +28,7 @@ export async function inspectVideo(file: string) {
     formatName: probe.format_name,
     index: stream.index,
     audio: Boolean(firstAudio(probe)),
+    audioIndex: firstAudio(probe)?.index,
     duration,
     fps,
   };
@@ -65,7 +66,7 @@ function selectExpression(targets: QaRange[]): string {
 
 async function sampleFrames(
   source: Awaited<ReturnType<typeof inspectVideo>>,
-  targets: QaRange[],
+  expression: string,
 ): Promise<Sample[]> {
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), "multix-qa-"));
   try {
@@ -82,7 +83,7 @@ async function sampleFrames(
         `0:${source.index}`,
         "-an",
         "-vf",
-        `select='${selectExpression(targets)}',scale='min(768,iw)':'min(768,ih)':force_original_aspect_ratio=decrease,showinfo`,
+        `select='${expression}',scale='min(768,iw)':'min(768,ih)':force_original_aspect_ratio=decrease,showinfo`,
         "-frames:v",
         String(MAX_SAMPLES),
         "-vsync",
@@ -111,6 +112,24 @@ async function sampleFrames(
   }
 }
 
+/** Decode once and bind every observation to its actual source timestamp. */
+export async function midpointFrames(
+  source: Awaited<ReturnType<typeof inspectVideo>>,
+  intervals: Interval[],
+) {
+  const half = intervals.map((r) => (r.start_s + r.end_s) / 2 - 1e-7);
+  const expression = intervals
+    .map(
+      (r, i) =>
+        `gte(t,${half[i]})*lt(t,${r.end_s})*if(isnan(prev_selected_t),1,lt(prev_selected_t,${half[i]}))`,
+    )
+    .join("+");
+  const frames = await sampleFrames(source, expression);
+  return intervals.map((r, i) =>
+    frames.find((f) => f.time >= (half[i] ?? r.start_s) - 0.00001 && f.time < r.end_s),
+  );
+}
+
 /** Partition on observed PTS only. Each smaller interval needs at least two samples. */
 export async function detailWindows(
   source: Awaited<ReturnType<typeof inspectVideo>>,
@@ -133,7 +152,7 @@ export async function detailWindows(
   }
   targets.sort((a, b) => a.start_s - b.start_s);
   if (targets.length === 0) return [];
-  const frames = await sampleFrames(source, targets);
+  const frames = await sampleFrames(source, selectExpression(targets));
   return targets.flatMap((parent) => {
     const within = frames.filter((f) => f.time >= parent.start_s && f.time < parent.end_s);
     const parts = Math.min(4, Math.floor(within.length / 2));

@@ -784,7 +784,7 @@ function buildDocument(origin: string): Json {
       }),
       "/video/judge": filmOperation("judgeVideo", "video judge", {
         inputs: { video: "multix://media/med_example@1" },
-        options: { preset: "cinematic" },
+        options: { preset: "cinematic", hybrid: true },
       }),
       "/video/defects": filmOperation("inspectVideoDefects", "video defects", {
         inputs: { video: "multix://media/med_example@1" },
