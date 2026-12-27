@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.44.1](https://github.com/mrgoonie/multix-cli/compare/v1.44.0...v1.44.1) (2026-12-27)
+
+
+### Fixed
+
+* **video:** preserve pinned library references in QA history ([#828](https://github.com/mrgoonie/multix-cli/issues/828)) ([3a77df9](https://github.com/mrgoonie/multix-cli/commit/3a77df9d3891a69e3f34823ec09d6b6a370bf665))
+
 ## [1.44.0](https://github.com/mrgoonie/multix-cli/compare/v1.43.0...v1.44.0) (2026-12-27)
 
 
