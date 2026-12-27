@@ -181,6 +181,7 @@ describe("local path guard", () => {
       },
     });
     expect(args).toContain("file:/x/a.mp4");
+    expect(args.join(" ")).toContain("-enc_time_base:v 1:1000000");
     expect(args.join(" ")).toContain("-map 0:0 -vf blackdetect=d=0.5:pix_th=0.1:pic_th=0.98");
     expect(args.slice(-4)).toEqual(["pipe:1", "-f", "null", "-"]);
   });

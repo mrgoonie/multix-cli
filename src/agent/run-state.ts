@@ -102,6 +102,8 @@ export interface RunState {
   scenes: Set<string>;
   /** Usage from POST responses (summed) and the latest GET responses (last wins). */
   postUsage: ResponseUsage[];
+  /** Combined cost from the validated mixed-model result of this invocation. */
+  filmCostUsd?: number | null;
   getUsage: Map<string, ResponseUsage>;
   /**
    * The run's POST responses report an amount the provider reserves, not one

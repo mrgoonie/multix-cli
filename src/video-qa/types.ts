@@ -19,6 +19,11 @@ export type QaRange = {
   decision: QaDecision;
   scores: Record<string, QaScore>;
   defects: QaDefect[];
+  frame?: {
+    time_s: number;
+    labels: Record<string, string>;
+    helium?: { summary: string; answers: Record<string, string> };
+  };
   verified?: boolean;
   sample_times_s?: number[];
 };
@@ -35,6 +40,19 @@ export type QaRun = {
   adaptive: boolean;
   refinement_error?: "sampling" | "request_size" | "provider";
   action?: string;
+  hybrid?: {
+    audio: "absent" | "present" | "silent";
+    frame_questions: string[];
+    missing_frames: number;
+    helium?: {
+      model: "gemini-helium";
+      input_tokens: number;
+      output_tokens: number;
+      cost_usd: number;
+    };
+    helium_error?: "provider";
+    total_cost_usd: number | null;
+  };
   ranges: QaRange[];
   usage: { input_tokens: number; output_tokens: 0; cost_usd: number; requests: number };
 };

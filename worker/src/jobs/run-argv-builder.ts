@@ -18,6 +18,7 @@ import {
 } from "../../../src/providers/gemini/decisions.js";
 import { GEMINI_OMNI_MODEL_DEFAULT } from "../../../src/providers/gemini/model-catalog.js";
 import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
+import { frameRubric } from "../../../src/video-qa/hybrid-settings.js";
 import { validatePreset } from "../../../src/video-qa/presets.js";
 import { detailLevel } from "../../../src/video-qa/selection.js";
 import { validateAction } from "../../../src/video-qa/validation.js";
@@ -314,6 +315,11 @@ export function prepareRun(
       if (!(window >= 0.25 && window <= 30)) throw new ValidationError("Invalid window-seconds");
       validatePreset(
         arg("preset") ?? "cinematic",
+        questions as Parameters<typeof validatePreset>[1],
+      );
+      frameRubric(
+        values.has("hybrid"),
+        arg("frame-questions"),
         questions as Parameters<typeof validatePreset>[1],
       );
     }

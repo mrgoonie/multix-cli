@@ -18090,6 +18090,26 @@
               "default": "2"
             },
             {
+              "long": "--hybrid",
+              "flags": "--hybrid",
+              "description": "Check FFmpeg events and ask Helium to review uncertain frames",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--frame-questions",
+              "flags": "--frame-questions <ids>",
+              "description": "Comma-separated custom choice IDs to judge on individual midpoint frames with --hybrid",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
               "long": "--adaptive",
               "flags": "--adaptive",
               "description": "Recheck suspicious windows at higher temporal resolution",
@@ -18266,6 +18286,26 @@
               "variadic": false,
               "negatable": false,
               "default": "2"
+            },
+            {
+              "long": "--hybrid",
+              "flags": "--hybrid",
+              "description": "Check FFmpeg events and ask Helium to review uncertain frames",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--frame-questions",
+              "flags": "--frame-questions <ids>",
+              "description": "Comma-separated custom choice IDs to judge on individual midpoint frames with --hybrid",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
             },
             {
               "long": "--adaptive",

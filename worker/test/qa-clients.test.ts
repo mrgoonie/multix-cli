@@ -7,6 +7,7 @@ import { Command } from "commander";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { run as cliRun } from "../../src/agent/run-state.js";
 import { registerVideoCommands } from "../../src/commands/video/index.js";
+import { heliumCostUsd } from "../../src/video-qa/helium-price.js";
 import type { QaRun } from "../../src/video-qa/types.js";
 import { accountFolder, sha256Hex, storageBindingOf } from "../src/library/storage-binding.js";
 import { analysisD1 } from "./analysis-d1.js";
@@ -146,9 +147,42 @@ async function setup() {
   return { ...w, add, db };
 }
 
-it("reads a CLI upload in another session, keeps both versions in D1 and accepts an MCP retry", async () => {
+function withFrameEvidence(run: QaRun): QaRun {
+  const usage = {
+    ...run.usage,
+    requests: run.usage.requests + run.ranges.length,
+    input_tokens: 10000,
+  };
+  const helium = { input_tokens: 1024, output_tokens: 128, cost_usd: heliumCostUsd(1024, 128) };
+  return {
+    ...run,
+    usage,
+    hybrid: {
+      audio: "present",
+      frame_questions: ["door"],
+      missing_frames: 0,
+      helium: { model: "gemini-helium", ...helium },
+      total_cost_usd: usage.cost_usd + helium.cost_usd,
+    },
+    ranges: run.ranges.map((range) => ({
+      ...range,
+      scores: {
+        ...range.scores,
+        door: { value: 8, confidence: 0.85, probabilities: { open: 0.8, shut: 0.2 } },
+      },
+      frame: {
+        time_s: (range.start_s + range.end_s) / 2,
+        labels: { door: "open" },
+        helium: { summary: "The door is ajar.", answers: { door: "open" } },
+      },
+    })),
+  };
+}
+
+it("preserves hybrid evidence and model usage across CLI, REST, MCP and versioned D1 history", async () => {
   const { a, add, account, core, open, db } = await setup();
-  const { id, path, ref, report } = await add("first.mp4");
+  const { id, path, ref, report: base } = await add("first.mp4");
+  const report = withFrameEvidence(base);
   const second = await add("second.mp4", id);
   const dir = mkdtempSync(join(tmpdir(), "multix-qa-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
@@ -170,6 +204,10 @@ it("reads a CLI upload in another session, keeps both versions in D1 and accepts
     await cli("qa-history", ref, "--key", report.key, "--limit", "1", "--detail", "full"),
   ).toEqual(history.body);
   expect(await mcp({ op: "save", id, version: 1, report })).toEqual(saved);
+  expect(await a.call(`${path}?version=1`, send("PUT", report))).toEqual({
+    status: 200,
+    body: saved,
+  });
   expect((await a.call(path, send("PUT", second.report))).body).toEqual({
     id,
     version: 2,

@@ -21,7 +21,6 @@ import {
 } from "../providers/fish/models.js";
 import { type PronunciationDictionaries, applyAliasRules } from "../providers/fish/tts-request.js";
 import {
-  DECISION_MAX_COST_USD,
   DECISION_MAX_INPUT_TOKENS,
   DECISION_MODELS,
   DEFAULT_DECISION_MODEL,
@@ -505,6 +504,7 @@ function unknownEstimate(
 }
 
 /** The API caps all modalities and all questions together for each pass. */
+import { qaBudget } from "../video-qa/hybrid-settings.js";
 function estimateDecision(command: string, o: Options, defaults: CommandDefaults): CostEstimate {
   const model =
     command === "gemini decide"
@@ -522,7 +522,12 @@ function estimateDecision(command: string, o: Options, defaults: CommandDefaults
       at,
     );
   }
-  const passes = command === "video defects" || (command === "video judge" && o.adaptive) ? 2 : 1;
+  const hybrid = command !== "gemini decide" && !!o.hybrid;
+  const { passes, ceiling } = qaBudget(
+    command === "video defects" || (command === "video judge" && !!o.adaptive),
+    hybrid,
+    !!(o["frame-questions"] ?? o.frameQuestions),
+  );
   const { id, tier, components, last_checked, source, notes } = lookup.rate;
   return {
     status: "estimated",
@@ -532,12 +537,17 @@ function estimateDecision(command: string, o: Options, defaults: CommandDefaults
     low_usd: 0,
     // The number of tokens in the media is known only after the call.
     expected_usd: null,
-    high_usd: passes * DECISION_MAX_COST_USD,
+    high_usd: ceiling,
     upper_bound: "proven",
     text: { characters: 0, nfc_characters: 0, utf8_bytes: 0, utf16_units: 0 },
-    units: { requests: { low: 1, expected: 1, high: passes } },
+    units: { requests: { low: 1, expected: 1, high: passes + Number(hybrid) } },
     rate: { id, tier, components, last_checked, source, notes },
     assumptions: [
+      ...(hybrid
+        ? [
+            "Includes at most one Helium review of up to six frames, capped at 16,384 input and 2,048 output tokens.",
+          ]
+        : []),
       `At most ${passes} Decisions request(s), each limited to ${DECISION_MAX_INPUT_TOKENS} input tokens including media and all questions. The receipt uses reported tokens at the paid-tier rate.`,
     ],
     at: at.toISOString(),

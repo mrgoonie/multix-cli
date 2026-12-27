@@ -43,7 +43,33 @@ A **major defect** with probability at least 0.75 and confidence at least 0.70 v
 
 `rank` returns the best qualifying span per take. `salvage` returns usable spans with two frames trimmed at unsafe edges by default. `--planner` also exports the original takes and exclusion intervals. Both commands accept a local video, folder or library ID. Omit the target to read the library and optionally filter by `--project`. Review the picture and sound across every proposed cut.
 
-If sampling fails, a request is too large or the second provider call fails, `refinement_error` flags a first-pass report. Inspect the affected ranges before cutting. Reported usage only covers successful responses. Manual imports require the video checksum. Use hosted QA on the pinned version when a backfilled file has no checksum.
+If adaptive sampling fails, the refinement request is too large or the second Decision 2 call fails, `refinement_error` flags a first-pass report. Inspect the affected ranges before cutting. Decision 2 usage only covers successful responses. Manual imports require the video checksum. Use hosted QA on the pinned version when a backfilled file has no checksum.
+
+### Check technical faults and individual frames
+
+Add `--hybrid` to `video judge` or `video defects` to scan the decoded tracks with FFmpeg before sending the video to Decision 2. A failed scan stops the run. With no frame questions, only ranges marked `review` are candidates for a second look by Gemini Helium.
+
+| FFmpeg finding | Effect on overlapping ranges |
+|---|---|
+| At least 99.5% black pixels for 0.5 s or longer | `black` is major and forces `reject`. |
+| Frozen picture (−65 dB threshold) for at least 1 s and two frame periods, excluding black intervals | `freeze` is minor and requires `review`. |
+| Silence (−50 dB threshold) for at least 2 s, or throughout a shorter clip | `silence` is minor and requires `review`. |
+
+Check `hybrid.audio` before interpreting silence. An absent track (`absent`) produces no silence defect. A track silent throughout is `silent`. A track with sound is `present` and may still have gaps. A hold or pause may be intentional. Review never overrides a rejection.
+
+Use `--frame-questions` with `--hybrid` for details a single image can establish. For example, check whether a bag is visible in the frame and use `--action` separately to verify that someone sets it down.
+
+```bash
+multix video judge take.mp4 --hybrid --action "sets a bag on the bench" \
+  --rubric-json '{"bag":{"type":"choice","instructions":"Is the bag visible?","criteria":{"yes":"Visible","no":"Absent","unclear":"Obscured"}}}' \
+  --frame-questions bag --detail full --estimate
+```
+
+Pass distinct, comma-separated IDs of custom `choice` questions from `--rubric` or `--rubric-json`. Keep links out of the questions. The selected questions move from the video pass to one Decision 2 call per available midpoint image, with all selected IDs together. The estimate allows up to 32 extra calls, or 56 with adaptive sampling. It also reserves one Helium batch of up to six stills (16,384 input and 2,048 output tokens). Check this estimate before replacing `--estimate` with `--max-cost` and your approved USD limit.
+
+- Read `ranges[].frame.time_s` for the actual source timestamp and `frame.labels` for the final classifications. When Helium answers a question, its label replaces the initial one. The original Decision 2 probabilities remain in `scores` at full detail. A still cannot establish motion or sound.
+- Helium prioritizes uncertain labels when the lower of confidence and chosen-label probability is below 0.90. It can also describe ranges already marked `review`. See `frame.helium.summary` and `frame.helium.answers`. A value below 0.70, a disagreement or a missing midpoint requires review. Check `hybrid.missing_frames` for gaps.
+- If Helium fails, `hybrid.helium_error` flags the run. The selected ranges require review and retain their Decision 2 evidence. `usage` covers Decision 2, `hybrid.helium` records reported Helium usage, and `hybrid.total_cost_usd` combines them. A `null` total means the cost is unknown.
 
 ### Save and recover scores
 
@@ -138,12 +164,42 @@ for good deletes its analysis.
 Read the built-in instructions through `multix_skills` with `{"action":"read","uri":"skill://multix/video-qa/SKILL.md"}`. For a price check, send the following to `multix_video_qa` with your own library reference.
 
 ```json
-{"op":"judge","video":"multix://media/med_0123456789abcdef0123456789abcdef","preset":"action","query":"sets a bag on the bench","options":{"adaptive":true},"estimate":true}
+{
+  "op": "judge",
+  "video": "multix://media/med_0123456789abcdef0123456789abcdef@1",
+  "query": "sets a bag on the bench",
+  "options": {
+    "hybrid": true,
+    "rubric-json": "{\"bag\":{\"type\":\"choice\",\"instructions\":\"Is the bag visible?\",\"criteria\":{\"yes\":\"Visible\",\"no\":\"Absent\",\"unclear\":\"Obscured\"}}}",
+    "frame-questions": "bag",
+    "detail": "full"
+  },
+  "estimate": true
+}
 ```
 
 To run within an approved budget, remove `estimate`, set `max_cost_usd` and poll `multix_job_status` if a job is still running. Use `reuse: true` to request an existing result. A successful hosted job saves `video-qa.json` against the library input version. Check `history` after completion. The source must be a library file, and the account needs output storage.
 
-The [REST job format](/guides/rest-api/#run-a-job-and-poll-it) applies to the two submission routes without a `command` field. Pass the library reference in `inputs.video`, optional files in `inputs.reference` and `inputs.storyboard`, and settings in `options` such as `{"preset":"action","action":"sets a bag on the bench","adaptive":true}`. Use `rubric-json` as a JSON string for custom checks. Library reads use `library:read`. Saving needs `library:write`. Remote scoring requires both plus `jobs`.
+Both REST submission routes use the [REST job format](/guides/rest-api/#run-a-job-and-poll-it) without a `command` field. Put optional files in `inputs.reference` and `inputs.storyboard`. Both MCP and REST take `rubric-json` as a JSON string. Library reads use `library:read`. Saving needs `library:write`. Remote scoring requires both plus `jobs`.
+
+To estimate the same check over REST, replace the video reference below. For a paid run, replace `estimate` with `max_cost_usd` and the approved limit. On HTTP 202, poll `GET /api/v1/jobs/{id}`.
+
+```bash
+curl -sS https://multix.zuey.me/api/v1/video/judge \
+  -H "Authorization: Bearer $MULTIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "inputs": {"video":"multix://media/med_0123456789abcdef0123456789abcdef@1"},
+    "options": {
+      "action": "sets a bag on the bench",
+      "hybrid": true,
+      "rubric-json": "{\"bag\":{\"type\":\"choice\",\"instructions\":\"Is the bag visible?\",\"criteria\":{\"yes\":\"Visible\",\"no\":\"Absent\",\"unclear\":\"Obscured\"}}}",
+      "frame-questions": "bag",
+      "detail": "full"
+    },
+    "estimate": true
+  }'
+```
 
 | Task | `multix_video_qa` | REST |
 |---|---|---|

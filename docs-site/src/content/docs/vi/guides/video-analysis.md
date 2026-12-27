@@ -43,7 +43,33 @@ Một **lỗi nặng** có xác suất từ 0,75 và độ tin cậy từ 0,70 v
 
 `rank` lấy đoạn đủ điều kiện tốt nhất của mỗi video. `salvage` lấy các đoạn dùng được, mặc định lùi hai khung hình ở cạnh giáp vùng không an toàn. `--planner` xuất thêm danh sách video gốc và khoảng cần loại. Hai lệnh nhận đường dẫn video, thư mục hoặc ID thư viện. Bỏ đối số này để đọc thư viện và lọc theo `--project` nếu cần. Kiểm tra cả hình lẫn tiếng qua từng điểm cắt.
 
-Nếu không trích được khung hình, dữ liệu quá lớn hoặc lượt gọi thứ hai gặp lỗi, báo cáo giữ lượt đầu và ghi `refinement_error`. Hãy xem lại đoạn nghi ngờ trước khi cắt. Số token chỉ tính các phản hồi thành công. Khi nhập báo cáo thủ công cần có mã kiểm tra của video. Nếu video cũ thiếu mã, hãy chấm trực tiếp trên server với đúng phiên bản.
+Nếu lượt kiểm tra kỹ không trích được khung hình, dữ liệu quá lớn hoặc lượt gọi Decision 2 thứ hai gặp lỗi, báo cáo giữ lượt đầu và ghi `refinement_error`. Hãy xem lại đoạn nghi ngờ trước khi cắt. Số token của Decision 2 chỉ tính các phản hồi thành công. Khi nhập báo cáo thủ công cần có mã kiểm tra của video. Nếu video cũ thiếu mã, hãy chấm trực tiếp trên server với đúng phiên bản.
+
+### Kiểm tra lỗi kỹ thuật và từng khung hình
+
+Thêm `--hybrid` vào `video judge` hoặc `video defects` để FFmpeg kiểm tra hình và tiếng trước khi gửi video cho Decision 2. Nếu FFmpeg không giải mã được tệp hoặc hết thời gian chờ, lệnh dừng ở bước này. Khi không có câu hỏi cho từng khung hình, Gemini Helium chỉ xem ảnh từ những đoạn đã đánh dấu `review`.
+
+| FFmpeg phát hiện | Ảnh hưởng đến các đoạn có phần trùng với lỗi |
+|---|---|
+| Ít nhất 99,5% số điểm ảnh là màu đen liên tục từ 0,5 giây | Lỗi nặng `black` khiến cả đoạn bị loại (`reject`). |
+| Hình đứng (ngưỡng −65 dB) ít nhất 1 giây và đủ thời lượng hai khung hình, trừ lúc hình đen | Lỗi nhẹ `freeze` cần xem lại (`review`). |
+| Im lặng ở ngưỡng −50 dB từ 2 giây hoặc suốt clip ngắn hơn | Lỗi nhẹ `silence` cần xem lại (`review`). |
+
+Đọc `hybrid.audio` để phân biệt video không có đường tiếng (`absent`, không báo lỗi im lặng) với video có đường tiếng nhưng im lặng suốt clip (`silent`). Video có tiếng (`present`) vẫn có thể có khoảng lặng. Hình đứng và khoảng lặng có thể là dụng ý của người dựng. Đoạn đã bị loại vẫn giữ kết quả `reject`.
+
+Dùng `--frame-questions` cùng `--hybrid` để hỏi về chi tiết nhìn thấy trong một khung hình. Chẳng hạn, một ảnh đủ để kiểm tra chiếc túi có trong hình hay không. Muốn xác nhận người giao hàng đặt túi xuống, dùng riêng `--action` trên video.
+
+```bash
+multix video judge take.mp4 --hybrid --action "đặt túi lên ghế đá" \
+  --rubric-json '{"bag":{"type":"choice","instructions":"Có thấy chiếc túi không?","criteria":{"yes":"Nhìn thấy","no":"Không có","unclear":"Bị che"}}}' \
+  --frame-questions bag --detail full --estimate
+```
+
+Truyền các mã câu hỏi `choice` tự đặt trong `--rubric` hoặc `--rubric-json`, cách nhau bằng dấu phẩy và không lặp mã. Tránh chèn liên kết vào câu hỏi. Các câu đã chọn được tách khỏi lượt chấm video. Với mỗi đoạn lấy được ảnh ở giữa, Decision 2 trả lời tất cả các câu này trong một lượt. Chi phí dự kiến tính thêm tối đa 32 lượt hoặc 56 lượt nếu bật `--adaptive`, cùng một lượt Helium xem tối đa sáu ảnh (16.384 token đầu vào và 2.048 token đầu ra). Xem giá trước khi thay `--estimate` bằng `--max-cost` kèm hạn mức USD đã duyệt.
+
+- Đọc `ranges[].frame.time_s` để biết thời điểm thực của ảnh trong video gốc và `frame.labels` để lấy nhãn cuối cùng. Với câu hỏi được Helium trả lời, nhãn của Helium thay thế nhãn ban đầu. Ở mức `full`, trường `scores` giữ xác suất ban đầu của Decision 2. Ảnh tĩnh không xác nhận được chuyển động hay âm thanh.
+- Helium ưu tiên xem lại ảnh khi độ tin cậy hoặc xác suất của nhãn đã chọn thấp hơn 0,90. Helium cũng có thể mô tả ảnh ở đoạn đã đánh dấu `review`. Đọc `frame.helium.summary` và `frame.helium.answers`. Cần xem lại khi một trong hai chỉ số thấp hơn 0,70, hai model chọn nhãn khác nhau hoặc không lấy được ảnh giữa đoạn. Xem số ảnh thiếu ở `hybrid.missing_frames`.
+- Nếu Helium gặp lỗi, báo cáo ghi `hybrid.helium_error`. Những đoạn đã chọn cần được xem lại và vẫn giữ kết quả của Decision 2. Trường `usage` ghi mức sử dụng Decision 2, `hybrid.helium` ghi mức sử dụng do Helium trả về và `hybrid.total_cost_usd` cộng chi phí cả hai. Giá trị `null` nghĩa là chưa xác định được tổng chi phí.
 
 ### Lưu và đọc lại điểm
 
@@ -135,12 +161,42 @@ thùng rác không xuất hiện khi tìm, và xóa hẳn tệp sẽ xóa cả p
 Đọc hướng dẫn tích hợp qua `multix_skills` với `{"action":"read","uri":"skill://multix/video-qa/SKILL.md"}`. Để xem giá, gửi nội dung sau đến `multix_video_qa` sau khi thay mã tham chiếu bằng video trong thư viện của bạn.
 
 ```json
-{"op":"judge","video":"multix://media/med_0123456789abcdef0123456789abcdef","preset":"action","query":"đặt túi lên ghế đá","options":{"adaptive":true},"estimate":true}
+{
+  "op": "judge",
+  "video": "multix://media/med_0123456789abcdef0123456789abcdef@1",
+  "query": "đặt túi lên ghế đá",
+  "options": {
+    "hybrid": true,
+    "rubric-json": "{\"bag\":{\"type\":\"choice\",\"instructions\":\"Có thấy chiếc túi không?\",\"criteria\":{\"yes\":\"Nhìn thấy\",\"no\":\"Không có\",\"unclear\":\"Bị che\"}}}",
+    "frame-questions": "bag",
+    "detail": "full"
+  },
+  "estimate": true
+}
 ```
 
 Để chạy trong ngân sách đã duyệt, bỏ `estimate`, đặt `max_cost_usd` và gọi `multix_job_status` nếu job còn chạy. Dùng `reuse: true` để tìm kết quả có sẵn. Khi job trên server thành công, hệ thống gắn `video-qa.json` với đúng phiên bản đầu vào trong thư viện. Kiểm tra bằng `history` sau khi chạy xong. Video nguồn phải thuộc thư viện và tài khoản cần có nơi lưu đầu ra.
 
-Hai endpoint gửi video dùng [định dạng job REST](/vi/guides/rest-api/#chạy-job-và-theo-dõi) và bỏ trường `command`. Truyền tham chiếu thư viện trong `inputs.video`, tệp bổ sung ở `inputs.reference` và `inputs.storyboard`, thiết lập ở `options`, ví dụ `{"preset":"action","action":"đặt túi lên ghế đá","adaptive":true}`. Truyền `rubric-json` dưới dạng chuỗi JSON nếu thêm tiêu chí. Đọc thư viện cần `library:read`, lưu cần `library:write`. Chấm từ xa cần cả hai quyền và `jobs`.
+Hai endpoint gửi video dùng [định dạng job REST](/vi/guides/rest-api/#chạy-job-và-theo-dõi) và bỏ trường `command`. Truyền tệp bổ sung ở `inputs.reference` và `inputs.storyboard`. Cả MCP và REST đều nhận `rubric-json` dưới dạng chuỗi JSON. Đọc thư viện cần `library:read`, lưu cần `library:write`. Chấm từ xa cần cả hai quyền và `jobs`.
+
+Để xem giá cho cùng yêu cầu qua REST, thay mã tham chiếu video trong ví dụ dưới đây. Khi chạy có tính phí, thay `estimate` bằng `max_cost_usd` và hạn mức đã duyệt. Nếu nhận HTTP 202, theo dõi bằng `GET /api/v1/jobs/{id}`.
+
+```bash
+curl -sS https://multix.zuey.me/api/v1/video/judge \
+  -H "Authorization: Bearer $MULTIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "inputs": {"video":"multix://media/med_0123456789abcdef0123456789abcdef@1"},
+    "options": {
+      "action": "đặt túi lên ghế đá",
+      "hybrid": true,
+      "rubric-json": "{\"bag\":{\"type\":\"choice\",\"instructions\":\"Có thấy chiếc túi không?\",\"criteria\":{\"yes\":\"Nhìn thấy\",\"no\":\"Không có\",\"unclear\":\"Bị che\"}}}",
+      "frame-questions": "bag",
+      "detail": "full"
+    },
+    "estimate": true
+  }'
+```
 
 | Thao tác | `multix_video_qa` | REST |
 |---|---|---|

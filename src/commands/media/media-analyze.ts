@@ -103,6 +103,9 @@ export function analysisArgs(resolved: string, plan: AnalysisPlan): string[] {
     if (v.blackframe) filters.push(`blackframe=amount=0:threshold=${v.blackframe.pixelThreshold}`);
     args.push("-map", `0:${v.streamIndex}`);
     if (filters.length) args.push("-vf", filters.join(","));
+    // Keep distinct VFR timestamps distinct at the null muxer. The nominal
+    // frame rate can round two decoded frames onto the same output tick.
+    args.push("-enc_time_base:v", "1:1000000");
   }
   if (plan.audio) {
     const a = plan.audio;

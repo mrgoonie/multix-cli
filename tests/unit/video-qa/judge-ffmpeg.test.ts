@@ -10,6 +10,7 @@ import { run as cli } from "../../../src/agent/run-state.js";
 import { registerVideoCommands } from "../../../src/commands/video/index.js";
 import type { DecisionInput, DecisionQuestion } from "../../../src/providers/gemini/decisions.js";
 import { type JudgeOptions, judgeVideo } from "../../../src/video-qa/judge.js";
+import { parseQaRun } from "../../../src/video-qa/validation.js";
 
 const available = ["ffprobe", "ffmpeg"].every((name) => spawnSync(name, ["-version"]).status === 0);
 type Body = { model: string; input: DecisionInput[]; questions: Record<string, DecisionQuestion> };
@@ -91,6 +92,94 @@ describe.skipIf(!available)("film QA against decoded video", { timeout: 60_000 }
       },
     };
   }
+
+  it.each(["ok", "missing", "confident"])(
+    "anchors choice questions to decoded frames with %s review",
+    async (mode) => {
+      const bodies: Body[] = [];
+      const opts = options("test.mp4", bodies, true);
+      const temporal = opts.fetch;
+      const stills: Body[] = [];
+      const methods: string[] = [];
+      const result = await judgeVideo({
+        ...opts,
+        hybrid: true,
+        adaptive: false,
+        frameQuestions: "bag",
+        custom: {
+          bag: {
+            type: "choice",
+            instructions: "Is there a bag?",
+            criteria: { yes: "Present", no: "Absent" },
+          },
+        },
+        fetch: async (url, init) => {
+          if (String(url).endsWith(":countTokens")) {
+            methods.push("count");
+            return Response.json({ totalTokens: 100 });
+          }
+          if (String(url).endsWith(":generateContent")) {
+            methods.push("review");
+            const reviews = [0, 1].map((i) => ({
+              id: `f${i}`,
+              summary: "Empty frame.",
+              answers: mode === "confident" ? [] : [{ key: "bag", label: "no" }],
+            }));
+            if (mode === "missing") return Response.json({}, { status: 400 });
+            return Response.json({
+              usageMetadata: {
+                promptTokenCount: 100,
+                candidatesTokenCount: 10,
+                thoughtsTokenCount: 5,
+              },
+              candidates: [{ content: { parts: [{ text: JSON.stringify({ reviews }) }] } }],
+            });
+          }
+          const body: Body = JSON.parse(String(init?.body));
+          if (!body.questions.bag && temporal) return temporal(url, init);
+          stills.push(body);
+          const p = mode === "confident" ? 0.99 : 0.8;
+          return Response.json({
+            answers: {
+              bag: {
+                type: "choice",
+                choice: "yes",
+                confidence: p,
+                probabilities: { yes: p, no: 1 - p },
+              },
+            },
+            usage: { total_input_tokens: 100 },
+          });
+        },
+      });
+      expect(bodies).toHaveLength(1);
+      expect(JSON.stringify(bodies[0]?.questions)).not.toContain("Is there a bag?");
+      expect(stills).toHaveLength(2);
+      for (const b of stills) expect(b.input.map((i) => i.type)).toEqual(["text", "image"]);
+      expect(result.ranges.map((r) => r.frame?.time_s)).toEqual([0.5, 1.5]);
+      expect(result.ranges[1]?.decision).toBe("reject");
+      expect(result.usage).toMatchObject({ requests: 3, input_tokens: 1200 });
+      expect(result.ranges[0]?.frame?.labels.bag).toBe(mode === "ok" ? "no" : "yes");
+      expect(result.ranges[0]?.scores.bag?.probabilities?.yes).toBe(
+        mode === "confident" ? 0.99 : 0.8,
+      );
+      expect(result.ranges[0]?.decision).toBe(mode === "confident" ? "keep" : "review");
+      expect(methods).toEqual(mode === "confident" ? [] : ["count", "review"]);
+      if (mode === "missing")
+        expect(result.hybrid).toMatchObject({ helium_error: "provider", total_cost_usd: null });
+      if (mode === "ok") {
+        expect(result.hybrid?.helium?.output_tokens).toBe(15);
+        expect(result.hybrid?.total_cost_usd).toBeCloseTo(0.0003825, 8);
+        const f = result.ranges[0]?.frame;
+        if (!f?.helium) throw Error("Expected Helium review");
+        f.helium.summary = "https://example.org";
+        expect(() => parseQaRun(result)).toThrow("Helium evidence");
+        f.helium.summary = "A bag";
+        f.time_s = 1;
+        expect(() => parseQaRun(result)).toThrow("timestamp");
+      }
+    },
+  );
 
   it("reuses identical local reports, keeps a forced rerun and exports a complete hosted job", async () => {
     const bodies: Body[] = [];

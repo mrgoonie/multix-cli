@@ -1,5 +1,10 @@
 /** Reject malformed uploads and reports containing extra fields or remote credentials. */
 import { ValidationError } from "../core/errors.js";
+import {
+  HELIUM_MAX_INPUT_TOKENS,
+  HELIUM_MAX_OUTPUT_TOKENS,
+  heliumCostUsd,
+} from "./helium-price.js";
 import type { QaRun } from "./types.js";
 
 export const QA_MAX_BYTES = 256 * 1024;
@@ -38,7 +43,7 @@ export function validateAction(value: unknown): string {
 export function parseQaRun(raw: unknown): QaRun {
   fields(
     raw,
-    "format key sha256 model preset rubric_version created_at duration_s fps adaptive refinement_error action ranges usage",
+    "format key sha256 model preset rubric_version created_at duration_s fps adaptive refinement_error action ranges usage hybrid",
   );
   const run = raw as QaRun;
   check(
@@ -76,17 +81,56 @@ export function parseQaRun(raw: unknown): QaRun {
   fields(u, "input_tokens output_tokens cost_usd requests");
   check(
     Number.isInteger(u.requests) &&
-      between(u.requests, 1, 2) &&
+      between(u.requests, 1, run.hybrid ? (run.adaptive ? 58 : 33) : 2) &&
       Number.isInteger(u.input_tokens) &&
       between(u.input_tokens, 0, 262144 * u.requests) &&
       u.output_tokens === 0 &&
-      between(u.cost_usd, 0, 1),
+      between(u.cost_usd, 0, run.hybrid ? 2 : 1),
     "usage",
   );
   check(Array.isArray(run.ranges) && run.ranges.length > 0 && run.ranges.length <= 128, "ranges");
+  const h = run.hybrid;
+  if (h !== undefined) {
+    fields(h, "audio frame_questions missing_frames helium helium_error total_cost_usd");
+    check(
+      ["present", "absent", "silent"].includes(h.audio) &&
+        Array.isArray(h.frame_questions) &&
+        h.frame_questions.length <= 8 &&
+        new Set(h.frame_questions).size === h.frame_questions.length &&
+        h.frame_questions.every(
+          (k) =>
+            typeof k === "string" &&
+            /^[a-zA-Z0-9_-]{1,64}$/.test(k) &&
+            !Object.hasOwn(Object.prototype, k),
+        ) &&
+        Number.isInteger(h.missing_frames) &&
+        between(h.missing_frames, 0, run.ranges.length) &&
+        (h.helium_error === undefined || h.helium_error === "provider"),
+      "hybrid",
+    );
+    const usage = h.helium;
+    if (usage !== undefined) {
+      fields(usage, "model input_tokens output_tokens cost_usd");
+      check(
+        usage.model === "gemini-helium" &&
+          Number.isInteger(usage.input_tokens) &&
+          between(usage.input_tokens, 0, HELIUM_MAX_INPUT_TOKENS) &&
+          Number.isInteger(usage.output_tokens) &&
+          between(usage.output_tokens, 0, HELIUM_MAX_OUTPUT_TOKENS) &&
+          usage.cost_usd === heliumCostUsd(usage.input_tokens, usage.output_tokens),
+        "Helium usage",
+      );
+    }
+    check(
+      h.total_cost_usd === (h.helium_error && !usage ? null : u.cost_usd + (usage?.cost_usd ?? 0)),
+      "hybrid cost",
+    );
+  }
   let prev = 0;
+  let reviewed = 0;
+  let observed = 0;
   for (const r of run.ranges) {
-    fields(r, "start_s end_s score decision scores defects verified sample_times_s");
+    fields(r, "start_s end_s score decision scores defects verified sample_times_s frame");
     check(
       between(r.start_s, prev, run.duration_s) &&
         r.start_s >= 0 &&
@@ -130,6 +174,42 @@ export function parseQaRun(raw: unknown): QaRun {
         );
       }
     }
+    if (r.frame !== undefined) {
+      const f = r.frame;
+      fields(f, "time_s labels helium");
+      check(h && between(f.time_s, r.start_s, r.end_s) && f.time_s < r.end_s, "frame timestamp");
+      const valid = (labels: Record<string, string>) =>
+        labels &&
+        typeof labels === "object" &&
+        !Array.isArray(labels) &&
+        Object.entries(labels).every(
+          ([k, v]) =>
+            h.frame_questions.includes(k) &&
+            typeof v === "string" &&
+            Object.hasOwn(r.scores[k]?.probabilities ?? {}, v),
+        );
+      check(
+        valid(f.labels) && Object.keys(f.labels).length === h.frame_questions.length,
+        "frame labels",
+      );
+      observed++;
+      if (f.helium !== undefined) {
+        fields(f.helium, "summary answers");
+        const { summary, answers } = f.helium;
+        check(
+          h.helium &&
+            !h.helium_error &&
+            ++reviewed <= 6 &&
+            typeof summary === "string" &&
+            summary.trim() &&
+            summary.length <= 240 &&
+            !/\p{Cc}|:\/\/|\b(?:www\.|data:|file:)|[?&](?:key|token|signature)=/iu.test(summary) &&
+            valid(answers) &&
+            Object.entries(answers).every(([k, v]) => f.labels[k] === v),
+          "Helium evidence",
+        );
+      }
+    }
     check(Array.isArray(r.defects) && r.defects.length <= 64, "defects");
     for (const d of r.defects) {
       fields(d, "type start_s end_s severity probability");
@@ -145,6 +225,8 @@ export function parseQaRun(raw: unknown): QaRun {
       );
     }
   }
+  if (h?.frame_questions.length)
+    check(observed + h.missing_frames === run.ranges.length, "frame coverage");
   check(
     new TextEncoder().encode(JSON.stringify(run)).byteLength <= QA_MAX_BYTES,
     "size (max 256 KiB)",
