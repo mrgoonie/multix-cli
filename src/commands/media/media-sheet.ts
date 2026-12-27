@@ -108,16 +108,13 @@ export async function composeSheet(images: readonly string[], opts: SheetOptions
       fs.copyFileSync(src.resolved, snapshot, fs.constants.COPYFILE_FICLONE);
       if ((await hashFile(snapshot, opts.signal)).sha256 !== src.sha256)
         throw new ValidationError(`Source changed during composition: ${image}`);
-      // Premultiply before dropping alpha so a transparent pixel becomes black.
+      // Composite onto opaque black in RGB. Premultiplying then dropping alpha
+      // gives different opacity and rounding across FFmpeg 7 and 8.
       const filter = [
-        `scale=${w}:${h}:force_original_aspect_ratio=decrease`,
-        "format=gbrap",
-        "premultiply=inplace=1",
-        "format=rgb24",
-        `pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black`,
-        "setsar=1",
-        "sidedata=mode=delete",
-      ].join(",");
+        `scale=${w}:${h}:force_original_aspect_ratio=decrease,format=rgba,setsar=1[fg]`,
+        `color=black:s=${w}x${h},format=rgb24[bg]`,
+        "[bg][fg]overlay=x=(W-w)/2:y=(H-h)/2:format=rgb:shortest=1,sidedata=mode=delete",
+      ].join(";");
       await runFfmpeg(
         [
           ...flags,
