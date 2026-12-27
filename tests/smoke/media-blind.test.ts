@@ -141,6 +141,32 @@ describe("blind review of saved images", { timeout: 60_000 }, () => {
     },
   );
 
+  it.skipIf(!drawtext || process.platform === "win32")(
+    "resolves directory symlinks before parent segments",
+    async () => {
+      fs.mkdirSync(f("batch/nested"), { recursive: true });
+      fs.symlinkSync(f("batch/nested"), f("current"), "dir");
+      fs.copyFileSync(path.join(fixture, "amber-1.png"), f("batch/selected.png"));
+      const row = { ...read(manifest).attempts[0], file: "current/../selected.png" };
+      fs.writeFileSync(f("manifest.json"), JSON.stringify({ attempts: [row] }));
+      await prepareBlind(f("manifest.json"), `${tmp}/current/../out`, "x");
+      expect(fs.existsSync(f("batch/out/review/1.png"))).toBe(true);
+      expect(fs.existsSync(f("out"))).toBe(false);
+    },
+  );
+
+  it("reports groups with only failed attempts without inventing images or scores", async () => {
+    const failed = read(manifest).attempts.filter((row: { error?: string }) => row.error);
+    fs.writeFileSync(f("manifest.json"), JSON.stringify({ attempts: failed }));
+    await prepareBlind(f("manifest.json"), f("out"), "a");
+    expect(fs.readdirSync(f("out/review"))).toEqual(["scores.json"]);
+    const report = revealBlind(f("out/answer-key.json"), f("out/review/scores.json"));
+    expect(report.results).toMatchObject([
+      { accepted: 0, attempted: 1, failures: 1, total_usd: 0.02, per_accepted_usd: null },
+    ]);
+    expect(report.attempts[0]?.score).toBeNull();
+  });
+
   it("refuses URLs or duplicate attempts before any composition", async () => {
     const row = { ...read(manifest).attempts[0], file: "https://example.org/one.png" };
     for (const attempts of [[row], [row, row]]) {

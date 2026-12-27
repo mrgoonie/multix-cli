@@ -102,7 +102,7 @@ function groups<T>(list: T[], by: (a: T) => string[]) {
 
 export async function prepareBlind(
   file: string,
-  outDir: string,
+  destination: string,
   seed: string,
   signal?: AbortSignal,
 ) {
@@ -110,11 +110,12 @@ export async function prepareBlind(
   if (!seed.trim()) throw new ValidationError("Provide a non-empty shuffle seed");
   if (groups(attempts, (a) => [...variant(a), String(a.attempt)]).length !== attempts.length)
     throw new ValidationError("Duplicate attempt number within one model and comparison");
-  assertLocalPath(outDir);
-  fs.mkdirSync(path.dirname(path.resolve(outDir)), { recursive: true });
-  if (fs.lstatSync(outDir, { throwIfNoEntry: false }))
+  assertLocalPath(destination);
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  if (fs.lstatSync(destination, { throwIfNoEntry: false }))
     throw new ValidationError("Use a new --output-dir so earlier scores stay intact");
-  fs.mkdirSync(outDir, { mode: 0o700 });
+  fs.mkdirSync(destination, { mode: 0o700 });
+  const outDir = fs.realpathSync.native(destination);
   const review = path.join(outDir, "review");
   const rows: z.output<typeof key>["attempts"] = [];
   const ids: string[] = [];
@@ -131,7 +132,8 @@ export async function prepareBlind(
       const paths = ordered.map(({ a }) => {
         const image = a.file as string;
         assertLocalPath(image);
-        return path.resolve(path.dirname(file), image);
+        // Let composeSheet resolve symlinks before any ".." components.
+        return path.isAbsolute(image) ? image : `${path.dirname(file)}${path.sep}${image}`;
       });
       const columns = Math.ceil(Math.sqrt(paths.length));
       const stage = fs.mkdtempSync(path.join(outDir, ".private-"));
