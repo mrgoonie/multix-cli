@@ -9,12 +9,14 @@
 
 import path from "node:path";
 import type { Command } from "commander";
+import { run } from "../../../agent/run-state.js";
+import { assertFalKlingInput, klingPreviewRun } from "../../../budget/kling-preview-cost.js";
 import { checkModelInput, findModelCapability } from "../../../capabilities/model-registry.js";
 import { ValidationError } from "../../../core/errors.js";
 import { type Logger, createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { createFalClient, requireFalKey } from "../client.js";
-import { applyFileFlags, parseFileFlags } from "../local-files.js";
+import { applyFileFlags, parseFileFlags, previewReferenceFiles } from "../local-files.js";
 import {
   type FalReceipt,
   buildReceipt,
@@ -25,6 +27,7 @@ import {
   downloadResultMedia,
   extractMediaUrls,
   parseInputArg,
+  printFalDownloads,
   submitFalRequest,
   waitForFalResult,
 } from "../run-helpers.js";
@@ -93,10 +96,24 @@ export function registerFalRunCommand(parent: Command): void {
       if (opts.input === undefined && opts.file.length === 0) {
         throw new ValidationError("Provide --input <json> and/or --file <field=path>");
       }
-      const input = opts.input === undefined ? {} : parseInputArg(opts.input);
+      let input = opts.input === undefined ? {} : parseInputArg(opts.input);
       const fileFlags = parseFileFlags(opts.file);
+      const kling = klingPreviewRun("fal run", model);
+      const refs = kling?.operation === "reference-to-video";
+      if (kling) {
+        const preview =
+          refs && fileFlags.length ? await previewReferenceFiles(input, fileFlags) : input;
+        assertFalKlingInput(kling, preview);
+        if (refs && run.dryRun) input = preview;
+        if (kling.operation === "draft-completion") {
+          if (fileFlags.length) throw new ValidationError("Draft completion accepts only draft_id");
+          input = { draft_id: input.draft_id };
+        } else if (!refs && fileFlags.some((f) => f.field[0] === "image_urls")) {
+          throw new ValidationError("Use reference-to-video for image_urls");
+        }
+      }
       const client = createFalClient();
-      await applyFileFlags(input, fileFlags, requireFalKey(), logger);
+      if (!refs || !run.dryRun) await applyFileFlags(input, fileFlags, requireFalKey(), logger);
       warnOnModelInput(model, input, logger);
 
       logger.info(`Submitting to ${model}...`);
@@ -153,7 +170,6 @@ export function registerFalRunCommand(parent: Command): void {
         logger.error(`Found ${urls.length} media URL(s) but none downloaded successfully.`);
         process.exit(1);
       }
-      console.log(`\nDownloaded ${saved.length} file(s):`);
-      for (const f of saved) console.log(`  ${f}`);
+      printFalDownloads(result, saved);
     });
 }

@@ -11,7 +11,8 @@ validation, `--estimate` / `--max-cost`, polling, downloads, history and the
 its own key (see [Environment variables](/reference/environment/)).
 
 Tasks: `image` (text-to-image, or image edit with `--image`), `video`
-(text-to-video, or image-to-video with `--image` and optionally `--end-image`),
+(text-to-video, or image-to-video with `--image` and optionally `--end-image`,
+or ordered `--reference-image` inputs on the Kling 4.5 Preview route),
 `lipsync`, `upscale`, `3d` (text-to-3D from a prompt, or image-to-3D from one or
 more `--image` views).
 
@@ -73,6 +74,7 @@ multix generate 3d --provider wavespeed --image front.png --image left.png --mod
 | `--model <id>` | Model id, or `<provider>:<model>`. Defaults to the provider command's default. |
 | `--image <path\|url>` | Input image, repeatable: image edit, first frame, lip-sync subject, upscale source, view of the object for 3D. |
 | `--end-image <path\|url>` | Last frame of an image-to-video run (needs `--image`). |
+| `--reference-image <url>` | 1–9 ordered public HTTPS URLs for `--model kling-v4.5-preview` with `--route` (fal only). Repeat once per image. Do not combine with `--image` or `--end-image`. |
 | `--video`, `--audio` | Source video and audio track (lip-sync). |
 | `--aspect-ratio`, `--resolution`, `--duration`, `--num-images` | Mapped onto the provider's own flags and values. |
 | `--generate-audio` / `--no-generate-audio` | Soundtrack on video models that make one. |

@@ -566,3 +566,92 @@ describe("a run that fails after fal accepted the job", () => {
     expect(run.inFlight).toBeUndefined();
   });
 });
+
+describe("Kling 4.5 Preview references", () => {
+  const model = "kling/v4.5-preview/reference-to-video";
+  const completion = "kling/v4.5-preview/draft-to-video";
+  const urls = queueUrls("kling/v4.5-preview");
+  const draft = { draft_id: "test-draft", draft_expires_at: 2010000000000 };
+  const reference = {
+    prompt: "@image_1 behind @Image2",
+    resolution: "480p",
+    image_urls: ["https://example.invalid/z.png", "https://example.invalid/a.png"],
+  };
+
+  it("preserves ordered references and returns draft fields on download and resume without converting", async () => {
+    const fake = stub({
+      [`POST https://queue.fal.run/${model}`]: [{ json: { request_id: REQUEST_ID, ...urls } }],
+      [`GET ${urls.status_url}`]: [{ json: { status: "COMPLETED" } }],
+      [`GET ${urls.response_url}`]: [{ json: { video: { url: FILE_URL }, ...draft } }],
+      [`GET ${FILE_URL}`]: [{ body: "mock video", headers: { "content-type": "video/mp4" } }],
+    });
+    const previousJson = run.json;
+    try {
+      run.json = true;
+      await cli("run", model, "--input", JSON.stringify(reference));
+      expect(run.data).toMatchObject(draft);
+    } finally {
+      run.json = previousJson;
+      run.data = undefined;
+    }
+    expect(JSON.parse(String(fake.calls[0]?.body))).toEqual(reference);
+    expect(JSON.parse(stdout.join(""))).toMatchObject(draft);
+    stdout = [];
+    await cli("result", model, REQUEST_ID, "--download");
+    expect(JSON.parse(stdout.join(""))).toMatchObject(draft);
+    expect(fake.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("rejects invalid bindings or expired drafts before I/O and sends only draft_id on explicit conversion", async () => {
+    const fake = stub({
+      [`POST https://queue.fal.run/${completion}`]: [{ json: { request_id: REQUEST_ID, ...urls } }],
+    });
+    await expect(
+      cli("run", model, "--input", JSON.stringify({ ...reference, prompt: "@image_3" })),
+    ).rejects.toThrow(/out of range/);
+    await expect(
+      cli("run", completion, "--input", JSON.stringify({ ...draft, draft_expires_at: 1 })),
+    ).rejects.toThrow(/expired/);
+    expect(fake.calls).toHaveLength(0);
+    await expect(
+      cli("run", `/${model}`, "--input", JSON.stringify({ ...reference, image_urls: [] })),
+    ).rejects.toThrow(/image_urls/);
+    await cli("run", completion, "--input", JSON.stringify(draft), "--detach");
+    expect(JSON.parse(String(fake.calls[0]?.body))).toEqual({ draft_id: draft.draft_id });
+  });
+
+  it("checks sizes and dimensions before upload, then appends local images in flag order", async () => {
+    const file = path.join(tmp, "test image.png");
+    const args = [
+      "run",
+      model,
+      "--input",
+      JSON.stringify({ ...reference, prompt: "@Image3 and @image_1" }),
+      "--file",
+      `image_urls[]=${file}`,
+      "--detach",
+    ];
+    const fake = stub({
+      ...uploadRoutes,
+      [`POST https://queue.fal.run/${model}`]: [{ json: { request_id: REQUEST_ID, ...urls } }],
+    });
+    const header = Buffer.alloc(33);
+    header.writeUInt32BE(0x89504e47);
+    header.writeUInt32BE(300, 20);
+    for (const width of [299, 751]) {
+      header.writeUInt32BE(width, 16);
+      fs.writeFileSync(file, header);
+      await expect(cli(...args)).rejects.toThrow(/300 px/);
+    }
+    fs.truncateSync(file, 30 * 1024 * 1024 + 1);
+    await expect(cli(...args)).rejects.toThrow(/30 MiB/);
+    expect(fake.calls).toHaveLength(0);
+    header.writeUInt32BE(750, 16);
+    fs.writeFileSync(file, header);
+    await cli(...args);
+    expect(JSON.parse(String(fake.calls.at(-1)?.body)).image_urls).toEqual([
+      ...reference.image_urls,
+      FILE_URL,
+    ]);
+  });
+});

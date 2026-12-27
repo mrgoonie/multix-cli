@@ -26,6 +26,13 @@ gives the page and the date. multix sends every setting explicitly, so two
 providers never apply different defaults to one request. A setting that a model
 does not offer is refused instead of dropped.
 
+For `kling-v4.5-preview`, repeat `--reference-image <url>` for 1–9 ordered
+public HTTPS URLs in `catalog route video` or `generate video --route`.
+Over MCP or REST, use `task: "image-to-video"` and the `image_urls` array.
+Only fal takes [these references](/commands/fal/#kling-45-preview). Do not
+mix them with first or last frames. If fal is unavailable the route stops
+to preserve the references. Route defaults remain 5 seconds, 1080p and 16:9.
+
 ## Compare routes
 
 ```bash
