@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.44.0](https://github.com/mrgoonie/multix-cli/compare/v1.43.0...v1.44.0) (2026-12-27)
+
+
+### Added
+
+* **quality:** compare saved images blind with seeded offline review ([#822](https://github.com/mrgoonie/multix-cli/issues/822)) ([3fe2f4c](https://github.com/mrgoonie/multix-cli/commit/3fe2f4c8eae3908309f406abcadae1c7c35ac941)), closes [#817](https://github.com/mrgoonie/multix-cli/issues/817)
+
 ## [1.43.0](https://github.com/mrgoonie/multix-cli/compare/v1.42.0...v1.43.0) (2026-12-27)
 
 
