@@ -71,6 +71,8 @@ multix media verify out.mp4 --profile motion-graphics --receipt-out out.receipt.
 
 Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Images are converted to WebP by default; pass `--image-format original` to keep the provider's format.
 
+For an [offline blind image comparison](https://multix.zuey.me/commands/media-and-documents/#compare-saved-images-blind), run `multix media blind manifest.json --seed 71 --output-dir trial`. Give reviewers only `trial/review/` and a neutral brief for each group. After scoring, run `multix media reveal trial/answer-key.json --scores trial/review/scores.json --json`.
+
 ## Providers
 
 | Provider | What multix runs there | Key |

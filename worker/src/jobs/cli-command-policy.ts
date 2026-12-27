@@ -130,6 +130,8 @@ export interface CommandPolicy {
 export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "check",
   "update",
+  "media blind", // The private key and human scores stay on the local machine.
+  "media reveal",
   "media sheet", // Local stills only. Never stage or upload them as job inputs.
   // Agent tooling that reads the local run ledger or key setup; remote callers use multix_catalog.
   "models",

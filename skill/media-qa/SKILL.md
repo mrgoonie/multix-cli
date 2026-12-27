@@ -47,6 +47,14 @@ multix media sheet 01.png 02.png 03.png 04.png 05.png 06.png 07.png 08.png 09.pn
 - Keep `sheet.png` clean for downstream use. Only `--numbered` adds `review.png` for review (FFmpeg `drawtext` required). `sheet.json` maps one-based numbers to relative input paths, hashes, positions and bounds, and records output hashes.
 - Local CLI only. No upload, history, library sync or provider key. For a video source use `media frames --sheet`.
 
+## Blind image review
+
+- For saved workflow images, run `multix media blind manifest.json --seed 71 --output-dir trial` in the local CLI. FFmpeg with `drawtext` is required. No network, history or library sync.
+- Copy the format of `tests/fixtures/blind-images/manifest.json` in the repository. Record one row per attempt including failures, keep unknown charges null, and compare like settings. Each distinct prompt and resolution gets its own group.
+- Send reviewers only `trial/review/` and a neutral brief. Check for visible watermarks first. Keep the plaintext answer key, shuffle seed and original files private.
+- In `scores.json`, keep each ID (sheet.tile). A human rates composition, prompt adherence, identity and texture from 1–5 and sets accepted to true or false.
+- After scoring run `multix media reveal trial/answer-key.json --scores trial/review/scores.json --json`. Report accepted/attempted, failures and all charges per accepted image. Missing charges or no accepted images leave that rate null. Never infer a global ranking from one test.
+
 ## Inspect and verify media offline (`media inspect|verify|frames|check-receipt|profiles`)
 
 Local only (ffmpeg + ffprobe): no upload, no provider call, no key, no cost. Local paths only (URLs, `concat:`, `pipe:` refused). Missing ffmpeg = `BINARY_MISSING`.

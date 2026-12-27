@@ -428,6 +428,8 @@ export const UTILITY_COMMANDS: ReadonlySet<string> = new Set([
   "media verify",
   "media frames",
   "media sheet",
+  "media blind",
+  "media reveal",
   "media check-receipt",
   "media profiles",
   "scene voice add",
