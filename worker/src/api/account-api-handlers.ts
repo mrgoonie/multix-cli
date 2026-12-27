@@ -250,7 +250,7 @@ export async function listApiKeys(app: AppContext, caller: ApiCaller): Promise<R
 
 /**
  * DELETE /api-keys/{id}. A key may always revoke itself; another key needs the
- * `account` scope. Creating keys (and so choosing scopes) is dashboard-only.
+ * `account` scope. Creating keys and editing scopes are dashboard-only.
  */
 export async function revokeApiKey(
   app: AppContext,

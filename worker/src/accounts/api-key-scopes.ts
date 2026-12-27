@@ -1,7 +1,6 @@
 /**
  * Scopes of REST API keys. Each `/api/v1` route needs one scope (GET /me
- * needs none); a key carries the scopes chosen when it was created in the
- * dashboard, and they never change afterwards.
+ * needs none). Only the signed-in owner can choose or edit scopes in the dashboard.
  *
  * `workflows:authorize` lets a key authorize a skill workflow for the account,
  * so that runs of it may spend money through the account's provider keys. A

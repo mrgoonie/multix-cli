@@ -57,8 +57,8 @@ Nếu trước đây bạn từng đổi thư mục lưu (`prefix`), hãy nêu c
 
 ## Tải file từ máy của bạn lên
 
-Tạo một API key có scope `library:write` và đặt vào `MULTIX_API_KEY`. Sau đó nêu
-tên các file:
+Đặt `MULTIX_API_KEY` thành API key có [quyền `library:write`](/vi/guides/rest-api/#scope).
+Sau đó nêu tên các file:
 
 ```bash
 multix library upload logo.png intro.mp4
@@ -873,9 +873,9 @@ nhãn, sắp xếp file, dùng thùng rác, bắt đầu quét hoặc tạo và 
 [tìm theo ý nghĩa](#tìm-theo-ý-nghĩa) (thêm `usage:manage` để đổi những gì được gửi và
 được chi). Dùng file của thư viện trong một lượt chạy cần
 `jobs` và `library:read`. Tạo lại một file cần `library:read`, `library:write` và `jobs`.
-Báo cáo chi phí và tình trạng cảnh báo cần `library:read` và `usage`. Các scope này
-không được tick sẵn, và key tạo trước đây không có: hãy tạo key mới. Mỗi tài khoản chỉ
-thấy file của mình.
+Báo cáo chi phí và tình trạng cảnh báo cần `library:read` và `usage`. Các quyền
+về thư viện và mức sử dụng không được chọn sẵn. Bạn có thể thêm chúng vào key
+đang dùng trong mục **Khóa API** trên Dashboard. Mỗi tài khoản chỉ thấy file của mình.
 
 ## Tắt thư viện
 

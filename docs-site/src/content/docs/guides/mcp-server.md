@@ -415,10 +415,11 @@ Worker, and keys set there are ignored.
 
 ### API keys for the REST API
 
-The **API keys** card in `/dashboard` creates and revokes account API keys
-(`mxk_…`, shown once, at most 10 per account) for the REST API at `/api/v1`,
-which lets scripts and CI manage provider keys and output storage and run jobs
-without MCP. See [REST API](/guides/rest-api/) and the reference at `/api/docs`.
+In **API keys** at `/dashboard`, you can create and revoke account API keys
+or [edit their scopes](/guides/rest-api/#scopes). Each key (`mxk_…`) is shown
+once, with up to 10 keys per account. Scripts and CI use these keys to manage
+provider keys and output storage and run jobs through the [REST API](/guides/rest-api/)
+at `/api/v1` without MCP. See the reference at `/api/docs`.
 
 ### Output storage
 

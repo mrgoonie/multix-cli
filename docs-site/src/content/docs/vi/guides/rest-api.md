@@ -20,28 +20,39 @@ khỏi output.
 ## Tạo API key
 
 1. Đăng nhập tại `/dashboard`.
-2. Trong thẻ **API keys**, nhập tên (ví dụ `laptop` hoặc `CI`, 1–64 ký tự in
-   được), chọn [quyền (scope)](#scope) của key rồi chọn **Create API key**.
+2. Trong mục **Khóa API**, nhập tên (ví dụ `laptop` hoặc `CI`, 1–64 ký tự in
+   được), chọn [quyền (scope)](#scope) của key rồi chọn **Tạo khóa API**.
 3. Sao chép key (`mxk_…`) ngay. Key chỉ hiển thị **một lần**; server chỉ lưu
    mã băm SHA-256 của key, nên key bị mất không thể khôi phục. Hãy thu hồi nó
    và tạo key khác.
 
-Mỗi tài khoản có tối đa **10** key. Thẻ này liệt kê tên, vài ký tự đầu, scope và
-thời điểm tạo của từng key; **Revoke** xóa key. Key đã thu hồi có thể vẫn dùng được
-thêm khoảng một phút ở các location khác của Cloudflare, vì kho key (KV) chỉ
-nhất quán dần.
+Mỗi tài khoản có tối đa **10** key. Danh sách hiển thị tên, vài ký tự đầu, quyền
+và thời điểm tạo của từng key. Khi bạn chọn **Thu hồi**, key có thể vẫn dùng được
+thêm khoảng một phút ở một số nơi trong lúc Cloudflare đồng bộ dữ liệu.
 
-Một key hành động thay cho tài khoản của bạn trong phạm vi scope của nó: với
-đủ mọi scope, nó đọc được key nào đã được đặt, thay đổi được provider key và lưu
-trữ đầu ra, chạy được job tiêu credit provider của bạn, và thu hồi được API key.
-Nó không tạo được API key và không đổi được scope của mình; việc đó chỉ làm được
-trong dashboard. Hãy giữ key như mật khẩu, trong kho secret hoặc biến môi
-trường, không đặt trong mã nguồn.
+Khi có đủ mọi quyền, API key có thể xem bạn đã cấu hình key của nhà cung cấp
+nào, đổi provider key và nơi lưu đầu ra, chạy job tiêu credit của bạn và thu hồi
+API key. Hãy bảo vệ key như mật khẩu. Lưu key trong kho secret hoặc biến môi
+trường và tránh ghi vào mã nguồn.
 
-### Scope
+## Scope
 
-Mỗi key giữ các scope được tick lúc tạo; chúng không bao giờ thay đổi. Một
-request ngoài phạm vi đó trả về `403` với mã `insufficient_scope` và header
+Để sửa quyền của key đang dùng, đăng nhập vào `/dashboard` bằng tài khoản sở hữu
+key. Trong mục **Khóa API**, tìm đúng key theo tên và vài ký tự đầu rồi chọn
+**Chỉnh quyền**. Chọn thêm hoặc bỏ bớt quyền, giữ lại ít nhất một quyền rồi
+chọn **Lưu quyền**. Nếu Dashboard báo quyền đã thay đổi, hãy tải lại trang và
+kiểm tra các quyền hiện có trước khi thử lại. Tránh sửa cùng một key trên hai
+tab cùng lúc vì các lần lưu có thể ghi đè nhau trong lúc KV đồng bộ.
+
+Bạn chỉ có thể tạo key hoặc sửa quyền khi đã đăng nhập vào Dashboard.
+REST và MCP không hỗ trợ hai thao tác này.
+
+Chuỗi key vẫn giữ nguyên nên bạn có thể dùng tiếp trong script và CI. Thay đổi
+áp dụng cho **tất cả những ai đang giữ key**. Trong lúc Cloudflare đồng bộ,
+quyền cũ có thể còn hiệu lực ở một số nơi trong khoảng một phút. Để kiểm tra,
+dùng chính key đó gọi `GET /me` rồi xem trường `api_key_scopes`.
+
+Khi key thiếu quyền, API trả về `403` với mã `insufficient_scope` và header
 `WWW-Authenticate` nêu scope cần có. Mỗi thao tác trong
 [tài liệu OpenAPI](https://multix.zuey.me/api/v1/openapi.json) ghi scope của nó
 trong `security`.
@@ -62,20 +73,18 @@ trong `security`.
 | `library:purge` | Chỉ `POST /library/purge`: xem trước và thực hiện việc [xóa hẳn](/vi/guides/media-library/#xóa-hẳn-file) file trong thùng rác. `library:write` không bao gồm quyền này. |
 | `library:ai` | Gửi nội dung thư viện tới nhà cung cấp AI của bạn để [mô tả file](/vi/guides/media-library/#để-ai-mô-tả-file) hoặc [tìm theo ý nghĩa](/vi/guides/media-library/#tìm-theo-ý-nghĩa), và gỡ những thứ đó. Đổi cài đặt cần thêm `usage:manage`. Không scope nào khác bao gồm quyền này. |
 
-`GET /me` (trả về `api_key_scopes` của key) không cần scope nào, và một key luôn
-tự thu hồi được mình bằng `DELETE /api-keys/{id}`.
+`GET /me` không cần scope nào. Key luôn có thể tự thu hồi bằng
+`DELETE /api-keys/{id}`.
 
 `workflows:authorize` không bao giờ được tick sẵn. Chỉ cấp nó cho key bạn tự
 dùng, không cho key giao cho agent hay CI: có nó, một key cũng phát hành được
-skill có thể tự duyệt workflow do chính nó viết. Key tạo trước khi có scope giữ
-`account`, `jobs`, `skills` và `workflows`; muốn có quyền khác, hãy tạo key mới có
-scope đó.
+skill có thể tự duyệt workflow do chính nó viết. Các key tạo trước khi có scope
+giữ bốn quyền `account`, `jobs`, `skills` và `workflows` cho đến khi bạn sửa.
 
 [Các scope về sử dụng](/vi/guides/usage-and-budgets/#rest-api) cũng không được
 tick sẵn. Đừng cấp `usage:manage` cho agent đang bị ngân sách giới hạn chi tiêu.
 
-Các scope của [thư viện media](/vi/guides/media-library/) không được tick sẵn, và
-key tạo trước khi có chúng không có quyền này.
+Các quyền của [thư viện media](/vi/guides/media-library/) cũng cần được chọn riêng.
 
 ## Xác thực
 
@@ -101,7 +110,7 @@ Mọi path đều tương đối với `/api/v1`.
 |---|---|---|
 | `GET` | `/openapi.json` | Tài liệu OpenAPI 3.1. Công khai, không cần key. |
 | `POST` | `/bootstrap/claim` | Chỉ server tự host: nhận chủ sở hữu của server một lần bằng `Authorization: Bearer <MULTIX_BOOTSTRAP_TOKEN>` thay vì API key; trả về `account_id` của chủ sở hữu và, khi chủ sở hữu chưa có mật khẩu, một `set_password_url` dùng một lần. `404` nếu chưa bật. Xem [Nhận chủ sở hữu từ phía server](/vi/guides/self-hosted-server/#nhận-chủ-sở-hữu-từ-phía-server). |
-| `GET` | `/me` | Tài khoản đang gọi (`id`, `login`, `name`) và id của API key đang dùng. |
+| `GET` | `/me` | Tài khoản đang gọi (`id`, `login`, `name`) cùng `api_key_id` và `api_key_scopes` của key đang dùng. |
 | `GET` | `/provider-keys` | Mọi tên provider key kèm `set` và `updated_at`. Không bao giờ trả về giá trị. |
 | `PATCH` | `/provider-keys` | Đặt và xóa nhiều key cùng lúc: `{ "keys": { "NAME": "value" \| null } }`. Toàn bộ body được kiểm tra trước khi ghi bất cứ thứ gì. |
 | `PUT` | `/provider-keys/{name}` | Đặt một key: `{ "value": "…" }`. |
@@ -129,7 +138,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `POST` | `/routes/run` | Chạy request đó trên một route được duyệt; cùng các trường với `multix_route_run`. Trả lời như `POST /jobs`, thêm `plan`, `routing` và `trace_id`. |
 | `GET` | `/jobs/{id}` | Trạng thái job, output, stdout và phần cuối stderr. |
 | `POST` | `/jobs/{id}/cancel` | Dừng một job đang chạy. |
-| `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`), không bao giờ có chính key. |
+| `GET` | `/api-keys` | Các API key của tài khoản (`id`, `name`, `prefix`, `created_at`, `scopes`), không trả về chuỗi key. |
 | `DELETE` | `/api-keys/{id}` | Thu hồi một API key. Một key có thể tự thu hồi chính nó. |
 | `GET` | `/usage/summary` | [Mức sử dụng](/vi/guides/usage-and-budgets/) của một khoảng thời gian: tổng, chuỗi theo thời gian và phân tích. Bộ lọc: `from`, `to`, `tz`, `provider`, `model`, `project`, `client`, `command`, `task`, `scene`, `source`, `status`, `q`. |
 | `GET` | `/usage/events`, `/usage/events/{id}` | Các lượt chạy đã ghi, mới nhất trước, và một lượt chạy kèm thời gian từng bước và điều chỉnh. |
