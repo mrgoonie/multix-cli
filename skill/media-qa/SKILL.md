@@ -1,6 +1,6 @@
 ---
 name: media-qa
-description: Optimize, compress, resize, convert, split and batch-process video, audio and image files with multix (ffmpeg + ImageMagick), and inspect or verify media offline against QA profiles (black or frozen frames, silence, clipping, truncation, loudness, duration, aspect) with sha256-bound receipts, frame extraction and receipt checks. Local only, no provider key or cost.
+description: Optimize, compress, resize, convert, split and batch-process video, audio and image files with multix (ffmpeg + ImageMagick), and inspect or verify media offline against QA profiles (black or frozen frames, silence, clipping, truncation, loudness, duration, aspect) with sha256-bound receipts, frame extraction, ordered reference sheets and receipt checks. Local only, no provider key or cost.
 version: 1.41.0 # x-release-please-version
 license: MIT
 metadata:
@@ -34,6 +34,18 @@ Quick examples:
 multix media optimize --input large.mp4 --output small.mp4 --target-size 50
 multix media split --input long-video.mp4 --chunk-duration 600
 ```
+
+## Compose ordered stills offline
+
+```bash
+multix media sheet 01.png 02.png 03.png 04.png 05.png 06.png 07.png 08.png 09.png \
+  --columns 3 --rows 3 --tile-width 640 --tile-height 360 --padding 0 \
+  --numbered --output-dir ./refs --json
+```
+
+- Use local PNG, JPEG or WebP files in row order. The CLI fits each image without cropping, centering it on black. Padding goes between cells. Spare cells stay black. Extra inputs and existing output names are refused.
+- Keep `sheet.png` clean for downstream use. Only `--numbered` adds `review.png` for review (FFmpeg `drawtext` required). `sheet.json` maps one-based numbers to relative input paths, hashes, positions and bounds, and records output hashes.
+- Local CLI only. No upload, history, library sync or provider key. For a video source use `media frames --sheet`.
 
 ## Inspect and verify media offline (`media inspect|verify|frames|check-receipt|profiles`)
 

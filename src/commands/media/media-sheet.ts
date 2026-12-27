@@ -5,7 +5,7 @@ import { ValidationError } from "../../core/errors.js";
 import { sniffImageKind } from "../../core/image-header.js";
 import { assertFfmpeg, runFfmpeg } from "./ffmpeg-runner.js";
 import { MAX_FRAMES, tileFrames } from "./media-frames.js";
-import { assertLocalPath, ffInput, hashFile, resolveMediaSource } from "./media-source.js";
+import { assertLocalPath, hashFile, resolveMediaSource } from "./media-source.js";
 
 export interface SheetOptions {
   outDir: string;
@@ -67,7 +67,7 @@ export async function composeSheet(images: readonly string[], opts: SheetOptions
   const { columns, rows, tile_width: w, tile_height: h, padding } = grid;
   assertLocalPath(opts.outDir);
   fs.mkdirSync(opts.outDir, { recursive: true });
-  const outDir = fs.realpathSync(opts.outDir);
+  const outDir = fs.realpathSync.native(opts.outDir);
   const files = ["sheet.png", ...(opts.numbered ? ["review.png"] : []), "sheet.json"];
   for (const file of files) {
     if (fs.lstatSync(path.join(outDir, file), { throwIfNoEntry: false }))
@@ -93,13 +93,21 @@ export async function composeSheet(images: readonly string[], opts: SheetOptions
     for (const [i, image] of images.entries()) {
       const src = await resolveMediaSource(image, opts.signal);
       const kind = sniffImageKind(src.head);
-      if (!kind) throw new ValidationError(`Expected a PNG, JPEG or WebP still: ${image}`);
-      const source = path.relative(outDir, path.resolve(image));
+      const animatedWebp =
+        kind === "webp" && src.head.toString("ascii", 12, 16) === "VP8X" && (src.head[20] ?? 0) & 2;
+      if (!kind || animatedWebp)
+        throw new ValidationError(`Expected a PNG, JPEG or WebP still: ${image}`);
+      const source = path.relative(outDir, src.resolved);
       if (path.isAbsolute(source))
         throw new ValidationError("Use files on the same drive as --output-dir");
       const row = Math.floor(i / columns);
       const column = i % columns;
-      // Force the still decoder. No playlist, pattern expansion, or filename in the filter graph.
+      // Pin the exact bytes FFmpeg will read. An extensionless, literal name lets it
+      // detect animated PNGs without treating a user's %03d as a sequence.
+      const snapshot = path.join(stage, "input");
+      fs.copyFileSync(src.resolved, snapshot, fs.constants.COPYFILE_FICLONE);
+      if ((await hashFile(snapshot, opts.signal)).sha256 !== src.sha256)
+        throw new ValidationError(`Source changed during composition: ${image}`);
       // Premultiply before dropping alpha so a transparent pixel becomes black.
       const filter = [
         `scale=${w}:${h}:force_original_aspect_ratio=decrease`,
@@ -117,11 +125,12 @@ export async function composeSheet(images: readonly string[], opts: SheetOptions
           "explode+crccheck",
           "-max_pixels",
           "64000000",
-          "-f",
-          "image2",
-          "-c:v",
-          kind === "jpeg" ? "mjpeg" : kind,
-          ...ffInput(src.resolved, { formatName: "image2" }),
+          "-format_whitelist",
+          "png_pipe,jpeg_pipe,webp_pipe",
+          "-protocol_whitelist",
+          "file",
+          "-i",
+          "input",
           "-vf",
           filter,
           ...png,
@@ -129,6 +138,7 @@ export async function composeSheet(images: readonly string[], opts: SheetOptions
         ],
         ff,
       );
+      fs.unlinkSync(snapshot);
       tiles.push({
         index: i + 1,
         source: source.split(path.sep).join("/"),

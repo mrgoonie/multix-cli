@@ -62,6 +62,9 @@ multix doc convert --input report.pdf
 # Optimize a video to 100MB
 multix media optimize --input video.mp4 --output out.mp4 --target-size 100
 
+# Compose local stills into a clean sheet.png, numbered review.png and sheet.json
+multix media sheet a.png b.png c.png d.png --columns 2 --rows 2 --numbered --output-dir ./refs
+
 # Check a render offline (no upload, no key) and keep the receipt
 multix media verify out.mp4 --profile motion-graphics --receipt-out out.receipt.json
 ```
