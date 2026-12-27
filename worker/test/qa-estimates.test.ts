@@ -1,4 +1,4 @@
-/** Price-only requests exercise the actual job preflight without sending a provider request. */
+/** Job preflight and isolated local submission without sending a provider request. */
 
 import { expect, it } from "vitest";
 import { DECISION_MAX_COST_USD } from "../../src/providers/gemini/decisions.js";
@@ -42,7 +42,10 @@ function quote(command: string, passes: number) {
 
 it("prices text-only Decisions identically over REST and MCP without dispatching a job", async () => {
   const { post, tool, specs } = await setup();
-  const body = { ...controls, options: { text, questions: JSON.stringify(questions) } };
+  const body = {
+    ...controls,
+    options: { text, resolution: "high", questions: JSON.stringify(questions) },
+  };
   const rest = await post("/decisions", body);
   expect(rest).toMatchObject({ status: 200, body: quote("gemini decide", 1) });
   expect(await tool("multix_decide", { ...controls, text, questions })).toMatchObject(
@@ -73,10 +76,11 @@ it("prices video QA on pinned media and budgets a second pass for adaptive inspe
     ["judge", true, 2],
     ["defects", false, 2],
   ] as const) {
+    const detail = { resolution: "high", "window-seconds": passes === 1 ? 0.25 : 30 };
     const request = {
       ...controls,
       inputs: { video, reference, storyboard },
-      options: { preset, adaptive, action },
+      options: { preset, adaptive, action, ...detail },
     };
     const rest = await post(`/video/${op}`, request);
     const expected = quote(`video ${op}`, passes);
@@ -90,11 +94,38 @@ it("prices video QA on pinned media and budgets a second pass for adaptive inspe
         storyboard,
         query: action,
         preset,
-        options: { adaptive },
+        options: { adaptive, ...detail },
       }),
     ).toMatchObject(expected);
   }
   expect(specs.size).toBe(0);
+});
+
+it("submits one pinned job across retries and records the source before dispatch", async () => {
+  const { post, specs, add, core, a } = await setup();
+  const assetId = add("candidate.mp4");
+  const video = `multix://media/${assetId}@1`;
+  const body = {
+    inputs: { video },
+    options: { action: "open door" },
+    max_cost_usd: DECISION_MAX_COST_USD,
+    idempotency_key: "qa-shot-101",
+  };
+  const result = await post("/video/judge", body);
+  expect(result.status).toBe(200);
+  expect((await post("/video/judge", body)).body).toMatchObject({
+    job_id: result.body.job_id,
+    replayed: true,
+  });
+  expect(specs.size).toBe(1);
+  const job = specs.get(result.body.job_id);
+  expect(job?.argv.slice(0, 2)).toEqual(["video", "judge"]);
+  expect(job?.argv).toContain("--action=open door");
+  expect(job?.inputs).toHaveLength(1);
+  expect(job?.env.GEMINI_API_KEY).toBeTruthy();
+  expect(core(a.userId).api.run(result.body.job_id)?.inputs).toMatchObject([
+    { input: "video", file: { assetId, version: 1 } },
+  ]);
 });
 
 it("checks job, library and media permissions before film QA can start", async () => {
