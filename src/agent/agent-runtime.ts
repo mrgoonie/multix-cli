@@ -385,6 +385,8 @@ export function finalizeRun(input: FinalizeInput): number {
     !run.delegated &&
     Boolean(run.command) &&
     !UNRECORDED.test(run.command) &&
+    // Local-only sheets must never enter the output ledger used by library sync.
+    run.command !== "media sheet" &&
     (run.actionStarted || failed);
   const historyId = recorded ? newHistoryId(run.startedAt) : undefined;
   const optionModel =

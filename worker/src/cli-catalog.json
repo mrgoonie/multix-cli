@@ -17565,6 +17565,104 @@
           ]
         },
         {
+          "command": "media sheet",
+          "description": "Fit ordered local PNG, JPEG or WebP stills into a clean reference sheet, left to right then top to bottom. Empty cells stay black. No upload.",
+          "positionals": [
+            {
+              "name": "images",
+              "description": "",
+              "required": true,
+              "variadic": true
+            }
+          ],
+          "options": [
+            {
+              "long": "--output-dir",
+              "flags": "--output-dir <dir>",
+              "description": "Directory for sheet.png, sheet.json and optional review.png. Never overwrites.",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--columns",
+              "flags": "--columns <n>",
+              "description": "Grid columns",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--rows",
+              "flags": "--rows <n>",
+              "description": "Grid rows (at most 100 cells total)",
+              "required": true,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--tile-width",
+              "flags": "--tile-width <px>",
+              "description": "Width of each cell",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "640"
+            },
+            {
+              "long": "--tile-height",
+              "flags": "--tile-height <px>",
+              "description": "Height of each cell",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "360"
+            },
+            {
+              "long": "--padding",
+              "flags": "--padding <px>",
+              "description": "Black gap between cells",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "0"
+            },
+            {
+              "long": "--numbered",
+              "flags": "--numbered",
+              "description": "Also write review.png with one-based labels (requires FFmpeg drawtext)",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--timeout",
+              "flags": "--timeout <s>",
+              "description": "Time limit per ffmpeg call",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "300"
+            }
+          ]
+        },
+        {
           "command": "media check-receipt",
           "description": "Check that a media verify receipt vouches for this exact file (sha256 match and a pass verdict)",
           "positionals": [
