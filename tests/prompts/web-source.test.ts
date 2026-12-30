@@ -220,3 +220,13 @@ describe("AnyMD Markdown", () => {
     expect(publishedPrompt(markdown)).toBe(expected);
   });
 });
+
+describe("an article's main image", () => {
+  const markdown = "![Figure](https://example.org/wiki/File:Figure.jpg)";
+  const cover = "https://img.example.org/main.jpg";
+
+  it("comes before images of the text, which may be file pages", () => {
+    expect(mediaCandidates(markdown, "https://example.org/a", cover, true)[0]?.url).toBe(cover);
+    expect(mediaCandidates(markdown, "https://example.org/a", cover)[0]?.url).not.toBe(cover);
+  });
+});
