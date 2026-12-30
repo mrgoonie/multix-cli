@@ -131,6 +131,7 @@ All paths are relative to `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Your [model presets](/guides/model-presets/) and the default; `PATCH` `{ "default": "<name>" \| null }` sets or clears the default. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | One preset: read, create or replace (`{ "models", "description"?, "default"? }`), delete. Same store as `multix_presets`. |
 | `GET` `POST` | `/prompts`, `/prompts/{id}` (`PATCH`, `DELETE`) | Your [prompt library](/guides/prompt-library/): reads need `library:read`, writes `library:write`. |
+| `POST` | `/prompts/search` | [Search your prompts by meaning](/guides/prompt-library/#search-by-meaning) (`q`, `limit` 1–50, and the list filters). Sends `q` to your AI provider, or searches by words and says why. Needs `library:ai` and `library:read`. |
 | `POST` | `/jobs` | Run one CLI command; same input as `multix_run`. |
 | `POST` | `/decisions` | [Gemini Decisions](/commands/gemini/#typed-decisions). Use the job body without `command`. Pass `options.questions` as a JSON string and supply `options.text` or `inputs.files`. |
 | `POST` | `/video/judge`, `/video/defects` | [Score a library video](/guides/video-analysis/) using a job body without `command`. Supply the library reference in `inputs.video`. Requires `jobs`, `library:read` and `library:write`. |

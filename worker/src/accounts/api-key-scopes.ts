@@ -121,6 +121,8 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
  */
 export function alsoRequiredScope(parts: readonly string[], method: string): ApiKeyScope | null {
   const [resource, id, what] = parts;
+  // A prompt search answers with whole entries, so it also needs to read them.
+  if (resource === "prompts" && id === "search" && method === "POST") return "library:read";
   return resource === "library" && id === "ai" && !what && method === "PATCH"
     ? "usage:manage"
     : null;
@@ -160,7 +162,10 @@ export function requiredScope(
     if (id === "ai" || id === "search") return "library:ai";
     return id === "shares" ? "library:share" : "library:write";
   }
-  if (resource === "prompts" && method !== "GET" && method !== "HEAD") return "library:write";
+  if (resource === "prompts" && method !== "GET" && method !== "HEAD") {
+    // A search by meaning is sent to the AI provider, as of the media library.
+    return id === "search" ? "library:ai" : "library:write";
+  }
   const scope =
     resource && Object.hasOwn(RESOURCE_SCOPES, resource) ? RESOURCE_SCOPES[resource] : undefined;
   return scope ?? UNMAPPED_RESOURCE_SCOPE;

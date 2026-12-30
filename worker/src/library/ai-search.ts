@@ -8,6 +8,7 @@
  * request. Looking for similar files sends nothing.
  */
 
+import type { PromptFilter } from "../../../src/prompts/types.js";
 import { A_SEARCH } from "./ai-charges.js";
 import { askToEmbed } from "./ai-provider.js";
 import { type AiHost, monthlyLimit, runPrice, settlement } from "./ai-runner.js";
@@ -31,6 +32,7 @@ import {
 } from "./embedding.js";
 import type { LibraryIndex } from "./library-index.js";
 import type { Asset, AssetFilter } from "./library-types.js";
+import type { PromptRow, PromptStore } from "./prompt-store.js";
 
 /** People wait for it; words answer when it takes longer. */
 const TIMEOUT_MS = 8_000;
@@ -81,6 +83,18 @@ export interface SearchAnswer {
   costUsd: number | null;
 }
 
+export interface PromptSearchRequest {
+  query: string;
+  /** Without `q`, `limit` and `offset`. */
+  filter: PromptFilter;
+  limit: number;
+  source: AiStartRequest["source"];
+}
+
+export interface PromptSearchAnswer extends Omit<SearchAnswer, "hits"> {
+  hits: { row: PromptRow; score: number | null; words: boolean }[];
+}
+
 export interface SimilarFiles {
   /** Null when it is prepared; otherwise why nothing can be compared. */
   problem: "off" | "not_prepared" | null;
@@ -112,6 +126,22 @@ export interface AiSearchDeps {
   host: AiHost;
   /** What finds the files of a filter; null when its collection does not exist. */
   filtersOf(filter: AssetFilter): AssetFilter[] | null;
+  prompts: PromptStore;
+}
+
+/** The answer by words, and why meaning was not compared. */
+function byWordsAlone<T>(meaning: Meaning, identity: string | null, hits: T[]) {
+  // The settings may have changed while the answer was on its way.
+  const changed: SearchFallback = identity ? "not_prepared" : "off";
+  return {
+    by: "words" as const,
+    fallback: "fallback" in meaning ? meaning.fallback : changed,
+    detail: "fallback" in meaning ? (meaning.detail ?? null) : null,
+    hits,
+    compared: 0,
+    notCompared: 0,
+    costUsd: meaning.costUsd,
+  };
 }
 
 export class AiSearch {
@@ -125,21 +155,13 @@ export class AiSearch {
     const { index, embeddings, store } = this.deps;
     const filters = this.deps.filtersOf(filter);
     if (!filters) return null;
-    const meaning = await this.meaningOf(query, filters, source);
+    const prepared = (identity: string) => embeddings.count(identity, filters);
+    const meaning = await this.meaningOf(query, prepared, source);
     const byWords = index.list([...filters, { query }], null, MAX_BY_WORDS).assets;
     const identity = identityFor(store.settings());
     if ("fallback" in meaning || meaning.identity !== identity) {
-      // The settings may have changed while the answer was on its way.
-      const changed = identity ? "not_prepared" : "off";
-      return {
-        by: "words",
-        fallback: "fallback" in meaning ? meaning.fallback : changed,
-        detail: "fallback" in meaning ? (meaning.detail ?? null) : null,
-        hits: byWords.slice(0, limit).map((asset) => ({ asset, score: null, words: true })),
-        compared: 0,
-        notCompared: 0,
-        costUsd: meaning.costUsd,
-      };
+      const hits = byWords.slice(0, limit).map((asset) => ({ asset, score: null, words: true }));
+      return byWordsAlone(meaning, identity, hits);
     }
     // Files with every word of the search come first: a name or a number says more than closeness.
     const wanted = new Set(byWords.map(({ id }) => id));
@@ -165,10 +187,45 @@ export class AiSearch {
     };
   }
 
+  /** The same over the prompt library: the same settings, budget and kept searches. */
+  async searchPrompts(request: PromptSearchRequest): Promise<PromptSearchAnswer> {
+    const { query, filter, limit, source } = request;
+    const { embeddings, store, prompts } = this.deps;
+    const prepared = (identity: string) => embeddings.countPrompts(identity, filter);
+    const meaning = await this.meaningOf(query, prepared, source);
+    const byWords = prompts.search({ ...filter, q: query, limit: MAX_BY_WORDS, offset: 0 }).rows;
+    const identity = identityFor(store.settings());
+    if ("fallback" in meaning || meaning.identity !== identity) {
+      const hits = byWords.slice(0, limit).map((row) => ({ row, score: null, words: true }));
+      return byWordsAlone(meaning, identity, hits);
+    }
+    const wanted = new Set(byWords.map(({ id }) => id));
+    const found = embeddings.closestPrompts(meaning.vector, identity, filter, limit, wanted);
+    const scores = new Map(found.apart.map(({ id, score }) => [id, score]));
+    const first = byWords
+      .map((row) => ({ row, score: scores.get(row.id) ?? null, words: true }))
+      .sort((x, y) => (y.score ?? -1) - (x.score ?? -1));
+    const rest = found.best.flatMap(({ id, score }) => {
+      const row = prompts.get(id);
+      return row ? [{ row, score, words: false }] : [];
+    });
+    const matching = prompts.search({ ...filter, limit: 1, offset: 0 }).total;
+    return {
+      by: "meaning",
+      fallback: null,
+      detail: null,
+      hits: [...first, ...rest].slice(0, limit),
+      compared: found.compared,
+      notCompared: Math.max(0, matching - found.compared),
+      costUsd: meaning.costUsd,
+    };
+  }
+
   /** The numbers of a search, from an earlier one or from the provider. */
   private async meaningOf(
     query: string,
-    filters: AssetFilter[],
+    /** How many could be compared under this identity. */
+    prepared: (identity: string) => number,
     source: AiStartRequest["source"],
   ): Promise<Meaning> {
     const { store, embeddings } = this.deps;
@@ -177,7 +234,7 @@ export class AiSearch {
     if (!identity) return free("off");
     embeddings.prune(settings);
     // Without anything to compare with it is not worth a request.
-    if (embeddings.count(identity, filters) === 0) return free("not_prepared");
+    if (prepared(identity) === 0) return free("not_prepared");
     const text = searchText(query);
     const known = embeddings.search(text, identity);
     if (known) return { vector: known, identity, costUsd: 0 };

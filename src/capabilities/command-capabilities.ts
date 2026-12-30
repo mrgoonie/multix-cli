@@ -28,6 +28,7 @@ export const COMMAND_CAPABILITIES: Readonly<Record<string, CommandCapability>> =
   "video defects": fixed(["analysis"], ["text"]),
   "video analyze": fixed(["analysis"], ["text"]),
   "prompt extract": fixed(["analysis"], ["text"]),
+  "prompt verify": fixed(["analysis"], ["image", "text"]),
   "gemini transcribe": fixed(["transcription"], ["text"]),
   "gemini extract": fixed(["analysis"], ["text"]),
   "gemini generate": fixed(["image"], ["image"]),

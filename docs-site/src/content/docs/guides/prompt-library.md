@@ -39,6 +39,45 @@ curl -s -H "Authorization: Bearer $MULTIX_API_KEY" \
 A search answers `{ "prompts", "total", "next_offset" }`, most recently changed
 first. Every filter given must match.
 
+## Search by meaning
+
+Words find only what an entry literally says. Search by meaning finds entries by
+what they are about, in any language. It uses the same settings, monthly budget,
+cost records and provider key as
+[search by meaning in the media library](/guides/media-library/#search-by-meaning), and is off until
+`enabled` and `semantic_search` are on.
+
+1. Prepare the entries. `preview` is free and shows exactly what would be sent;
+   `start` needs the most you agree to pay.
+
+   ```bash
+   multix library ai preview --work embed --prompts
+   multix library ai start --work embed --prompts --max-usd 0.05
+   ```
+
+   Over REST: `POST /api/v1/library/ai/jobs` with
+   `{"work":"embed","prompts":true,"max_usd":0.05}`. Over MCP:
+   `multix_library_ai` with `prompts: true`.
+2. Search:
+
+   ```bash
+   multix prompt search --remote --meaning "quiet rainy city at night"
+   ```
+
+   Over REST: `POST /api/v1/prompts/search` with `{"q": "...", "limit"?: 1-50}`
+   and the same filters as the list. Over MCP: `multix_prompts` `search` with
+   `meaning: true`. It needs an API key with the `library:ai` and `library:read` scopes.
+
+A job sends the title, summary, tags, facets and style of an entry when `details`
+is allowed, and its prompts only when `prompt` is allowed. A new search sends its
+text to the provider; repeating it is free. When a search by meaning is not
+possible (off, nothing prepared, no key, budget used up, no answer), words answer
+and `fallback` says why.
+
+What was prepared is deleted when you edit or delete the entry, turn the feature
+off, pick another embedding model or allow less content. Run the job again after
+edits or new entries; only those are sent. Backups do not include it.
+
 ## Save a hosted extraction
 
 Run [`prompt extract`](/commands/prompt/) as a job (`POST /api/v1/jobs` or `multix_run`), then save
@@ -66,3 +105,12 @@ The `multix_prompts` tool has the actions `search` (summaries), `get`, `save`
   `multix://media/` reference or an https link.
 - Signed query parameters are removed from stored links, and the original media
   is not copied.
+
+## Dashboard
+
+Open **Prompts** in the dashboard (`/dashboard/prompts`) to browse your library. Search by words,
+filter by modality, kind, style, use case, technique, mood, model, tag or platform, and page through
+the results. An entry shows its style, every prompt with a copy button, its source and author, and
+its examples. Fill the variables to see the finished prompt; nothing is saved or sent to a model.
+You can change the title and tags, or delete the entry after confirming. The page works without
+JavaScript, except for the copy buttons.

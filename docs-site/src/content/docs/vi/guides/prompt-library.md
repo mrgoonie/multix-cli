@@ -39,6 +39,45 @@ curl -s -H "Authorization: Bearer $MULTIX_API_KEY" \
 Kết quả tìm là `{ "prompts", "total", "next_offset" }`, mục sửa gần nhất đứng
 trước. Mọi bộ lọc đưa vào đều phải khớp.
 
+## Tìm theo ý nghĩa
+
+Tìm theo từ chỉ thấy đúng những gì mục ghi. Tìm theo ý nghĩa tìm mục theo nội
+dung của nó, bằng bất kỳ ngôn ngữ nào. Tính năng dùng chung cài đặt, ngân sách
+tháng, bản ghi chi phí và key nhà cung cấp với
+[tìm theo ý nghĩa trong thư viện media](/vi/guides/media-library/), và tắt cho
+đến khi bật `enabled` và `semantic_search`.
+
+1. Chuẩn bị các mục. `preview` miễn phí và cho xem đúng những gì sẽ gửi;
+   `start` cần số tiền tối đa bạn đồng ý trả.
+
+   ```bash
+   multix library ai preview --work embed --prompts
+   multix library ai start --work embed --prompts --max-usd 0.05
+   ```
+
+   Qua REST: `POST /api/v1/library/ai/jobs` với
+   `{"work":"embed","prompts":true,"max_usd":0.05}`. Qua MCP:
+   `multix_library_ai` với `prompts: true`.
+2. Tìm:
+
+   ```bash
+   multix prompt search --remote --meaning "quiet rainy city at night"
+   ```
+
+   Qua REST: `POST /api/v1/prompts/search` với `{"q": "...", "limit"?: 1-50}`
+   và các bộ lọc như khi liệt kê. Qua MCP: `multix_prompts` `search` với
+   `meaning: true`. Cần API key có scope `library:ai` và `library:read`.
+
+Job gửi tiêu đề, tóm tắt, tag, phân loại và phong cách của mục khi cho phép
+`details`, và chỉ gửi prompt khi cho phép `prompt`. Một câu tìm mới được gửi đến
+nhà cung cấp; tìm lại câu đó thì miễn phí. Khi không thể tìm theo ý nghĩa (đang
+tắt, chưa chuẩn bị mục nào, không có key, hết ngân sách, không có phản hồi), hệ
+thống tìm theo từ và `fallback` cho biết lý do.
+
+Dữ liệu đã chuẩn bị bị xoá khi bạn sửa hoặc xoá mục, tắt tính năng, chọn model
+embedding khác hoặc cho phép ít nội dung hơn. Chạy lại job sau khi sửa hoặc thêm
+mục; chỉ những mục đó được gửi. Bản sao lưu không bao gồm dữ liệu này.
+
 ## Lưu kết quả trích xuất chạy trên server
 
 Chạy [`prompt extract`](/vi/commands/prompt/) dưới dạng job (`POST /api/v1/jobs` hoặc `multix_run`),
@@ -65,3 +104,11 @@ prompt cho model `target`, hoặc prompt chung).
   `multix://media/` hoặc link https.
 - Tham số truy vấn đã ký bị xoá khỏi link được lưu, và media gốc không được sao
   chép.
+
+## Dashboard
+
+Mở **Prompt** trong dashboard (`/dashboard/prompts`) để xem thư viện. Tìm theo từ, lọc theo dạng nội
+dung, loại, phong cách, mục đích dùng, kỹ thuật, cảm xúc, model, thẻ hoặc nền tảng, và lật qua các
+trang kết quả. Mỗi mục hiển thị phong cách, từng prompt kèm nút sao chép, nguồn và tác giả, cùng các
+ví dụ. Điền biến để xem prompt hoàn chỉnh; không lưu gì và không gửi cho model. Bạn có thể sửa tiêu
+đề và thẻ, hoặc xóa mục sau khi xác nhận. Trang chạy được không cần JavaScript, trừ các nút sao chép.

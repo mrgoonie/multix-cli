@@ -18,6 +18,17 @@ export interface RemotePromptPage {
   next_offset: number | null;
 }
 
+/** Entries found by meaning, or by words when `fallback` says why. */
+export interface RemotePromptSearch {
+  query: string;
+  by: "meaning" | "words";
+  fallback: { reason: string; detail: string | null } | null;
+  results: { entry: PromptEntry; score: number | null; words: boolean }[];
+  compared: number;
+  not_compared: number;
+  cost_usd: number | null;
+}
+
 export class RemotePrompts {
   constructor(
     readonly url: string,
@@ -59,6 +70,14 @@ export class RemotePrompts {
       if (value !== undefined && value !== "") query.set(name, String(value));
     }
     return this.call(query.size ? `?${query}` : "");
+  }
+
+  /**
+   * Needs the library:ai and library:read scopes: the server sends the text to the AI provider the
+   * owner turned on for search by meaning. `limit` is at most 50.
+   */
+  searchByMeaning(filter: Omit<PromptFilter, "offset">): Promise<RemotePromptSearch> {
+    return this.call("/search", "POST", filter);
   }
 
   /** By full id. */

@@ -347,6 +347,15 @@ export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
     allowedValues: { model: EXTRACT_MODELS },
     repeatable: ["target"],
   },
+  // The recipe is an uploaded file: the prompt library of a job container is empty.
+  // --model is bounded like any image command's (MULTIX_MCP_ALLOWED_IMAGE_MODELS).
+  "prompt verify": {
+    filePositionals: ["recipe"],
+    fileOptions: { reference: "file" },
+    unsupported: ["dir", "remote", "url"],
+    allowedValues: { "judge-model": EXTRACT_MODELS },
+    repeatable: ["var"],
+  },
   "video judge": {
     filePositionals: ["video"],
     fileOptions: { reference: "file", storyboard: "file" },

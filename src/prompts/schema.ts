@@ -84,7 +84,7 @@ export const RECIPE_SCHEMA = object(
 );
 
 /** Untrusted text cannot close its block: no angle bracket survives. */
-const data = (tag: string, text: string): string =>
+export const dataBlock = (tag: string, text: string): string =>
   `<${tag}>\n${text.replaceAll("<", "‹").replaceAll(">", "›")}\n</${tag}>`;
 
 export function extractionPrompt(
@@ -112,14 +112,14 @@ Rules:
     .filter(([, value]) => value)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n");
-  if (meta) lines.push(data("source_metadata", meta.slice(0, 2000)));
+  if (meta) lines.push(dataBlock("source_metadata", meta.slice(0, 2000)));
   if (source.text?.trim()) {
-    lines.push(data("source_text", source.text.slice(0, SOURCE_TEXT_MAX_CHARS)));
+    lines.push(dataBlock("source_text", source.text.slice(0, SOURCE_TEXT_MAX_CHARS)));
   }
   if (source.source_prompt?.trim()) {
     lines.push(
       "The source says it was made with the prompt below. It tells what was intended and is not proof of what the material shows.",
-      data("source_prompt", source.source_prompt.slice(0, 8000)),
+      dataBlock("source_prompt", source.source_prompt.slice(0, 8000)),
     );
   }
   return lines.join("\n\n");

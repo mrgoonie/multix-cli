@@ -42,6 +42,7 @@ const CASES: ReadonlyArray<[string[], string[]]> = [
     ["prompt", "extract", "https://example.com/post"],
     ["GEMINI_API_KEY", "ANYMD_API_KEY"],
   ],
+  [["prompt", "verify", "recipe.json"], ["GEMINI_API_KEY"]],
   [["video", "judge", "a.mp4"], ["GEMINI_API_KEY"]],
   [["video", "defects", "a.mp4"], ["GEMINI_API_KEY"]],
   [["gemini", "music-status", "int_abc123"], ["GEMINI_API_KEY"]],
@@ -137,6 +138,18 @@ describe("dry run without a provider key (smoke)", { timeout: TIMEOUT }, () => {
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
         "base64",
       ),
+    );
+    fs.writeFileSync(
+      path.join(tmp, "recipe.json"),
+      JSON.stringify({
+        format: 1,
+        title: "Fox",
+        kind: "prompt",
+        modality: "image",
+        style: { lighting: "soft" },
+        prompts: [{ target: "generic", prompt: "a fox" }],
+        source: { type: "manual", fetched_at: "2026-12-30T00:00:00.000Z" },
+      }),
     );
     fs.writeFileSync(path.join(tmp, "a.mp4"), "MOVIE");
     const wav = Buffer.alloc(44 + 16_000);

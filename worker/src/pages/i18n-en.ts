@@ -10,6 +10,7 @@ import { BACKUPS_EN } from "./i18n-backups-en.js";
 import { COSTS_EN } from "./i18n-costs-en.js";
 import { HISTORY_EN } from "./i18n-history-en.js";
 import { LIBRARY_EN } from "./i18n-library-en.js";
+import { PROMPTS_EN } from "./i18n-prompts-en.js";
 import { ROUTES_EN } from "./i18n-routes.js";
 import { RUN_EN } from "./i18n-run-en.js";
 import { SEARCH_EN } from "./i18n-search-en.js";
@@ -454,6 +455,7 @@ export const EN = {
   backups: BACKUPS_EN,
   ai: AI_EN,
   search: SEARCH_EN,
+  prompts: PROMPTS_EN,
   share: SHARE_EN,
   trash: TRASH_EN,
   routes: ROUTES_EN,
@@ -468,6 +470,8 @@ export const EN = {
     "debug-off": "Debug capture is off and kept logs were deleted.",
     adjusted: "Adjustment added.",
     "library-added": "File added to your library.",
+    "prompt-saved": "Prompt saved.",
+    "prompt-deleted": "Prompt deleted.",
     "cost-alert-saved": "Alert created.",
     "cost-alert-deleted": "Alert deleted.",
     "recovery-key-saved": "Backups use this key now.",

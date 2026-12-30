@@ -156,6 +156,8 @@ export interface AiPlanRequest {
   limit?: number;
   /** Also files this model has done already. */
   again: boolean;
+  /** Entries of the prompt library instead of files; only for `embed`. */
+  prompts?: boolean;
 }
 
 /** One file as it would be sent. */
@@ -163,7 +165,7 @@ export interface AiSample {
   assetId: string;
   version: number;
   name: string;
-  kind: MediaKind;
+  kind: MediaKind | "prompt";
   text: string;
   /** The picture goes along. */
   image: boolean;
@@ -224,6 +226,8 @@ export type AiItemState = (typeof AI_ITEM_STATES)[number];
 export interface AiJob {
   id: string;
   work: AiWork;
+  /** About entries of the prompt library instead of files. */
+  prompts: boolean;
   provider: AiProvider;
   model: string;
   content: AiContent[];

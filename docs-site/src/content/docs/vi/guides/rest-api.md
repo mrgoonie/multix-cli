@@ -129,6 +129,7 @@ Mọi path đều tương đối với `/api/v1`.
 | `GET`, `PATCH` | `/model-presets` | Các [preset model](/vi/guides/model-presets/) của bạn và preset mặc định; `PATCH` `{ "default": "<name>" \| null }` đặt hoặc bỏ preset mặc định. |
 | `GET` `PUT` `DELETE` | `/model-presets/{name}` | Một preset: đọc, tạo hoặc thay thế (`{ "models", "description"?, "default"? }`), xóa. Cùng kho lưu với `multix_presets`. |
 | `GET` `POST` | `/prompts`, `/prompts/{id}` (`PATCH`, `DELETE`) | [Thư viện prompt](/vi/guides/prompt-library/): đọc cần `library:read`, ghi cần `library:write`. |
+| `POST` | `/prompts/search` | [Tìm prompt theo ý nghĩa](/vi/guides/prompt-library/) (`q`, `limit` 1–50 và các bộ lọc). Gửi `q` đến nhà cung cấp AI, hoặc tìm theo từ và nêu lý do. Cần `library:ai` và `library:read`. |
 | `POST` | `/jobs` | Chạy một lệnh CLI; cùng input với `multix_run`. |
 | `POST` | `/decisions` | [Gemini Decisions](/vi/commands/gemini/). Dùng nội dung job, bỏ `command`. Truyền `options.questions` dưới dạng chuỗi JSON cùng `options.text` hoặc `inputs.files`. |
 | `POST` | `/video/judge`, `/video/defects` | [Chấm video trong thư viện](/vi/guides/video-analysis/) bằng nội dung job, bỏ `command`. Đặt tham chiếu thư viện ở `inputs.video`. Cần `jobs`, `library:read` và `library:write`. |

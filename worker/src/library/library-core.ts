@@ -14,7 +14,14 @@ import { AiPlanner } from "./ai-planner.js";
 import { AiQueue } from "./ai-queue.js";
 import { AiResults } from "./ai-results.js";
 import { type AiHost, AiRunner } from "./ai-runner.js";
-import { AiSearch, type SearchAnswer, type SearchRequest, type SimilarFiles } from "./ai-search.js";
+import {
+  AiSearch,
+  type PromptSearchAnswer,
+  type PromptSearchRequest,
+  type SearchAnswer,
+  type SearchRequest,
+  type SimilarFiles,
+} from "./ai-search.js";
 import { AiStore } from "./ai-store.js";
 import type {
   AiAction,
@@ -203,6 +210,8 @@ export interface LibraryApi {
   /** The prompt library; see PromptStore. */
   searchPrompts(filter: PromptFilter): PromptPage;
   getPrompt(id: string): PromptRow | null;
+  /** By meaning where the owner allows it, by words otherwise; see AiSearch. */
+  searchPromptsByMeaning(request: PromptSearchRequest): Promise<PromptSearchAnswer>;
   createPrompt(
     id: string,
     recipe: PromptRecipe,
@@ -297,7 +306,7 @@ export interface LibraryApi {
   clearAi(): number;
   /** Requests to a model about this version of a file. */
   aiRunsOf(id: string, version: number): string[];
-  aiCoverage(): { prepared: number; files: number };
+  aiCoverage(): { prepared: number; files: number; prompts: { prepared: number; total: number } };
   /** By meaning where the owner allows it, by words otherwise; see AiSearch. Null without that collection. */
   searchFiles(request: SearchRequest): Promise<SearchAnswer | null>;
   similarFiles(id: string, limit: number): SimilarFiles | null;
@@ -382,7 +391,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
   const embeddings = new EmbeddingStore(sql, now);
   const filtersFor = (filter: AssetFilter) =>
     filter.collectionId === undefined ? [filter] : filtersOf(filter.collectionId, filter);
-  const planner = new AiPlanner(index, aiStore, embeddings, filtersFor);
+  const planner = new AiPlanner(index, aiStore, embeddings, filtersFor, prompts);
   const ai = new AiQueue(index, aiStore, planner, aiResults, embeddings);
   const aiHost = options.ai?.(userId) ?? NO_AI;
   const aiSearch = new AiSearch({
@@ -391,6 +400,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     embeddings,
     host: aiHost,
     filtersOf: filtersFor,
+    prompts,
   });
   const aiRunner = new AiRunner({
     index,
@@ -500,6 +510,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     recordRun: (run) => lineage.record(run),
     searchPrompts: (filter) => prompts.search(filter),
     getPrompt: (id) => prompts.get(id),
+    searchPromptsByMeaning: (request) => aiSearch.searchPrompts(request),
     createPrompt: (id, recipe, examples) => prompts.create(id, recipe, examples),
     updatePrompt: (id, recipe, examples, seen) => prompts.update(id, recipe, examples, seen),
     removePrompt: (id) => prompts.remove(id),

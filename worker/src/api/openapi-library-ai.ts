@@ -110,6 +110,12 @@ const planFields: Json = {
     description:
       "Also files this model has done already, and those without a known outcome. They cost again",
   },
+  prompts: {
+    type: "boolean",
+    default: false,
+    description:
+      "With `work: embed`: entries of the prompt library instead of files, for `POST /prompts/search`. Takes no ids or filters",
+  },
   ...filterFields,
 };
 const JOB_ERRORS: Json = {

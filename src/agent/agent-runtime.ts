@@ -138,7 +138,7 @@ function setCommand(names: string[]): void {
         ? "gemini"
         : ""
       : names[0] === "prompt"
-        ? names[1] === "extract"
+        ? names[1] === "extract" || names[1] === "verify"
           ? "gemini"
           : ""
         : names[0];

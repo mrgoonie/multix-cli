@@ -24,6 +24,7 @@ export const USAGE_EN = {
     label: "Usage",
     overview: "Overview",
     library: "Media library",
+    prompts: "Prompts",
     usage: "Usage & costs",
     budgets: "Budgets",
     traces: "Traces",

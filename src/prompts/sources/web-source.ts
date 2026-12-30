@@ -110,7 +110,8 @@ export async function resolveUrlSource(url: string, deps: UrlSourceDeps): Promis
   const media: SourceMedia[] = [];
   let sha256: string | undefined;
   const wanted = Math.min(Math.max(Math.trunc(deps.maxMedia ?? 1), 1), MAX_MEDIA);
-  const candidates = mediaCandidates(markdown, target.href, page.image);
+  const platform = socialPlatform(target.hostname);
+  const candidates = mediaCandidates(markdown, target.href, page.image, !platform);
   let failed = 0;
   for (const candidate of candidates) {
     if (media.length >= wanted || failed >= MAX_FAILED_DOWNLOADS) break;
@@ -125,14 +126,14 @@ export async function resolveUrlSource(url: string, deps: UrlSourceDeps): Promis
       failed++;
       // Media URLs are often signed, so only the host is named.
       const host = new URL(candidate.url).hostname;
-      warnings.push(`Could not download a ${candidate.kind} from ${host}`);
+      const warning = `Could not download ${candidate.kind === "video" ? "a video" : candidate.kind === "audio" ? "an audio file" : "an image"} from ${host}`;
+      if (!warnings.includes(warning)) warnings.push(warning);
     }
   }
   if (media.length === 0) {
     warnings.push("No media could be read from this page; only its text is available");
   }
 
-  const platform = socialPlatform(target.hostname);
   const source: PromptSource = {
     type: platform ? "social" : "web",
     url: withoutCredentials(target.href),

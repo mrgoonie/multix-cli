@@ -1,11 +1,14 @@
 /** OpenAPI of the prompt library (prompt-api-handlers.ts). */
 
 import { PROMPT_KINDS, PROMPT_MODALITIES } from "../../../src/prompts/types.js";
+import { SEARCH_FALLBACKS } from "../library/ai-search.js";
+import { MAX_SEARCH_CHARS } from "../library/embedding.js";
+import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS } from "../library/library-search.js";
 import { MAX_PROMPTS } from "../library/prompt-store.js";
 import { DEFAULT_PROMPT_PAGE, MAX_PROMPT_PAGE } from "../prompts/prompt-service.js";
 import { MAX_EXAMPLES, MAX_RECIPE_BYTES } from "../prompts/recipe-input.js";
 import { BODY_ERRORS, ERRORS, type Json, jsonBody, ok, ref } from "./openapi-helpers.js";
-import { UNAVAILABLE, error, param } from "./openapi-library-parts.js";
+import { UNAVAILABLE, error, nullable, param } from "./openapi-library-parts.js";
 
 const text: Json = { type: "string" };
 const texts: Json = { type: "array", items: text };
@@ -73,6 +76,50 @@ export const PROMPT_PATHS: Record<string, Json> = {
         ...ok("That job was saved before", ref("PromptEntry")),
         "404": error("Unknown job"),
         "409": error("`prompt_limit` or `job_not_ready`"),
+        ...UNAVAILABLE,
+        ...ERRORS,
+        ...BODY_ERRORS,
+      },
+    },
+  },
+  "/prompts/search": {
+    post: {
+      summary: "Find prompts by meaning",
+      description:
+        "Needs the `library:ai` and `library:read` scopes, because the text of the search goes to your AI provider and costs a tiny amount, within the monthly budget of the library AI; the same search again is free. Entries have to be prepared first (`POST /library/ai/jobs` with `work: embed`, `prompts: true`). Entries with every word of the search come first, then the closest in meaning. When a search by meaning is not possible, the answer is the search by words, with the reason in `fallback`.",
+      operationId: "searchPromptsByMeaning",
+      requestBody: jsonBody(
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["q"],
+          properties: {
+            q: {
+              type: "string",
+              maxLength: MAX_SEARCH_CHARS,
+              description: "What you are looking for, in your own words, in any language",
+            },
+            limit: {
+              type: "integer",
+              minimum: 1,
+              maximum: MAX_SEARCH_RESULTS,
+              default: DEFAULT_SEARCH_RESULTS,
+            },
+            kind: { type: "string", enum: [...PROMPT_KINDS] },
+            modality: { type: "string", enum: [...PROMPT_MODALITIES] },
+            style: text,
+            use_case: text,
+            technique: text,
+            mood: text,
+            model: text,
+            tag: text,
+            platform: text,
+          },
+        },
+        { q: "moody rainy city at night", modality: "image" },
+      ),
+      responses: {
+        ...ok("Matching entries, the best first", ref("PromptSearch")),
         ...UNAVAILABLE,
         ...ERRORS,
         ...BODY_ERRORS,
@@ -163,6 +210,35 @@ export const PROMPT_SCHEMAS: Record<string, Json> = {
       updated_at: { type: "string", format: "date-time" },
       examples,
       recipe: ref("PromptRecipe"),
+    },
+  },
+  PromptSearch: {
+    type: "object",
+    properties: {
+      query: text,
+      by: { type: "string", enum: ["meaning", "words"] },
+      fallback: {
+        type: ["object", "null"],
+        description: "Why it searched by words instead",
+        properties: {
+          reason: { type: "string", enum: [...SEARCH_FALLBACKS] },
+          detail: nullable("string"),
+        },
+      },
+      results: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            entry: ref("PromptEntry"),
+            score: { ...nullable("number"), description: "Closeness in meaning, up to 1" },
+            words: { type: "boolean", description: "Every word of the search is in the entry" },
+          },
+        },
+      },
+      compared: { type: "integer" },
+      not_compared: { type: "integer", description: "Matching entries that are not prepared" },
+      cost_usd: { ...nullable("number"), description: "Of this search; null: not known" },
     },
   },
   PromptPage: {

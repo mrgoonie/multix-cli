@@ -10,6 +10,7 @@ import {
   mostTokensOf,
   tokenPrice,
 } from "../../../src/budget/text-model-prices.js";
+import type { PromptRecipe } from "../../../src/prompts/types.js";
 import { sha256Hex } from "../usage/sha256-sync.js";
 import { MAX_DESCRIPTION_CHARS, clip } from "./ai-request.js";
 import { AI_MODELS, type AiContent, type AiProvider } from "./ai-types.js";
@@ -51,10 +52,48 @@ export function embeddingText(
       : []),
     content.includes("prompt") && prompt ? clip(prompt, MAX_PROMPT_CHARS) : null,
   ].filter(Boolean);
+  return textToFind(title, lines, provider);
+}
+
+function textToFind(title: string, lines: unknown[], provider: AiProvider): string {
   if (!title && lines.length === 0) return "";
   // The form Google documents for texts to be found; other models take them as they are.
   if (provider === "gemini") return `title: ${title || "none"} | text: ${lines.join("\n")}`;
   return [title, ...lines].filter(Boolean).join("\n");
+}
+
+const MAX_STYLE_CHARS = 1_000;
+
+/**
+ * The text about an entry of the prompt library. What describes it is `details`;
+ * the prompts themselves are sent only when the owner allows `prompt`.
+ */
+export function promptEmbeddingText(
+  recipe: PromptRecipe,
+  content: AiContent[],
+  provider: AiProvider,
+): string {
+  const details = content.includes("details");
+  const title = details ? clip(recipe.title, MAX_NAME_CHARS) : "";
+  const { styles, use_cases, techniques, moods } = recipe.facets;
+  const generic = recipe.prompts.find((p) => p.target === "generic")?.prompt;
+  const lines = [
+    ...(details
+      ? [
+          recipe.summary && clip(recipe.summary, MAX_DESCRIPTION_CHARS),
+          clip(
+            [...recipe.tags, ...styles, ...use_cases, ...techniques, ...moods].join(", "),
+            MAX_TAG_CHARS,
+          ),
+          clip(Object.values(recipe.style).flat().join(", "), MAX_STYLE_CHARS),
+          `${recipe.modality} ${recipe.kind}`,
+        ]
+      : []),
+    content.includes("prompt")
+      ? clip([generic, recipe.source_prompt].filter(Boolean).join("\n"), MAX_PROMPT_CHARS)
+      : null,
+  ].filter(Boolean);
+  return textToFind(title, lines, provider);
 }
 
 /** A search as people type it, without what makes no difference. */

@@ -37,3 +37,24 @@ describe("multix_run prompt extract", () => {
     expect(() => run({ command: "prompt list" })).toThrow();
   });
 });
+
+describe("multix_run prompt verify", () => {
+  it("takes an uploaded recipe and reference, never the library or a server path", () => {
+    const inputs = {
+      recipe: "https://example.com/recipe.json",
+      reference: "https://example.com/a.png",
+    };
+    const prepared = run({ command: "prompt verify", inputs });
+    expect(prepared.inputs).toHaveLength(2);
+    expect(prepared.price.holdUsd).toBeGreaterThan(0);
+    expect(() => run({ command: "prompt verify", args: ["prm_0123"] })).toThrow();
+    const refused: Record<string, string | boolean>[] = [
+      { remote: true },
+      { dir: "/tmp" },
+      { "judge-model": "gemini-x" },
+    ];
+    for (const options of refused) {
+      expect(() => run({ command: "prompt verify", inputs, options })).toThrow();
+    }
+  });
+});

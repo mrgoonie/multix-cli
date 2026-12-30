@@ -113,6 +113,7 @@ multix prompt extract clip.mp4 --target gemini-omni-1.2-flash --output recipe.js
 multix prompt save recipe.json --tag launch
 multix prompt search neon portrait --modality image
 multix prompt render prm_1a2b3c4d --var subject="a red bicycle"
+multix prompt verify prm_1a2b3c4d --reference photo.jpg   # generate, then score how close the style came
 ```
 
 ## Configuration

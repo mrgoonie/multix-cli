@@ -19976,16 +19976,26 @@
         },
         {
           "command": "prompt search",
-          "description": "Search the library by words",
+          "description": "Search the library by words, or by meaning on the server",
           "positionals": [
             {
               "name": "query",
-              "description": "Words that must all appear",
+              "description": "Words that must all appear; with --meaning, any text",
               "required": true,
               "variadic": true
             }
           ],
           "options": [
+            {
+              "long": "--meaning",
+              "flags": "--meaning",
+              "description": "With --remote: find by meaning; sends the text to your AI provider and needs the library:ai and library:read scopes",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
             {
               "long": "--dir",
               "flags": "--dir <dir>",
@@ -20633,6 +20643,115 @@
               "valueOptional": false,
               "variadic": false,
               "negatable": false
+            }
+          ]
+        },
+        {
+          "command": "prompt verify",
+          "description": "Generate from an image recipe and score how close the style came",
+          "positionals": [
+            {
+              "name": "recipe",
+              "description": "Entry id, or a recipe JSON file",
+              "required": true,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "long": "--reference",
+              "flags": "--reference <source>",
+              "description": "Image file or direct https image link to compare with",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--var",
+              "flags": "--var <name=value>",
+              "description": "Value of a variable (repeatable)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--model",
+              "flags": "--model <id>",
+              "description": "Gemini image model",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "gemini-nano-banana-3"
+            },
+            {
+              "long": "--judge-model",
+              "flags": "--judge-model <id>",
+              "description": "Gemini model that compares",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "gemini-3.8-flash"
+            },
+            {
+              "long": "--aspect-ratio",
+              "flags": "--aspect-ratio <ratio>",
+              "description": "Aspect ratio of the generated image",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "1:1"
+            },
+            {
+              "long": "--dir",
+              "flags": "--dir <dir>",
+              "description": "Library directory",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "default": "prompts"
+            },
+            {
+              "long": "--remote",
+              "flags": "--remote",
+              "description": "Use your library on the multix server instead of the directory",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--url",
+              "flags": "--url <origin>",
+              "description": "Server origin (default: MULTIX_REMOTE_URL or https://multix.zuey.me)",
+              "required": false,
+              "takesValue": true,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--verbose",
+              "flags": "-v, --verbose",
+              "description": "Verbose logging",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false,
+              "short": "-v"
             }
           ]
         }
@@ -23906,6 +24025,16 @@
               "valueOptional": false,
               "variadic": false,
               "negatable": false
+            },
+            {
+              "long": "--prompts",
+              "flags": "--prompts",
+              "description": "With --work embed: prompt library entries instead of files",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
             }
           ]
         },
@@ -24156,6 +24285,16 @@
               "long": "--again",
               "flags": "--again",
               "description": "Also files this model has done already; they cost again",
+              "required": false,
+              "takesValue": false,
+              "valueOptional": false,
+              "variadic": false,
+              "negatable": false
+            },
+            {
+              "long": "--prompts",
+              "flags": "--prompts",
+              "description": "With --work embed: prompt library entries instead of files",
               "required": false,
               "takesValue": false,
               "valueOptional": false,

@@ -40,12 +40,14 @@ function absolute(raw: string, base: string): URL | undefined {
 /**
  * Media of a conversion, best first: videos, then audio, then images, then
  * video stills. Avatars and icons are left out. `cover` (the page's preview
- * image) is used only when the text shows no image.
+ * image) is used only when the text shows no image, unless `coverFirst`: on an
+ * article it is the main image, while links in the text may be file pages.
  */
 export function mediaCandidates(
   markdown: string,
   base: string,
   cover?: string | null,
+  coverFirst = false,
 ): MediaCandidate[] {
   const found: MediaCandidate[] = [];
   const seen = new Set<string>();
@@ -64,6 +66,8 @@ export function mediaCandidates(
     seen.add(url.href);
     found.push({ kind, url: url.href, poster: kind === "image" && /thumbnail|poster/i.test(alt) });
   };
+
+  if (cover && coverFirst) add(true, "", cover);
 
   // Links shown as code are examples, not the media of the page.
   const prose = markdown.replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "");

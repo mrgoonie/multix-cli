@@ -14,8 +14,11 @@ import {
 import { JobRunner, type JobToolsContext, redactSecrets, scrubList } from "../jobs/job-runner.js";
 import { JOB_ID_RE } from "../jobs/job-store.js";
 import type { AccountLibraryStub } from "../library/account-library.js";
+import type { AiStartRequest } from "../library/ai-types.js";
+import { MAX_SEARCH_CHARS } from "../library/embedding.js";
 import { bad, isEmpty, oneOf, text, wholeNumber } from "../library/input-checks.js";
 import { LibraryError } from "../library/library-errors.js";
+import { DEFAULT_SEARCH_RESULTS, MAX_SEARCH_RESULTS } from "../library/library-search.js";
 import { MAX_PROMPTS, type PromptRow } from "../library/prompt-store.js";
 import { sha256Hex } from "../library/storage-binding.js";
 import { parseExamples, parseRecipe } from "./recipe-input.js";
@@ -106,6 +109,53 @@ export class PromptService {
       prompts: rows.map(entryOf),
       total,
       next_offset: next < total ? next : null,
+    };
+  }
+
+  /**
+   * Find by what entries are about. The text of a new search goes to the AI
+   * provider the owner allowed; otherwise words answer and `fallback` says why.
+   */
+  async searchByMeaning(input: Record<string, unknown>, source: AiStartRequest["source"]) {
+    for (const name of Object.keys(input)) {
+      if (name === "offset" || !(PROMPT_FILTER_NAMES as readonly string[]).includes(name)) {
+        const fields = PROMPT_FILTER_NAMES.filter((field) => field !== "offset");
+        bad(`Unknown field "${name.slice(0, 40)}". Use: ${fields.join(", ")}`);
+      }
+    }
+    const query = text(input.q, "q", MAX_SEARCH_CHARS);
+    if (!query?.trim()) bad("q is needed: what you are looking for, in your own words");
+    const limit = isEmpty(input.limit)
+      ? DEFAULT_SEARCH_RESULTS
+      : wholeNumber(input.limit, "limit", 1, MAX_SEARCH_RESULTS);
+    const {
+      q: _query,
+      limit: _page,
+      offset: _offset,
+      ...filter
+    } = parsePromptFilter({
+      ...input,
+      q: undefined,
+      limit: undefined,
+    });
+    const answer = await this.library.searchPromptsByMeaning({
+      query: query as string,
+      filter,
+      limit,
+      source,
+    });
+    return {
+      query: query as string,
+      by: answer.by,
+      fallback: answer.fallback && { reason: answer.fallback, detail: answer.detail },
+      results: answer.hits.map(({ row, score, words }) => ({
+        entry: entryOf(row),
+        score: score === null ? null : Math.round(score * 1e4) / 1e4,
+        words,
+      })),
+      compared: answer.compared,
+      not_compared: answer.notCompared,
+      cost_usd: answer.costUsd,
     };
   }
 

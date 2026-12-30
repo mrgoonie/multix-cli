@@ -7,6 +7,7 @@ export const USAGE_VI: UsageMessages = {
     label: "Mức sử dụng",
     overview: "Tổng quan",
     library: "Thư viện media",
+    prompts: "Prompt",
     usage: "Sử dụng & chi phí",
     budgets: "Ngân sách",
     traces: "Lượt chạy",

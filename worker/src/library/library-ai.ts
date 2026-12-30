@@ -97,6 +97,8 @@ function jobView(job: AiJob) {
   return {
     id: job.id,
     work: job.work,
+    /** About entries of the prompt library instead of files. */
+    prompts: job.prompts,
     state: job.state,
     /** Why it waits or ended early; null when it runs or finished. */
     reason: job.reason,
@@ -147,6 +149,8 @@ export class LibraryAi {
         key_saved: hasSearchKey,
         prepared: coverage.prepared,
         files: coverage.files,
+        /** Entries of the prompt library. */
+        prompts: coverage.prompts,
         models: modelsFor("embed").map(({ provider, model }) => ({ provider, model })),
       },
       jobs: jobs.map(jobView),
@@ -211,6 +215,7 @@ export class LibraryAi {
     const { sample } = plan;
     return {
       work: request.work,
+      prompts: request.prompts ?? false,
       provider: settings.provider,
       model: settings.model,
       sends_to: AI_PROVIDERS[settings.provider].host,
@@ -301,7 +306,7 @@ const detailsView = (job: AiJobDetails) => ({
   /** Files that are not done, those with a problem first. */
   items: job.items.map((item) => ({
     id: item.assetId,
-    ref: `${MEDIA_REF_PREFIX}${item.assetId}`,
+    ref: job.prompts ? item.assetId : `${MEDIA_REF_PREFIX}${item.assetId}`,
     version: item.version,
     name: item.name,
     state: item.state,

@@ -290,6 +290,9 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async searchPrompts(...a: Parameters<LibraryCore["api"]["searchPrompts"]>) {
     return this.library().api.searchPrompts(...a);
   }
+  async searchPromptsByMeaning(...a: Parameters<LibraryCore["api"]["searchPromptsByMeaning"]>) {
+    return this.write(await this.library().api.searchPromptsByMeaning(...a));
+  }
   async getPrompt(...a: Parameters<LibraryCore["api"]["getPrompt"]>) {
     return this.library().api.getPrompt(...a);
   }
