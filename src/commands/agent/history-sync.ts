@@ -300,7 +300,7 @@ export async function syncHistory(opts: SyncOptions): Promise<SyncSummary> {
         i > 0 ? ` ${i} of ${batches} batches were imported; re-running sync is safe.` : "";
       if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {
         throw new ConfigError(
-          `${url} rejected MULTIX_API_KEY (HTTP ${err.status}). ${err.status === 403 ? "The key needs the usage:import scope; create one that has it" : "Check the key"} in the API keys card at ${url}/dashboard.${progress}`,
+          `${url} rejected MULTIX_API_KEY (HTTP ${err.status}). ${err.status === 403 ? "The key needs the usage:import scope. Edit its scopes" : "Check the key"} in the API keys card at ${url}/dashboard.${progress}`,
         );
       }
       if (progress && err instanceof Error) err.message += progress;

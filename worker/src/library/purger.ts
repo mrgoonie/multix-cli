@@ -40,6 +40,9 @@ const PER_FILE = [
   "ai_tags",
   "asset_embeddings",
   "asset_uses",
+  "asset_analyses",
+  "asset_segments",
+  "asset_qa_runs",
   "collection_assets",
 ];
 
@@ -283,6 +286,18 @@ export class Purger {
       this.sql.exec(
         "UPDATE purged_objects SET state = 'done', finished_at = ? WHERE asset_id = ?",
         this.deps.index.now(),
+        id,
+      );
+      this.sql.exec(
+        `INSERT OR REPLACE INTO analysis_pending (asset_id, version)
+         SELECT asset_id, version FROM asset_analyses WHERE asset_id = ?
+         AND EXISTS (SELECT 1 FROM library_meta WHERE key = 'd1_video_qa')`,
+        id,
+      );
+      this.sql.exec(
+        `INSERT OR REPLACE INTO qa_pending (asset_id, version, run_key)
+         SELECT asset_id, version, run_key FROM asset_qa_runs WHERE asset_id = ?
+         AND EXISTS (SELECT 1 FROM library_meta WHERE key = 'd1_video_qa')`,
         id,
       );
       for (const table of PER_FILE) {

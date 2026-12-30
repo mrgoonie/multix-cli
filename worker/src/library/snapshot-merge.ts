@@ -5,12 +5,14 @@
  * at any time, and an old one never undoes what people did since.
  */
 
+import { parseQaRun } from "../../../src/video-qa/validation.js";
 import type { SqlPort, SqlRow, SqlValue } from "../usage/sql-port.js";
 import { type SnapshotPart, corrupt } from "./backup-format.js";
 import type { RestoreConflict, RestoreReport, TableReport } from "./backup-types.js";
 import { MAX_COST_ALERTS } from "./cost-types.js";
 import { searchable } from "./media-kind.js";
 import { nameKey } from "./names.js";
+import { insertQa } from "./qa-store.js";
 import { SNAPSHOT_TABLES } from "./snapshot-tables.js";
 
 const SAMPLES = 50;
@@ -21,6 +23,9 @@ const FOLLOWS: Record<string, { column: string; table: string }> = {
   asset_descriptions: { column: "asset_id", table: "assets" },
   ai_tags: { column: "asset_id", table: "assets" },
   asset_uses: { column: "asset_id", table: "assets" },
+  asset_analyses: { column: "asset_id", table: "assets" },
+  asset_segments: { column: "asset_id", table: "assets" },
+  asset_qa_runs: { column: "asset_id", table: "assets" },
   run_inputs: { column: "run_id", table: "runs" },
 };
 /** Tables with a name nobody else may have. */
@@ -114,9 +119,30 @@ export class SnapshotMerge {
     }
     const existing = this.existing(table, row);
     if (existing) return same(existing, row) ? "unchanged" : "kept";
+    if (table === "asset_qa_runs") {
+      // Derive the index again from the validated payload instead of trusting backup columns.
+      let run: ReturnType<typeof parseQaRun>;
+      try {
+        run = parseQaRun(JSON.parse(String(row.run_json)));
+      } catch {
+        throw corrupt("an invalid video QA run");
+      }
+      if (run.key !== row.run_key) throw corrupt("a video QA key does not match its run");
+      return insertQa(this.sql, String(row.asset_id), Number(row.version), run, true)
+        ? "added"
+        : "kept";
+    }
     if (NAMED.includes(table)) this.freeName(table, row);
     if (table === "assets") this.freeAlias(row);
     this.insert(table, row);
+    if (table === "asset_analyses") {
+      this.sql.exec(
+        `INSERT OR REPLACE INTO analysis_pending (asset_id, version)
+         SELECT ?, ? FROM library_meta WHERE key = 'd1_video_qa'`,
+        row.asset_id ?? null,
+        row.version ?? null,
+      );
+    }
     if (typeof row.id === "string") this.remember(table, row.id);
     return "added";
   }
@@ -300,6 +326,9 @@ const KEYS: Record<string, string[]> = {
   asset_descriptions: ["asset_id"],
   ai_tags: ["asset_id", "tag"],
   asset_uses: ["asset_id", "kind"],
+  asset_analyses: ["asset_id", "version"],
+  asset_segments: ["asset_id", "version", "position"],
+  asset_qa_runs: ["asset_id", "version", "run_key"],
   collection_assets: ["collection_id", "asset_id"],
   run_inputs: ["run_id", "position"],
   library_policies: ["scope"],

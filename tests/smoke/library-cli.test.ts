@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execa } from "execa";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { QaRun } from "../../src/video-qa/types.js";
 import { isolatedEnv } from "./child-env.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,28 @@ const HERO = {
   version: 3,
 };
 const MEDIA = `multix://media/${HERO.id}`;
+const TAKE = {
+  id: `med_${"b2".repeat(16)}`,
+  name: "take.mp4",
+  kind: "video",
+  bytes: 4,
+  version: 1,
+};
+const PINNED = `multix://media/${TAKE.id}@1`;
+const REPORT: QaRun = {
+  format: "multix.qa/v1",
+  key: "c".repeat(64),
+  sha256: createHash("sha256").update("take").digest("hex"),
+  model: "gemini-decision-2",
+  preset: "cinematic",
+  rubric_version: "film-v1",
+  created_at: "2026-01-01T00:00:00.000Z",
+  duration_s: 1,
+  fps: 24,
+  adaptive: false,
+  ranges: [{ start_s: 0, end_s: 1, decision: "keep", score: 8, scores: {}, defects: [] }],
+  usage: { input_tokens: 100, output_tokens: 0, cost_usd: 0.00001, requests: 1 },
+};
 const KEY = "mxk_smoke_test_not_a_real_key";
 
 describe("library (smoke)", { timeout: 30_000 }, () => {
@@ -63,8 +86,17 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
         reply({ id: "med_1", ref: "multix://media/med_1", name: "x.mp3" });
       } else if (req.url?.startsWith("/api/v1/library/resolve?")) {
         const ref = new URL(req.url, origin).searchParams.get("ref") ?? "";
+        if (ref === PINNED || ref === "@film/take@1") {
+          return reply({ ref, pinned_ref: PINNED, asset: TAKE });
+        }
         const kind = ref.endsWith("clip") ? "video" : "image";
         reply({ ref, pinned_ref: `${MEDIA}@3`, asset: { ...HERO, kind } });
+      } else if (req.url?.startsWith(`/api/v1/library/assets/${TAKE.id}/qa?`)) {
+        reply({ id: TAKE.id, version: 1, ref: PINNED, runs: [REPORT] });
+      } else if (req.url === `/api/v1/library/assets/${TAKE.id}/download?version=1`) {
+        reply({ asset: TAKE, url: `${origin}/bucket/take`, expires_at: "" });
+      } else if (req.url === "/bucket/take") {
+        res.writeHead(200).end("take");
       } else if (req.url === `/api/v1/library/assets/${HERO.id}/download?version=3`) {
         reply({ asset: HERO, url: `${origin}/bucket/hero?X-Amz-Signature=secret`, expires_at: "" });
       } else if (req.url === `/api/v1/library/assets/${HERO.id}/rerun`) {
@@ -201,6 +233,59 @@ describe("library (smoke)", { timeout: 30_000 }, () => {
     expect(media_inputs).toMatchObject([{ ref: MEDIA, version: 3 }]);
     expect(JSON.stringify(request.body)).toContain(`${origin}/bucket/hero`);
     expect(run.stdout).not.toContain("secret");
+  });
+
+  it("reads the same QA run by pinned reference, alias or versioned ID without downloading", async () => {
+    for (const args of [[PINNED], ["@film/take@1"], [TAKE.id, "--version", "1"]]) {
+      requests.length = 0;
+      const result = await cli(
+        "video",
+        "qa-history",
+        ...args,
+        "--key",
+        REPORT.key,
+        "--limit",
+        "1",
+        "--detail",
+        "full",
+        "--json",
+      );
+      expect(result.exitCode, result.stdout).toBe(0);
+      expect(JSON.parse(result.stdout).data).toEqual({
+        id: TAKE.id,
+        version: 1,
+        ref: PINNED,
+        runs: [REPORT],
+      });
+      expect(requests.map(({ line }) => line.split("?")[0])).toEqual([
+        ...(args[0]?.startsWith("@") ? ["GET /api/v1/library/resolve"] : []),
+        `GET /api/v1/library/assets/${TAKE.id}/qa`,
+      ]);
+      const query = new URLSearchParams(requests.at(-1)?.line.split("?")[1]);
+      expect(Object.fromEntries(query)).toEqual({
+        version: "1",
+        key: REPORT.key,
+        limit: "1",
+        detail: "full",
+      });
+    }
+  });
+
+  it("reads QA sidecars beside a local video even when its path looks like an alias", async () => {
+    fs.mkdirSync(path.join(tmp, "@film"));
+    const local = "@film/take.mp4";
+    fs.writeFileSync(path.join(tmp, local), "take");
+    fs.writeFileSync(path.join(tmp, `${local}.${REPORT.key}.qa.json`), JSON.stringify(REPORT));
+    const result = await cli("video", "qa-history", local, "--detail", "full", "--json");
+    expect(JSON.parse(result.stdout).data).toEqual({ ref: local, runs: [REPORT] });
+    expect(requests).toEqual([]);
+  });
+
+  it("still downloads the pinned video for a judge request", async () => {
+    const result = await cli("video", "judge", PINNED, "--dry-run", "--json");
+    expect(result.exitCode, result.stdout).toBe(0);
+    expect(JSON.parse(result.stdout).request.body.input).toMatchObject([{ type: "video" }]);
+    expect(requests.map(({ line }) => line)).toContain("GET /bucket/take");
   });
 
   it("refuses a file the input does not take before downloading or sending anything", async () => {

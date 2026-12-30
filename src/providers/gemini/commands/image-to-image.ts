@@ -1,6 +1,6 @@
 /**
- * multix gemini image-to-image — edit/transform images using Gemini 2.5 Flash Image
- * (Nano Banana). Accepts 1+ reference images via --ref (path or URL) plus a prompt.
+ * multix gemini image-to-image — edit images using Gemini (Nano Banana).
+ * Accepts 1+ reference images via --ref (path or URL) plus a prompt.
  */
 
 import fs from "node:fs";
@@ -22,7 +22,7 @@ import {
   generateContent,
 } from "../client.js";
 import { withGeminiKey } from "../key-pool.js";
-import { IMAGE_MODEL_FALLBACK } from "../models.js";
+import { addImageOptions, resolveImageOptions } from "./image-shared.js";
 
 // Gemini inline data has a practical ~7MB request cap. Stay well under that
 // per-image so multi-ref still fits.
@@ -30,20 +30,18 @@ const SOFT_LIMIT_BYTES = 5 * 1024 * 1024;
 const HARD_LIMIT_BYTES = 7 * 1024 * 1024;
 
 export function registerGeminiImageToImageCommand(parent: Command): void {
-  parent
+  const cmd = parent
     .command("image-to-image")
     .alias("i2i")
-    .description(
-      "Edit/compose images with Gemini 2.5 Flash Image (Nano Banana) using one or more reference images",
-    )
+    .description("Edit/compose images with Gemini (Nano Banana) using one or more reference images")
     .requiredOption("--prompt <text>", "Text prompt describing the edit/transformation")
     .requiredOption(
       "--ref <path>",
       "Reference image (URL or local path); repeatable for multi-ref",
       collect,
       [] as string[],
-    )
-    .option("-m, --model <id>", `Gemini image model (default ${IMAGE_MODEL_FALLBACK})`)
+    );
+  addImageOptions(cmd, "edit")
     .option("--output <path>", "Save first generated image to this path")
     .addOption(imageFormatOption())
     .addOption(noWebpOption())
@@ -53,6 +51,8 @@ export function registerGeminiImageToImageCommand(parent: Command): void {
         prompt: string;
         ref: string[];
         model?: string;
+        aspectRatio?: string;
+        size?: string;
         output?: string;
         imageFormat?: string;
         webp?: boolean;
@@ -62,7 +62,7 @@ export function registerGeminiImageToImageCommand(parent: Command): void {
           throw new Error("At least one --ref is required for image-to-image.");
         }
         const logger = createLogger({ verbose: opts.verbose ?? false });
-        const model = opts.model ?? IMAGE_MODEL_FALLBACK;
+        const { model, generationConfig, timeoutMs } = resolveImageOptions(opts);
 
         // Resolve refs → inlineData parts. URLs are downloaded by Gemini differently;
         // we always inline for consistent behavior across both URL and local refs.
@@ -96,12 +96,15 @@ export function registerGeminiImageToImageCommand(parent: Command): void {
         const req: GenerateContentRequest = {
           model,
           contents: [{ parts }],
-          generationConfig: { responseModalities: ["IMAGE"] },
+          generationConfig,
         };
 
-        const resp = await withGeminiKey((apiKey) => generateContent(req, { apiKey, logger }), {
-          logger,
-        });
+        const resp = await withGeminiKey(
+          (apiKey) => generateContent(req, { apiKey, logger, timeoutMs }),
+          {
+            logger,
+          },
+        );
         const images = extractImages(resp);
         if (images.length === 0) {
           logger.error(

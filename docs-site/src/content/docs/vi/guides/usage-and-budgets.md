@@ -184,8 +184,8 @@ khoản khác.
 
 ## REST API
 
-Các route này cần API key có [scope](/vi/guides/rest-api/#scope) về sử dụng. Key
-hiện có không có scope nào như vậy: hãy tạo key mới.
+Các route này cần quyền về mức sử dụng. Bạn có thể [thêm quyền cần thiết](/vi/guides/rest-api/#scope)
+cho API key đang dùng trên Dashboard.
 
 | Scope | Cho phép |
 |---|---|

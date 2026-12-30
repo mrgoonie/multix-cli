@@ -25,6 +25,20 @@ const CASES: ReadonlyArray<[string[], string[]]> = [
   [["gemini", "generate", "--prompt", "a fox"], ["GEMINI_API_KEY"]],
   [["gemini", "generate-speech", "--text", "hi"], ["GEMINI_API_KEY"]],
   [["gemini", "analyze", "--files", "a.png"], ["GEMINI_API_KEY"]],
+  [
+    [
+      "gemini",
+      "decide",
+      "--files",
+      "a.png",
+      "--questions",
+      '{"fox":{"type":"noul","instructions":"Is a fox visible?"}}',
+    ],
+    ["GEMINI_API_KEY"],
+  ],
+  [["video", "analyze", "a.mp4"], ["GEMINI_API_KEY"]],
+  [["video", "judge", "a.mp4"], ["GEMINI_API_KEY"]],
+  [["video", "defects", "a.mp4"], ["GEMINI_API_KEY"]],
   [["gemini", "music-status", "int_abc123"], ["GEMINI_API_KEY"]],
   [["doc", "convert", "--input", "a.pdf"], ["GEMINI_API_KEY"]],
   [["openai", "generate-speech", "--text", "hi"], ["OPENAI_API_KEY"]],
@@ -119,6 +133,7 @@ describe("dry run without a provider key (smoke)", { timeout: TIMEOUT }, () => {
         "base64",
       ),
     );
+    fs.writeFileSync(path.join(tmp, "a.mp4"), "MOVIE");
     const wav = Buffer.alloc(44 + 16_000);
     wav.write("RIFF", 0);
     wav.writeUInt32LE(wav.length - 8, 4);
@@ -169,6 +184,31 @@ describe("dry run without a provider key (smoke)", { timeout: TIMEOUT }, () => {
       expect(fs.existsSync(netLog), "a request left the process").toBe(false);
     },
   );
+
+  it("rejects an underfunded Decisions pass before reading media or checking the key", async () => {
+    for (const args of [
+      [
+        "gemini",
+        "decide",
+        "--files",
+        "missing.mp4",
+        "--questions",
+        "missing.json",
+        "--max-cost",
+        "0.0262143",
+      ],
+      ["video", "judge", "missing.mp4", "--adaptive", "--max-cost", "0.03"],
+      ["video", "defects", "missing.mp4", "--max-cost", "0.03"],
+    ]) {
+      const result = await run([...args, "--json"]);
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        ok: false,
+        error: { code: "BUDGET_EXCEEDED" },
+        cost: { actual_usd: 0, actual_source: "no_request" },
+      });
+    }
+    expect(fs.existsSync(netLog)).toBe(false);
+  });
 
   it("ignores the model list cached in the developer's home", async () => {
     const home = path.join(tmp, "developer");

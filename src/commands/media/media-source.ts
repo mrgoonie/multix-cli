@@ -70,7 +70,8 @@ export async function resolveMediaSource(
   }
   let resolved: string;
   try {
-    resolved = fs.realpathSync(input);
+    // Resolve directory symlinks before "..", as opening the input does.
+    resolved = fs.realpathSync.native(input);
   } catch {
     throw new ValidationError(`Input is a broken symlink: ${input}`);
   }

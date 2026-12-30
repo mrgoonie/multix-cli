@@ -2,6 +2,24 @@ import { describe, expect, it } from "vitest";
 import { extractUsage, hasUsage } from "../../../src/core/usage-extract.js";
 
 describe("extractUsage", () => {
+  it("counts Decisions input without mistaking option probabilities for money or job IDs", () => {
+    const usage = extractUsage({
+      answers: {
+        billing: {
+          type: "choice",
+          choice: "charged_usd",
+          probabilities: { charged_usd: 0.5, credits: 0.3, cost_usd: 0.2 },
+          confidence: 0.5,
+        },
+      },
+      usage: { total_input_tokens: 245, total_output_tokens: 0, total_tokens: 245 },
+    });
+    expect(usage.tokens).toEqual({ input: 245, output: 0, total: 245 });
+    expect(usage.credits).toBeUndefined();
+    expect(usage.cost_usd).toBeUndefined();
+    expect(Object.keys(usage.metrics).every((key) => key.startsWith("usage."))).toBe(true);
+  });
+
   it("reads Gemini usageMetadata tokens", () => {
     const usage = extractUsage({
       usageMetadata: {

@@ -1,7 +1,7 @@
 ---
 name: media-qa
 description: Optimize, compress, resize, convert, split and batch-process video, audio and image files with multix (ffmpeg + ImageMagick), and inspect or verify media offline against QA profiles (black or frozen frames, silence, clipping, truncation, loudness, duration, aspect) with sha256-bound receipts, frame extraction and receipt checks. Local only, no provider key or cost.
-version: 1.37.0 # x-release-please-version
+version: 1.45.0 # x-release-please-version
 license: MIT
 metadata:
   tasks: analysis
@@ -12,6 +12,8 @@ metadata:
 The `media` commands are local utilities, not model-backed tasks, so they have no rows in the model registry. When a model must look at the content (for example frames from `media frames`), check verified models with `multix models --task analysis --ready` and `multix models --model <id>` rather than relying on a static model list. Agent protocol, setup and output dir: [../SKILL.md](../SKILL.md).
 
 ## When to use
+
+For content, identity or motion defects and cut selection, read [video QA](../video-qa/SKILL.md). It separates paid model review from these offline measurements.
 
 - Optimize, resize, batch-convert, or split video/audio/image files
 - Inspect a media file or QA it offline against a profile (black/frozen frames, silence, clipping, duration, aspect) with a sha256-bound receipt (`multix media inspect|verify|check-receipt`)
@@ -32,6 +34,26 @@ Quick examples:
 multix media optimize --input large.mp4 --output small.mp4 --target-size 50
 multix media split --input long-video.mp4 --chunk-duration 600
 ```
+
+## Compose ordered stills offline
+
+```bash
+multix media sheet 01.png 02.png 03.png 04.png 05.png 06.png 07.png 08.png 09.png \
+  --columns 3 --rows 3 --tile-width 640 --tile-height 360 --padding 0 \
+  --numbered --output-dir ./refs --json
+```
+
+- Use local PNG, JPEG or WebP files in row order. The CLI fits each image without cropping, centering it on black. Padding goes between cells. Spare cells stay black. Extra inputs and existing output names are refused.
+- Keep `sheet.png` clean for downstream use. Only `--numbered` adds `review.png` for review (FFmpeg `drawtext` required). `sheet.json` maps one-based numbers to relative input paths, hashes, positions and bounds, and records output hashes.
+- Local CLI only. No upload, history, library sync or provider key. For a video source use `media frames --sheet`.
+
+## Blind image review
+
+- For saved workflow images, run `multix media blind manifest.json --seed 71 --output-dir trial` in the local CLI. FFmpeg with `drawtext` is required. No network, history or library sync.
+- Copy the format of `tests/fixtures/blind-images/manifest.json` in the repository. Record one row per attempt including failures, keep unknown charges null, and compare like settings. Each distinct prompt and resolution gets its own group.
+- Send reviewers only `trial/review/` and a neutral brief. Check for visible watermarks first. Keep the plaintext answer key, shuffle seed and original files private.
+- In `scores.json`, keep each ID (sheet.tile). A human rates composition, prompt adherence, identity and texture from 1–5 and sets accepted to true or false.
+- After scoring run `multix media reveal trial/answer-key.json --scores trial/review/scores.json --json`. Report accepted/attempted, failures and all charges per accepted image. Missing charges or no accepted images leave that rate null. Never infer a global ranking from one test.
 
 ## Inspect and verify media offline (`media inspect|verify|frames|check-receipt|profiles`)
 

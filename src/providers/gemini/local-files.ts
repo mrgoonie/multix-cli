@@ -65,7 +65,7 @@ export function minUploadBytesPerSec(): number {
  */
 export async function uploadLocalFile(
   filePath: string,
-  opts: { apiKey?: string; logger?: Logger; timeoutMs?: number } = {},
+  opts: { apiKey?: string; logger?: Logger; timeoutMs?: number; mimeType?: string } = {},
 ): Promise<FileRef> {
   // Read before any request so a bad value fails fast and is never retried.
   const bytesPerSec = minUploadBytesPerSec();
@@ -73,7 +73,7 @@ export async function uploadLocalFile(
   const source = {
     blob,
     displayName: path.basename(filePath),
-    mimeType: getMimeType(filePath),
+    mimeType: opts.mimeType ?? getMimeType(filePath),
     label: filePath,
   };
   const upload = (apiKey: string) =>
@@ -84,9 +84,8 @@ export async function uploadLocalFile(
 /**
  * Build a ContentPart for an inline file (< 20 MB).
  */
-export function inlinePart(filePath: string): ContentPart {
+export function inlinePart(filePath: string, mimeType = getMimeType(filePath)): ContentPart {
   const data = fs.readFileSync(filePath).toString("base64");
-  const mimeType = getMimeType(filePath);
   return { inlineData: { mimeType, data } };
 }
 

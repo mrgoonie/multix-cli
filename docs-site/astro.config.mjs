@@ -193,6 +193,11 @@ export default defineConfig({
               slug: "guides/media-library",
             },
             {
+              label: "Video analysis and reuse",
+              translations: { vi: "Phân tích video và tái sử dụng" },
+              slug: "guides/video-analysis",
+            },
+            {
               label: "Library backups",
               translations: { vi: "Sao lưu thư viện" },
               slug: "guides/library-backups",

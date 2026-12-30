@@ -1,16 +1,8 @@
 /**
  * Gemini media model discovery, runtime-neutral (no node:* imports): read
- * GET /v1beta/models page by page with a key, keep only models that produce
- * media (image, video, speech, music or other audio) and say which tasks each
- * serves.
- *
- * The Models API reports no output modality (only `supportedGenerationMethods`,
- * and `generateContent` serves text-only and media models alike), so media
- * output is never inferred from a method. It comes from the model families
- * Google's own model pages document, listed in MEDIA_FAMILIES with their
- * source. A model no family matches is left out of media results, so a
- * text-only model (even one that accepts images or audio) never shows up, and
- * neither does a new family until it is added here from Google's specs.
+ * GET /v1beta/models page by page. Match the documented families below,
+ * since generateContent alone says nothing about a model's output. General
+ * multimodal models are listed only for analysis and transcription.
  *
  * What one key lists is that key's availability: the CLI caches it per key and
  * nothing here sends it anywhere else.
@@ -19,7 +11,8 @@
 import type { DiscoveredModel, Task } from "../../capabilities/capability-types.js";
 import { type FetchLike, fetchJson } from "../../core/fetch-json.js";
 import { LYRIA_MODELS } from "./lyria.js";
-import { isOmniVideoModel, isVeoVideoModel } from "./models.js";
+import { GEMINI_ANALYSIS_MODELS, isOmniVideoModel, isVeoVideoModel } from "./model-catalog.js";
+import { GEMINI_LIVE_TRANSCRIBE_MODELS, GEMINI_TRANSCRIBE_MODEL } from "./transcription.js";
 import { GEMINI_TTS_MODELS } from "./voices.js";
 
 export const GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -33,13 +26,29 @@ const TIMEOUT_MS = 15_000;
 export interface MediaFamily {
   /** Matched against the canonical id (no `models/` prefix). */
   pattern: RegExp;
-  output: "image" | "video" | "speech" | "music" | "audio";
+  output: "image" | "video" | "speech" | "music" | "audio" | "text";
   tasks: readonly Task[];
   source: string;
 }
 
-/** Model families whose output Google documents, checked 2026-12-16. Order matters: first match wins. */
+function modelIds(ids: readonly string[]): RegExp {
+  return new RegExp(`^(?:${ids.join("|").replaceAll(".", "\\.")})$`);
+}
+
+/** Model families whose output Google documents, checked 2026-12-26. Order matters: first match wins. */
 export const MEDIA_FAMILIES: readonly MediaFamily[] = [
+  {
+    pattern: modelIds(GEMINI_ANALYSIS_MODELS),
+    output: "text",
+    tasks: ["analysis", "transcription"],
+    source: "https://aistudio.google.com/docs/models",
+  },
+  {
+    pattern: modelIds([GEMINI_TRANSCRIBE_MODEL, ...GEMINI_LIVE_TRANSCRIBE_MODELS]),
+    output: "text",
+    tasks: ["transcription"],
+    source: "https://aistudio.google.com/docs/transcribe",
+  },
   {
     pattern: /^lyria-/,
     output: "music",
@@ -66,7 +75,7 @@ export const MEDIA_FAMILIES: readonly MediaFamily[] = [
   },
   {
     // Nano Banana: gemini-2.5-flash-image, gemini-3-pro-image-preview, …-image-generation.
-    pattern: /^(gemini-[a-z0-9.-]*-image(-[a-z0-9.-]+)?|nano-banana[a-z0-9.-]*)$/,
+    pattern: /^(gemini-[a-z0-9.-]*-image(-[a-z0-9.-]+)?|(?:gemini-)?nano-banana[a-z0-9.-]*)$/,
     output: "image",
     tasks: ["image", "image-edit"],
     source: "https://ai.google.dev/gemini-api/docs/image-generation",
@@ -78,8 +87,9 @@ export const MEDIA_FAMILIES: readonly MediaFamily[] = [
     source: "https://ai.google.dev/gemini-api/docs/speech-generation",
   },
   {
-    // Live API models that answer with native audio (conversational, not a multix command).
-    pattern: /^gemini-[a-z0-9.-]*native-audio[a-z0-9.-]*$/,
+    // Conversational audio is discoverable but cannot run as file-based TTS.
+    pattern:
+      /^gemini-(?:[a-z0-9.-]*native-audio[a-z0-9.-]*|live-(?:duplex-)?1|4-live(?:-translate)?|3\.8-live(?:-extended-thinking)?)$/,
     output: "audio",
     tasks: ["speech"],
     source: "https://ai.google.dev/gemini-api/docs/live",
@@ -93,7 +103,7 @@ export function canonicalGeminiId(name: unknown): string | undefined {
   return /^[a-z0-9][a-z0-9.-]{0,127}$/i.test(id) ? id.toLowerCase() : undefined;
 }
 
-/** The documented media family of a model id, or undefined (text-only or unknown). */
+/** The documented media family of a model id, or undefined (unsupported or unknown). */
 export function geminiMediaFamily(id: string): MediaFamily | undefined {
   if (/embedding|^aqa$/.test(id)) return undefined;
   return MEDIA_FAMILIES.find((f) => f.pattern.test(id));
@@ -123,7 +133,7 @@ export interface GeminiListing {
   models: DiscoveredModel[];
   /** True when more pages were promised than were read. */
   truncated?: boolean;
-  /** Ids the listing named that no media family matched (text-only or unknown). */
+  /** Ids the listing named that no media family matched (unsupported or unknown). */
   skipped: number;
 }
 
@@ -194,6 +204,13 @@ function isImagenModel(id: string): boolean {
 
 export function geminiCommandFor(id: string, task: Task): string | undefined {
   switch (task) {
+    case "analysis":
+      return geminiMediaFamily(id)?.tasks.includes(task) ? "gemini analyze" : undefined;
+    case "transcription":
+      return !GEMINI_LIVE_TRANSCRIBE_MODELS.includes(id) &&
+        geminiMediaFamily(id)?.tasks.includes(task)
+        ? "gemini transcribe"
+        : undefined;
     case "image":
       return isImagenModel(id) ? undefined : "gemini generate";
     case "image-edit":

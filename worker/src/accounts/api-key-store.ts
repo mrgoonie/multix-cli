@@ -9,9 +9,9 @@
  *   prefix, creation time). One entry per key, so two changes at once cannot
  *   drop a key from the list and leave it working but impossible to revoke.
  *
- * Both entries carry the key's scopes (api-key-scopes.ts), fixed at
- * creation. An entry without them is a key created before keys had scopes and
- * holds LEGACY_API_KEY_SCOPES: every scope except `workflows:authorize`.
+ * Only the account record grants scopes. The lookup proves the key is live.
+ * Scope edits never rewrite it, even if an edit and a revoke overlap.
+ * Legacy records without scopes use LEGACY_API_KEY_SCOPES.
  *
  * Keys are `mxk_` plus 43 base64url characters (32 random bytes), so they
  * cannot be guessed and a hash without a salt is enough. KV is eventually
@@ -39,7 +39,7 @@ export interface ApiKeyRecord {
   createdAt: number;
   /** SHA-256 hex of the key: the lookup entry to delete on revoke. */
   hash: string;
-  /** Scopes chosen at creation; absent on keys created before scopes (see effectiveScopes). */
+  /** Current scopes. Absent on unedited keys created before scopes existed. */
   scopes?: ApiKeyScope[];
 }
 
@@ -139,6 +139,24 @@ export class ApiKeyStore {
     return { key, record };
   }
 
+  /** Reject stale forms when visible in KV. Concurrent edits remain last-write-wins. */
+  async updateScopes(
+    userId: string,
+    id: string,
+    original: string,
+    scopes: readonly ApiKeyScope[],
+  ): Promise<"updated" | "not-found" | "stale"> {
+    const key = recordKey(userId, id);
+    const record = await this.kv.get<ApiKeyRecord>(key, { type: "json" });
+    if (!record || record.id !== id) return "not-found";
+    const lookup = await this.kv.get<ApiKeyLookup>(lookupKey(record.hash), { type: "json" });
+    if (lookup?.userId !== userId || lookup.id !== id) return "not-found";
+    if (effectiveScopes(record.scopes).join(",") !== original) return "stale";
+    const updated = { ...record, scopes: [...scopes] };
+    await this.kv.put(key, JSON.stringify(updated), { metadata: updated });
+    return "updated";
+  }
+
   /** Revoke one of the account's keys; false when the account has no key with that id. */
   async revoke(userId: string, id: string): Promise<boolean> {
     const record = await this.kv.get<ApiKeyRecord>(recordKey(userId, id), { type: "json" });
@@ -152,11 +170,15 @@ export class ApiKeyStore {
   /** The account a presented key belongs to, or null for a malformed, unknown or revoked key. */
   async verify(presented: string): Promise<ApiKeyOwner | null> {
     if (!looksLikeApiKey(presented)) return null;
-    const lookup = await this.kv.get<ApiKeyLookup>(lookupKey(await sha256Hex(presented)), {
+    const hash = await sha256Hex(presented);
+    const lookup = await this.kv.get<ApiKeyLookup>(lookupKey(hash), {
       type: "json",
     });
     if (!lookup) return null;
-    return { userId: lookup.userId, keyId: lookup.id, scopes: effectiveScopes(lookup.scopes) };
+    const { userId, id } = lookup;
+    const record = await this.kv.get<ApiKeyRecord>(recordKey(userId, id), { type: "json" });
+    if (!record || record.id !== id || record.hash !== hash) return null;
+    return { userId, keyId: id, scopes: effectiveScopes(record.scopes) };
   }
 }
 

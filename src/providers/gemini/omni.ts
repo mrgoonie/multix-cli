@@ -1,7 +1,6 @@
 /**
  * Gemini Omni Flash video generation and editing over the Interactions API.
- * Contract (https://ai.google.dev/gemini-api/docs/omni, checked against the
- * live GA API for gemini-omni-1.1-flash):
+ * Contract (https://aistudio.google.com/docs/omni, Gemini Omni 1.2 Flash):
  *   POST /v1beta/interactions
  *     { model, input: string | content parts, previous_interaction_id?, store, background,
  *       response_format: { type: "video", delivery, aspect_ratio, resolution, duration: "<n>s" },
@@ -21,7 +20,12 @@ import { ValidationError } from "../../core/errors.js";
 export const OMNI_ASPECT_RATIOS = ["16:9", "9:16"] as const;
 export const OMNI_RESOLUTIONS = ["360p", "720p", "1080p", "4k"] as const;
 export const OMNI_MIN_DURATION_SECONDS = 3;
-export const OMNI_MAX_DURATION_SECONDS = 10;
+export const OMNI_DEFAULT_DURATION_SECONDS = 10;
+export const OMNI_MAX_DURATION_SECONDS = 15;
+export const OMNI_MAX_INTERPOLATION_SECONDS = 10;
+export const OMNI_MAX_EXTENSION_SECONDS = 10;
+export const OMNI_MAX_EXTENDED_SECONDS = 30;
+export const OMNI_MAX_REFERENCE_IMAGES = 6;
 export const OMNI_DEFAULT_RESOLUTION = "720p";
 export const OMNI_DEFAULT_ASPECT_RATIO = "16:9";
 
@@ -38,11 +42,10 @@ export const OMNI_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Paid-tier list prices in USD per 1M tokens (ai.google.dev/gemini-api/docs/pricing,
- * October 2026). Thought tokens are billed as text output. Used only for a
- * labelled estimate; the bill is what Google reports.
+ * Paid-tier USD per 1M tokens (https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash).
+ * The retired 1.1 id routes to 1.2 at the same rates. Thought tokens count as text.
  */
-export const OMNI_PRICE_PER_M_TOKENS = { input: 1.5, textOutput: 9, videoOutput: 17.5 } as const;
+export const OMNI_PRICE_PER_M_TOKENS = { input: 1.5, textOutput: 9, videoOutput: 12 } as const;
 
 /** `generation_config.video_config.task` values; omitted, the model infers the task. */
 export type OmniVideoTask =
@@ -63,7 +66,7 @@ export type OmniDelivery = "uri" | "inline";
 export interface OmniVideoFormat {
   aspectRatio?: string;
   resolution?: string;
-  /** Whole seconds, 3–10. */
+  /** Whole seconds, 3–15 for generation, 3–10 for interpolation or extension. */
   durationSeconds?: number;
 }
 
@@ -120,8 +123,16 @@ export function isTerminalInteraction(status: string | undefined): boolean {
 }
 
 /** Reject options the Omni API does not accept, before anything is billed. */
-export function validateOmniFormat(format: OmniVideoFormat): void {
-  const { aspectRatio, resolution, durationSeconds } = format;
+export function validateOmniFormat(
+  format: OmniVideoFormat & { task?: OmniVideoTask },
+  imageCount = 0,
+): void {
+  const { aspectRatio, resolution, durationSeconds, task } = format;
+  if (imageCount > OMNI_MAX_REFERENCE_IMAGES) {
+    throw new ValidationError(
+      `Gemini Omni accepts up to ${OMNI_MAX_REFERENCE_IMAGES} reference images (got ${imageCount})`,
+    );
+  }
   if (
     aspectRatio !== undefined &&
     !(OMNI_ASPECT_RATIOS as readonly string[]).includes(aspectRatio)
@@ -135,14 +146,24 @@ export function validateOmniFormat(format: OmniVideoFormat): void {
       `Gemini Omni supports --resolution ${OMNI_RESOLUTIONS.join(", ")} (got '${resolution}')`,
     );
   }
+  // Two frames set the endpoints in generate-video and image-to-video.
+  // Two subject references on an edit or a reference_to_video turn do not.
+  const interpolate = imageCount === 2 && (task === undefined || task === "image_to_video");
+  const maxSeconds =
+    task === "extend"
+      ? OMNI_MAX_EXTENSION_SECONDS
+      : interpolate
+        ? OMNI_MAX_INTERPOLATION_SECONDS
+        : OMNI_MAX_DURATION_SECONDS;
   if (
     durationSeconds !== undefined &&
     (!Number.isInteger(durationSeconds) ||
       durationSeconds < OMNI_MIN_DURATION_SECONDS ||
-      durationSeconds > OMNI_MAX_DURATION_SECONDS)
+      durationSeconds > maxSeconds)
   ) {
+    const mode = task === "extend" ? " extension" : interpolate ? " interpolation" : "";
     throw new ValidationError(
-      `Gemini Omni supports --duration ${OMNI_MIN_DURATION_SECONDS}-${OMNI_MAX_DURATION_SECONDS} whole seconds (got '${durationSeconds}')`,
+      `Gemini Omni${mode} supports --duration ${OMNI_MIN_DURATION_SECONDS}-${maxSeconds} whole seconds (got '${durationSeconds}')`,
     );
   }
 }
@@ -178,7 +199,8 @@ export function followUpPrompt(prompt: string, task: OmniVideoTask | undefined):
 
 /** Build the POST /v1beta/interactions body for an Omni video request. */
 export function buildOmniRequest(opts: OmniRequestOptions): Record<string, unknown> {
-  validateOmniFormat(opts);
+  const media = opts.media ?? [];
+  validateOmniFormat(opts, media.filter((part) => part.type === "image").length);
   const store = opts.store ?? true;
   const responseFormat: Record<string, unknown> = {
     type: "video",
@@ -189,7 +211,6 @@ export function buildOmniRequest(opts: OmniRequestOptions): Record<string, unkno
   if (opts.resolution) responseFormat.resolution = opts.resolution;
   if (opts.durationSeconds !== undefined) responseFormat.duration = `${opts.durationSeconds}s`;
 
-  const media = opts.media ?? [];
   const prompt = opts.previousInteractionId ? followUpPrompt(opts.prompt, opts.task) : opts.prompt;
   const body: Record<string, unknown> = {
     model: opts.model.replace(/^models\//, ""),

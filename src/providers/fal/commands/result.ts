@@ -13,7 +13,7 @@ import { ValidationError } from "../../../core/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { getOutputDir } from "../../../core/output-dir.js";
 import { createFalClient, resultPath } from "../client.js";
-import { downloadResultMedia, extractMediaUrls } from "../run-helpers.js";
+import { downloadResultMedia, extractMediaUrls, printFalDownloads } from "../run-helpers.js";
 import { expectedAudioExt, findSpeechModel } from "../speech-models.js";
 import { saveSpeechAudio } from "../speech-output.js";
 import type { FalResultResponse } from "../types.js";
@@ -87,8 +87,7 @@ export function registerFalResultCommand(parent: Command): void {
           logger.error(`Found ${urls.length} media URL(s) but none downloaded successfully.`);
           process.exit(1);
         }
-        console.log(`\nDownloaded ${saved.length} file(s):`);
-        for (const f of saved) console.log(`  ${f}`);
+        printFalDownloads(result, saved);
       },
     );
 }

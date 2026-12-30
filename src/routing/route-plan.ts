@@ -14,6 +14,7 @@ import {
   estimateCommand,
 } from "../budget/command-cost.js";
 import type { CostEstimate } from "../budget/cost-estimate.js";
+import { assertFalKlingInput, klingPreviewEndpoint } from "../budget/kling-preview-cost.js";
 import { MIN_OPERATIONS } from "../catalog/recommend.js";
 import {
   MIN_SHARED_RATINGS,
@@ -89,8 +90,20 @@ export function resolveConfig(
   if (!model.tasks.includes(req.task)) {
     fail(`${model.id} does not serve ${req.task}; it serves ${list(model.tasks)}`);
   }
-  if (req.task === "image-to-video" && !req.image && !advisory)
+  if (req.image_urls !== undefined) {
+    const endpoint = klingPreviewEndpoint(model.routes.find((r) => r.from === "references")?.model);
+    if (req.task !== "image-to-video" || !endpoint)
+      return fail(`${model.id} does not support image_urls for ${req.task}`);
+    if (req.image || req.end_image) fail("Reference images cannot be combined with exact frames");
+    assertFalKlingInput(endpoint, {
+      prompt: req.prompt ?? (advisory ? "@Image1" : undefined),
+      image_urls: req.image_urls,
+    });
+    if (req.image_urls.some((url) => !/^https:\/\//i.test(url)))
+      fail("image_urls needs ordered HTTPS URLs");
+  } else if (req.task === "image-to-video" && !req.image && !advisory) {
     fail("image-to-video needs an image");
+  }
   if (req.task === "video" && req.image) fail("An image makes this image-to-video");
   if (req.end_image && !req.image) fail("An end image needs a first image");
   if (req.task === "3d") {
@@ -124,7 +137,7 @@ export function resolveConfig(
     fail(`${model.id} has no resolution setting: its tier fixes it. Leave resolution out`);
   }
   const ratio = req.aspect_ratio;
-  if (req.task === "video" && model.aspect_ratios) {
+  if ((req.task === "video" || req.image_urls) && model.aspect_ratios) {
     const a = ratio ?? model.aspect_ratios.default;
     if (!model.aspect_ratios.values.includes(a)) {
       fail(`${model.id} offers ${list(model.aspect_ratios.values)}, not ${a}`);
@@ -256,8 +269,12 @@ export function planRoutes(input: PlanInput): BuiltPlan {
   const bodies = new Map<string, RouteBody>();
   const budgetBlocked = new Map<string, string>();
 
+  // References cannot be dropped by a fallback to text or exact frames.
   const wanted = (r: PortableRoute) =>
-    r.task === request.task && (!r.from || r.from === (request.image ? "image" : "text"));
+    r.task === request.task &&
+    (request.image_urls
+      ? r.from === "references"
+      : !r.from || r.from === (request.image ? "image" : "text"));
   const local = [request.image, request.end_image].some((v) => v && !isRemoteMedia(v));
 
   for (const route of model.routes.filter(wanted)) {
@@ -278,7 +295,18 @@ export function planRoutes(input: PlanInput): BuiltPlan {
     }
     const body = route.build(request, config);
     bodies.set(offering, body);
-    const estimate = estimateRoute(route, body, {
+    // A prompt-free advisory comparison still has a fixed price per second.
+    // Bind every image for this estimate only. The caller provided no prompt to check.
+    const priced =
+      input.advisory && request.image_urls && request.prompt === undefined
+        ? {
+            input: {
+              ...body.input,
+              prompt: request.image_urls.map((_, i) => `@Image${i + 1}`).join(" "),
+            },
+          }
+        : body;
+    const estimate = estimateRoute(route, priced, {
       ...input.priceDefaults?.(route),
       ...(input.at ? { at: input.at } : {}),
     });

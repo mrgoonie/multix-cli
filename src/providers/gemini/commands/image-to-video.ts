@@ -19,6 +19,7 @@ import { runVeo, veoImageFromFile } from "../veo.js";
 import { printOmniResult } from "./generate-video.js";
 import {
   type OmniFlowOpts,
+  VIDEO_MODEL_HELP,
   type VideoFormatOpts,
   addOmniFlowOptions,
   addVideoFormatOptions,
@@ -44,7 +45,7 @@ export function registerGeminiImageToVideoCommand(parent: Command): void {
     .description("Generate video from a starting image with Gemini Omni Flash (default) or Veo")
     .requiredOption("--prompt <text>", "Motion/scene prompt")
     .option("--last-frame <path>", "Optional closing frame image (first/last-frame interpolation)")
-    .option("--model <id>", "Video model: gemini-omni-1.1-flash (default) or veo-*");
+    .option("--model <id>", VIDEO_MODEL_HELP);
   addVideoFormatOptions(cmd, { duration: true });
   addOmniFlowOptions(cmd)
     .option("--output <path>", "Copy generated video to this path")

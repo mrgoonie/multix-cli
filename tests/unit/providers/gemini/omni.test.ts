@@ -14,7 +14,7 @@ import {
   validateOmniFormat,
 } from "../../../../src/providers/gemini/omni.js";
 
-const MODEL = "gemini-omni-1.1-flash";
+const MODEL = "gemini-omni-1.2-flash";
 const GEMINI_URI =
   "https://generativelanguage.googleapis.com/v1beta/files/vid123:download?alt=media";
 
@@ -137,8 +137,59 @@ describe("buildOmniRequest", () => {
     expect(unstoredUri.response_format).toMatchObject({ delivery: "uri" });
   });
 
+  it("keeps an explicit 1.1 model id even though Google routes it to 1.2", () => {
+    const model = "gemini-omni-1.1-flash";
+    expect(buildOmniRequest({ model, prompt: "x", durationSeconds: 15 })).toMatchObject({
+      model,
+      response_format: { duration: "15s" },
+    });
+  });
+
+  it("allows 15 s for a single starting image and up to six subject references", () => {
+    const image = { type: "image" as const, data: "AAAA", mime_type: "image/png" };
+    const opts = { model: MODEL, prompt: "walk", durationSeconds: 15 };
+    expect(buildOmniRequest({ ...opts, task: "image_to_video", media: [image] })).toMatchObject({
+      response_format: { duration: "15s" },
+      generation_config: { video_config: { task: "image_to_video" } },
+    });
+    expect(buildOmniRequest({ ...opts, media: Array(6).fill(image) })).toMatchObject({
+      response_format: { duration: "15s" },
+    });
+    expect(() => buildOmniRequest({ ...opts, media: Array(7).fill(image) })).toThrow(
+      /up to 6 reference images/,
+    );
+    for (const task of ["edit", "reference_to_video"] as const) {
+      expect(buildOmniRequest({ ...opts, task, media: [image, image] })).toMatchObject({
+        response_format: { duration: "15s" },
+      });
+    }
+  });
+
+  it("caps two-frame interpolation at 10 seconds on either generation command", () => {
+    const image = { type: "image" as const, data: "AAAA", mime_type: "image/png" };
+    for (const task of [undefined, "image_to_video"] as const) {
+      const opts = { model: MODEL, prompt: "transition", task, media: [image, image] };
+      expect(buildOmniRequest({ ...opts, durationSeconds: 10 })).toMatchObject({
+        response_format: { duration: "10s" },
+      });
+      expect(() => buildOmniRequest({ ...opts, durationSeconds: 11 })).toThrow(
+        /interpolation.*3-10/,
+      );
+    }
+  });
+
+  it("caps each extension at 10 seconds even when a previous interaction replaces the task", () => {
+    for (const previousInteractionId of [undefined, "v1_parent"]) {
+      const opts = { model: MODEL, prompt: "walk", task: "extend" as const, previousInteractionId };
+      expect(buildOmniRequest({ ...opts, durationSeconds: 10 })).toMatchObject({
+        response_format: { duration: "10s" },
+      });
+      expect(() => buildOmniRequest({ ...opts, durationSeconds: 11 })).toThrow(/extension.*3-10/);
+    }
+  });
+
   it("validates the format before building anything", () => {
-    expect(() => buildOmniRequest({ model: MODEL, prompt: "x", durationSeconds: 11 })).toThrow(
+    expect(() => buildOmniRequest({ model: MODEL, prompt: "x", durationSeconds: 16 })).toThrow(
       ValidationError,
     );
   });
@@ -154,11 +205,12 @@ describe("validateOmniFormat", () => {
     }
     expect(() => validateOmniFormat({ durationSeconds: 3 })).not.toThrow();
     expect(() => validateOmniFormat({ durationSeconds: 10 })).not.toThrow();
+    expect(() => validateOmniFormat({ durationSeconds: 15 })).not.toThrow();
     expect(() => validateOmniFormat({})).not.toThrow();
   });
 
-  it("rejects durations outside 3-10 seconds and non-integers", () => {
-    for (const durationSeconds of [0, 2, 11, 3.5, 10.0001, Number.NaN, Number.POSITIVE_INFINITY]) {
+  it("rejects durations outside 3-15 seconds and non-integers", () => {
+    for (const durationSeconds of [0, 2, 16, 3.5, 10.0001, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => validateOmniFormat({ durationSeconds })).toThrow(ValidationError);
     }
   });
@@ -182,10 +234,12 @@ describe("parseOmniDuration", () => {
     expect(parseOmniDuration(" 7S ")).toBe(7);
     expect(parseOmniDuration("3")).toBe(3);
     expect(parseOmniDuration("10s")).toBe(10);
+    expect(parseOmniDuration("11s")).toBe(11);
+    expect(parseOmniDuration("15s")).toBe(15);
   });
 
   it("rejects values outside the bounds or not made of digits", () => {
-    for (const bad of ["2", "11", "11s", "2.5", "1e1", "abc", "", "-3", "5 seconds"]) {
+    for (const bad of ["2", "16", "16s", "2.5", "1e1", "abc", "", "-3", "5 seconds"]) {
       expect(() => parseOmniDuration(bad), `input ${JSON.stringify(bad)}`).toThrow(ValidationError);
     }
   });
@@ -320,7 +374,7 @@ describe("summarizeInteraction", () => {
       video: { mime_type: "video/mp4", delivery: "uri", media_file: "files/vid123" },
       usage: completed.usage,
     });
-    expect(summary.cost_estimate).toMatchObject({ usd: expect.any(Number) });
+    expect(summary.cost_estimate).toMatchObject({ usd: 0.0255 });
   });
 
   it("reports inline video by decoded size instead of the data itself", () => {
@@ -386,26 +440,25 @@ describe("summarizeInteraction", () => {
 describe("estimateOmniCost", () => {
   const M = 1_000_000;
 
-  it("prices input at 1.5, video output at 17.5 and text plus thought output at 9 per million tokens", () => {
-    // 1M input (1.5) + 1M video (17.5) = 19.
+  it("prices input at 1.5 and video output at 12 per million tokens", () => {
     expect(
       estimateOmniCost({
         total_input_tokens: M,
         total_output_tokens: M,
         output_tokens_by_modality: [{ modality: "video", tokens: M }],
       })?.usd,
-    ).toBe(19);
+    ).toBe(13.5);
   });
 
   it("counts non-video output and thought tokens as text output", () => {
-    // input 1.5 + video 17.5 + text output 1M (9) + thought 1M (9) = 37.
+    // input 1.5 + video 12 + text 9 + thought 9 = 31.5.
     const est = estimateOmniCost({
       total_input_tokens: M,
       total_output_tokens: 2 * M,
       total_thought_tokens: M,
       output_tokens_by_modality: [{ modality: "video", tokens: M }],
     });
-    expect(est?.usd).toBe(37);
+    expect(est?.usd).toBe(31.5);
     expect(est?.basis).toMatch(/estimate/);
   });
 
@@ -415,7 +468,7 @@ describe("estimateOmniCost", () => {
         total_output_tokens: M,
         output_tokens_by_modality: [{ modality: "video", tokens: 2 * M }],
       })?.usd,
-    ).toBe(35);
+    ).toBe(24);
   });
 
   it("returns null when usage is missing or all zero", () => {

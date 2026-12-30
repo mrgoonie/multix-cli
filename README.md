@@ -44,14 +44,17 @@ npx -p @mrgoonie/multix multix --help
 # Check your setup
 multix check
 
-# Generate an image with Gemini
+# Generate an image with Nano Banana 3
 multix gemini generate --prompt "A sunset over mountains" --aspect-ratio 16:9
 
 # Generate an image with OpenAI
 multix openai generate --prompt "A clean product photo of a glass espresso cup"
 
-# Analyze an image
+# Analyze an image with Gemini Helium
 multix gemini analyze --files photo.jpg --prompt "Describe this"
+
+# Get word timestamps for recorded audio
+multix gemini transcribe --files interview.mp3 --model gemini-transcribe-1 --format json
 
 # Convert a PDF to Markdown
 multix doc convert --input report.pdf
@@ -59,18 +62,23 @@ multix doc convert --input report.pdf
 # Optimize a video to 100MB
 multix media optimize --input video.mp4 --output out.mp4 --target-size 100
 
+# Compose local stills into a clean sheet.png, numbered review.png and sheet.json
+multix media sheet a.png b.png c.png d.png --columns 2 --rows 2 --numbered --output-dir ./refs
+
 # Check a render offline (no upload, no key) and keep the receipt
 multix media verify out.mp4 --profile motion-graphics --receipt-out out.receipt.json
 ```
 
 Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Images are converted to WebP by default; pass `--image-format original` to keep the provider's format.
 
+For an [offline blind image comparison](https://multix.zuey.me/commands/media-and-documents/#compare-saved-images-blind), run `multix media blind manifest.json --seed 71 --output-dir trial`. Give reviewers only `trial/review/` and a neutral brief for each group. After scoring, run `multix media reveal trial/answer-key.json --scores trial/review/scores.json --json`.
+
 ## Providers
 
 | Provider | What multix runs there | Key |
 |---|---|---|
 | [OpenAI](https://multix.zuey.me/commands/openai/) | Image and image edits, TTS, STT, optional Codex image driver | `OPENAI_API_KEY` |
-| [Gemini](https://multix.zuey.me/commands/gemini/) | Analyze, transcribe, extract, image, Omni Flash video generation and editing, Flash TTS, Lyria music | `GEMINI_API_KEY` |
+| [Gemini](https://multix.zuey.me/commands/gemini/) | Helium for analysis, transcription and extraction, Transcribe 1 for word timestamps, Nano Banana 3 images and edits up to 8K, Omni 1.2 Flash video, Flash TTS, Lyria music | `GEMINI_API_KEY` |
 | [MiniMax](https://multix.zuey.me/commands/minimax/) | Image, video, speech, music | `MINIMAX_API_KEY` |
 | [OpenRouter](https://multix.zuey.me/commands/openrouter/) | Image, video from frames or reference images, TTS, STT | `OPENROUTER_API_KEY` |
 | [Leonardo.Ai](https://multix.zuey.me/commands/leonardo/) | Image, video, upscale | `LEONARDO_API_KEY` |
@@ -79,7 +87,7 @@ Generated files go to `./multix-output/` (override with `MULTIX_OUTPUT_DIR`). Im
 | [ElevenLabs](https://multix.zuey.me/commands/elevenlabs/) | TTS, voice cloning, STT, voice changer, SFX, music, dubbing, isolation, alignment | `ELEVENLABS_API_KEY` |
 | [Fish Audio](https://multix.zuey.me/commands/fish/) | Drama 3 TTS, multi-speaker turns, pronunciation dictionaries, voice design and cloning | `FISH_API_KEY` |
 | [VieNeu](https://multix.zuey.me/commands/vieneu/) | Vietnamese TTS on the hosted Cloud API v4: sync, pcm/ulaw streaming, resumable async jobs, v4 voices; or your own v3 Turbo server with `--mode local` | `VIENEU_API_KEY` (not for `--mode local`) |
-| [fal.ai](https://multix.zuey.me/commands/fal/) | Any fal model, plus image, video, TTS and 3D shortcuts | `FAL_KEY` or `FALAI_KEY` |
+| [fal.ai](https://multix.zuey.me/commands/fal/) | Any fal model, including [Kling 4.5 Preview with 1–9 ordered references](https://multix.zuey.me/commands/fal/#kling-45-preview), plus image, video, TTS and 3D shortcuts | `FAL_KEY` or `FALAI_KEY` |
 | [Atlas Cloud](https://multix.zuey.me/commands/atlascloud/) | Any model: image, image edit, video, audio, 3D, with resumable predictions | `ATLASCLOUD_API_KEY` |
 | [Replicate](https://multix.zuey.me/commands/replicate/) | Any Replicate model, plus image and video, with prediction status and cancel | `REPLICATE_API_TOKEN` |
 | [Runway](https://multix.zuey.me/commands/runway/) | Gen-4.5 and Gen-4 Turbo video, Gen-4 images, resumable tasks | `RUNWAYML_API_SECRET` |
@@ -144,10 +152,12 @@ Details: [For AI agents](https://multix.zuey.me/reference/for-ai-agents/) and [C
 claude mcp add --transport http multix https://multix.zuey.me/mcp
 ```
 
-- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_route`, `multix_run`, `multix_route_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, `multix_library`, `multix_library_manage`, `multix_library_organize`, `multix_library_costs`, `multix_library_share`, `multix_library_trash`, `multix_rerun`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
-- **REST API** at `/api/v1`, authenticated with an account API key (`mxk_…`) from `/dashboard`, with signed [Standard Webhooks](https://www.standardwebhooks.com) for job events. [REST API guide](https://multix.zuey.me/guides/rest-api/), reference at [`/api/docs`](https://multix.zuey.me/api/docs).
+- **MCP tools:** `multix_catalog`, `multix_model_catalog`, `multix_model_discovery`, `multix_route`, `multix_run`, `multix_decide`, `multix_video_qa`, `multix_route_run`, `multix_job_status`, `multix_job_cancel`, `multix_skills`, `multix_presets`, `multix_library`, `multix_library_manage`, `multix_library_organize`, `multix_library_costs`, `multix_library_share`, `multix_library_trash`, `multix_rerun`, plus `multix_skills_manage` and `multix_workflow` where enabled. Output files are written to your own R2 or S3-compatible bucket and returned as URLs. [MCP server guide](https://multix.zuey.me/guides/mcp-server/).
+- **REST API** at `/api/v1` uses an account API key (`mxk_…`) and supports signed [Standard Webhooks](https://www.standardwebhooks.com) for job events. In the Dashboard, open **API keys** to create a key or [edit its scopes](https://multix.zuey.me/guides/rest-api/#scopes) without replacing it. [REST API guide](https://multix.zuey.me/guides/rest-api/), reference at [`/api/docs`](https://multix.zuey.me/api/docs).
 - **Usage and budgets:** every remote job is recorded per account with its cost (unknown stays unknown, never zero); budgets warn or block new jobs, and `multix history sync` adds CLI runs when you ask. Dashboard, `multix_usage` and `/api/v1/usage`. [Usage guide](https://multix.zuey.me/guides/usage-and-budgets/).
 - **Media library:** the files of every remote job in one library per account, with folders, projects, collections that can fill themselves, tags, ratings and reviews, over your own bucket, with full-screen previews of pictures, video, audio, 3D, PDF and text (Dashboard, `multix library list|download`, `multix_library`, `/api/v1/library`); commands take a library file by reference (`--ref multix://media/<id>` or `@project/alias`); each file shows how it was made and can be made again as a new version (`multix library lineage|rerun`); costs are split per file, project or model without counting a run twice, with alerts and unused files (`multix library costs|alerts|unused`); an AI model can describe and tag files and find them by meaning in any language, off by default and within a budget (`multix library ai`, `multix library search|similar`); `multix library shares` makes public links with a password and an end date that can be revoked; `multix library trash|cleanup|duplicates` tidies up without ever deleting by itself; `multix library backups` writes encrypted backups and restores them on this or another server ([guide](https://multix.zuey.me/guides/library-backups/)); `multix library upload` adds local files and `multix library sync on` (off by default) sends the files of later CLI runs. [Media library guide](https://multix.zuey.me/guides/media-library/).
+- **Film QA:** `multix video judge take.mp4 --preset action --adaptive` scores time ranges with Gemini Decision 2. Add `--hybrid` for FFmpeg checks and a Gemini Helium review of selected stills. `--frame-questions` takes custom choice IDs and adds paid midpoint checks. Use `--estimate` first. See [video QA](https://multix.zuey.me/guides/video-analysis/) for CLI, MCP and REST examples, action verification, ranking and trimming. Read `skill://multix/video-qa/SKILL.md` over MCP. For your own typed questions use [`multix gemini decide`](https://multix.zuey.me/commands/gemini/).
+- **Video analysis and reuse:** `multix video analyze` asks Gemini to judge each time range (pass, minor or fail) and flag problems. Search a folder or the media library with `multix video search`, or query the library via MCP (`multix_library` `segments`) or REST (`/api/v1/library/segments`). Cloudflare Workers with `MULTIX_VIDEO_QA` use D1 for saved analyses and segment search. The self-hosted Node server uses SQLite. Videos stay in your bucket. [Video analysis guide](https://multix.zuey.me/guides/video-analysis/).
 - **Workflows:** a skill can hold a graph of commands, such as image, video and edit in several formats plus music; the server runs independent steps at the same time, shows the whole price first, and never submits a step twice after a restart (`multix workflow plan|run`, `multix_workflow`, `/api/v1/workflows`, Dashboard). [Workflows guide](https://multix.zuey.me/guides/workflows/).
 - **Self-hosted:** the same MCP server, dashboard and REST API run as one Node.js container (`ghcr.io/mrgoonie/multix-server:<version>`) on Docker, Compose or Kubernetes. [Self-hosted server guide](https://multix.zuey.me/guides/self-hosted-server/).
 

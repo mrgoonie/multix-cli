@@ -5,6 +5,70 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.45.0](https://github.com/mrgoonie/multix-cli/compare/v1.44.1...v1.45.0) (2026-12-27)
+
+
+### Added
+
+* **video:** combine FFmpeg, Decision 2 and targeted Helium review ([#830](https://github.com/mrgoonie/multix-cli/issues/830)) ([b3f1e02](https://github.com/mrgoonie/multix-cli/commit/b3f1e026121a3d7d1b301a2ca7351c8188effe18))
+
+## [1.44.1](https://github.com/mrgoonie/multix-cli/compare/v1.44.0...v1.44.1) (2026-12-27)
+
+
+### Fixed
+
+* **video:** preserve pinned library references in QA history ([#828](https://github.com/mrgoonie/multix-cli/issues/828)) ([3a77df9](https://github.com/mrgoonie/multix-cli/commit/3a77df9d3891a69e3f34823ec09d6b6a370bf665))
+
+## [1.44.0](https://github.com/mrgoonie/multix-cli/compare/v1.43.0...v1.44.0) (2026-12-27)
+
+
+### Added
+
+* **quality:** compare saved images blind with seeded offline review ([#822](https://github.com/mrgoonie/multix-cli/issues/822)) ([3fe2f4c](https://github.com/mrgoonie/multix-cli/commit/3fe2f4c8eae3908309f406abcadae1c7c35ac941)), closes [#817](https://github.com/mrgoonie/multix-cli/issues/817)
+
+## [1.43.0](https://github.com/mrgoonie/multix-cli/compare/v1.42.0...v1.43.0) (2026-12-27)
+
+
+### Added
+
+* **fal:** support ordered Kling 4.5 Preview references and current draft rates ([#819](https://github.com/mrgoonie/multix-cli/issues/819)) ([a071f51](https://github.com/mrgoonie/multix-cli/commit/a071f518ca409b70344e8e09f7709f51cac5b225)), closes [#815](https://github.com/mrgoonie/multix-cli/issues/815)
+* **media:** compose ordered local stills into a reference sheet ([#821](https://github.com/mrgoonie/multix-cli/issues/821)) ([3e06c03](https://github.com/mrgoonie/multix-cli/commit/3e06c0301e68d2e4008b48580367ab68068e5c34)), closes [#816](https://github.com/mrgoonie/multix-cli/issues/816)
+
+## [1.42.0](https://github.com/mrgoonie/multix-cli/compare/v1.41.0...v1.42.0) (2026-12-27)
+
+
+### Added
+
+* **dashboard:** edit API key scopes without rotating credentials ([#820](https://github.com/mrgoonie/multix-cli/issues/820)) ([43b400d](https://github.com/mrgoonie/multix-cli/commit/43b400dc46b93b51ffdff5c2288f8af5edfeebd7))
+
+## [1.41.0](https://github.com/mrgoonie/multix-cli/compare/v1.40.0...v1.41.0) (2026-12-27)
+
+
+### Added
+
+* **video:** judge and recover footage with Gemini Decisions and versioned D1 history ([#813](https://github.com/mrgoonie/multix-cli/issues/813)) ([f666dd1](https://github.com/mrgoonie/multix-cli/commit/f666dd1cba189a8136135bba2b357110dccb8190)), closes [#812](https://github.com/mrgoonie/multix-cli/issues/812)
+
+## [1.40.0](https://github.com/mrgoonie/multix-cli/compare/v1.39.0...v1.40.0) (2026-12-27)
+
+
+### Added
+
+* **gemini:** refresh native models, media pricing and transcription ([#810](https://github.com/mrgoonie/multix-cli/issues/810)) ([c357c26](https://github.com/mrgoonie/multix-cli/commit/c357c26dd52f115f8e34f7112ff9ea4ddd2418fa)), closes [#804](https://github.com/mrgoonie/multix-cli/issues/804)
+
+## [1.39.0](https://github.com/mrgoonie/multix-cli/compare/v1.38.0...v1.39.0) (2026-12-26)
+
+
+### Added
+
+* **library:** save and search hosted video analyses in D1 ([#808](https://github.com/mrgoonie/multix-cli/issues/808)) ([6e40efa](https://github.com/mrgoonie/multix-cli/commit/6e40efa4564127eb31d26b2f5b7a148d65bc0a31)), closes [#807](https://github.com/mrgoonie/multix-cli/issues/807)
+
+## [1.38.0](https://github.com/mrgoonie/multix-cli/compare/v1.37.0...v1.38.0) (2026-12-26)
+
+
+### Added
+
+* **library:** analyze generated videos into searchable, reusable segments ([#805](https://github.com/mrgoonie/multix-cli/issues/805)) ([0c3f3d3](https://github.com/mrgoonie/multix-cli/commit/0c3f3d3ffd825e7f158ab9b588296a98f53d1c6d)), closes [#803](https://github.com/mrgoonie/multix-cli/issues/803)
+
 ## [1.37.0](https://github.com/mrgoonie/multix-cli/compare/v1.36.0...v1.37.0) (2026-12-24)
 
 

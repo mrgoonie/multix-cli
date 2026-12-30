@@ -8,8 +8,20 @@
  * No shell is involved, so quoting is not a concern.
  */
 
+import { assertFalKlingInput, klingPreviewRun } from "../../../src/budget/kling-preview-cost.js";
 import { ValidationError } from "../../../src/core/errors.js";
+import {
+  DEFAULT_DECISION_MODEL,
+  validateDecisionModel,
+  validateDecisionQuestions,
+  validateDecisionResolution,
+} from "../../../src/providers/gemini/decisions.js";
+import { GEMINI_OMNI_MODEL_DEFAULT } from "../../../src/providers/gemini/model-catalog.js";
 import { assertVideoGuidance } from "../../../src/providers/openrouter/video-guidance.js";
+import { frameRubric } from "../../../src/video-qa/hybrid-settings.js";
+import { validatePreset } from "../../../src/video-qa/presets.js";
+import { detailLevel } from "../../../src/video-qa/selection.js";
+import { validateAction } from "../../../src/video-qa/validation.js";
 import type { Limits } from "../config.js";
 import type { OptionScalar } from "../library/lineage-types.js";
 import { assertPublicHttpsUrl } from "../url-guard.js";
@@ -209,7 +221,14 @@ export function prepareRun(
     }
     const forced = policy.forced?.[name];
     if (forced !== undefined) {
-      if (raw !== forced) throw new ValidationError(`--${name} must be ${forced} on this server`);
+      // Google redirects the old Omni ID. Apply caps and the operator allowlist to the current ID.
+      const redirectedOmni =
+        group === "gemini" &&
+        name === "model" &&
+        forced === GEMINI_OMNI_MODEL_DEFAULT &&
+        raw === "gemini-omni-1.1-flash";
+      if (raw !== forced && !redirectedOmni)
+        throw new ValidationError(`--${name} must be ${forced} on this server`);
       continue;
     }
     const value = optionValue(option, name, raw, isRepeatable(option, policy));
@@ -266,6 +285,45 @@ export function prepareRun(
     }
   }
 
+  if (path === "gemini decide" || path === "video judge" || path === "video defects") {
+    const arg = (name: string) => {
+      const value = values.get(name);
+      return Array.isArray(value) ? value[0] : undefined;
+    };
+    const model = arg("model") ?? DEFAULT_DECISION_MODEL;
+    validateDecisionModel(model);
+    validateDecisionResolution(arg("resolution") ?? "medium");
+    const raw = arg(path === "gemini decide" ? "questions" : "rubric-json");
+    let questions: unknown;
+    if (raw !== undefined) {
+      try {
+        questions = JSON.parse(raw);
+      } catch {
+        throw new ValidationError("Provide questions as an inline JSON object");
+      }
+      validateDecisionQuestions(questions);
+    }
+    if (path === "gemini decide") {
+      if (!arg("text")?.trim() && !resolved.paths.has("files"))
+        throw new ValidationError("Provide text or files");
+    } else {
+      if (model !== DEFAULT_DECISION_MODEL)
+        throw new ValidationError("Video QA requires gemini-decision-2");
+      if (arg("action") !== undefined) validateAction(arg("action"));
+      detailLevel(arg("detail"));
+      const window = Number(arg("window-seconds") ?? 2);
+      if (!(window >= 0.25 && window <= 30)) throw new ValidationError("Invalid window-seconds");
+      validatePreset(
+        arg("preset") ?? "cinematic",
+        questions as Parameters<typeof validatePreset>[1],
+      );
+      frameRubric(
+        values.has("hybrid"),
+        arg("frame-questions"),
+        questions as Parameters<typeof validatePreset>[1],
+      );
+    }
+  }
   if (path === "openrouter image-to-video") {
     assertVideoGuidance({
       firstFrame: values.has("image-url"),
@@ -283,6 +341,19 @@ export function prepareRun(
     targets,
     assetRefs,
   });
+  const kling = path === "fal run" ? klingPreviewRun(path, positionals[0]) : undefined;
+  if (kling) {
+    const raw = values.get("input");
+    let input: unknown;
+    try {
+      input = JSON.parse(Array.isArray(raw) ? (raw[0] ?? "{}") : "{}");
+    } catch {
+      throw new ValidationError("Provide fal input as an inline JSON object");
+    }
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      throw new ValidationError("Provide fal input as an inline JSON object");
+    assertFalKlingInput(kling, input as Record<string, unknown>);
+  }
   const argv = [...path.split(" ")];
   const mediaArgs: { index: number; pinned: string }[] = [];
   for (const [name, value] of values) {

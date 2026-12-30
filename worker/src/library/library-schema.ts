@@ -497,6 +497,69 @@ const MIGRATIONS: readonly Step[][] = [
     )`,
     "CREATE INDEX search_embeddings_used ON search_embeddings (used_at)",
   ],
+  [
+    // What a video shows second by second, one analysis per version (analysis-store.ts).
+    `CREATE TABLE asset_analyses (
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      summary TEXT NOT NULL,
+      generation_json TEXT NOT NULL,
+      analyzer_json TEXT NOT NULL,
+      provider TEXT,
+      model TEXT,
+      context_text TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (asset_id, version)
+    )`,
+    "CREATE INDEX asset_analyses_created ON asset_analyses (created_at, asset_id)",
+    `CREATE TABLE asset_segments (
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      position INTEGER NOT NULL,
+      start_s REAL NOT NULL,
+      end_s REAL NOT NULL,
+      verdict TEXT NOT NULL,
+      segment_json TEXT NOT NULL,
+      search_text TEXT NOT NULL,
+      PRIMARY KEY (asset_id, version, position)
+    )`,
+  ],
+  [
+    // Only pointers. The pending data itself belongs to the regular library snapshot.
+    `CREATE TABLE analysis_pending (
+      ticket INTEGER PRIMARY KEY,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      due_at INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (asset_id, version)
+    )`,
+    "CREATE INDEX analysis_due ON analysis_pending (due_at, ticket)",
+  ],
+  [
+    // The account owns the searchable fields and a backup of each immutable QA run.
+    `CREATE TABLE asset_qa_runs (
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      run_key TEXT NOT NULL,
+      sha256 TEXT NOT NULL,
+      action TEXT NOT NULL,
+      preset TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      run_json TEXT NOT NULL,
+      PRIMARY KEY (asset_id, version, run_key)
+    )`,
+    "CREATE INDEX qa_history ON asset_qa_runs (asset_id, version, created_at DESC, run_key)",
+    "CREATE INDEX qa_latest ON asset_qa_runs (asset_id, version, action, preset, created_at DESC, run_key)",
+    `CREATE TABLE qa_pending (
+      ticket INTEGER PRIMARY KEY,
+      asset_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      run_key TEXT NOT NULL,
+      due_at INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (asset_id, version, run_key)
+    )`,
+    "CREATE INDEX qa_due ON qa_pending (due_at, ticket)",
+  ],
 ];
 
 /** One project for each label files carry already. */

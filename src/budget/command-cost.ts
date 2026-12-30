@@ -20,6 +20,11 @@ import {
   type FishTtsModel,
 } from "../providers/fish/models.js";
 import { type PronunciationDictionaries, applyAliasRules } from "../providers/fish/tts-request.js";
+import {
+  DECISION_MAX_INPUT_TOKENS,
+  DECISION_MODELS,
+  DEFAULT_DECISION_MODEL,
+} from "../providers/gemini/decisions.js";
 import { MUSIC_MODEL_DEFAULT as GEMINI_MUSIC_DEFAULT } from "../providers/gemini/lyria.js";
 import {
   MUSIC_LIVE_COMMAND,
@@ -64,6 +69,7 @@ import {
   klingPreviewRun,
 } from "./kling-preview-cost.js";
 import { estimateMediaCost, isMediaCommand, mediaCommands } from "./media-cost.js";
+import { resolveRate } from "./pricing-catalog.js";
 import { estimateRateCardRun, isRateCardRun } from "./rate-card-cost.js";
 
 export type CostPolicy = "strict" | "estimate";
@@ -398,15 +404,17 @@ const TOAPIS_COMMANDS = ["toapis image", "toapis video"] as const;
 /** Priced live from IteraCompute POST /v1/images/price-estimate. */
 const ITERACOMPUTE_COMMANDS = ["iteracompute image", "iteracompute edit"] as const;
 
-/**
- * Requests that cost nothing even though they POST: a provider's own price
- * quote. They are priced at a proven $0, so --max-cost lets them through, and
- * their receipts are observations rather than charges.
- */
+const DECISION_COMMANDS = ["gemini decide", "video judge", "video defects"];
+
+/** Quotes and operations on saved QA reports start no paid model requests. */
 const FREE_COMMANDS: ReadonlySet<string> = new Set([
   "sume estimate",
   "toapis quote",
   "iteracompute estimate",
+  "video rank",
+  "video salvage",
+  "video qa-history",
+  "video qa-save",
 ]);
 
 export function isFreeCommand(command: string): boolean {
@@ -456,6 +464,7 @@ export const ATLAS_MEDIA_COMMANDS: Readonly<Record<string, "image" | "video">> =
 export function pricedCommands(): string[] {
   return [
     ...Object.keys(BUILDERS),
+    ...DECISION_COMMANDS,
     "speech generate",
     ...SUME_COMMANDS,
     "atlas 3d",
@@ -491,6 +500,57 @@ function unknownEstimate(
     units: {},
     assumptions: [],
     at: (at ?? new Date()).toISOString(),
+  };
+}
+
+/** The API caps all modalities and all questions together for each pass. */
+import { qaBudget } from "../video-qa/hybrid-settings.js";
+function estimateDecision(command: string, o: Options, defaults: CommandDefaults): CostEstimate {
+  const model =
+    command === "gemini decide"
+      ? (opt(o, "model") ?? defaults.model ?? DEFAULT_DECISION_MODEL)
+      : DEFAULT_DECISION_MODEL;
+  const at = defaults.at ?? new Date();
+  const lookup = resolveRate("gemini", model, at);
+  if (!lookup.ok) return unknownEstimate("gemini decide", lookup.reason, lookup.detail, model, at);
+  if (!DECISION_MODELS.some((id) => id === model)) {
+    return unknownEstimate(
+      "gemini decide",
+      "unsupported",
+      "Expected a Gemini Decisions model",
+      model,
+      at,
+    );
+  }
+  const hybrid = command !== "gemini decide" && !!o.hybrid;
+  const { passes, ceiling } = qaBudget(
+    command === "video defects" || (command === "video judge" && !!o.adaptive),
+    hybrid,
+    !!(o["frame-questions"] ?? o.frameQuestions),
+  );
+  const { id, tier, components, last_checked, source, notes } = lookup.rate;
+  return {
+    status: "estimated",
+    currency: "USD",
+    provider: "gemini",
+    model,
+    low_usd: 0,
+    // The number of tokens in the media is known only after the call.
+    expected_usd: null,
+    high_usd: ceiling,
+    upper_bound: "proven",
+    text: { characters: 0, nfc_characters: 0, utf8_bytes: 0, utf16_units: 0 },
+    units: { requests: { low: 1, expected: 1, high: passes + Number(hybrid) } },
+    rate: { id, tier, components, last_checked, source, notes },
+    assumptions: [
+      ...(hybrid
+        ? [
+            "Includes at most one Helium review of up to six frames, capped at 16,384 input and 2,048 output tokens.",
+          ]
+        : []),
+      `At most ${passes} Decisions request(s), each limited to ${DECISION_MAX_INPUT_TOKENS} input tokens including media and all questions. The receipt uses reported tokens at the paid-tier rate.`,
+    ],
+    at: at.toISOString(),
   };
 }
 
@@ -636,6 +696,7 @@ export function estimateCommand(
     Object.entries(options).map(([k, v]) => [k.replace(/^-+/, ""), v]),
   );
   if (command === "speech generate") return estimateSpeech(named, defaults);
+  if (DECISION_COMMANDS.includes(command)) return estimateDecision(command, named, defaults);
   if (isFreeCommand(command)) {
     return {
       ...unknownEstimate(command, "", "", opt(named, "model") ?? "", defaults.at),
@@ -646,7 +707,11 @@ export function estimateCommand(
       expected_usd: 0,
       high_usd: 0,
       upper_bound: "proven",
-      assumptions: [`${command} is a free price quote; it starts no paid work.`],
+      assumptions: [
+        command.startsWith("video ")
+          ? `${command} uses existing QA reports and sends no model request.`
+          : `${command} is a free price quote; it starts no paid work.`,
+      ],
     };
   }
   if (command === "sume image" || command === "sume video") {
@@ -875,8 +940,13 @@ export function checkBudget(
   policy: CostPolicy,
   fields: BudgetFields = CLI_BUDGET_FIELDS,
 ): void {
+  const precise = estimate.rate?.components.some((c) => c.meter === "input_tokens");
   const usd = (n: number) =>
-    n === 0 ? "$0" : `$${n < 0.01 ? Number(n.toPrecision(3)).toString() : n.toFixed(4)}`;
+    precise
+      ? `$${n}`
+      : n === 0
+        ? "$0"
+        : `$${n < 0.01 ? Number(n.toPrecision(3)).toString() : n.toFixed(4)}`;
   if (estimate.status !== "estimated" || estimate.high_usd === null) {
     throw new BudgetError(
       `Refusing to run: cost of ${[estimate.provider, estimate.model].filter(Boolean).join(" ")} is unknown (${estimate.reason}: ${estimate.detail}), so ${fields.limit} ${usd(maxCost)} cannot be guaranteed.`,

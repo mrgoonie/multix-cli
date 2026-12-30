@@ -11,7 +11,7 @@ import { authorizeAndGetToken, mcpCall, registerClient } from "./oauth-harness.j
 
 // biome-ignore lint/suspicious/noExplicitAny: JSON response bodies are untyped in tests
 type Json = any;
-const OMNI = "gemini-omni-1.1-flash";
+const OMNI = "gemini-omni-1.2-flash";
 const media = (id: string, version?: number) =>
   `multix://media/${id}${version ? `@${version}` : ""}`;
 const codes = (body: Json) => body.problems.map((p: Json) => [p.code, p.field, p.blocking]);
@@ -290,13 +290,14 @@ describe("what cannot be repeated as it was", () => {
     await refused(veo, "veo-3.1-generate-preview");
 
     // A recorded run repeats while the server's model is the same, and stops once it changed.
-    const id = await w.start({ command: "gemini generate-video", ...prompt });
-    const [clip = ""] = await w.finish(id, ["clip.mp4"]);
-    expect(await w.preview(clip)).toMatchObject({ ready: true, problems: [] });
     const policy = COMMAND_POLICIES["gemini generate-video"] as { forced: { model: string } };
     const { forced } = policy;
     try {
-      policy.forced = { model: "gemini-omni-1.2-flash" };
+      policy.forced = { model: "gemini-omni-1.1-flash" };
+      const id = await w.start({ command: "gemini generate-video", ...prompt });
+      const [clip = ""] = await w.finish(id, ["clip.mp4"]);
+      expect(await w.preview(clip)).toMatchObject({ ready: true, problems: [] });
+      policy.forced = forced;
       const shown = await w.preview(clip);
       expect(codes(shown)).toEqual([["model_unknown", "options.model", true]]);
       expect(shown.problems[0].message).toMatch(/gemini-omni-1\.1-flash.*gemini-omni-1\.2-flash/);
