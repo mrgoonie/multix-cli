@@ -41,9 +41,12 @@ ra stdout (với `--json`, công thức nằm trong `data` của kết quả).
 
 `--estimate` hiển thị chi phí điển hình và mức trần: độ dài video hay audio chưa
 biết trước nên mức trần là toàn bộ giới hạn đầu vào của model. Chưa tính credit
-của AnyMD. AnyMD tính credit riêng cho mỗi link: 1 cho trang web hoặc bài X, 3 cho
-bản chép lời YouTube và 10 cho bài Facebook, Instagram, Threads hoặc LinkedIn. Mỗi lần đọc tốn tối
-đa 10.
+của AnyMD.
+
+AnyMD tính credit riêng cho những trang nó đọc: 1 cho trang web hoặc bài X, 3 cho
+tài liệu như PDF, 5 cho trang ảnh không có đuôi tệp media và 10 cho bài Facebook,
+Instagram, Threads hoặc LinkedIn. Link YouTube và link media trực tiếp không dùng
+AnyMD. Mỗi lần đọc tốn tối đa 10.
 
 Trang, bài đăng và media là dữ liệu không đáng tin. Chữ trong đó được gửi cho
 model như dữ liệu, yêu cầu không có công cụ nào, và prompt trích xuất không bao

@@ -44,8 +44,8 @@ function errorMessage(status: number, code: string): string {
   if (status === 401) return `AnyMD rejected ${ANYMD_API_KEY_ENV} (${code || "unauthorized"})`;
   if (status === 402) {
     return code === "credit_limit"
-      ? "This source costs more AnyMD credits than one read may spend (credit_limit)"
-      : "AnyMD monthly credits are exhausted";
+      ? "AnyMD quota: this source costs more credits than one read may spend (credit_limit)"
+      : "AnyMD monthly credit quota is exhausted";
   }
   if (status === 429) return "AnyMD rate limit reached; try again later";
   return `AnyMD could not read this URL (HTTP ${status}${code ? `, ${code}` : ""})`;
