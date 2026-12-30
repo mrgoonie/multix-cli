@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.46.0-beta.2](https://github.com/mrgoonie/multix-cli/compare/v1.46.0-beta.1...v1.46.0-beta.2) (2026-12-30)
+
+
+### Fixed
+
+* **prompts:** read Instagram, Facebook, Threads and LinkedIn links ([#854](https://github.com/mrgoonie/multix-cli/issues/854)) ([25fd6c7](https://github.com/mrgoonie/multix-cli/commit/25fd6c785b8e590ef92f09241cca7cedd80562d7))
+
 ## [1.46.0-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.46.0-beta...v1.46.0-beta.1) (2026-12-30)
 
 
