@@ -62,7 +62,7 @@ async function readPage(
   } catch (err) {
     if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {
       throw new ConfigError(
-        `${origin} rejected MULTIX_API_KEY (HTTP ${err.status}). ${err.status === 403 ? "The key needs the usage scope; create one that has it" : "Check the key"} in the API keys card at ${origin}/dashboard.`,
+        `${origin} rejected MULTIX_API_KEY (HTTP ${err.status}). ${err.status === 403 ? "The key needs the usage scope. Edit its scopes" : "Check the key"} in the API keys card at ${origin}/dashboard.`,
       );
     }
     if (err instanceof HttpError && err.status === 404) {

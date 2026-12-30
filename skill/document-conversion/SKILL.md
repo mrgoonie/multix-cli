@@ -1,7 +1,7 @@
 ---
 name: document-conversion
 description: Convert PDFs, DOCX and images to Markdown with multix doc convert, and analyze, transcribe or extract structured data from media and documents with Gemini text-output models (multix gemini analyze, transcribe, extract). Use for document-to-Markdown, summarizing a video, describing an image, or pulling data out of files.
-version: 1.37.0 # x-release-please-version
+version: 1.45.0 # x-release-please-version
 license: MIT
 metadata:
   tasks: document, analysis
@@ -18,12 +18,15 @@ Check verified model capabilities before picking a model: `multix models --task 
 
 ## Gemini text-output tasks
 
-`gemini-3.6-flash` is the default for Gemini analyze, transcribe, extract, and doc conversion. It is text-output only; use Nano Banana for images, Gemini Omni Flash for video, and Gemini Flash TTS for speech. Override analyze/transcribe/extract with `GEMINI_MODEL` or `MULTIMODAL_MODEL`; override doc conversion with `--model`.
+`gemini-helium` is the default for analysis, transcription, extraction and document conversion. Keep it for video or a custom `--prompt`. For recorded audio with word timestamps, use `gemini-transcribe-1` without a prompt. `--format json` returns a transcript in `response` and a `words` array with `word`, `startOffset` and `endOffset`. Other formats show each segment’s time range when available.
+
+Check availability with `multix models --provider gemini --task transcription --live` or `--task analysis`. For verified inputs and an example without a key, run `multix models --model gemini-transcribe-1`.
 
 ```bash
 # Transcribe / analyze media
 multix gemini analyze --files ./video.mp4 --prompt "Summarize this video"
-multix gemini transcribe --files ./audio.mp3
+multix gemini transcribe --files ./talk.mp4
+multix gemini transcribe --files ./audio.mp3 --model gemini-transcribe-1 --format json
 cat ./shot.png | multix gemini analyze --files - --prompt "Describe"   # "-" reads stdin; --stdin-ext <ext> if undetected
 ```
 
@@ -39,4 +42,4 @@ multix doc convert --input report.pdf --auto-name
 
 | Variable | Purpose |
 |---|---|
-| `GEMINI_MODEL` / `MULTIMODAL_MODEL` | Override Gemini analyze/transcribe/extract defaults (doc convert uses `--model`; default `gemini-3.6-flash`) |
+| `MULTIMODAL_MODEL` / `GEMINI_MODEL` | Override Gemini analyze/transcribe/extract defaults, in that order. Use `--model` for `doc convert`. |

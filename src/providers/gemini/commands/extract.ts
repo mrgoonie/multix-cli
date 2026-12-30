@@ -13,7 +13,7 @@ import {
   shouldUseFileApi,
   uploadLocalFile,
 } from "../local-files.js";
-import { getDefaultModel } from "../models.js";
+import { ANALYSIS_MODEL_HELP, getDefaultModel } from "../models.js";
 import { formatResults } from "../result-formatter.js";
 import type { AnalysisResult, OutputFormat } from "../result-formatter.js";
 
@@ -24,7 +24,7 @@ export function registerExtractCommand(parent: Command): void {
     .requiredOption("--files <paths...>", "Input file paths (use - to read piped stdin)")
     .option("--stdin-ext <ext>", "Extension for piped stdin when auto-detection fails (e.g. mp3)")
     .requiredOption("--prompt <text>", "Extraction prompt (required)")
-    .option("--model <id>", "Gemini model to use")
+    .option("--model <id>", ANALYSIS_MODEL_HELP)
     .option("--format <fmt>", "Output format: text|json|csv|markdown", "text")
     .option("--output <path>", "Write results to file")
     .option("-v, --verbose", "Verbose logging")

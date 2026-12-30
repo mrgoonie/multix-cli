@@ -41,6 +41,9 @@ export async function assertFfprobe(): Promise<void> {
 export interface RunFfmpegOptions {
   verbose?: boolean;
   logger?: Logger;
+  cwd?: string;
+  timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 const FFMPEG_ERROR_MAX_CHARS = 1000;
@@ -66,7 +69,13 @@ export async function runFfmpeg(args: string[], opts: RunFfmpegOptions = {}): Pr
   logger?.debug(`ffmpeg ${fullArgs.join(" ")}`);
 
   try {
-    const result = await execa("ffmpeg", fullArgs, { reject: true, all: true });
+    const result = await execa("ffmpeg", fullArgs, {
+      reject: true,
+      all: true,
+      cwd: opts.cwd,
+      timeout: opts.timeoutMs,
+      cancelSignal: opts.signal,
+    });
     if (verbose && result.stderr) logger?.debug(result.stderr);
   } catch (e) {
     const err = e as ExecaError;

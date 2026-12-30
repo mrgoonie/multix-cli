@@ -128,33 +128,59 @@ Without `-m`, the default model depends on `--image-url`:
 
 ### Kling 4.5 Preview
 
-fal serves Kling 4.5 Preview (a preview: inputs and prices may change) on three
-endpoints. `fal video` sends a string duration and no resolution, so run them
-with `fal run` and the endpoint's own fields:
+Use `fal run` to pass each endpoint its own fields. Try this
+[reference-to-video](https://fal.ai/models/kling/v4.5-preview/reference-to-video/api)
+request offline. The placeholder URLs are never fetched and no key is needed.
 
 ```bash
-# 480p is Draft Mode: a cheaper draft that returns a draft_id
+multix fal run kling/v4.5-preview/reference-to-video \
+  --input '{"prompt":"@Image1 runs across @image_2","image_urls":["https://example.invalid/fox.png","https://example.invalid/field.png"],"duration":10,"resolution":"480p","aspect_ratio":"16:9"}' \
+  --max-cost 0.66 --dry-run --json
+```
+
+- Supply a nonblank `prompt` and 1–9 ordered `image_urls`. The first image is
+  `@Image1` or `@image_1`, the second is `@Image2` or `@image_2`, and so on.
+  Describe each image's role. The estimate flags unmentioned images. An
+  index outside the list blocks submission.
+- fal combines the references into one opening frame. Their order binds names
+  to images without specifying times. For exact first or last frames use
+  `image-to-video` with `start_image_url`, `end_image_url` or both.
+  `aspect_ratio` defaults to `auto` for references and `16:9` for text.
+- Each reference needs both sides ≥300 px, width/height from 0.4 to 2.5 and
+  size ≤30 MiB. Repeat `--file 'image_urls[]=./fox.png'` on the CLI to append
+  local files after any URLs in `--input`. Multix checks file size and reads
+  PNG, JPEG and WebP dimensions. HTTP(S) URLs are never fetched for validation,
+  so their dimensions and sizes stay unknown.
+- For MCP `multix_run` or REST `POST /api/v1/jobs`, use `command: "fal run"`,
+  `args: ["kling/v4.5-preview/reference-to-video"]` and the same JSON **string**
+  in `options.input`. Set `estimate: true` to check the price without starting
+  a job. Use `max_cost_usd` to cap a run.
+
+```bash
 multix fal run kling/v4.5-preview/text-to-video \
   --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
 multix fal run kling/v4.5-preview/image-to-video --file start_image_url=./frame.png \
-  --input '{"duration":5,"resolution":"1080p"}' --max-cost 1
-# Convert a draft to 1080p within 14 days (a separate request, billed separately)
-multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'
+  --input '{"duration":5,"resolution":"1080p"}' --estimate
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}' --estimate
 ```
 
-- Fields: `prompt` (required for text-to-video), `start_image_url` / `end_image_url`,
-  `duration` (whole seconds 3-45, default 10), `resolution` (`480p` or `1080p`,
-  default `1080p`), `aspect_ratio` (text-to-video, default `16:9`). See
-  `multix models --model kling/v4.5-preview/text-to-video`.
-- Prices (fal, checked 2026-12-16): $0.049 per second at 480p, $0.197 per second
-  at 1080p, and $0.197 per second of the draft to convert it. A 5 s draft is
-  $0.245, a 5 s 1080p video $0.985, and a 5 s draft plus its conversion $1.23.
-- `--estimate` and `--max-cost` price these runs from `--input` before sending:
-  a set or default duration is a proven cap. The estimate of a 480p draft names
-  the conversion's price as a separate charge; multix never submits it for you.
-- A conversion bills the draft's length, which `draft_id` does not state, and
-  `duration: null` lets the model pick the length from the prompt: both are
-  priced `unknown`, so `--max-cost` refuses them.
+Generation accepts 3–45 whole seconds and `480p` or `1080p`. Omit `duration` for
+10 seconds and `resolution` for `1080p`. Explicit `duration: null` delegates the
+length to the prompt (30 seconds if unrecognized), so the price is unknown
+and `--max-cost` blocks the run.
+
+| fal prices checked 2026-12-27 | USD per output second | 10 seconds |
+|---|---:|---:|
+| 480p draft | $0.066 | $0.66 |
+| Direct 1080p | $0.246 | $2.46 |
+| [Convert draft to 1080p](https://fal.ai/models/kling/v4.5-preview/draft-to-video/api) | $0.246 extra | $3.12 including draft |
+
+Keep `draft_id` and `draft_expires_at` (Unix milliseconds) from a 480p result.
+Use the same fal account before expiry. Include the timestamp with the ID in
+`--input` for a local expiry check. Multix sends only the ID to fal and never
+submits this separate charge automatically. The ID alone cannot prove the
+billable duration, so `--estimate` returns `unknown` for conversion and
+`--max-cost` refuses it.
 
 ## Speech (text-to-speech)
 

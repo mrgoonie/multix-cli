@@ -22,7 +22,7 @@ import type { CostEstimate } from "../budget/cost-estimate.js";
 import { type CostReceipt, buildCostReceipt, operationIdFor } from "../budget/cost-receipt.js";
 import { isMeshyV75 } from "../budget/fal-meshy-cost.js";
 import type { AtlasQuote, AtlasQuoteFailure } from "../budget/kling-preview-cost.js";
-import { klingPreviewRun } from "../budget/kling-preview-cost.js";
+import { assertFalKlingInput, klingPreviewRun } from "../budget/kling-preview-cost.js";
 import { isRateCardRun } from "../budget/rate-card-cost.js";
 import { atlas3dPriceSnapshot } from "../commands/agent/atlas-3d-prices.js";
 import { atlasMediaPriceSnapshot } from "../commands/agent/atlas-media-prices.js";
@@ -36,11 +36,12 @@ import {
 } from "../providers/atlascloud/commands/env.js";
 import { exactAtlasListPrice } from "../providers/atlascloud/pricing.js";
 import { BYTEPLUS_DEFAULTS } from "../providers/byteplus/models.js";
+import { parseFileFlags, previewReferenceFiles } from "../providers/fal/local-files.js";
 import { FAL_DEFAULTS } from "../providers/fal/models.js";
 import { DEFAULT_FISH_TTS_MODEL, FISH_TTS_MODEL_ENV } from "../providers/fish/models.js";
 import { dictionariesFromJson, turnsToSpeakerText } from "../providers/fish/tts-request.js";
 import { refuseMusicLive } from "../providers/gemini/commands/music-live.js";
-import { IMAGE_MODEL_FALLBACK, getDefaultModel } from "../providers/gemini/models.js";
+import { getDefaultModel } from "../providers/gemini/models.js";
 import { MUSIC_LIVE_COMMAND } from "../providers/gemini/music-live-retired.js";
 import {
   fetchIteraComputePriceEstimate,
@@ -62,7 +63,7 @@ import { sumeCatalogSnapshot } from "../providers/sume/node-catalog.js";
 import { toapisDefaultModel } from "../providers/toapis/commands/env.js";
 import { readPlatformCatalog } from "../providers/topview/node-catalog-cache.js";
 import { topviewPlatformBaseUrl } from "../providers/topview/node-client.js";
-import { untrackedFetch } from "./fetch-telemetry.js";
+import { tracksProviderUsage, untrackedFetch } from "./fetch-telemetry.js";
 import { probeDuration } from "./output-file-inspect.js";
 import { jobIdentity, run } from "./run-state.js";
 
@@ -166,7 +167,7 @@ export function musicPlanLengthMs(path: unknown): number | undefined {
 /** The default model of each image or video command, env overrides applied (as the command reads it). */
 const MEDIA_MODEL_DEFAULTS: Readonly<Record<string, (o: Record<string, unknown>) => string>> = {
   "gemini generate": () => getDefaultModel("generate"),
-  "gemini image-to-image": () => IMAGE_MODEL_FALLBACK,
+  "gemini image-to-image": () => getDefaultModel("generate"),
   "minimax generate": () => MINIMAX_DEFAULTS.image,
   "minimax image-to-image": () => MINIMAX_DEFAULTS.image,
   "minimax generate-video": () => MINIMAX_DEFAULTS.video,
@@ -375,6 +376,13 @@ async function klingPreviewDefaults(
   const body = atlasRunInput(options.input) ?? (options.input === undefined ? {} : undefined);
   if (command === "fal run") {
     if (!body) return { model };
+    if (
+      klingPreviewRun(command, model)?.operation === "reference-to-video" &&
+      Array.isArray(options.file) &&
+      options.file.length
+    ) {
+      return { model, falInput: await previewReferenceFiles(body, parseFileFlags(options.file)) };
+    }
     const files = Object.fromEntries(fileFields(options.file).map((f) => [f, "<uploaded file>"]));
     return { model, falInput: { ...body, ...files } };
   }
@@ -475,6 +483,8 @@ export async function preflightCost(args: readonly unknown[] = []): Promise<bool
   if (kling) {
     // Priced on every run (no network unless asked), so the receipt carries the estimate.
     const defaults = await klingPreviewDefaults(run.command, o, kling.model, asked);
+    if (estimateOnly && kling.provider === "fal")
+      assertFalKlingInput(kling, defaults.falInput ?? {});
     run.estimate = estimateCommand(run.command, o, defaults);
   } else if (rateCardRun) {
     run.estimate = estimateCommand(run.command, o, passThroughDefaults(o, positional));
@@ -563,8 +573,12 @@ export function costReceiptFor(opts: {
     model: opts.model,
     // A provider's own CLI spends quota without a fetch call: count it as a
     // billable request whose cost multix cannot see.
-    calls: [...run.calls, ...run.externalRuns.map(() => ({ method: "EXEC", status: 200 }))],
+    calls: [
+      ...run.calls.filter(tracksProviderUsage),
+      ...run.externalRuns.map(() => ({ method: "EXEC", status: 200 })),
+    ],
     usage: opts.usage,
+    filmCostUsd: run.filmCostUsd,
     ...(isFreeCommand(run.command) ? { free: true } : {}),
     estimate: run.estimate,
     ...listPrice(run.estimate),
@@ -586,7 +600,9 @@ export function formatEstimate(e: CostEstimate, budget?: BudgetCheck): string {
     lines.push(`Estimate: unknown (${e.reason}) — ${e.detail}`);
   } else {
     lines.push(
-      `Estimate: ${usd(e.expected_usd)} expected, ${usd(e.low_usd)}–${usd(e.high_usd)} range (${e.upper_bound === "proven" ? "proven ceiling" : "high end is an estimate, not a cap"})`,
+      e.expected_usd === null && e.upper_bound === "proven"
+        ? `Estimate: up to $${e.high_usd} (proven ceiling)`
+        : `Estimate: ${usd(e.expected_usd)} expected, ${usd(e.low_usd)}–${usd(e.high_usd)} range (${e.upper_bound === "proven" ? "proven ceiling" : "high end is an estimate, not a cap"})`,
     );
     lines.push(`  model: ${e.provider} ${e.model}`);
     const counted = Object.entries(e.units)

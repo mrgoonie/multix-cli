@@ -28,6 +28,8 @@ export interface HistoryEntry {
   model_resolved?: string | null;
   job?: JobIdentity;
   argv: string[];
+  /** A prompt given as an argument rather than with `--prompt`. */
+  positional_prompt?: string;
   ok: boolean;
   exit_code: number;
   dry_run?: boolean;

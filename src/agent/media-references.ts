@@ -102,6 +102,8 @@ export async function resolveMediaReferences(action: Command, command: string): 
     if (!kinds) return [];
     const values: unknown[] = Array.isArray(input.value) ? input.value : [input.value];
     const found = values.map((v) => (typeof v === "string" ? referenceIn(v) : undefined));
+    // QA history needs the library reference itself. A downloaded file would select local sidecars.
+    if (command === "video qa-history" && input.name === "video") return [];
     return found.some(Boolean) ? [{ input, kinds, values, found }] : [];
   });
   if (uses.length === 0) return;

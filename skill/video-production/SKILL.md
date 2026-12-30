@@ -1,7 +1,7 @@
 ---
 name: video-production
 description: Generate, edit and extend video with multix — text-to-video and image-to-video (i2v) on Gemini Omni Flash (plus legacy Veo), MiniMax Hailuo, OpenRouter (Veo, Seedance, Kling), Leonardo (Motion, Veo, Kling, Hailuo, Seedance, LTX), BytePlus Seedance reference-to-video, Cloudflare AI Gateway via Replicate, fal.ai and Runway Gen-4.5 / Gen-4 Turbo, plus HeyGen Video Agent, scripted avatar videos, video translation, dubbing and lipsync, and TopView product marketing videos, talking/product avatars, product photos and API Platform models (Seedance, Wan). Sume catalog video, ToAPIs reseller video and Meta Muse Video 2 (`multix meta video`) are in the root multix skill. Includes a provider decision tree and resume/cancel rules for async jobs.
-version: 1.37.0 # x-release-please-version
+version: 1.45.0 # x-release-please-version
 license: MIT
 metadata:
   tasks: video, image-to-video, video-edit, avatar-video
@@ -11,9 +11,11 @@ metadata:
 
 Check verified model capabilities before picking a model: `multix models --task video --ready` (or `--task image-to-video`, `video-edit`, `avatar-video`) lists each command with its default model and whether its key is set, and `multix models --model <id>` shows a verified model's inputs, formats and example. `multix generate video` (and `lipsync`) runs the same request on any video provider (`multix models --task video --live` lists them). are examples and defaults, not a complete list. Agent protocol, keys, output dir and the generic fal.ai / Atlas Cloud / Replicate runners (including `atlas video`, `replicate video`): [../SKILL.md](../SKILL.md).
 
-Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`: the default video models that `multix generate` routes to on minimax, fal, replicate, runway and cloudflare (`cloudflare generate-video`, billed by Replicate), and `atlas video` / `atlas image-to-video` (Atlas Cloud's live price list), are priced. Pass `--duration` for a per-second model whose length is otherwise unknown; Atlas re-quotes most models at submit, so their ceiling is an estimate and `--max-cost` needs `--cost-policy estimate`. A Replicate p-video run with an audio input (`--input` `audio`, or `--image-key audio`) takes the audio's length and stays unknown. OpenRouter `google/veo-3.1` and `meta/muse-video-2` (image references at 720p for 4–30 seconds, no verified silent rate), Gemini video with `--model gemini-omni-1.2-flash`, BytePlus `video` / `i2v` on its listed Seedance models and `topview run` on per-second routes (resolution and duration from `--input`) are priced too. The default Gemini video model, Leonardo, HeyGen and TopView Seedance routes stay unknown, and `--max-cost` refuses them.
+Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`: the default video models that `multix generate` routes to on minimax, fal, replicate, runway and cloudflare (`cloudflare generate-video`, billed by Replicate), and `atlas video` / `atlas image-to-video` (Atlas Cloud's live price list), are priced. Pass `--duration` for a per-second model whose length is otherwise unknown; Atlas re-quotes most models at submit, so their ceiling is an estimate and `--max-cost` needs `--cost-policy estimate`. A Replicate p-video run with an audio input (`--input` `audio`, or `--image-key audio`) takes the audio's length and stays unknown. OpenRouter `google/veo-3.1` and `meta/muse-video-2` (image references at 720p for 4–30 seconds, no verified silent rate), Gemini text/image-to-video with the default Omni 1.2 Flash, BytePlus `video` / `i2v` on its listed Seedance models and `topview run` on per-second routes (resolution and duration from `--input`) are priced too. Gemini Omni adds input and text tokens, so a spending cap needs `--cost-policy estimate`. Gemini edits, extensions, legacy Veo, Leonardo, HeyGen and TopView Seedance routes stay unknown, and `--max-cost` refuses them.
 
 ## When to use
+
+Before paying for a retake, check [video QA](../video-qa/SKILL.md) for verified action search, ranking and salvage.
 
 - Generate video from text or from a reference image (image-to-video, alias `i2v`)
 - **Edit or extend a Gemini Omni video** (`gemini edit-video`, `gemini extend-video`) and check/resume/cancel it (`gemini video-status`, `gemini video-cancel`)
@@ -27,9 +29,10 @@ Price a run before it runs with `--estimate`, or cap it with `--max-cost <usd>`:
 ## Image-to-video (i2v) and video generation
 
 ```bash
-# Gemini Omni Flash (default gemini-omni-1.1-flash; billing-enabled key) — text/image-to-video, edit, extend
-multix gemini generate-video --prompt "Ocean waves" [--resolution 360p|720p|1080p|4k] [--aspect-ratio 16:9|9:16] [--duration 3-10] [--reference-images first.png [last.png]]
-multix gemini i2v ./photo.jpg --prompt "camera pans left" [--last-frame <path>] [--duration 3-10]
+# Gemini Omni Flash (default gemini-omni-1.2-flash, billing-enabled key)
+multix gemini generate-video --prompt "Ocean waves" [--resolution 360p|720p|1080p|4k] [--aspect-ratio 16:9|9:16] [--duration 3-15]
+multix gemini i2v ./photo.jpg --prompt "camera pans left" [--duration 3-15]
+multix gemini i2v ./first.png --last-frame ./last.png --prompt "camera pans left" [--duration 3-10]
 multix gemini edit-video --prompt "make it night time" (--interaction-id <id> | --video ./clip.mp4)
 multix gemini extend-video --prompt "the camera follows the ball" --interaction-id <id> [--duration 3-10]
 multix gemini generate-video --prompt "<text>" --no-wait          # prints JSON {interaction_id,status,session}
@@ -65,20 +68,25 @@ multix byteplus reference-to-video --prompt "<use Image 1 as ...>" --ref-image .
 multix fal video "a dancer under neon lights" [-m <model>] [--image-url <https-url>] [--duration <n>] [--aspect-ratio 16:9] [--seed <n>] [-v]
 
 # Kling 4.5 Preview (preview; fal or Atlas Cloud) through the generic runners, priced before sending
-multix fal run kling/v4.5-preview/text-to-video --input '{"prompt":"<text>","duration":5,"resolution":"480p"}' --max-cost 0.3
-multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'          # separate charge; price unknown
+multix fal run kling/v4.5-preview/text-to-video --input '{"prompt":"<text>","duration":5,"resolution":"480p"}' --estimate
+multix fal run kling/v4.5-preview/reference-to-video --input '{"prompt":"@Image1 runs across @image_2","image_urls":["https://example.invalid/fox.png","https://example.invalid/field.png"],"duration":10,"resolution":"480p"}' --max-cost 0.66 --dry-run --json
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}' --estimate
 multix atlas run kwaivgi/kling-v4.5-preview/image-to-video --input '{"image":"https://...","duration":5}' --estimate
 ```
 
 Kling 4.5 Preview notes:
-- `duration` 3-45 s (default 10), `resolution` `480p` (Draft Mode, returns a draft id) or `1080p` (default). Converting a draft to 1080p (`kling/v4.5-preview/draft-to-video` on fal, `kwaivgi/kling-v4.5-preview/draft-complete` on Atlas) is a separate, separately billed request: never submit it unless the user asks.
-- fal: $0.049/s at 480p, $0.197/s at 1080p and per second of a converted draft; `--max-cost` works on a set duration. Atlas: listed $0.06006/s and $0.22386/s, but Atlas quotes each request; with `ATLASCLOUD_API_KEY` the estimate is Atlas's own quote. A conversion's price (and fal `duration: null`) is unknown, so `--max-cost` refuses it.
+- For fal reference-to-video, describe the role of each of 1–9 ordered `image_urls` in the prompt (`@Image1` or `@image_1`, counting from 1). Check for unmentioned images and out-of-range numbers. fal combines references into a single opening frame. Use `image-to-video` with `start_image_url` and/or `end_image_url` for frame control. Never drop references to use another route.
+- Verify each image is at least 300 px on each side, width/height 0.4–2.5 and ≤30 MiB. Remote metadata is unknown. Local `--file 'image_urls[]=./fox.png'` entries append after URLs in the CLI input.
+- Generic runners take `duration` 3–45 s (default 10) and `resolution` `480p` (draft) or `1080p` (default). fal costs $0.066/s at 480p and $0.246/s at 1080p or for conversion. A 10 s draft costs $0.66, direct HD $2.46, draft plus conversion $3.12. Atlas lists $0.06006/s and $0.22386/s. With `ATLASCLOUD_API_KEY` the CLI can get the account's quote.
+- Keep fal `draft_id` and `draft_expires_at` (Unix milliseconds). Supply both for a local expiry check before conversion. Convert only when separately requested, on the same account. Conversion is billed separately (`draft-to-video` on fal, `draft-complete` on Atlas). A fal conversion or `duration: null` has unknown cost and `--max-cost` refuses it.
 
 Gemini Omni notes:
-- Default resolution 720p (Omni) vs 1080p (Veo). `--model veo-*` still runs legacy Veo (the Veo 3.1 previews and `gemini-omni-flash-preview` shut down on the Gemini API on 2026-10-22); Omni-only flags (`--duration`, `--no-store`, `--no-wait`) fail with Veo, and other model ids are rejected.
+- Generation defaults to 10 s at 720p. Choose 3–15 whole seconds, or 3–10 s for first/last frame interpolation. `generate-video --reference-images` takes one opening frame, two endpoints or 3–6 subject references.
+- Veo defaults to 1080p. `--model veo-*` still runs legacy Veo (the Veo 3.1 previews and `gemini-omni-flash-preview` shut down on the Gemini API on 2026-10-22); Omni-only flags (`--duration`, `--no-store`, `--no-wait`) fail with Veo, and other model ids are rejected.
 - The interaction id is saved in `gemini_omni_<ts>-<random>.json` in the output dir before polling; resume a timeout with `multix gemini video-status <id> --download`. `--wait-timeout` (default 15 min) is one deadline covering uploads, submit and polling (nothing is submitted once it has run out; a started submit may take up to 2 min so a billed job keeps its id); saving the finished video has its own budget (5 min file wait + 10 min download). An inline video over the base64 size of `MULTIX_MAX_DOWNLOAD_MB` (max 384 MB of JSON) fails at once with that resume command. Success prints `Generated video: <path>` and `Interaction ID: <id>`.
-- `--no-store` = one synchronous unstored request (cannot be edited, extended or resumed; not with `--no-wait`). Edit/extend keep the source format unless flags are given; extend appends 3-10 s (total up to 40 s). With `--interaction-id` the prompt is sent as `Edit this video: …` / `Extend this video: …` (the API takes no task there); `extend-video --video` rejects `--aspect-ratio`. Uploaded `--video` clips must be at most 10 s, and editing/extending them is unavailable in the EEA, Switzerland and the UK (use `--interaction-id` there). Stored interactions and files expire (Files about 48 h).
-- Cost is roughly $0.10 per second at 720p (paid tier); the session record holds an estimate. Do not resubmit after a network failure on submit: the request may already be billed.
+- `--no-store` sends one synchronous request with no resume, edit or extension. It cannot be combined with `--no-wait`. Stored interactions and files expire (Files about 48 h).
+- Edit or extend with a stored `--interaction-id` or a local `--video`. In the EEA, Switzerland and the UK, use a stored model-generated video. An edit keeps the source length and accepts at most 15 s of input. An extension adds 3–10 s per turn, up to 30 s total. `extend-video --video` keeps the source aspect ratio and rejects `--aspect-ratio`. For stored interactions the CLI prefixes the prompt with `Edit this video: …` or `Extend this video: …`.
+- At 720p, paid video output costs about $0.0695/s plus input and text output tokens. The old `gemini-omni-1.1-flash` ID routes to 1.2 at the same rates. The session record holds an estimate. If the connection drops during submission, check the job before retrying to avoid a second charge.
 
 Most other video commands accept `--wait`, `--wait-timeout <ms>`, `--download`, `--output <path>`, `--no-thumb`. Cloudflare video has no thumbnail flags; see [Cloudflare video](#cloudflare-video) for its distinct `--wait` and `--download` behavior.
 
@@ -93,6 +101,7 @@ User wants to generate a video?
   │   └── BytePlus Seedance 2.0-2.6 (direct)              → multix byteplus video
   ├── Image-to-video?
   │   ├── Gemini Omni Flash (local file, first/last frame) → multix gemini i2v
+  │   ├── fal Kling 4.5 Preview (1–9 ordered references)  → multix fal run kling/v4.5-preview/reference-to-video
   │   ├── OpenRouter frame or ordered-reference mode    → multix openrouter i2v
   │   ├── Leonardo (needs imageId from Leonardo upload)    → multix leonardo i2v
   │   └── BytePlus Seedance 2.0-2.6 (local file or URL)   → multix byteplus i2v
@@ -203,6 +212,16 @@ multix topview prediction <id> [--wait] [--download]
 | Variable | Purpose |
 |---|---|
 | `OPENROUTER_VIDEO_MODEL` | Default OpenRouter video model (default `google/veo-3.1`) |
+
+## Judge the result and reuse good parts
+
+```bash
+multix video analyze shot.mp4 --prompt-file shot.txt   # ranges with pass/minor/fail; paid
+multix video search door --local ./renders --verdict pass,minor
+```
+
+A flawed clip often has usable ranges: cut them out instead of generating again.
+Check a range yourself before relying on the verdict.
 
 ## Quick examples
 

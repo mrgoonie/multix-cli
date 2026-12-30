@@ -11,7 +11,7 @@
  * never delays another.
  */
 
-import type { LibrarySettings } from "../config.js";
+import { type LibrarySettings, libraryEnabled } from "../config.js";
 import { RELAY_ATTEMPTS, relayDelaySeconds } from "../events/event-outbox.js";
 import { libraryCompletion } from "../library/library-completion.js";
 import { logEvent } from "../redaction.js";
@@ -42,10 +42,28 @@ export interface CompletionEnv extends LibrarySettings {
   MULTIX_LIBRARY?: Parameters<typeof libraryCompletion.deliver>[0]["MULTIX_LIBRARY"];
 }
 
+export const qaCompletion: CompletionConsumer<CompletionEnv, { jobId: string; digest: string }> = {
+  name: "video-qa",
+  enabled: (env) => Boolean(env.MULTIX_LIBRARY) && libraryEnabled(env),
+  record: ({ jobId, command, view }) => {
+    if (view.status !== "succeeded" || !["video judge", "video defects"].includes(command)) return;
+    const file = view.result?.files?.find(
+      (f) => f.state === "stored" && f.name === "video-qa.json",
+    );
+    if (file?.sha256) return { jobId, digest: file.sha256 };
+  },
+  deliver: async (env, user, { jobId, digest }) =>
+    env.MULTIX_LIBRARY?.getByName(user).importJobQa(jobId, digest),
+};
+
 // biome-ignore lint/suspicious/noExplicitAny: each consumer owns the type of its record.
 type AnyConsumer = CompletionConsumer<CompletionEnv, any>;
 
-export const COMPLETION_CONSUMERS: readonly AnyConsumer[] = [usageCompletion, libraryCompletion];
+export const COMPLETION_CONSUMERS: readonly AnyConsumer[] = [
+  usageCompletion,
+  libraryCompletion,
+  qaCompletion,
+];
 
 export interface CompletionRecord {
   userId: string;

@@ -2,6 +2,9 @@ import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ValidationError } from "../../../../src/core/errors.js";
 import type { Logger } from "../../../../src/core/logger.js";
+import { registerGeminiEditVideoCommands } from "../../../../src/providers/gemini/commands/edit-video.js";
+import { registerGenerateVideoCommand } from "../../../../src/providers/gemini/commands/generate-video.js";
+import { registerGeminiImageToVideoCommand } from "../../../../src/providers/gemini/commands/image-to-video.js";
 import {
   addOmniFlowOptions,
   addVideoFormatOptions,
@@ -16,7 +19,7 @@ import {
 } from "../../../../src/providers/gemini/models.js";
 import { OMNI_DEFAULT_WAIT_MS } from "../../../../src/providers/gemini/omni-flow.js";
 
-const MODEL = "gemini-omni-1.1-flash";
+const PREVIOUS_MODEL = "gemini-omni-1.1-flash";
 
 function makeLogger(): { logger: Logger; warn: ReturnType<typeof vi.fn> } {
   const warn = vi.fn();
@@ -50,15 +53,23 @@ afterEach(() => {
 
 describe("resolveVideoModel", () => {
   it("defaults to the Omni model when no model is given", () => {
+    expect(GEMINI_OMNI_MODEL_DEFAULT).toBe("gemini-omni-1.2-flash");
     expect(resolveVideoModel(undefined)).toEqual({
       model: GEMINI_OMNI_MODEL_DEFAULT,
       kind: "omni",
     });
   });
 
-  it("routes gemini-omni models to the Omni flow, stripping a models/ prefix", () => {
-    expect(resolveVideoModel(MODEL)).toEqual({ model: MODEL, kind: "omni" });
-    expect(resolveVideoModel(`models/${MODEL}`)).toEqual({ model: MODEL, kind: "omni" });
+  it("preserves CLI and environment overrides, stripping a models/ prefix", () => {
+    process.env.VIDEO_GEN_MODEL = `models/${PREVIOUS_MODEL}`;
+    expect(resolveVideoModel(undefined)).toEqual({ model: PREVIOUS_MODEL, kind: "omni" });
+    expect(resolveVideoModel(GEMINI_OMNI_MODEL_DEFAULT).model).toBe(GEMINI_OMNI_MODEL_DEFAULT);
+    process.env.VIDEO_GEN_MODEL = "veo-3.1-generate-preview";
+    expect(resolveVideoModel(undefined).kind).toBe("veo");
+    expect(resolveVideoModel(`models/${PREVIOUS_MODEL}`)).toEqual({
+      model: PREVIOUS_MODEL,
+      kind: "omni",
+    });
   });
 
   it("routes veo models to the legacy Veo flow", () => {
@@ -100,7 +111,8 @@ describe("omniFormat", () => {
   });
 
   it("validates the values before anything is sent", () => {
-    expect(() => omniFormat({ duration: "11" })).toThrow(ValidationError);
+    expect(omniFormat({ duration: "15s" }).durationSeconds).toBe(15);
+    expect(() => omniFormat({ duration: "16" })).toThrow(ValidationError);
     expect(() => omniFormat({ aspectRatio: "4:3" })).toThrow(ValidationError);
     expect(() => omniFormat({ resolution: "1440p" })).toThrow(ValidationError);
   });
@@ -149,7 +161,7 @@ describe("veoFormat", () => {
     );
   });
 
-  it("warns that a -preview Veo model is shutting down", () => {
+  it("warns that a -preview Veo model shut down", () => {
     const { logger, warn } = makeLogger();
     veoFormat({}, "veo-3.1-generate-preview", logger);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(VEO_PREVIEW_SHUTDOWN_DATE));
@@ -175,6 +187,47 @@ describe("parseWaitTimeout", () => {
 });
 
 describe("command option wiring", () => {
+  function videoCommands() {
+    const root = new Command();
+    registerGenerateVideoCommand(root);
+    registerGeminiImageToVideoCommand(root);
+    registerGeminiEditVideoCommands(root);
+    return root;
+  }
+
+  it("documents the shared model and separate generation, edit and extension limits", () => {
+    const commands = videoCommands().commands;
+    expect(commands).toHaveLength(4);
+    for (const cmd of commands) {
+      const option = (flag: string) => cmd.options.find((o) => o.long === flag)?.description;
+      expect(option("--model")).toContain(GEMINI_OMNI_MODEL_DEFAULT);
+      if (cmd.name() === "edit-video") {
+        expect(option("--video")).toContain("15 s");
+        expect(option("--duration")).toBeUndefined();
+      } else if (cmd.name() === "extend-video") {
+        expect(option("--duration")).toContain("3-10");
+        expect(cmd.description()).toContain("30 s total");
+      } else {
+        expect(option("--duration")).toContain("3-15");
+        expect(option("--duration")).toContain("10 max with first and last frames");
+      }
+    }
+  });
+
+  it("rejects overlong interpolation and extension before opening files or looking up keys", async () => {
+    for (const args of [
+      ["generate-video", "--reference-images", "first.jpg", "last.jpg"],
+      ["image-to-video", "first.jpg", "--last-frame", "last.jpg"],
+      ["extend-video", "--interaction-id", "v1_parent"],
+    ]) {
+      await expect(
+        videoCommands().parseAsync([...args, "--prompt", "pan", "--duration", "11"], {
+          from: "user",
+        }),
+      ).rejects.toThrow(/--duration 3-10/);
+    }
+  });
+
   it("gives generate-style commands a default aspect ratio and a --duration flag", () => {
     const cmd = addVideoFormatOptions(new Command("generate-video"), { duration: true });
     const aspect = cmd.options.find((o) => o.long === "--aspect-ratio");

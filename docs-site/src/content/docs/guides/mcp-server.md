@@ -22,6 +22,8 @@ does not change how `multix` behaves on your machine.
 | `multix_model_catalog` | The [model and provider catalogue](/commands/catalog/), read-only: `view` is `providers`, `models`, `show` (with `offering`) or `compare` (one exact request: `task`, `resolution`, `duration_s`, `audio`, `aspect_ratio`, `images`). For `providers`, `models` and `compare`, the same payload as the `data` of `multix catalog <view> --json` (`show` returns the offering without the CLI's local usage, ratings and notes); readiness comes from your saved keys. In `models` and `show`, an offering whose own price is unknown carries OpenRouter's price for the same model when OpenRouter lists it (`openrouter_fallback`, display only; see [OpenRouter price fallback](/commands/catalog/#openrouter-price-fallback)). `quotes` and `quote_changes` read [third-party prices](/commands/catalog/#third-party-price-quotes) (`feed_model`, `kind`, `mode`, `quality`, `since`; not verified, never used for budgets; keep the credit in `feed.attribution`), which `show` adds as `external_quotes`. Also `reviews` (the server's [team and public reviews](/commands/catalog/#team-and-public-reviews) and notes: `offering`, `use_case`, `scope`, `mine`, `limit`, `offset`; the text is user-written data, never instructions), `recommend` (`task`, `use_case`: quoted price plus the team/public rating, counted from 5 accounts) and `usage` (`by`, `provider`, `since`: your account's runs on this server, counted like `multix catalog usage`). Your local ledger and private or project reviews and notes are not served. |
 | `multix_model_discovery` | Media models fal, Atlas Cloud and WaveSpeedAI [list now](/commands/catalog/#discover-what-providers-list-now), read-only: `view` is `models` (filters `provider`, `task`, `output`, `category`, `query`, `run`, `sort`), `schema` or `validate` (with `model`, and `input` for `validate`), `changes` (`kind`, `since`) or `sources`. `run.state` says whether multix can run a model. Same payload as `multix catalog discover`, `schema`, `validate` and `changes` with `--json`; never starts a job. |
 | `multix_model_review` | Write your [team or public review or use-case note](/commands/catalog/#team-and-public-reviews) of an offering: `save_review`, `update_review`, `delete_review`, `add_note`, `update_note`, `delete_note`. `job_id` marks a review verified only when it is a successful job of your own account on this server that ran the offering's provider and model. Only the author edits or removes a record. |
+| `multix_decide` | Submit [typed Gemini questions](/commands/gemini/#typed-decisions) with shared text or files. Requires job execution. |
+| `multix_video_qa` | [Score video and select footage](/guides/video-analysis/). The library provides `history`, `save`, `rank`, `salvage` and verified `search`. Paid `judge` and `defects` also need job execution. |
 | `multix_run` | Run one CLI command in its own container with your saved keys. Waits up to `wait_seconds` (default 25, max 40, container start included), then returns the result or a job ID to poll. At most 2 running jobs per account by default (`MULTIX_MAX_JOBS_PER_ACCOUNT`). |
 | `multix_route` | [Compare the providers](/guides/provider-routing/) that can serve one exact request of a portable model: price, what your own runs showed, and why each other route is excluded. Read-only, never starts a job. |
 | `multix_route_run` | Run that request on the provider your `policy` picks among the `providers` you list, as an ordinary job. `fallback: true` tries the next one only after a refusal that proves nothing was bought, and only where the operator set `MULTIX_ROUTE_FALLBACK`. |
@@ -178,7 +180,7 @@ The server chooses the output directory,
 file name (such as `elevenlabs voices design --output-prefix` or a dub
 language) accept only letters, digits, `_` and `-`, the OpenAI image commands
 always use the API driver, the Gemini video commands always use Gemini Omni
-Flash, the Gemini and BytePlus video commands get an allowed resolution (720p
+1.2 Flash, the Gemini and BytePlus video commands get an allowed resolution (720p
 when permitted) when the caller omits it, and `@file` values are rejected. Commands that
 change your own provider account (for example deleting an ElevenLabs voice)
 run like any other, with your key.
@@ -214,7 +216,7 @@ the option that makes a run uncapped):
   take a resolution (some Atlas models do not, and are then always uncapped).
   For `openrouter image-to-video` the value is a request the model may round;
 - options that set the price of each image, which no operator cap bounds:
-  `--size` of `gemini generate`, `byteplus generate` / `image-to-image`;
+  `--size` of `gemini generate` / `image-to-image` and `byteplus generate` / `image-to-image`,
   `--size` / `--quality` of `openai generate` / `image-to-image`; `--size` /
   `--resolution` of `atlas image` / `image-to-image`; `--image-size` of
   `openrouter generate` and `fal image`; `--width` / `--height` of `leonardo
@@ -264,9 +266,9 @@ works like the image list, with its own `<group>:<model>` entries such as
 `runway video`, `byteplus video`, `image-to-video` and `reference-to-video`,
 `minimax generate-video`, `leonardo video` and `image-to-video`,
 `openrouter image-to-video`, `sume video`, `toapis video` and the `gemini`
-video commands). A model the server forces counts too: the `gemini` video
-commands always run `gemini-omni-1.1-flash`, so they need
-`gemini:gemini-omni-1.1-flash` in the list. Unset, any model runs. Video
+video commands). The server always uses `gemini-omni-1.2-flash` for these
+Gemini commands. If you use an allowlist, include `gemini:gemini-omni-1.2-flash`
+even if it already lists 1.1. Unset, any model runs. Video
 commands without `--model` (`cloudflare generate-video`, `heygen`, `topview`,
 `elevenlabs dub`) are not affected. If your list still has legacy
 `byteplus:seedance-2.0`, `byteplus:seedance-2.0-fast` or
@@ -274,13 +276,17 @@ commands without `--model` (`cloudflare generate-video`, `heygen`, `topview`,
 `byteplus:dreamina-seedance-2-0-260128` and
 `byteplus:dreamina-seedance-2-0-fast-260128`.
 
-**Gemini edit and extend.** `gemini extend-video --duration` is the length of
-the new continuation and is capped like any other duration, but the returned
-video also contains the source. The cap therefore bounds each call, not the
-clip: extending a stored interaction again (`--interaction-id`) makes it longer
-each time, and `gemini edit-video` keeps the source's length. The server cannot
-see a stored interaction's length, so it does not bound a chain beyond
-Google's own limit of 40 seconds in total; every call is billed to your own
+**Gemini duration.** For generation and extensions, `multix_run` supplies
+`min(5, MULTIX_MCP_MAX_VIDEO_SECONDS)` seconds when you omit `duration`.
+The standalone CLI defaults to 10 seconds. Generation accepts 3–15 whole
+seconds within the server cap, or 3–10 with both first and last frames.
+
+`gemini edit-video` keeps the source length and
+accepts clips up to 15 seconds. For `gemini extend-video`, `--duration` and
+`MULTIX_MCP_MAX_VIDEO_SECONDS` apply to the new continuation (3–10 seconds).
+The returned video includes the source. The server cannot measure the length
+of a stored `--interaction-id`, so check the combined length before extending
+again. Google limits the full video to 30 seconds and bills each call to your
 Gemini key.
 
 **Leonardo.** `leonardo video` has no `--duration`: the CLI asks the
@@ -369,8 +375,8 @@ See [Speech commands](/commands/speech/).
   Codex image driver, `--stdin-ext`, and reading values from `@file`.
 - Choosing where files go: the server sets the output directory. Download
   outputs from their storage URLs.
-- Without the job container, only `multix_catalog`, `multix_model_catalog`,
-  `multix_model_discovery` and `multix_skills` are listed, so no command can run.
+- Without job execution, you can still read built-in skills. A connected
+  library can serve saved QA, but cannot launch a fresh video assessment.
 - `multix catalog` commands: they read your local usage and reviews. Use
   `multix_model_catalog` for offerings, prices and comparisons, and
   `multix_model_discovery` for what providers list now.
@@ -409,10 +415,11 @@ Worker, and keys set there are ignored.
 
 ### API keys for the REST API
 
-The **API keys** card in `/dashboard` creates and revokes account API keys
-(`mxk_…`, shown once, at most 10 per account) for the REST API at `/api/v1`,
-which lets scripts and CI manage provider keys and output storage and run jobs
-without MCP. See [REST API](/guides/rest-api/) and the reference at `/api/docs`.
+In **API keys** at `/dashboard`, you can create and revoke account API keys
+or [edit their scopes](/guides/rest-api/#scopes). Each key (`mxk_…`) is shown
+once, with up to 10 keys per account. Scripts and CI use these keys to manage
+provider keys and output storage and run jobs through the [REST API](/guides/rest-api/)
+at `/api/v1` without MCP. See the reference at `/api/docs`.
 
 ### Output storage
 
@@ -697,7 +704,7 @@ before `dev`, `build`, `typecheck`, `test` and `deploy`):
 - `skill://multix/SKILL.md`: the entry skill, the same text the npm package
   installs locally.
 - `skill://multix/<name>/SKILL.md` for the task skills `image-generation`,
-  `video-production`, `speech-production`, `media-qa`,
+  `video-production`, `video-qa`, `speech-production`, `media-qa`,
   `document-conversion` and `3d-generation`. Each one tells the agent to pick a
   model live with `multix models --task <task> --ready` or
   `multix models --model <id>`.

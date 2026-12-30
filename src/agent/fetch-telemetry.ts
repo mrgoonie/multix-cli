@@ -11,7 +11,19 @@
 import { redactUrl, redactUrlsInText } from "../core/redact.js";
 import { keyStandIn, missingKeys } from "../core/required-key.js";
 import { extractUsage, hasUsage } from "../core/usage-extract.js";
+import { DECISIONS_URL } from "../providers/gemini/decisions.js";
 import { type HttpCall, namesJob, run } from "./run-state.js";
+
+/** Uploads and saved QA copies are not paid passes, even if a response echoes usage. */
+export function tracksProviderUsage(call: Pick<HttpCall, "host" | "path">): boolean {
+  return (
+    !["gemini decide", "video judge", "video defects"].includes(run.command) ||
+    `https://${call.host}${call.path}` === DECISIONS_URL ||
+    (run.command !== "gemini decide" &&
+      `https://${call.host}${call.path}` ===
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent")
+  );
+}
 
 const MAX_JSON_BYTES = 2_000_000;
 /** Tail of an oversized JSON body searched for its trailing usage block. */
@@ -154,8 +166,10 @@ export function installFetchTelemetry(onDryRun: (request: DryRunRequest) => neve
     } catch {}
     // The model this request names; a GET is a poll or lookup (fal status and result
     // paths carry the model too), never the generation request.
-    const named =
-      modelFromRequest(path, init?.body) ?? (method === "GET" ? undefined : modelInPath(path));
+    const track = tracksProviderUsage({ host, path });
+    const named = track
+      ? (modelFromRequest(path, init?.body) ?? (method === "GET" ? undefined : modelInPath(path)))
+      : undefined;
     if (!run.requestModel) run.requestModel = named;
     let response: Response;
     run.requestsStarted++;
@@ -179,6 +193,7 @@ export function installFetchTelemetry(onDryRun: (request: DryRunRequest) => neve
     };
     const callIndex = run.calls.push(call) - 1;
     if (method === "GET" && response.ok && !isJson(response)) timeDownload(response, call);
+    if (!track) return response;
     if (response.ok && method !== "GET" && named && !run.generation) {
       run.generation = { call: callIndex, requested: named };
     }

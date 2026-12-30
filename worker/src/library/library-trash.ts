@@ -312,6 +312,12 @@ export class LibraryTrash {
       if (result.problem === "plan_changed") throw new LibraryError("plan_changed", PLAN_CHANGED);
       if (result.problem === "storage_error") throw storageError();
       if (result.problem === "purge_blocked") throw blocked(result.files ?? []);
+      if (result.problem === "analysis_pending") {
+        throw new LibraryError(
+          "unavailable",
+          "File deletion reached storage, but video analysis deletion is pending. The library will retry.",
+        );
+      }
       throw new LibraryError(result.problem, "No output storage is set up");
     }
     const { files } = result;

@@ -31,6 +31,8 @@ export interface RouteRequest {
   /** First frame, or the subject of a 3D model: a URL, or a local path in the CLI. */
   image?: string;
   end_image?: string;
+  /** Ordered reference images for a composite first frame, distinct from exact frames. */
+  image_urls?: string[];
   duration_s?: number;
   resolution?: string;
   aspect_ratio?: string;

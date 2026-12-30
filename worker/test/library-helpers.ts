@@ -42,9 +42,11 @@ export async function connect(
   };
 }
 
-export function world(options: { pageSize?: number; ai?: (user: string) => AiHost } = {}) {
+export function world(
+  options: { pageSize?: number; ai?: (user: string) => AiHost; analysisDb?: D1Database } = {},
+) {
   const clock = testClock();
-  const s3 = mockS3({ ...S3_KEYS, now: clock.now, ...options });
+  const s3 = mockS3({ ...S3_KEYS, now: clock.now, pageSize: options.pageSize });
   /** What each account has saved as its storage; SETTINGS unless changed. */
   const settings = new Map<string, R2Settings | null>();
   /** Accounts whose saved settings cannot be read at the moment. */
@@ -64,6 +66,7 @@ export function world(options: { pageSize?: number; ai?: (user: string) => AiHos
       },
       jobPrefix: (user, current, jobId) => jobPrefixOf(user)(current, jobId),
       ai: options.ai,
+      analysisDb: options.analysisDb,
     });
     cores.set(name, core);
     databases.push(sql);

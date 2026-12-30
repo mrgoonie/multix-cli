@@ -1,7 +1,7 @@
 ---
 name: speech-production
-description: Produce and transcribe audio with multix — text-to-speech on any provider through multix speech or provider commands (OpenAI, Gemini Flash TTS incl. Gemini 3.8 delivery style, OpenRouter, MiniMax, ElevenLabs v4, native Fish Audio Drama 3 with multi-speaker turns, pronunciation dictionaries and voice design, fal.ai, Cloudflare MeloTTS), voice cloning, speech-to-text and transcription (OpenAI, ElevenLabs Scribe, OpenRouter Whisper and others), music and sound effects, and multi-character dialogue audio with per-character voice profiles, cached takes and stem export (multix scene).
-version: 1.37.0 # x-release-please-version
+description: Produce and transcribe audio with multix — text-to-speech on any provider through multix speech or provider commands (OpenAI, Gemini Flash TTS incl. Gemini 3.8 delivery style, OpenRouter, MiniMax, ElevenLabs v4, native Fish Audio Drama 3 with multi-speaker turns, pronunciation dictionaries and voice design, fal.ai, Cloudflare MeloTTS), voice cloning, speech-to-text and transcription (Gemini Transcribe 1, OpenAI, ElevenLabs Scribe, OpenRouter Whisper and others), music and sound effects, and multi-character dialogue audio with per-character voice profiles, cached takes and stem export (multix scene).
+version: 1.45.0 # x-release-please-version
 license: MIT
 metadata:
   tasks: speech, transcription, music, sfx, voice
@@ -160,6 +160,7 @@ multix cloudflare generate-speech --text "Hello world" \
 ## Voice cloning + STT
 
 ```bash
+multix gemini transcribe --files audio.mp3 --model gemini-transcribe-1 --format json
 multix openai transcribe --input audio.mp3 [--format text|json|diarized_json] [--language vi]
 multix elevenlabs clone --name "My Voice" --files sample1.wav sample2.wav
 multix elevenlabs transcribe --input audio.mp3 [--diarize] [--format text|json|srt|vtt]
@@ -171,7 +172,7 @@ multix openrouter transcription-models [--model <id>] # live model list with pri
 multix elevenlabs transcribe --input ./audio.mp3 --diarize
 ```
 
-Gemini transcription (`multix gemini transcribe`) is in [../document-conversion/SKILL.md](../document-conversion/SKILL.md).
+Use `gemini-transcribe-1` for recorded audio with word timings. For video or a custom `--prompt`, use the default `gemini-helium`. See [Gemini transcription](../document-conversion/SKILL.md#gemini-text-output-tasks).
 
 ## Music + SFX
 

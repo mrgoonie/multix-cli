@@ -1,0 +1,76 @@
+{
+  "attempts": [
+    {
+      "prompt": "One orange square centered on a navy background",
+      "resolution": "128x128",
+      "provider": "mock-east",
+      "model": "amber",
+      "version": "v10",
+      "attempt": 1,
+      "seed": 124,
+      "elapsed_ms": 1340,
+      "actual_usd": 0.08,
+      "file": "amber-1.png"
+    },
+    {
+      "prompt": "One orange square centered on a navy background",
+      "resolution": "128x128",
+      "provider": "mock-east",
+      "model": "amber",
+      "version": "v10",
+      "attempt": 2,
+      "seed": 125,
+      "elapsed_ms": 1380,
+      "actual_usd": 0.08,
+      "file": "amber-2.png"
+    },
+    {
+      "prompt": "One orange square centered on a navy background",
+      "resolution": "128x128",
+      "provider": "mock-east",
+      "model": "amber",
+      "version": "v10",
+      "attempt": 3,
+      "seed": 126,
+      "elapsed_ms": 1420,
+      "actual_usd": 0.08,
+      "file": "amber-3.png"
+    },
+    {
+      "prompt": "One orange square centered on a navy background",
+      "resolution": "128x128",
+      "provider": "mock-west",
+      "model": "indigo",
+      "version": "v21",
+      "attempt": 1,
+      "seed": null,
+      "elapsed_ms": 1340,
+      "actual_usd": 0.1,
+      "file": "indigo-1.png"
+    },
+    {
+      "prompt": "One orange square centered on a navy background",
+      "resolution": "128x128",
+      "provider": "mock-west",
+      "model": "indigo",
+      "version": "v21",
+      "attempt": 2,
+      "seed": null,
+      "elapsed_ms": 1380,
+      "actual_usd": 0.02,
+      "error": "No image returned"
+    },
+    {
+      "prompt": "One orange square centered on a navy background",
+      "resolution": "128x128",
+      "provider": "mock-west",
+      "model": "indigo",
+      "version": "v21",
+      "attempt": 3,
+      "seed": null,
+      "elapsed_ms": 1420,
+      "actual_usd": 0.1,
+      "file": "indigo-3.png"
+    }
+  ]
+}

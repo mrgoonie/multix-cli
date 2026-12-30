@@ -231,6 +231,29 @@ function withScopes(paths: Record<string, Json>): Record<string, Json> {
   return paths;
 }
 
+function filmOperation(operationId: string, command: string, example: Json) {
+  return {
+    post: {
+      operationId,
+      summary: `Run ${command}`,
+      description: `Same job fields as POST /jobs without command. Set estimate to preview without starting a job. ${
+        command === "gemini decide"
+          ? "Pass options.questions as a serialized JSON object."
+          : "Video QA needs a library input, jobs, library:read and library:write. Reports attach to the pinned source."
+      }`,
+      requestBody: jsonBody(ref("FilmJobInput"), { ...example, estimate: true }),
+      responses: {
+        ...ok("Estimate or completed job", { type: "object" }),
+        ...ok("Job still running", ref("Job"), "202"),
+        ...JOB_ERRORS,
+        ...ERRORS,
+        ...BODY_ERRORS,
+        ...REFERENCE_ERRORS,
+        ...RUN_CONFLICTS,
+      },
+    },
+  };
+}
 export function openApiDocument(origin: string): Json {
   const document = buildDocument(origin);
   withScopes(document.paths as Record<string, Json>);
@@ -243,7 +266,7 @@ function buildDocument(origin: string): Json {
     info: {
       title: "multix REST API",
       version: "1",
-      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Each key has scopes chosen at creation (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key created with workflows:authorize can authorize a workflow, and only keys created with a usage scope can use the usage, budget, activity and balance operations; the library operations need a library scope. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
+      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Only the account owner can set or edit key scopes in /dashboard (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key with workflows:authorize can authorize a workflow, and only keys with a usage scope can use the usage, budget, activity and balance operations; the library operations need a library scope. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
     },
     servers: [{ url: `${origin}/api/v1` }],
     security: [{ apiKey: [] }],
@@ -744,6 +767,28 @@ function buildDocument(origin: string): Json {
           },
         },
       },
+      "/decisions": filmOperation("decide", "gemini decide", {
+        options: {
+          text: "It is raining",
+          questions: JSON.stringify({
+            rain: {
+              type: "noul",
+              instructions: "Is rain mentioned?",
+              criteria: {
+                true_description: "Rain is explicit",
+                false_description: "Rain is absent",
+              },
+            },
+          }),
+        },
+      }),
+      "/video/judge": filmOperation("judgeVideo", "video judge", {
+        inputs: { video: "multix://media/med_example@1" },
+        options: { preset: "cinematic", hybrid: true },
+      }),
+      "/video/defects": filmOperation("inspectVideoDefects", "video defects", {
+        inputs: { video: "multix://media/med_example@1" },
+      }),
       "/jobs": {
         post: {
           summary: "Run a CLI command",
@@ -796,7 +841,7 @@ function buildDocument(origin: string): Json {
       "/api-keys": {
         get: {
           summary: "List API keys",
-          description: `Name, prefix and creation time of each key (at most ${MAX_API_KEYS_PER_ACCOUNT}). Create keys in /dashboard.`,
+          description: `Name, prefix and creation time of each key (at most ${MAX_API_KEYS_PER_ACCOUNT}). Create keys and edit their scopes in /dashboard.`,
           operationId: "listApiKeys",
           responses: { ...ok("API keys", ref("ApiKeyList")), ...ERRORS },
         },
@@ -1528,9 +1573,12 @@ function buildDocument(origin: string): Json {
           },
         },
         RunInput: {
+          allOf: [ref("FilmJobInput"), { type: "object", required: ["command"] }],
+        },
+        FilmJobInput: {
           type: "object",
-          required: ["command"],
           properties: {
+            estimate: { type: "boolean", description: "Only estimate this job. No provider call." },
             command: {
               type: "string",
               description: "Command path from GET /catalog, e.g. gemini generate",

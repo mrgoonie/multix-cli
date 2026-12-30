@@ -52,6 +52,7 @@ export const NO_STORAGE_NOTE =
   "Output storage is not configured: configure an R2 or S3-compatible bucket in /dashboard to receive output files. Provider URLs printed by the CLI are returned unchanged.";
 
 export interface JobToolsContext {
+  mayWriteQa?: boolean;
   userId: string;
   /** The caller's decrypted provider keys. */
   keys: ProviderKeys;
@@ -242,6 +243,12 @@ export class JobRunner {
     jobId: string = crypto.randomUUID(),
     meta: RunMeta = {},
   ): Promise<Record<string, unknown>> {
+    if (prepared.command === "video judge" || prepared.command === "video defects") {
+      if (this.ctx.mayWriteQa === false)
+        throw new LibraryError("insufficient_scope", "Film QA requires library:write");
+      if (!prepared.media?.some((m) => m.input === "video"))
+        throw new ValidationError("Film QA requires a library video in inputs.video");
+    }
     const r2 = await this.ctx.r2Settings();
     // Files may have been deleted since they were pinned, so nothing is recorded or started yet.
     const { argv, inputs } = await withSignedMedia(prepared, this.ctx.media);
@@ -445,8 +452,9 @@ export class JobRunner {
     meta: RunMeta,
   ): Promise<void> {
     const library = this.ctx.library;
+    const filmQa = prepared.command === "video judge" || prepared.command === "video defects";
     if (!library || !upload) {
-      if (meta.rerun) throw new LibraryError("storage_not_configured", NO_STORAGE_NOTE);
+      if (meta.rerun || filmQa) throw new LibraryError("storage_not_configured", NO_STORAGE_NOTE);
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -487,7 +495,7 @@ export class JobRunner {
       const problem = await Promise.race([registered, late]);
       if (problem) throw lineageError(problem);
     } catch (error) {
-      if (meta.rerun) {
+      if (meta.rerun || filmQa) {
         if (error instanceof LibraryError) throw error;
         throw new LibraryError("unavailable", "The library did not answer, so nothing was started");
       }

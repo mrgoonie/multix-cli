@@ -31,8 +31,12 @@ const catalog = buildCliCatalog(program);
 
 writeFileSync(output, `${JSON.stringify(catalog, null, 2)}\n`);
 // Match the repository's formatter so `npm run lint` stays clean.
-execFileSync(`${repoRoot}node_modules/.bin/biome`, ["format", "--write", output], {
-  stdio: "inherit",
-});
+execFileSync(
+  process.execPath,
+  [`${repoRoot}node_modules/@biomejs/biome/bin/biome`, "format", "--write", output],
+  {
+    stdio: "inherit",
+  },
+);
 const commands = catalog.groups.reduce((n, g) => n + g.commands.length, 0);
 console.log(`cli-catalog: ${catalog.groups.length} groups, ${commands} commands -> ${output}`);

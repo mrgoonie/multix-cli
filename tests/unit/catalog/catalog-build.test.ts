@@ -220,8 +220,8 @@ describe("sortOfferings", () => {
     const firstSecondRow = video.indexOf("atlas:bytedance/seedance-2.5/text-to-video");
     // output_video_seconds sorts before video_tokens, so every per-second offering comes first.
     expect(firstSecondRow).toBeLessThan(firstTokenRow);
-    // Kling 4.5 Preview's 480p draft ($0.049/s) is the lowest per-second price, then v3 standard.
-    expect(video[0]).toBe("fal:kling/v4.5-preview/text-to-video");
+    // Atlas lists a 480p Kling draft at $0.06006/s, below fal’s $0.066/s.
+    expect(video[0]).toBe("atlas:kwaivgi/kling-v4.5-preview/text-to-video");
     expect(video.indexOf("fal:fal-ai/kling-video/v3/standard/text-to-video")).toBeLessThan(
       video.indexOf("fal:fal-ai/kling-video/v3/pro/text-to-video"),
     );

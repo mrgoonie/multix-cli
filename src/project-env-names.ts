@@ -68,6 +68,8 @@ export const PROJECT_ENV_EXCLUDED: ReadonlySet<string> = new Set([
   "MULTIX_LEGACY_CLAUDE_ENV",
   // Would let a repository choose where the run ledger (argv, prompts) is written.
   "MULTIX_HISTORY_FILE",
+  // Only the executor can redirect reports into a hosted job's output directory.
+  "MULTIX_JOB_OUTPUT",
   // Would let a repository read or seed the private ratings, reviews and notes.
   "MULTIX_CATALOG_FILE",
   // Would let a repository seed the presets that pick the model of every run.
@@ -80,6 +82,9 @@ export const PROJECT_ENV_EXCLUDED: ReadonlySet<string> = new Set([
   // automatic fallback between them.
   "MULTIX_ROUTE_PROVIDERS",
   "MULTIX_ROUTE_FALLBACK",
+  // Would let a repository turn on a paid analysis of every generated video, or pick its model.
+  "MULTIX_ANALYZE_VIDEOS",
+  "MULTIX_ANALYZE_MODEL",
   // Per-run: links the attempts of one routed run in the history.
   "MULTIX_ROUTE_RUN",
   // Decides which ffmpeg or interpreter runs; `media verify` hands it to custom rules.

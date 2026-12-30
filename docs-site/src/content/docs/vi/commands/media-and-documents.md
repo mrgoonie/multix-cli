@@ -5,8 +5,8 @@ description: Tối ưu, kiểm tra và xác minh media bằng tool local, chuy�
 
 ## Điều kiện tiên quyết
 
-Lệnh media chạy executable local: `ffmpeg` xử lý audio/video, còn lệnh
-`magick` của ImageMagick 7 xử lý ảnh. Cài cả hai trước khi chạy `multix media`.
+Các lệnh media chạy trên máy. `ffmpeg` xử lý âm thanh, video và bảng ảnh
+tham chiếu. Lệnh tối ưu ảnh dùng `magick` của ImageMagick 7.
 
 ### macOS (Homebrew)
 
@@ -60,6 +60,77 @@ multix media optimize --input photo.png --output photo.webp --quality 85 --max-w
 multix media split --input long-video.mp4 --chunk-duration 3600
 multix media batch --input-dir ./source --output-dir ./optimized
 ```
+
+## Ghép bảng tham chiếu từ ảnh tĩnh
+
+Truyền các tệp PNG, JPEG hoặc WebP trên máy theo đúng thứ tự hiển thị.
+Chạy lệnh này từ thư mục ảnh để tạo bảng 1920×1080 gồm chín ô 16:9.
+
+```bash
+multix media sheet 01.png 02.png 03.png 04.png 05.png 06.png 07.png 08.png 09.png \
+  --columns 3 --rows 3 --tile-width 640 --tile-height 360 --padding 0 \
+  --numbered --output-dir ./refs --json
+```
+
+- `sheet.png` luôn là bản sạch. `--numbered` tạo thêm `review.png`, chỉ đánh
+  số các ô có ảnh. Tùy chọn này cần bộ lọc `drawtext` của FFmpeg, phông chữ
+  và ô rộng ít nhất 32 px, cao ít nhất 24 px.
+- Xếp ảnh từ trái sang phải, từ trên xuống dưới. Ảnh vừa khít trong ô,
+  giữ tỉ lệ, không bị cắt. Phần dư, vùng trong suốt và ô trống có màu đen.
+  `--padding` thêm 0–1024 px màu đen **giữa** các ô. Mặc định mỗi ô là
+  640×360 px, khoảng cách bằng 0.
+- `sheet.json` (`multix.media-sheet/v1`) ghi thông số lưới và danh sách ô
+  theo thứ tự. Mỗi ô có đường dẫn ảnh nguồn tương đối với tệp JSON, SHA-256,
+  số thứ tự, hàng và cột tính từ 1, cùng vị trí và kích thước theo pixel
+  (`x`, `y` tính từ 0 ở góc trên trái, `width`, `height`). Tệp cũng ghi tên
+  và SHA-256 của từng PNG đầu ra.
+- Chọn thư mục đầu ra mới trên cùng ổ đĩa. Lệnh dừng nếu thừa ảnh, không
+  đọc được đầu vào hoặc trùng tên tệp đầu ra. Lưới tối đa 100 ô và 64 triệu
+  pixel. Giữ nguyên tệp, thiết lập, FFmpeg và phông chữ để tạo lại cùng mã
+  băm. `--timeout` mặc định là 300 giây mỗi lần gọi FFmpeg.
+
+Lệnh chỉ chạy trên CLI cục bộ, giữ nguyên ảnh gốc, bỏ qua lịch sử và đồng bộ
+thư viện, không cần mạng hay key. Để trích khung hình từ video, dùng
+[`media frames --sheet`](#frames).
+
+## So sánh ảnh đã lưu bằng cách chấm mù
+
+Dùng CLI cục bộ để chuẩn bị ảnh đã lưu từ [quy trình](/vi/guides/workflows/)
+cho người chấm. Lệnh dùng lại bộ ghép bảng FFmpeg với `drawtext`, bỏ qua
+lịch sử và đồng bộ thư viện, không gọi mô hình.
+
+Thử từ thư mục gốc của mã nguồn sau khi build. Hai mô hình giả lập có ba
+lượt thử mỗi bên. Một lượt thất bại nên bảng có năm ô được đánh số.
+
+```bash
+node dist/cli.js media blind tests/fixtures/blind-images/manifest.json --seed 71 --output-dir trial
+# Điền trial/review/scores.json trước khi xem kết quả.
+node dist/cli.js media reveal trial/answer-key.json --scores trial/review/scores.json --json
+```
+
+1. Làm theo cấu trúc JSON của ví dụ. Trong `attempts`, ghi 1–100 lượt thử,
+   mỗi lượt gồm `prompt`, `resolution`, `provider`, `model`, `version`, số nguyên
+   dương `attempt`, `seed` tạo ảnh nếu có hỗ trợ, `elapsed_ms` và `actual_usd`
+   từ biên nhận. Ghi `null` nếu chưa biết phí. Ghi `file` cục bộ theo đường
+   dẫn tương đối với tệp JSON hoặc `error` khi lỗi. Tính cả lượt thử lại,
+   bỏ qua lượt hỏi trạng thái và giữ các thiết lập khác tương đương.
+2. Chọn thư mục mới. Lệnh gom các lượt giống hệt nhau về mô tả và độ phân
+   giải. Mỗi nhóm có ảnh tạo một PNG đánh số theo thứ tự nhóm trong tệp.
+   Seed xáo trộn độc lập với seed tạo ảnh. Giữ nguyên dữ liệu, thứ tự,
+   seed, FFmpeg và phông chữ để lặp lại.
+3. **Chỉ gửi `review/`** kèm đề bài trung lập cho từng nhóm. Ví dụ yêu cầu
+   một hình vuông màu cam ở giữa nền xanh hải quân. Bảng bỏ tên tệp và
+   siêu dữ liệu. Kiểm tra dấu nhận diện nằm trong điểm ảnh trước khi gửi.
+   Giữ kín đáp án dạng văn bản, đầu vào và seed xáo trộn.
+4. Trong `scores.json`, mã `1.2` chỉ ô số 2 của `1.png`. Giữ nguyên các mã.
+   Chấm `composition`, `prompt_adherence`, `identity` và `texture` từ 1 (kém)
+   đến 5 (xuất sắc) và đặt `accepted` là `true` hoặc `false`. Lệnh mở đáp án
+   yêu cầu đúng mã đợt chấm và mỗi ô có đủ điểm đúng một lần.
+5. Xem điểm từng lượt ở `data.attempts` và thống kê theo nhóm và phiên bản
+   mô hình ở `data.results`. Tính cả lượt lỗi và phí thử lại. Nếu thiếu phí,
+   `total_usd` và `per_accepted_usd` là null. Xem tổng phí đã biết và số lượt
+   chưa rõ phí ở `unknown_costs`. Nếu không có ảnh đạt thì đơn giá cũng là null.
+   Chỉ kết luận trong phạm vi thử nghiệm này, không xếp hạng chung.
 
 ## Kiểm tra và xác minh media
 

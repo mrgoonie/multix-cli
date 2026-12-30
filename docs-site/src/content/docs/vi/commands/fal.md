@@ -129,33 +129,60 @@ Nếu không truyền `-m`, model mặc định phụ thuộc vào `--image-url`
 
 ### Kling 4.5 Preview
 
-fal cung cấp Kling 4.5 Preview (bản preview: input và giá có thể thay đổi) qua ba
-endpoint. `fal video` gửi duration dạng chuỗi và không có resolution, nên hãy chạy
-chúng bằng `fal run` với đúng các trường của endpoint:
+Dùng `fal run` để truyền đúng các trường của từng endpoint. Lệnh thử
+[reference-to-video](https://fal.ai/models/kling/v4.5-preview/reference-to-video/api)
+sau chạy ngoại tuyến, không tải ảnh từ các URL giả và không cần key.
 
 ```bash
-# 480p là Draft Mode: bản nháp rẻ hơn, trả về draft_id
+multix fal run kling/v4.5-preview/reference-to-video \
+  --input '{"prompt":"@Image1 runs across @image_2","image_urls":["https://example.invalid/fox.png","https://example.invalid/field.png"],"duration":10,"resolution":"480p","aspect_ratio":"16:9"}' \
+  --max-cost 0.66 --dry-run --json
+```
+
+- Truyền `prompt` có nội dung và 1–9 ảnh theo thứ tự trong `image_urls`.
+  Gọi ảnh đầu là `@Image1` hoặc `@image_1`, ảnh thứ hai là `@Image2` hoặc
+  `@image_2`. Mô tả vai trò từng ảnh. Bản ước tính lưu ý những ảnh chưa được
+  nhắc tới. Nếu số thứ tự ngoài danh sách, Multix chặn gửi yêu cầu.
+- fal ghép các ảnh tham chiếu thành một khung hình đầu. Số thứ tự chỉ dùng
+  để gọi đúng ảnh, không ấn định thời điểm xuất hiện. Để chỉ định chính xác
+  khung đầu hoặc cuối, dùng `image-to-video` với `start_image_url`,
+  `end_image_url` hoặc cả hai. `aspect_ratio` mặc định là `auto` với ảnh
+  tham chiếu và `16:9` với văn bản.
+- Mỗi ảnh cần có hai cạnh ≥300 px, tỉ lệ rộng/cao từ 0,4 đến 2,5 và dung
+  lượng ≤30 MiB. Trên CLI, lặp lại `--file 'image_urls[]=./fox.png'` để thêm
+  tệp sau các URL trong `--input`. Multix kiểm tra dung lượng tệp và đọc kích
+  thước ảnh PNG, JPEG và WebP. Kích thước và dung lượng ảnh qua URL HTTP(S)
+  vẫn chưa xác định vì bước kiểm tra không tải ảnh.
+- Với MCP `multix_run` hoặc REST `POST /api/v1/jobs`, dùng `command: "fal run"`,
+  `args: ["kling/v4.5-preview/reference-to-video"]` và cùng **chuỗi** JSON
+  trong `options.input`. Đặt `estimate: true` để xem giá mà không khởi chạy
+  job. Dùng `max_cost_usd` để giới hạn chi phí mỗi lượt.
+
+```bash
 multix fal run kling/v4.5-preview/text-to-video \
   --input '{"prompt":"A red fox trots across a snowy meadow","duration":5,"resolution":"480p"}' --estimate
 multix fal run kling/v4.5-preview/image-to-video --file start_image_url=./frame.png \
-  --input '{"duration":5,"resolution":"1080p"}' --max-cost 1
-# Chuyển bản nháp lên 1080p trong vòng 14 ngày (request riêng, tính phí riêng)
-multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}'
+  --input '{"duration":5,"resolution":"1080p"}' --estimate
+multix fal run kling/v4.5-preview/draft-to-video --input '{"draft_id":"<draft_id>"}' --estimate
 ```
 
-- Các trường: `prompt` (bắt buộc với text-to-video), `start_image_url` / `end_image_url`,
-  `duration` (số giây nguyên 3-45, mặc định 10), `resolution` (`480p` hoặc `1080p`,
-  mặc định `1080p`), `aspect_ratio` (text-to-video, mặc định `16:9`). Xem
-  `multix models --model kling/v4.5-preview/text-to-video`.
-- Giá (fal, kiểm tra ngày 2026-12-16): $0.049 mỗi giây ở 480p, $0.197 mỗi giây ở
-  1080p, và $0.197 mỗi giây của bản nháp khi chuyển đổi. Bản nháp 5 giây là
-  $0.245, video 1080p 5 giây là $0.985, và bản nháp 5 giây cộng lần chuyển đổi là $1.23.
-- `--estimate` và `--max-cost` tính giá các lần chạy này từ `--input` trước khi gửi:
-  duration đã đặt hoặc mặc định là mức trần đã chứng minh. Ước tính của bản nháp
-  480p ghi giá chuyển đổi như một khoản phí riêng; multix không bao giờ tự submit nó.
-- Lần chuyển đổi tính theo độ dài của bản nháp, điều mà `draft_id` không cho biết,
-  còn `duration: null` để model tự chọn độ dài từ prompt: cả hai đều có giá
-  `unknown`, nên `--max-cost` từ chối chạy.
+Khi tạo video, chọn 3–45 giây nguyên và `480p` hoặc `1080p`. Bỏ qua `duration`
+thì mặc định là 10 giây, bỏ qua `resolution` thì mặc định là `1080p`. Nếu đặt
+`duration: null`, model suy ra thời lượng từ prompt (30 giây nếu không nhận
+ra), nên giá chưa xác định và `--max-cost` chặn lượt chạy.
+
+| Giá fal kiểm tra ngày 2026-12-27 | USD mỗi giây đầu ra | 10 giây |
+|---|---:|---:|
+| Bản nháp 480p | $0.066 | $0.66 |
+| Tạo thẳng 1080p | $0.246 | $2.46 |
+| [Chuyển bản nháp lên 1080p](https://fal.ai/models/kling/v4.5-preview/draft-to-video/api) | thêm $0.246 | $3.12 gồm cả bản nháp |
+
+Giữ `draft_id` và `draft_expires_at` (thời gian Unix tính bằng mili giây) của
+bản nháp 480p. Dùng cùng tài khoản fal để chuyển đổi trước khi hết hạn.
+Có thể truyền thời điểm hết hạn cùng ID trong `--input` để kiểm tra tại chỗ.
+Multix chỉ gửi ID đến fal và không tự gửi yêu cầu tính phí riêng này. Chỉ có
+ID thì chưa biết thời lượng tính phí, nên `--estimate` trả về `unknown` và
+`--max-cost` chặn chuyển đổi.
 
 ## Giọng nói (text-to-speech)
 

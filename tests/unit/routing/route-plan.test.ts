@@ -80,6 +80,56 @@ describe("planRoutes", () => {
     expect(local.bodies.get(FAL)?.files).toEqual({ image_url: "./mug.png" });
   });
 
+  it("keeps ordered references on fal, even when Atlas is first or fal is unavailable", () => {
+    const request = {
+      model: "kling-v4.5-preview",
+      task: "image-to-video" as const,
+      image_urls: ["https://example.com/b.png", "https://example.com/a.png"],
+      prompt: "@image_2 carries @Image1",
+      duration_s: 10,
+      resolution: "480p",
+      aspect_ratio: "9:16",
+    };
+    const fal = "fal:kling/v4.5-preview/reference-to-video";
+    const { plan, bodies } = planVideo({ approved: ["atlas", "fal"], max_cost_usd: 0.66 }, request);
+    expect(plan.order).toEqual([fal]);
+    expect(plan.candidates).toMatchObject([{ price: { usd: 0.66, upper_bound: "proven" } }]);
+    expect(bodies.get(fal)?.input).toEqual({
+      prompt: request.prompt,
+      image_urls: request.image_urls,
+      duration: 10,
+      resolution: "480p",
+      aspect_ratio: "9:16",
+    });
+    expect(planVideo({ max_cost_usd: 0.65 }, request).plan.order).toEqual([]);
+    expect(planVideo({ approved: ["atlas"] }, request).plan.order).toEqual([]);
+    expect(planVideo({ ready: (p) => p !== "fal" }, request).plan.order).toEqual([]);
+    expect(() => planVideo({}, { ...request, image: "a.png" })).toThrow(/exact frames/);
+    expect(() => planVideo({}, { ...request, model: "kling-v3-pro" })).toThrow(/image_urls/);
+    expect(() => planVideo({}, { ...request, prompt: "@Image3" })).toThrow(/@Image3/);
+    expect(() => planVideo({}, { ...request, image_urls: [] })).toThrow(/image_urls/);
+  });
+
+  it("keeps the two existing Kling frame routes and their settings", () => {
+    const request = {
+      model: "kling-v4.5-preview",
+      task: "image-to-video" as const,
+      image: "https://example.com/start.png",
+      end_image: "https://example.com/end.png",
+    };
+    const { plan, bodies } = planVideo({}, request);
+    expect(plan.order).toEqual([
+      "fal:kling/v4.5-preview/image-to-video",
+      "atlas:kwaivgi/kling-v4.5-preview/image-to-video",
+    ]);
+    expect(bodies.get(plan.order[0] as string)?.input).toMatchObject({
+      start_image_url: request.image,
+      end_image_url: request.end_image,
+      duration: 5,
+      resolution: "1080p",
+    });
+  });
+
   it("never offers another tier or version as a substitute", () => {
     const { plan } = planVideo();
     const others = plan.excluded.filter((x) => x.reasons[0]?.startsWith("a different model"));

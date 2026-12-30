@@ -23,7 +23,7 @@ import {
   saveOmniVideo,
 } from "../../../../src/providers/gemini/omni-flow.js";
 
-const MODEL = "gemini-omni-1.1-flash";
+const MODEL = "gemini-omni-1.2-flash";
 const API = "https://generativelanguage.googleapis.com/v1beta";
 const KEY1 = "test-key-1";
 const KEY2 = "test-key-2";
@@ -278,7 +278,7 @@ describe("runOmniVideo: generate, poll and save", () => {
       output_path: path.join(outDir, `${path.basename(final.output_path as string)}`),
     });
     expect(final.usage).toEqual(completed().usage);
-    expect(final.cost_estimate).toMatchObject({ usd: expect.any(Number) });
+    expect(final.cost_estimate).toMatchObject({ usd: 0.012 });
 
     for (const text of [readRecordText(), recordDuringPoll]) {
       expect(text).not.toContain(KEY1);
@@ -781,53 +781,81 @@ describe("runOmniVideo: follow-up turns", () => {
     expect(calls.some(isSubmit)).toBe(false);
   });
 
-  it("sends uploaded source video through the Files API and never takes it for the result", async () => {
-    const clip = path.join(tmp, "clip.mp4");
-    fs.writeFileSync(clip, "video-bytes");
-    const sourceUri = `${API}/files/src999`;
-    stubFetch((c) => {
-      if (
-        c.method === "POST" &&
-        c.url === "https://generativelanguage.googleapis.com/upload/v1beta/files"
-      ) {
-        return new Response("", {
-          status: 200,
-          headers: {
-            "x-goog-upload-url": "https://generativelanguage.googleapis.com/upload/session/1",
-          },
-        });
-      }
-      if (
-        c.method === "POST" &&
-        c.url.startsWith("https://generativelanguage.googleapis.com/upload/session")
-      ) {
-        return new Response(
-          JSON.stringify({
-            file: { name: "files/src999", uri: sourceUri, state: "ACTIVE", mimeType: "video/mp4" },
-          }),
-          {
+  it.each([
+    { task: "edit", source: "15s", durationSeconds: undefined, allowed: true },
+    { task: "edit", source: "15.01s", durationSeconds: undefined, allowed: false },
+    { task: "extend", source: "20s", durationSeconds: 10, allowed: true },
+    { task: "extend", source: "21s", durationSeconds: 9, allowed: true },
+    { task: "extend", source: "21s", durationSeconds: undefined, allowed: false },
+    { task: "extend", source: "21s", durationSeconds: 10, allowed: false },
+  ] as const)(
+    "checks the uploaded $source source for $task with a $durationSeconds s duration",
+    async ({ task, source, durationSeconds, allowed }) => {
+      const clip = path.join(tmp, "clip.mp4");
+      fs.writeFileSync(clip, "video-bytes");
+      const sourceUri = `${API}/files/src999`;
+      stubFetch((c) => {
+        if (
+          c.method === "POST" &&
+          c.url === "https://generativelanguage.googleapis.com/upload/v1beta/files"
+        ) {
+          return new Response("", {
             status: 200,
-            headers: { "content-type": "application/json", "x-goog-upload-status": "final" },
-          },
-        );
-      }
-      if (isSubmit(c)) return json({ id: ID, status: "in_progress" });
-      if (isPoll(ID)(c)) return json(completed());
-      if (isFile("files/vid123")(c)) return json(ACTIVE_FILE);
-      if (isDownload("files/vid123")(c)) return video();
-      throw new Error(`unexpected ${c.method} ${c.url}`);
-    });
+            headers: {
+              "x-goog-upload-url": "https://generativelanguage.googleapis.com/upload/session/1",
+            },
+          });
+        }
+        if (
+          c.method === "POST" &&
+          c.url.startsWith("https://generativelanguage.googleapis.com/upload/session")
+        ) {
+          return new Response(
+            JSON.stringify({
+              file: {
+                name: "files/src999",
+                uri: sourceUri,
+                state: "ACTIVE",
+                mimeType: "video/mp4",
+                videoMetadata: { videoDuration: source },
+              },
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json", "x-goog-upload-status": "final" },
+            },
+          );
+        }
+        if (isSubmit(c)) return json({ id: ID, status: "in_progress" });
+        if (isPoll(ID)(c)) return json(completed());
+        if (isFile("files/vid123")(c)) return json(ACTIVE_FILE);
+        if (isDownload("files/vid123")(c)) return video();
+        throw new Error(`unexpected ${c.method} ${c.url}`);
+      });
 
-    const outcome = await settle(
-      runOmniVideo(runOpts({ request: { ...baseRequest, task: "edit" }, videoPath: clip })),
-    );
-    expect(outcome.ok).toBe(true);
-    expect(calls.find(isSubmit)?.body?.input).toEqual([
-      { type: "video", uri: sourceUri, mime_type: "video/mp4" },
-      { type: "text", text: "a cat" },
-    ]);
-    expect(readRecord().media_file).toBe("files/vid123");
-  });
+      const outcome = await settle(
+        runOmniVideo(
+          runOpts({ request: { ...baseRequest, task, durationSeconds }, videoPath: clip }),
+        ),
+      );
+      if (!allowed) {
+        const error = errorOf(outcome);
+        expect(error).toBeInstanceOf(ValidationError);
+        expect((error as Error).message).toContain(
+          task === "edit" ? "15 seconds" : "30 seconds total",
+        );
+        expect(calls.some(isSubmit)).toBe(false);
+        return;
+      }
+      expect(outcome.ok).toBe(true);
+      expect(calls.find(isSubmit)?.body?.generation_config).toEqual({ video_config: { task } });
+      expect(calls.find(isSubmit)?.body?.input).toEqual([
+        { type: "video", uri: sourceUri, mime_type: "video/mp4" },
+        { type: "text", text: "a cat" },
+      ]);
+      expect(readRecord().media_file).toBe("files/vid123");
+    },
+  );
 });
 
 describe("saving the generated video", () => {

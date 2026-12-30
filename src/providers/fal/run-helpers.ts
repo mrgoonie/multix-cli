@@ -5,7 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { trackInFlight } from "../../agent/run-state.js";
+import { run, trackInFlight } from "../../agent/run-state.js";
 import {
   PollTimeoutError,
   isRetryableServerStatus,
@@ -336,6 +336,23 @@ export function extractMediaUrls(result: unknown): string[] {
   const known = extractKnownMediaUrls(result as FalResultResponse);
   if (known.length > 0) return known;
   return extractMediaUrlsGeneric(result);
+}
+
+/** Keep draft handles available even when the CLI downloads the video. */
+export function printFalDownloads(result: FalResultResponse, saved: string[]): void {
+  if (typeof result.draft_id === "string") {
+    const draft = {
+      draft_id: result.draft_id,
+      draft_expires_at: result.draft_expires_at,
+      files: saved,
+    };
+    // A routed --output may print a copy confirmation after the provider's JSON.
+    if (run.json) run.data = draft;
+    console.log(JSON.stringify(draft, null, 2));
+    return;
+  }
+  console.log(`\nDownloaded ${saved.length} file(s):`);
+  for (const f of saved) console.log(`  ${f}`);
 }
 
 function extFromUrl(url: string, fallback = ".bin"): string {

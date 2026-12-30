@@ -12,7 +12,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
-import type { Command } from "commander";
+import { type Command, Option } from "commander";
 import { readHistory } from "../../agent/history-store.js";
 import type { ResultEnvelope } from "../../agent/result-envelope.js";
 import { run } from "../../agent/run-state.js";
@@ -52,6 +52,13 @@ import { type GenerateOpts, buildInput, copyOutput, findCommand, forwarded } fro
 
 /** Default for --route-providers: the providers a routed run may pay. */
 export const ROUTE_PROVIDERS_ENV = "MULTIX_ROUTE_PROVIDERS";
+
+export function referenceImageOption(): Option {
+  return new Option(
+    "--reference-image <url>",
+    "Kling 4.5 Preview routing on fal only: repeat 1-9 HTTPS URLs in prompt order for a composite first frame",
+  ).argParser((url: string, images: string[] = []) => [...images, url]);
+}
 
 export function parsePolicy(value: string): RoutePolicy {
   if (!(ROUTE_POLICIES as readonly string[]).includes(value)) {
@@ -97,7 +104,8 @@ export function routeRequest(task: string, words: string[], opts: GenerateOpts):
   if (input.images.length > 1) throw new ConfigError("--route takes one --image");
   const image = input.images[0];
   return {
-    task: task === "video" && image ? "image-to-video" : task,
+    task: task === "video" && (image || opts.referenceImage) ? "image-to-video" : task,
+    ...(opts.referenceImage ? { image_urls: opts.referenceImage } : {}),
     model: opts.model ?? "",
     ...(input.prompt ? { prompt: input.prompt } : {}),
     ...(image ? { image } : {}),

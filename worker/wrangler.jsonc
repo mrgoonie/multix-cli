@@ -31,6 +31,13 @@
     // Public model and price list (/models and /models.json).
     { "pattern": "multix.zuey.me/models*", "zone_name": "zuey.me" }
   ],
+  "d1_databases": [
+    {
+      "binding": "MULTIX_VIDEO_QA",
+      "database_name": "multix-video-qa",
+      "database_id": "ca876d69-5b75-4955-a7dc-dd770c4adcdc"
+    }
+  ],
   "kv_namespaces": [
     // OAuth clients, grants and tokens (hashed / encrypted by workers-oauth-provider).
     { "binding": "OAUTH_KV", "id": "fcd61b4086be4e7292c7f5035f4024a7" },

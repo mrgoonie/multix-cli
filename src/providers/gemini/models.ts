@@ -1,88 +1,15 @@
-/**
- * Gemini model constants and defaults.
- * Mirrors the Python source model registry.
- */
-
+/** Resolve Gemini defaults after the CLI has loaded its environment. */
 import { envDefault } from "../../core/env-default.js";
 import { MUSIC_MODEL_DEFAULT } from "./lyria.js";
+import {
+  ANALYSIS_MODEL_DEFAULT,
+  IMAGE_MODEL_DEFAULT,
+  VIDEO_MODEL_DEFAULT,
+} from "./model-catalog.js";
 import { TTS_MODEL_DEFAULT } from "./voices.js";
 
-/**
- * Default image generation model (Nano Banana 2, GA). The `-preview` id it
- * replaces is past its earliest shutdown date (2026-06-25).
- */
-export const IMAGE_MODEL_DEFAULT = "gemini-3.1-flash-image";
-
-/** Fallback if default image model fails. */
-export const IMAGE_MODEL_FALLBACK = "gemini-2.5-flash-image";
-
-/** GA Gemini Omni Flash video model (Interactions API), the replacement for the Veo 3.1 previews. */
-export const GEMINI_OMNI_MODEL_DEFAULT = "gemini-omni-1.1-flash";
-
-/** Default video generation model. */
-export const VIDEO_MODEL_DEFAULT = GEMINI_OMNI_MODEL_DEFAULT;
-
-/** Google shuts the Veo 3.1 preview models down on the Gemini API on this date. */
-export const VEO_PREVIEW_SHUTDOWN_DATE = "2026-10-22";
-
-/** Gemini Omni video models go through the Interactions API (`omni.ts`). */
-export function isOmniVideoModel(model: string): boolean {
-  return /^(models\/)?gemini-omni-/.test(model);
-}
-
-/** Veo models go through predictLongRunning (`veo.ts`). */
-export function isVeoVideoModel(model: string): boolean {
-  return /^(models\/)?veo-/.test(model);
-}
-
-/** Default text-output model for multimodal analysis, transcription, extraction, and docs. */
-export const TEXT_MODEL_DEFAULT = "gemini-3.6-flash";
-
-/** Default multimodal analysis/transcription model. */
-export const ANALYSIS_MODEL_DEFAULT = TEXT_MODEL_DEFAULT;
-
-/** Default TTS model (defined with the voices, which the runtime-neutral budget code reads). */
-export { TTS_MODEL_DEFAULT };
-
-/** Default Lyria music model (defined with the Lyria request code). */
-export { MUSIC_MODEL_DEFAULT };
-
-/** Default document conversion model. */
-export const DOC_MODEL_DEFAULT = TEXT_MODEL_DEFAULT;
-
-/**
- * Gemini image-capable models (generateContent API). Imagen 4 and
- * gemini-2.5-flash-image-preview are no longer served; the `-preview` ids
- * below are past their earliest shutdown date and may stop at any time.
- */
-export const GEMINI_IMAGE_MODELS = new Set([
-  "gemini-nano-banana-2.1",
-  "gemini-3.1-flash-image",
-  "gemini-3.1-flash-lite-image",
-  "gemini-3-pro-image",
-  "gemini-2.5-flash-image",
-  "gemini-3.1-flash-image-preview",
-  "gemini-3-pro-image-preview",
-]);
-
-/** Supported aspect ratios for image generation (video models have their own lists). */
-export const ASPECT_RATIOS = [
-  "1:1",
-  "2:3",
-  "3:2",
-  "3:4",
-  "4:3",
-  "4:5",
-  "5:4",
-  "9:16",
-  "16:9",
-  "21:9",
-] as const;
-export type AspectRatio = (typeof ASPECT_RATIOS)[number];
-
-/** Supported image sizes (Nano Banana). */
-export const IMAGE_SIZES = ["1K", "2K", "4K"] as const;
-export type ImageSize = (typeof IMAGE_SIZES)[number];
+export * from "./model-catalog.js";
+export { MUSIC_MODEL_DEFAULT, TTS_MODEL_DEFAULT };
 
 /**
  * Get default model for a given task, with env overrides matching the Python source.

@@ -25,11 +25,12 @@ import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/server/validators/cf-worker";
 import type { DiscoveryDeps } from "../../src/catalog/discovery/discovery-service.js";
 import type { PriceFeedDeps } from "../../src/catalog/feeds/price-feed.js";
-import { type ErrorInfo, classifyMessage } from "../../src/core/error-classify.js";
-import { BudgetError, MultixError } from "../../src/core/errors.js";
+import { type ErrorInfo, classifyError, classifyMessage } from "../../src/core/error-classify.js";
+import { BudgetError, MultixError, ValidationError } from "../../src/core/errors.js";
 import { type Env, limitsFrom, secretValues } from "./config.js";
 import { type EventsContext, registerEventMethods } from "./events/events-methods.js";
 import { registerDiscoveryTool } from "./jobs/discovery-tool.js";
+import { registerFilmTools } from "./jobs/film-tools.js";
 import type { JobToolsContext } from "./jobs/job-runner.js";
 import { registerJobTools } from "./jobs/job-tools.js";
 import { registerRerunTool } from "./jobs/rerun-tool.js";
@@ -125,8 +126,10 @@ const BUDGET_HINTS: Partial<Record<string, string>> = {
  * same classification the CLI's --json envelope uses (code, retryable, hint),
  * so agents branch on a code instead of parsing prose.
  */
-function toolError(message: string, budgetCode?: string): CallToolResult {
-  const info = classifyToolError(message);
+function toolError(message: string, budgetCode?: string, validation = false): CallToolResult {
+  const info = validation
+    ? classifyError(new ValidationError(message))
+    : classifyToolError(message);
   const code = budgetCode ?? info.code;
   return {
     isError: true,
@@ -177,6 +180,7 @@ async function runTool(
     return toolError(
       expected ? message : "Internal error while running the tool",
       error instanceof BudgetError ? error.code : undefined,
+      tool === "multix_video_qa" && error instanceof ValidationError,
     );
   }
 }
@@ -198,6 +202,9 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
   const skills: SkillsContext = deps.skills ?? { userId: "anonymous" };
 
   // `env` holds only the caller's own provider keys (toolEnvFor in index.ts).
+  registerFilmTools(server, limits, deps.jobs, deps.library, (tool, fields, body) =>
+    runTool(env, tool, fields, body),
+  );
   registerJobTools(
     server,
     limits,
