@@ -1,7 +1,7 @@
 ---
 name: prompt-library
 description: Turn images, video, audio, YouTube, social and web links into prompts that re-create their style with multix prompt, and save, search, edit and render a prompt library. Use when the user wants a prompt from a reference, wants to copy a style, or asks to find or reuse saved prompts.
-version: 1.45.0 # x-release-please-version
+version: 1.46.0-beta # x-release-please-version
 license: MIT
 metadata:
   tasks: analysis
