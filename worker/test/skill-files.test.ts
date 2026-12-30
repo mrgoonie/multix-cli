@@ -171,6 +171,7 @@ describe("built-in skill catalog", () => {
       "image-generation",
       "media-qa",
       "multix",
+      "prompt-library",
       "speech-production",
       "video-production",
       "video-qa",

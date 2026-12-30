@@ -1,0 +1,74 @@
+---
+title: Thư viện prompt
+description: Biến ảnh, video, audio và liên kết thành prompt tái tạo phong cách, lưu trong thư viện cục bộ có thể tìm kiếm.
+---
+
+`multix prompt` phân tích một tệp hoặc liên kết bằng Gemini và viết ra một
+**công thức**: điều làm nên phong cách, một prompt không phụ thuộc model, prompt
+riêng cho từng model, các `{biến}` để thay thế và các nhãn phân loại để tìm kiếm.
+Công thức mô tả cách tạo lại phong cách tương tự, không phải chú thích ảnh.
+
+```bash
+multix prompt extract photo.jpg --save                  # image, video or audio file
+multix prompt extract https://youtu.be/dQw4w9WgXcQ      # YouTube is read by Gemini itself
+multix prompt extract https://x.com/user/status/123     # social or web page, needs ANYMD_API_KEY
+multix prompt extract clip.mp4 --target gemini-omni-1.2-flash --output recipe.json
+multix prompt save recipe.json --tag launch
+multix prompt search neon portrait --modality image
+multix prompt render prm_1a2b3c4d --var subject="a red bicycle"
+```
+
+## Trích xuất
+
+`multix prompt extract <source>` cần `GEMINI_API_KEY` và in công thức dạng JSON
+ra stdout (với `--json`, công thức nằm trong `data` của kết quả).
+
+| Nguồn | Cách xử lý |
+| --- | --- |
+| Tệp ảnh, video hoặc audio | Gửi trực tiếp, trên 20 MB thì qua Files API |
+| Liên kết YouTube | Truyền cho Gemini dưới dạng file URI |
+| Liên kết `https` trỏ thẳng tới media | Tải về có giới hạn dung lượng (ảnh 20 MB, audio 50 MB, video 100 MB) |
+| Trang mạng xã hội hoặc trang web | Đọc qua [AnyMD](https://anymd.cc) bằng `ANYMD_API_KEY`, rồi lấy media chính |
+
+| Tùy chọn | Ý nghĩa |
+| --- | --- |
+| `--model <id>` | Mặc định `gemini-3.8-flash`; `gemini-3.5-flash-lite` rẻ hơn |
+| `--target <model>` | Viết thêm prompt cho model này (lặp lại được; id từ `multix models`). Nếu bỏ qua, model được chọn theo loại media |
+| `--language <code>` | Ngôn ngữ của phần mô tả (mặc định `en`) |
+| `--save`, `--dir <dir>` | Lưu vào thư viện (mặc định `./prompts`) |
+| `--output <path>` | Ghi thêm JSON của công thức ra tệp |
+| `--estimate`, `--max-cost`, `--dry-run` | Ước tính giá hoặc xem trước mà không gửi |
+
+`--estimate` hiển thị chi phí điển hình và mức trần: độ dài video hay audio chưa
+biết trước nên mức trần là toàn bộ giới hạn đầu vào của model. Chưa tính credit
+của AnyMD.
+
+Trang, bài đăng và media là dữ liệu không đáng tin. Chữ trong đó được gửi cho
+model như dữ liệu, yêu cầu không có công cụ nào, và prompt trích xuất không bao
+giờ tự chạy. Việc trích xuất được yêu cầu bỏ danh tính người thật, logo và nhân
+vật có bản quyền; hãy kiểm tra kết quả trước khi dùng.
+
+## Thư viện
+
+Mỗi mục là `<id>.json` kèm bản đọc được `<id>.md` trong thư mục thư viện. Media
+gốc không được sao chép, chỉ lưu liên kết và mã băm.
+
+| Lệnh | Chức năng |
+| --- | --- |
+| `prompt list` | Liệt kê, mới nhất trước |
+| `prompt search <từ...>` | Các mục chứa đủ mọi từ |
+| `prompt show <id>` | Xem một mục (chỉ cần tiền tố id duy nhất) |
+| `prompt save <file>` | Lưu JSON công thức; hoặc `--title` và `--prompt` cho prompt tự viết |
+| `prompt edit <id>` | Sửa tiêu đề, prompt, thẻ, nhãn, hoặc thay bằng `--from <file>` |
+| `prompt rm <id>` | Xóa |
+| `prompt render <id>` | Điền `{biến}` bằng `--var ten=giatri`; `--target` chọn prompt của model |
+
+`list` và `search` lọc bằng `--kind`, `--modality`, `--style`, `--use-case`,
+`--technique`, `--mood`, `--model`, `--tag`, `--platform`, `--limit` và
+`--offset`.
+
+Máy chủ multix cũng giữ một [thư viện prompt theo tài khoản](/vi/guides/prompt-library/).
+
+## Thư viện trên server
+
+Với `--remote` (hoặc `--url <origin>`), các lệnh `list`, `search`, `show`, `save`, `edit`, `rm`, `render` và `extract --save` làm việc với thư viện của bạn trên multix server. Cần `MULTIX_API_KEY` có quyền `library:read` hoặc `library:write`; mục trên server được gọi bằng id đầy đủ. `multix prompt save --remote --job <job id>` lưu kết quả của một job trích xuất đã chạy xong trên server.

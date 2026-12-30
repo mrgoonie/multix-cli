@@ -560,6 +560,18 @@ const MIGRATIONS: readonly Step[][] = [
     )`,
     "CREATE INDEX qa_due ON qa_pending (due_at, ticket)",
   ],
+  [
+    // The account's prompt library; facets are read from the recipe document.
+    `CREATE TABLE prompts (
+      id TEXT PRIMARY KEY,
+      recipe_json TEXT NOT NULL,
+      examples_json TEXT NOT NULL,
+      search_text TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`,
+    "CREATE INDEX prompts_updated ON prompts (updated_at, id)",
+  ],
 ];
 
 /** One project for each label files carry already. */

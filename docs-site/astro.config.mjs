@@ -156,6 +156,11 @@ export default defineConfig({
               translations: { vi: "Media và tài liệu" },
               slug: "commands/media-and-documents",
             },
+            {
+              label: "Prompt library",
+              translations: { vi: "Thư viện prompt" },
+              slug: "commands/prompt",
+            },
           ],
         },
         {
@@ -191,6 +196,11 @@ export default defineConfig({
               label: "Media library",
               translations: { vi: "Thư viện media" },
               slug: "guides/media-library",
+            },
+            {
+              label: "Prompt library on a server",
+              translations: { vi: "Thư viện prompt trên server" },
+              slug: "guides/prompt-library",
             },
             {
               label: "Video analysis and reuse",

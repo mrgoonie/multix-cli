@@ -774,3 +774,16 @@ describe("container job server", () => {
     }
   }, 30_000);
 });
+
+describe("prompt extract output", () => {
+  it("is kept whole for the prompt library, and only for that command", async () => {
+    const { runJob } = await load("../container/job-runner.mjs");
+    const { fetch, get } = mockFetch();
+    const argv = ["prompt", "extract", `--pad=${"x".repeat(20_000)}`];
+    const extracted = await runJob(spec({ argv, inputs: [] }), { bin: FAKE_BIN, fetch, get });
+    expect(extracted.stdout.endsWith("[truncated]")).toBe(true);
+    expect(JSON.parse(extracted.promptResult).argv).toEqual(argv);
+    const other = await runJob(spec(), { bin: FAKE_BIN, fetch, get });
+    expect(other.promptResult).toBeUndefined();
+  });
+});

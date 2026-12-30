@@ -26,6 +26,8 @@ import { collectOutputs, uploadOutputs } from "./job-outputs.mjs";
 import { readRunSummary } from "./job-run-summary.mjs";
 
 export const MAX_TEXT_BYTES = 16 * 1024;
+/** A `prompt extract` answers with one JSON document that the library saves whole. */
+export const MAX_PROMPT_RESULT_BYTES = 128 * 1024;
 const MAX_CLI_BUFFER_BYTES = 16 * 1024 * 1024;
 const MAX_JOB_TIMEOUT_MS = 30 * 60_000;
 /** Time kept back from the CLI for uploads: a quarter of the budget, at most 5 minutes. */
@@ -236,6 +238,10 @@ export async function runJob(spec, options = {}) {
     // Redact first: a key cut in half by truncation could not be matched any more.
     result.stdout = head(redact(run.stdout, secrets));
     result.stderrTail = tail(redact(run.stderr, secrets));
+    if (spec.argv[0] === "prompt" && spec.argv[1] === "extract" && run.exitCode === 0) {
+      const whole = redact(run.stdout, secrets);
+      if (Buffer.byteLength(whole) <= MAX_PROMPT_RESULT_BYTES) result.promptResult = whole;
+    }
     if (run.overflow) {
       result.status = "failed";
       result.error = "The CLI wrote more than 16 MB to stdout or stderr and was stopped";

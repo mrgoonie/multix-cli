@@ -101,6 +101,20 @@ For an [offline blind image comparison](https://multix.zuey.me/commands/media-an
 
 Provider-neutral commands work across them: [`multix generate`](https://multix.zuey.me/commands/generate/) (one request shape, any provider), [`multix speech`](https://multix.zuey.me/commands/speech/), [`multix scene`](https://multix.zuey.me/commands/scene/), [`multix catalog`](https://multix.zuey.me/commands/catalog/), and [`multix media` / `multix doc`](https://multix.zuey.me/commands/media-and-documents/) for local ffmpeg, ImageMagick and document work. Full list: [Commands](https://multix.zuey.me/commands/).
 
+## Prompt library
+
+`multix prompt` turns media and links into prompts that re-create their style, and keeps them in a searchable library ([docs](https://multix.zuey.me/commands/prompt/)):
+
+```bash
+multix prompt extract photo.jpg --save                  # image, video or audio file
+multix prompt extract https://youtu.be/dQw4w9WgXcQ      # YouTube is read by Gemini itself
+multix prompt extract https://x.com/user/status/123     # social or web page, needs ANYMD_API_KEY
+multix prompt extract clip.mp4 --target gemini-omni-1.2-flash --output recipe.json
+multix prompt save recipe.json --tag launch
+multix prompt search neon portrait --modality image
+multix prompt render prm_1a2b3c4d --var subject="a red bicycle"
+```
+
 ## Configuration
 
 Set at least one provider key from the table above, in `.env` in your project root or in `~/.multix/.env`. `multix check` shows which keys are set and how to get the missing ones. Priority is `process.env`, then `./.env`, then `~/.multix/.env`.

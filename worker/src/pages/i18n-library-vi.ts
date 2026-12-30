@@ -225,6 +225,8 @@ export const LIBRARY_VI: LibraryMessages = {
     collection_not_found: "Bộ sưu tập này không còn nữa.",
     wrong_collection_kind: "File vào bộ sưu tập này theo bộ lọc, không thêm bằng tay.",
     version_not_found: "File này không có phiên bản đó.",
+    prompt_limit: "Thư viện prompt đã đầy.",
+    job_not_ready: "Job chưa chạy thành công.",
     backup_not_found: "Bản sao lưu này không có trong bucket của bạn.",
     restore_not_found: "Lần khôi phục này không còn trong danh sách.",
     recovery_key_needed:

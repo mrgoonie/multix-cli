@@ -32,6 +32,10 @@
         },
         {
           "type": "generic",
+          "path": "skill/prompt-library/SKILL.md"
+        },
+        {
+          "type": "generic",
           "path": "skill/speech-production/SKILL.md"
         },
         {

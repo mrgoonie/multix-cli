@@ -5,6 +5,7 @@
  */
 
 import type { BaseUrlRouting } from "../core/env-loader.js";
+import { ANYMD_API_KEY_ENV, ANYMD_KEY_LINK } from "../prompts/sources/anymd-client.js";
 import { ATLAS_ROUTING } from "./atlascloud/models.js";
 import { BYTEPLUS_ROUTING } from "./byteplus/models.js";
 import { FAL_ROUTING } from "./fal/models.js";
@@ -169,5 +170,11 @@ export const PROVIDER_KEYS: readonly ProviderEntry[] = [
     ...keyNames(META_ROUTING),
     optional: true,
     link: META_DASHBOARD_LINK,
+  },
+  {
+    name: "AnyMD",
+    envPrimary: ANYMD_API_KEY_ENV,
+    optional: true,
+    link: ANYMD_KEY_LINK,
   },
 ];

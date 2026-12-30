@@ -18,6 +18,10 @@ export const LIBRARY_ERRORS = {
   collection_not_found: 404,
   run_not_found: 404,
   version_not_found: 404,
+  /** The account's prompt library holds as many entries as it may. */
+  prompt_limit: 409,
+  /** Only a job that succeeded can be saved. */
+  job_not_ready: 409,
   alert_not_found: 404,
   backup_not_found: 404,
   restore_not_found: 404,

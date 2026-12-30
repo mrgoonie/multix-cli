@@ -232,7 +232,8 @@ export function registerCheckCommand(program: Command): void {
       for (const p of PROVIDER_KEYS) {
         const r = resolveProviderKey(p);
         resolved.set(p.name, r);
-        if (r.key) anyKey = true;
+        // AnyMD only reads pages; alone it generates nothing.
+        if (r.key && p.name !== "AnyMD") anyKey = true;
         const envLabel = r.envUsed ?? p.envPrimary;
         if (r.key) {
           logger.success(`${envLabel} found — ${redact(r.key)}`);

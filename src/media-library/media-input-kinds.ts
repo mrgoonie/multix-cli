@@ -61,6 +61,7 @@ const BY_NAME = new Map<string, Kinds>([
 /** Inputs whose name does not say what they take, by command. */
 const BY_COMMAND: Readonly<Record<string, Readonly<Record<string, Kinds>>>> = {
   "gemini analyze": { files: READABLE },
+  "prompt extract": { source: VISUAL_OR_AUDIO },
   "gemini decide": { files: READABLE },
   "video judge": { video: VIDEO, reference: IMAGE, storyboard: ["image", "document"] },
   "video defects": { video: VIDEO, reference: IMAGE, storyboard: ["image", "document"] },
