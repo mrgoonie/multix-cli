@@ -208,7 +208,7 @@ async function showByMeaning(opts: FilterCliOptions, q: string): Promise<void> {
   if (!(opts.remote || opts.url)) throw new ValidationError("--meaning needs --remote");
   const { offset, ...filter } = filterOf(opts, q);
   if (offset) throw new ValidationError("--meaning takes no --offset");
-  const server = connectPrompts(opts.url, "library:ai");
+  const server = connectPrompts(opts.url, "library:ai + library:read");
   const answer = await server.searchByMeaning(filter);
   const { fallback, results } = answer;
   print(answer, [

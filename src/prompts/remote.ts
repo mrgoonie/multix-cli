@@ -73,7 +73,7 @@ export class RemotePrompts {
   }
 
   /**
-   * Needs the library:ai scope: the server sends the text to the AI provider the
+   * Needs the library:ai and library:read scopes: the server sends the text to the AI provider the
    * owner turned on for search by meaning. `limit` is at most 50.
    */
   searchByMeaning(filter: Omit<PromptFilter, "offset">): Promise<RemotePromptSearch> {
