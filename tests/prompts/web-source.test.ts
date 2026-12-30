@@ -69,7 +69,7 @@ describe("resolveUrlSource", () => {
       analyzeImages: false,
       downloadVideo: false,
       analyzeVideo: false,
-      maxCredits: 5,
+      maxCredits: 10,
     });
     expect(new Headers(calls[1]?.init?.headers).has("authorization")).toBe(false);
   });
@@ -228,5 +228,20 @@ describe("an article's main image", () => {
   it("comes before images of the text, which may be file pages", () => {
     expect(mediaCandidates(markdown, "https://example.org/a", cover, true)[0]?.url).toBe(cover);
     expect(mediaCandidates(markdown, "https://example.org/a", cover)[0]?.url).not.toBe(cover);
+  });
+});
+
+describe("an AnyMD refusal", () => {
+  it("tells a low credit cap from an empty quota", async () => {
+    for (const [code, message] of [
+      ["credit_limit", /more AnyMD credits than one read may spend/],
+      ["quota_exceeded", /monthly credits are exhausted/],
+    ] as const) {
+      const fetch: FetchLike = async () =>
+        new Response(JSON.stringify({ error: { code } }), { status: 402 });
+      await expect(
+        resolveUrlSource("https://www.instagram.com/reel/x/", { apiKey: "amd_test", fetch }),
+      ).rejects.toThrow(message);
+    }
   });
 });

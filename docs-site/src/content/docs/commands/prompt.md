@@ -41,7 +41,9 @@ JSON on stdout (with `--json`, the recipe is `data` of the result envelope).
 
 `--estimate` shows a typical cost and a ceiling: the length of video or audio is
 not known beforehand, so the ceiling is the model's whole input limit. AnyMD
-credits are not part of it.
+credits are not part of it. AnyMD
+charges its own credits per link: 1 for a web page or an X post, 3 for a YouTube transcript and 10
+for a Facebook, Instagram, Threads or LinkedIn post. One read spends at most 10.
 
 Pages, posts and media are untrusted. Their text is sent to the model as data,
 the request has no tools, and an extracted prompt is never run for you. The

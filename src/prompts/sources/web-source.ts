@@ -25,7 +25,7 @@ export interface UrlSourceDeps {
   maxMedia?: number;
   /** Lowers the per-kind download cap. */
   maxBytes?: number;
-  /** AnyMD credit cap (default 5). */
+  /** AnyMD credit cap (default 10). */
   maxCredits?: number;
   signal?: AbortSignal;
   now?: () => Date;
