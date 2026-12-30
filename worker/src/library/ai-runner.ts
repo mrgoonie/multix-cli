@@ -274,13 +274,8 @@ export class AiRunner {
     if (job?.state !== "running") return;
     const settings = store.settings();
     if (!allows(settings, job)) return store.end(job.id, "canceled", "settings_changed");
-    const asset = index.getVersion(item.assetId, item.version);
-    if (!asset) return store.setItem(item, "skipped", { error: "not_found" });
-    if (index.get(item.assetId)?.version !== item.version) {
-      return store.setItem(item, "skipped", { error: "changed" });
-    }
     const allowed = { ...job, excludedProjects: settings.excludedProjects };
-    const parcel = planner.parcel(job.work, asset, allowed, new Date(index.now()));
+    const parcel = planner.current(job.work, item, job.prompts, allowed, new Date(index.now()));
     if (typeof parcel === "string") return store.setItem(item, "skipped", { error: parcel });
     const price = runPrice(parcel);
     if (!price) {
@@ -308,7 +303,7 @@ export class AiRunner {
       const held = await ledger.begin({
         jobId: runId,
         source: job.source,
-        ...(asset.projectName ? { project: asset.projectName } : {}),
+        ...(parcel.asset?.projectName ? { project: parcel.asset.projectName } : {}),
         command: run.command,
         provider: job.provider,
         modelRequested: job.model,
@@ -381,7 +376,9 @@ export class AiRunner {
     // The owner may have turned it off or changed the model while the answer was on its way.
     if (allows(store.settings(), job)) {
       const identity = identityOf(job.provider, job.model);
-      embeddings.save(item, { identity, text, vector: packVector(values), runId });
+      const made = { identity, text, vector: packVector(values), runId };
+      if (job.prompts) embeddings.savePrompt({ id: item.assetId, version: item.version }, made);
+      else embeddings.save(item, made);
     }
     return true;
   }
@@ -407,7 +404,8 @@ export class AiRunner {
   /** The picture of a file; null when the bucket does not have it as it is known here. */
   private async picture({ asset }: AiParcel): Promise<{ mime: string; base64: string } | null> {
     const storage = await this.deps.storage();
-    if (!storage || storage.binding.id !== asset.bindingId || asset.missingAt !== null) return null;
+    if (!asset || !storage || storage.binding.id !== asset.bindingId || asset.missingAt !== null)
+      return null;
     let response: Response;
     try {
       response = await storage.client.getObject(storage.binding.bucket, asset.key);

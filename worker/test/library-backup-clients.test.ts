@@ -88,7 +88,13 @@ describe("MCP", () => {
     expect(made.structuredContent).toMatchObject({ files: 1, project: null });
     const listed = await mcp("multix_library", { action: "backups" });
     expect(listed.structuredContent.backups).toMatchObject([{ id: made.structuredContent.id }]);
-    expect(listed.structuredContent).toEqual(await server.ok("/library/backups"));
+    // The two reads can fall in different seconds, so ages are not compared.
+    const ageless = (body: Json) => ({
+      ...body,
+      latest_age_seconds: undefined,
+      backups: body.backups.map((b: Json) => ({ ...b, age_seconds: undefined })),
+    });
+    expect(ageless(listed.structuredContent)).toEqual(ageless(await server.ok("/library/backups")));
     const restores = await mcp("multix_library", { action: "restores" });
     expect(restores.structuredContent).toEqual({ restores: [] });
     expect(JSON.stringify([made, listed, restores])).not.toContain(key.slice(5, 40));

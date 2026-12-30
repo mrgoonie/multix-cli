@@ -111,6 +111,8 @@ export interface JobResult {
   stdout: string;
   stderrTail: string;
   outputs: JobOutput[];
+  /** Whole output of a `prompt extract` run; absent from containers older than the prompt library. */
+  promptResult?: string;
   /** Short explanation for a failure outside the CLI (download, upload, timeout). */
   error?: string;
   note?: string;

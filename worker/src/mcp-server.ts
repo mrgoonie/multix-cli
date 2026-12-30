@@ -13,7 +13,8 @@
  * the server's review store, multix_model_review writes team and public
  * catalogue reviews and notes (reviews/review-tool.ts). multix_presets keeps
  * the caller's model presets, which multix_run applies when a run names no
- * model (presets/). The multix_library tools read, add to, sort and
+ * model (presets/). multix_prompts is the caller's prompt library (prompts/).
+ * The multix_library tools read, add to, sort and
  * share the caller's media library (library/), where this server has one.
  * multix_model_discovery reads what providers list now
  * (jobs/server-discovery.ts). multix_route compares the providers that can
@@ -40,6 +41,8 @@ import { LibraryError, type LibraryErrorCode } from "./library/library-errors.js
 import { type LibraryToolsContext, registerLibraryTools } from "./library/library-tools.js";
 import type { PresetStore } from "./presets/preset-store.js";
 import { registerPresetsTool } from "./presets/presets-tool.js";
+import type { PromptService } from "./prompts/prompt-service.js";
+import { registerPromptsTool } from "./prompts/prompts-tool.js";
 import { logEvent, sanitizeText } from "./redaction.js";
 import { registerReviewTool } from "./reviews/review-tool.js";
 import type { ReviewsContext } from "./reviews/shared-review-service.js";
@@ -77,6 +80,8 @@ export interface ServerDeps {
   presets?: PresetStore;
   /** The caller's media library; its tools only when present. */
   library?: LibraryToolsContext;
+  /** The caller's prompt library; multix_prompts only when present. */
+  prompts?: PromptService;
   /** Provider discovery; multix_model_discovery only when present. */
   discovery?: DiscoveryDeps;
   /** Third-party price quotes of multix_model_catalog; absent = turned off. */
@@ -228,6 +233,11 @@ export function createMcpServer(env: Env, deps: ServerDeps): McpServer {
   }
   if (deps.presets) {
     registerPresetsTool(server, deps.presets, (tool, fields, body) =>
+      runTool(env, tool, fields, body),
+    );
+  }
+  if (deps.prompts) {
+    registerPromptsTool(server, deps.prompts, deps.jobs, (tool, fields, body) =>
       runTool(env, tool, fields, body),
     );
   }

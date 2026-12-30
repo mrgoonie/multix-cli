@@ -38,6 +38,7 @@ import { registerDocCommands } from "./doc/index.js";
 import { registerGenerateCommand } from "./generate/index.js";
 import { registerLibraryCommands } from "./library/index.js";
 import { registerMediaCommands } from "./media/index.js";
+import { registerPromptCommands } from "./prompt/index.js";
 import { registerSceneCommands } from "./scene/index.js";
 import { registerSpeechCommands } from "./speech/index.js";
 import { registerUpdateCommand } from "./update.js";
@@ -77,6 +78,7 @@ export function registerCommands(program: Command): void {
   registerVideoCommands(program);
   registerSceneCommands(program);
   registerDocCommands(program);
+  registerPromptCommands(program);
   registerModelsCommand(program);
   registerPresetsCommand(program);
   registerGuideCommand(program);

@@ -112,6 +112,7 @@ Windows, việc kiểm tra không phân biệt hoa thường, giống hệ đi�
 | `TOAPIS_API_KEY` | Bên bán lại ToAPIs (số dư USD, lấy từ [bảng điều khiển ToAPIs](https://toapis.com/dashboard/tokens)) |
 | `ITERACOMPUTE_API_KEY` | Cổng API đa model IteraCompute (số dư USD, lấy từ [bảng điều khiển IteraCompute](https://iteracompute.com/console/api-keys)) |
 | `META_API_KEY` | Meta Model API (lấy từ [dev.meta.ai](https://dev.meta.ai/)). Tài liệu của Meta gọi nó là `MODEL_API_KEY`; multix chỉ đọc `META_API_KEY`. |
+| `ANYMD_API_KEY` | AnyMD, dùng để đọc trang mạng xã hội và trang web cho thư viện prompt (lấy từ [trang quản lý AnyMD](https://anymd.cc/dashboard/keys)). URL trỏ thẳng tới tệp media thì không cần. |
 
 ```bash
 export GEMINI_API_KEY="your-key"

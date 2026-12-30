@@ -45,6 +45,9 @@ async function status(opts: ServerOptions): Promise<void> {
     answer.search.enabled
       ? `Search by meaning is on: ${answer.search.prepared} of ${answer.search.files} file(s) prepared. Searches go to ${answer.search.sends_to} (${s.embedding_model}).`
       : "Search by meaning is off.",
+    ...(answer.search.enabled && answer.search.prompts?.total
+      ? [`${answer.search.prompts.prepared} of ${answer.search.prompts.total} prompt(s) prepared.`]
+      : []),
     monthLine(answer.month),
     ...answer.jobs.map(jobLine),
   ]);
@@ -99,6 +102,7 @@ interface ChooseOptions extends ServerOptions, FilterOptions {
   work?: string;
   limit?: string;
   again?: boolean;
+  prompts?: boolean;
 }
 
 function requestOf(ids: string[], opts: ChooseOptions): AiRequest {
@@ -111,6 +115,7 @@ function requestOf(ids: string[], opts: ChooseOptions): AiRequest {
     ...(ids.length > 0 ? { ids } : filters),
     limit: opts.limit,
     again: opts.again,
+    prompts: opts.prompts,
   };
 }
 
@@ -168,7 +173,8 @@ const chooseOptions = (command: Command): Command =>
       .option("--collection <id>", "Files of this collection"),
   )
     .option("--limit <n>", "The most files, newest first (default: the batch size)")
-    .option("--again", "Also files this model has done already; they cost again");
+    .option("--again", "Also files this model has done already; they cost again")
+    .option("--prompts", "With --work embed: prompt library entries instead of files");
 
 export function registerAiCommands(library: Command): void {
   const ai = library

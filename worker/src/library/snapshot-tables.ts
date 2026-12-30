@@ -31,6 +31,7 @@ export const NOT_IN_BACKUPS: Record<string, string> = {
   ai_charges: "requests to an AI model, whose costs are in this account's ledger",
   asset_embeddings: "made from the files by an AI model, which can make them again",
   search_embeddings: "searches of this server",
+  prompt_embeddings: "made from the prompts by an AI model, which can make them again",
 };
 
 interface SnapshotTable {
@@ -217,6 +218,11 @@ export const SNAPSHOT_TABLES: Record<string, SnapshotTable> = {
   storage_rates: {
     columns: ["binding_id", "usd_per_gb_month", "set_at"],
     project: "t.binding_id IN (SELECT binding_id FROM asset_versions WHERE asset_id IN a)",
+  },
+  prompts: {
+    columns: ["id", "recipe_json", "examples_json", "search_text", "created_at", "updated_at"],
+    // Prompts belong to the account, not to a project.
+    project: "0",
   },
   cost_alerts: {
     columns: [

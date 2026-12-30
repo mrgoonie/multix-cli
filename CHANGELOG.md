@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.46.0-beta.2](https://github.com/mrgoonie/multix-cli/compare/v1.46.0-beta.1...v1.46.0-beta.2) (2026-12-30)
+
+
+### Fixed
+
+* **prompts:** read Instagram, Facebook, Threads and LinkedIn links ([#854](https://github.com/mrgoonie/multix-cli/issues/854)) ([25fd6c7](https://github.com/mrgoonie/multix-cli/commit/25fd6c785b8e590ef92f09241cca7cedd80562d7))
+
+## [1.46.0-beta.1](https://github.com/mrgoonie/multix-cli/compare/v1.46.0-beta...v1.46.0-beta.1) (2026-12-30)
+
+
+### Added
+
+* **prompts:** search by meaning, recipe verification and dashboard page ([fc2667f](https://github.com/mrgoonie/multix-cli/commit/fc2667f3b86425fb3922d6b0c2631352537441e9))
+* **prompts:** search by meaning, verify a recipe and a dashboard page ([f7d377e](https://github.com/mrgoonie/multix-cli/commit/f7d377ec5dd48d2801cdb37c173deb630599b2b2)), closes [#847](https://github.com/mrgoonie/multix-cli/issues/847)
+
+
+### Fixed
+
+* **prompts:** cap search words and tighten prompt search and verify ([4c27aee](https://github.com/mrgoonie/multix-cli/commit/4c27aeef47a7879d5b6d4bdf27e2320cdfa1db7f)), closes [#847](https://github.com/mrgoonie/multix-cli/issues/847)
+* **prompts:** keep the score at the start of the verify report ([561fee9](https://github.com/mrgoonie/multix-cli/commit/561fee981294dec0d421a13424f40378204688f9)), closes [#847](https://github.com/mrgoonie/multix-cli/issues/847)
+* **prompts:** read an article's main image instead of its file pages ([b16b567](https://github.com/mrgoonie/multix-cli/commit/b16b567f667b528205d829321934142c41bec2a0)), closes [#846](https://github.com/mrgoonie/multix-cli/issues/846)
+
+## [1.46.0-beta](https://github.com/mrgoonie/multix-cli/compare/v1.45.0...v1.46.0-beta) (2026-12-30)
+
+
+### Added
+
+* **prompts:** add the prompt library contract ([cc9ec43](https://github.com/mrgoonie/multix-cli/commit/cc9ec4374d5897a4b57a2996e7c48d80412e0f82))
+* **prompts:** extract, organise and reuse style prompts from media and links ([790fcdc](https://github.com/mrgoonie/multix-cli/commit/790fcdcdbc182dfd220eb9a79b8c15e438b6d0b5))
+* **prompts:** Prompt Library with media and link to prompt ([2ab0014](https://github.com/mrgoonie/multix-cli/commit/2ab00140a71bf3006c19b457c8150902b0ca9196))
+
+
+### Fixed
+
+* **prompts:** keep paid recipes, strip signed links and harden limits ([cf9ee51](https://github.com/mrgoonie/multix-cli/commit/cf9ee5100bc7f6ab868edf01d3bc61f61edc11f3))
+
 ## [1.45.0](https://github.com/mrgoonie/multix-cli/compare/v1.44.1...v1.45.0) (2026-12-27)
 
 

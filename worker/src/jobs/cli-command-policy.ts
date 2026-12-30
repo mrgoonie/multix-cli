@@ -16,6 +16,7 @@
  * Option names are long flags without the leading `--`.
  */
 
+import { EXTRACT_MODELS } from "../../../src/prompts/limits.js";
 import { BYTEPLUS_3D_MODELS } from "../../../src/providers/byteplus/models.js";
 import { FAL_ROUTING } from "../../../src/providers/fal/models.js";
 import { FAL_3D_PRESETS } from "../../../src/providers/fal/three-d-models.js";
@@ -81,6 +82,8 @@ export interface CommandPolicy {
   assetRefOptions?: string[];
   /** Options whose plain value must be a public https URL. */
   urlOptions?: string[];
+  /** Positionals whose `args` value must be a public https URL, never a path in the container. */
+  urlPositionals?: string[];
   /** Options the server always sets; the caller may only repeat the same value. */
   forced?: Record<string, string>;
   /** Options a remote caller may not use. */
@@ -130,6 +133,14 @@ export interface CommandPolicy {
 export const EXCLUDED_COMMANDS: ReadonlySet<string> = new Set([
   "check",
   "update",
+  // The prompt library is a directory on this machine; a server keeps its own.
+  "prompt list",
+  "prompt search",
+  "prompt show",
+  "prompt save",
+  "prompt edit",
+  "prompt rm",
+  "prompt render",
   "media blind", // The private key and human scores stay on the local machine.
   "media reveal",
   "media sheet", // Local stills only. Never stage or upload them as job inputs.
@@ -328,6 +339,23 @@ const SPEECH_KEY_GROUPS = [
 export const COMMAND_POLICIES: Readonly<Record<string, CommandPolicy>> = {
   "gemini analyze": { fileOptions: { files: "file" } },
   "gemini decide": { fileOptions: { files: "file" } },
+  // The source is an uploaded file in `inputs.source`, or a public https URL in `args`.
+  "prompt extract": {
+    filePositionals: ["source"],
+    urlPositionals: ["source"],
+    unsupported: ["save", "dir", "remote", "url"],
+    allowedValues: { model: EXTRACT_MODELS },
+    repeatable: ["target"],
+  },
+  // The recipe is an uploaded file: the prompt library of a job container is empty.
+  // --model is bounded like any image command's (MULTIX_MCP_ALLOWED_IMAGE_MODELS).
+  "prompt verify": {
+    filePositionals: ["recipe"],
+    fileOptions: { reference: "file" },
+    unsupported: ["dir", "remote", "url"],
+    allowedValues: { "judge-model": EXTRACT_MODELS },
+    repeatable: ["var"],
+  },
   "video judge": {
     filePositionals: ["video"],
     fileOptions: { reference: "file", storyboard: "file" },
@@ -761,6 +789,8 @@ export const GROUP_KEYS: Readonly<Record<string, readonly ProviderSecretName[]>>
   gemini: ["GEMINI_API_KEY"],
   video: ["GEMINI_API_KEY"],
   doc: ["GEMINI_API_KEY"],
+  // AnyMD reads social and web URLs; a file or a media link needs only the Gemini key.
+  prompt: ["GEMINI_API_KEY", "ANYMD_API_KEY"],
   minimax: ["MINIMAX_API_KEY"],
   openai: ["OPENAI_API_KEY"],
   openrouter: ["OPENROUTER_API_KEY"],

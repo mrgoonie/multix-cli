@@ -7,6 +7,7 @@
  */
 
 import { BudgetError, ConfigError } from "../core/errors.js";
+import { EXTRACT_MAX_OUTPUT_TOKENS, EXTRACT_MODEL_DEFAULT } from "../prompts/limits.js";
 import {
   type AtlasMediaPriceSnapshot,
   estimateAtlasMediaCost,
@@ -26,6 +27,7 @@ import {
   DEFAULT_DECISION_MODEL,
 } from "../providers/gemini/decisions.js";
 import { MUSIC_MODEL_DEFAULT as GEMINI_MUSIC_DEFAULT } from "../providers/gemini/lyria.js";
+import { IMAGE_MODEL_DEFAULT } from "../providers/gemini/model-catalog.js";
 import {
   MUSIC_LIVE_COMMAND,
   MUSIC_LIVE_RETIRED_MESSAGE,
@@ -71,6 +73,7 @@ import {
 import { estimateMediaCost, isMediaCommand, mediaCommands } from "./media-cost.js";
 import { resolveRate } from "./pricing-catalog.js";
 import { estimateRateCardRun, isRateCardRun } from "./rate-card-cost.js";
+import { tokenPrice } from "./text-model-prices.js";
 
 export type CostPolicy = "strict" | "estimate";
 export const COST_POLICIES: readonly CostPolicy[] = ["strict", "estimate"];
@@ -465,6 +468,8 @@ export function pricedCommands(): string[] {
   return [
     ...Object.keys(BUILDERS),
     ...DECISION_COMMANDS,
+    "prompt extract",
+    "prompt verify",
     "speech generate",
     ...SUME_COMMANDS,
     "atlas 3d",
@@ -551,6 +556,74 @@ function estimateDecision(command: string, o: Options, defaults: CommandDefaults
       `At most ${passes} Decisions request(s), each limited to ${DECISION_MAX_INPUT_TOKENS} input tokens including media and all questions. The receipt uses reported tokens at the paid-tier rate.`,
     ],
     at: at.toISOString(),
+  };
+}
+
+/** The input limit of the Flash models `prompt extract` uses: no request can be billed for more. */
+const PROMPT_MAX_INPUT_TOKENS = 1_048_576;
+
+/** One Gemini request over media of unknown length: a typical figure and the model's own ceiling. */
+function estimatePromptExtract(o: Options, defaults: CommandDefaults): CostEstimate {
+  const model = opt(o, "model") ?? defaults.model ?? EXTRACT_MODEL_DEFAULT;
+  const at = defaults.at ?? new Date();
+  const price = tokenPrice(
+    "gemini",
+    model,
+    { input_text_tokens: 20_000, output_text_tokens: 3_000 },
+    {
+      input_text_tokens: PROMPT_MAX_INPUT_TOKENS,
+      output_text_tokens: EXTRACT_MAX_OUTPUT_TOKENS,
+    },
+    at,
+  );
+  if (!price.ok) return unknownEstimate("gemini extract", "no_price", price.detail, model, at);
+  const { id, tier, components, last_checked, source, notes } = price.rate;
+  return {
+    status: "estimated",
+    currency: "USD",
+    provider: "gemini",
+    model,
+    low_usd: 0,
+    expected_usd: price.expectedUsd,
+    high_usd: price.highestUsd,
+    upper_bound: "proven",
+    text: { characters: 0, nfc_characters: 0, utf8_bytes: 0, utf16_units: 0 },
+    units: { requests: { low: 1, expected: 1, high: 1 } },
+    rate: { id, tier, components, last_checked, source, notes },
+    assumptions: [
+      "Expected: about 20,000 input and 3,000 output tokens. The high end is the model's whole input limit; long video or audio costs more than an image.",
+      "Reading a social or web URL also spends credits of your AnyMD key, which are not priced here.",
+    ],
+    at: at.toISOString(),
+  };
+}
+
+const usd6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** The image of `gemini generate` plus one judge request over two images. */
+function estimatePromptVerify(o: Options, defaults: CommandDefaults): CostEstimate {
+  const at = defaults.at ?? new Date();
+  const model = (opt(o, "model") ?? defaults.model ?? IMAGE_MODEL_DEFAULT).replace(/^models\//, "");
+  const image = estimateMediaCost("gemini generate", { model }, { at });
+  if (image.status !== "estimated") return image;
+  const judgeModel = opt(o, "judge-model") ?? EXTRACT_MODEL_DEFAULT;
+  const judge = tokenPrice(
+    "gemini",
+    judgeModel,
+    { input_text_tokens: 4_000, output_text_tokens: 2_000 },
+    { input_text_tokens: PROMPT_MAX_INPUT_TOKENS, output_text_tokens: EXTRACT_MAX_OUTPUT_TOKENS },
+    at,
+  );
+  if (!judge.ok) return unknownEstimate("gemini extract", "no_price", judge.detail, judgeModel, at);
+  return {
+    ...image,
+    low_usd: image.low_usd ?? 0,
+    expected_usd: usd6((image.expected_usd ?? image.high_usd ?? 0) + judge.expectedUsd),
+    high_usd: usd6((image.high_usd ?? 0) + judge.highestUsd),
+    assumptions: [
+      ...image.assumptions,
+      `Includes one ${judgeModel} request that compares the images (${judge.rate.id}): expected about 4,000 input and 2,000 output tokens, at most its whole input limit.`,
+    ],
   };
 }
 
@@ -697,6 +770,8 @@ export function estimateCommand(
   );
   if (command === "speech generate") return estimateSpeech(named, defaults);
   if (DECISION_COMMANDS.includes(command)) return estimateDecision(command, named, defaults);
+  if (command === "prompt extract") return estimatePromptExtract(named, defaults);
+  if (command === "prompt verify") return estimatePromptVerify(named, defaults);
   if (isFreeCommand(command)) {
     return {
       ...unknownEstimate(command, "", "", opt(named, "model") ?? "", defaults.at),

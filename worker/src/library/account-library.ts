@@ -287,6 +287,24 @@ export class AccountLibrary extends DurableObject<AccountLibraryEnv> implements 
   async recordRun(...a: Parameters<LibraryCore["api"]["recordRun"]>) {
     return this.library().api.recordRun(...a);
   }
+  async searchPrompts(...a: Parameters<LibraryCore["api"]["searchPrompts"]>) {
+    return this.library().api.searchPrompts(...a);
+  }
+  async searchPromptsByMeaning(...a: Parameters<LibraryCore["api"]["searchPromptsByMeaning"]>) {
+    return this.write(await this.library().api.searchPromptsByMeaning(...a));
+  }
+  async getPrompt(...a: Parameters<LibraryCore["api"]["getPrompt"]>) {
+    return this.library().api.getPrompt(...a);
+  }
+  async createPrompt(...a: Parameters<LibraryCore["api"]["createPrompt"]>) {
+    return this.library().api.createPrompt(...a);
+  }
+  async updatePrompt(...a: Parameters<LibraryCore["api"]["updatePrompt"]>) {
+    return this.library().api.updatePrompt(...a);
+  }
+  async removePrompt(...a: Parameters<LibraryCore["api"]["removePrompt"]>) {
+    return this.library().api.removePrompt(...a);
+  }
   async reusable(...a: Parameters<LibraryCore["api"]["reusable"]>) {
     return this.library().api.reusable(...a);
   }

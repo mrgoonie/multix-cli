@@ -1,7 +1,7 @@
 ---
 name: multix
 description: AI multimodal CLI (multix) — generate and edit images, generate, edit and extend video, text-to-speech, speech-to-text, voice cloning, music and sound effects, multi-character dialogue audio, 3D models, media analysis and document-to-Markdown conversion, ffmpeg/ImageMagick media optimization, offline media QA receipts, and self-update. Use when the user wants to create, edit, or transform images/video/audio/3D/documents from a CLI or the multix remote MCP server, or mentions any of OpenAI, Codex image driver, Gemini, Nano Banana, Gemini Omni, Veo, Lyria, OpenRouter, MiniMax, Hailuo, Leonardo, BytePlus, Seedream, Seedance, Hyper3D, Kling, Flux, Cloudflare Workers AI, AI Gateway, fal.ai, Atlas Cloud, Replicate, Runway, Gen-4.5, HeyGen, avatar video, lipsync, dubbing, Sume, TopView, ToAPIs, WaveSpeedAI, IteraCompute, Meta, Muse, product marketing video, product avatar, product photos, ElevenLabs, Fish Audio, Drama 3, i2i, i2v, text-to-video, TTS, STT, transcription, updating multix, or batch media optimization.
-version: 1.45.0 # x-release-please-version
+version: 1.46.0-beta.2 # x-release-please-version
 license: MIT
 metadata:
   tasks: any
@@ -84,6 +84,7 @@ This file covers what every task shares: the protocol above, setup, keys, output
 | `video-qa` | [video-qa/SKILL.md](video-qa/SKILL.md) | `multix_video_qa`, Decision 2 scores, `--hybrid` FFmpeg checks and Helium review, `--frame-questions` for custom choice IDs, verified action search, ranking and salvage |
 | `document-conversion` | [document-conversion/SKILL.md](document-conversion/SKILL.md) | Documents to Markdown; Gemini analyze/transcribe/extract on media and docs |
 | `3d-generation` | [3d-generation/SKILL.md](3d-generation/SKILL.md) | 3D models from images or a prompt: WaveSpeedAI (Seed3D, Tripo, Hunyuan3D, Meshy), fal.ai `fal 3d`, Atlas Cloud, BytePlus Hyper3D / Hitem3d |
+| `prompt-library` | [prompt-library/SKILL.md](prompt-library/SKILL.md) | `multix prompt`: turn images, video, audio and YouTube, social or web links into style prompts, and save, search and render them |
 
 ## When to use
 

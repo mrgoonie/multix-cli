@@ -126,6 +126,7 @@ const TASK_MODALITY: Record<Exclude<Task, "any">, ProviderModality> = {
  */
 const NON_PROVIDER_GROUPS: Readonly<Record<string, string | null>> = {
   doc: "gemini",
+  prompt: "gemini",
   video: "gemini",
   speech: null,
   scene: null,

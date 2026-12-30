@@ -65,6 +65,7 @@ interface JobRow extends SqlRow {
   created_at: number;
   updated_at: number;
   finished_at: number | null;
+  prompts: number;
 }
 
 export interface QueuedItem {
@@ -125,6 +126,7 @@ export class AiStore {
     return {
       id: row.id,
       work: row.work as AiWork,
+      prompts: Boolean(row.prompts),
       provider: row.provider as AiJob["provider"],
       model: row.model,
       content: JSON.parse(row.content_json) as AiJob["content"],
@@ -172,8 +174,9 @@ export class AiStore {
     }
     const items = this.sql
       .exec<Row>(
-        `SELECT i.*, a.name FROM ai_items i
+        `SELECT i.*, ifnull(a.name, json_extract(p.recipe_json, '$.title')) AS name FROM ai_items i
          LEFT JOIN assets a ON a.id = i.asset_id AND a.trashed_at IS NULL
+         LEFT JOIN prompts p ON p.id = i.asset_id
          WHERE i.job_id = ? AND i.state != 'done'
          ORDER BY i.state IN ('failed', 'uncertain') DESC, i.state = 'skipped' DESC, i.position LIMIT ?`,
         id,
@@ -201,7 +204,7 @@ export class AiStore {
     const at = this.now();
     this.sql.exec(
       `INSERT INTO ai_jobs (id, work, provider, model, content_json, language, max_usd, source, state,
-         created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)`,
+         created_at, updated_at, prompts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
       id,
       request.work,
       settings.provider,
@@ -212,6 +215,7 @@ export class AiStore {
       request.source,
       at,
       at,
+      request.prompts ? 1 : 0,
     );
     files.forEach((file, position) =>
       this.sql.exec(

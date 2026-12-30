@@ -7,6 +7,7 @@ import { COSTS_VI } from "./i18n-costs-vi.js";
 import type { Messages } from "./i18n-en.js";
 import { HISTORY_VI } from "./i18n-history-vi.js";
 import { LIBRARY_VI } from "./i18n-library-vi.js";
+import { PROMPTS_VI } from "./i18n-prompts-vi.js";
 import { ROUTES_VI } from "./i18n-routes.js";
 import { RUN_VI } from "./i18n-run-vi.js";
 import { SEARCH_VI } from "./i18n-search-vi.js";
@@ -445,6 +446,7 @@ export const VI: Messages = {
   backups: BACKUPS_VI,
   ai: AI_VI,
   search: SEARCH_VI,
+  prompts: PROMPTS_VI,
   share: SHARE_VI,
   trash: TRASH_VI,
   routes: ROUTES_VI,
@@ -459,6 +461,8 @@ export const VI: Messages = {
     "debug-off": "Đã tắt ghi log gỡ lỗi và xóa các log đã giữ.",
     adjusted: "Đã thêm điều chỉnh.",
     "library-added": "Đã thêm file vào thư viện.",
+    "prompt-saved": "Đã lưu prompt.",
+    "prompt-deleted": "Đã xóa prompt.",
     "cost-alert-saved": "Đã tạo cảnh báo.",
     "cost-alert-deleted": "Đã xóa cảnh báo.",
     "recovery-key-saved": "Các bản sao lưu giờ dùng khóa này.",

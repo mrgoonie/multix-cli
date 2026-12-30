@@ -142,7 +142,12 @@ function actionsOf({ state, retryable }: AiJobView) {
 function jobItem(job: AiJobView, csrf: string, t: AiMessages, s: SearchMessages): string {
   const badge = { running: "", paused: " unknown", done: " ok", canceled: "" }[job.state];
   const started = timeText(Date.parse(job.created_at));
-  const facts = [s.works[job.work], job.model, t.upTo(money(job.max_usd))];
+  const facts = [
+    s.works[job.work],
+    ...(job.prompts ? [t.promptJob] : []),
+    job.model,
+    t.upTo(money(job.max_usd)),
+  ];
   const found = AI_ITEM_STATES.filter((name) => job.counts[name] > 0).map(
     (name) =>
       `<li${name === "failed" || name === "uncertain" ? ' class="unknown"' : ""}>${e(t.items[name](count(job.counts[name])))}</li>`,

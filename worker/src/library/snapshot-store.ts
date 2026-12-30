@@ -66,8 +66,8 @@ export class SnapshotStore {
     const [scope, only, params] = projectId
       ? [SCOPE, `(${project})`, [projectId]]
       : ["", "1", [] as SqlValue[]];
-    // A QA run can hold 256 KiB. Keep each SQLite read below a few MiB.
-    const pageSize = table === "asset_qa_runs" ? 16 : ROWS_PER_READ;
+    // A QA run can hold 256 KiB, a prompt recipe 64 KiB. Keep each SQLite read below a few MiB.
+    const pageSize = table === "asset_qa_runs" || table === "prompts" ? 16 : ROWS_PER_READ;
     const query = `${scope} SELECT t.rowid AS row_id, ${list} FROM ${table} t
       WHERE ${only} AND t.rowid > ? ORDER BY t.rowid LIMIT ${pageSize}`;
     let rows: SnapshotPart["rows"] = [];

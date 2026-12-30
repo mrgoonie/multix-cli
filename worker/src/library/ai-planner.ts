@@ -10,16 +10,18 @@ import type { AiStore } from "./ai-store.js";
 import {
   type AiPlan,
   type AiPlanRequest,
+  type AiSample,
   type AiSettings,
   type AiSkip,
   type AiWork,
   settingsFor,
 } from "./ai-types.js";
 import type { EmbeddingStore } from "./embedding-store.js";
-import { embeddingPrice, embeddingText, identityOf } from "./embedding.js";
+import { embeddingPrice, embeddingText, identityOf, promptEmbeddingText } from "./embedding.js";
 import type { LibraryIndex } from "./library-index.js";
 import type { Asset, AssetFilter } from "./library-types.js";
 import type { RecordedRequest } from "./lineage-types.js";
+import type { PromptRow, PromptStore } from "./prompt-store.js";
 
 /** Files looked at for one job when most are done already. */
 const MAX_SCANNED = 5_000;
@@ -27,7 +29,13 @@ const PAGE = 200;
 
 /** What leaves for one file. */
 export interface AiParcel {
-  asset: Asset;
+  id: string;
+  /** Of a prompt: its updated_at. */
+  version: number;
+  name: string;
+  kind: AiSample["kind"];
+  /** Null for an entry of the prompt library. */
+  asset: Asset | null;
   /** The whole text, instructions included. */
   text: string;
   image: boolean;
@@ -46,7 +54,50 @@ export class AiPlanner {
     private readonly embeddings: EmbeddingStore,
     /** What finds the files of a filter; null when its collection does not exist. */
     private readonly filtersOf: (filter: AssetFilter) => AssetFilter[] | null,
+    private readonly prompts: PromptStore,
   ) {}
+
+  /** What would be sent for a queued item now, or why nothing is. */
+  current(
+    work: AiWork,
+    item: { assetId: string; version: number },
+    prompts: boolean,
+    settings: Parameters<AiPlanner["parcel"]>[2],
+    at: Date,
+  ): AiParcel | AiSkip {
+    if (prompts) {
+      const row = this.prompts.get(item.assetId);
+      if (!row) return "not_found";
+      if (row.updated_at !== item.version) return "changed";
+      return this.promptParcel(row, settings, at);
+    }
+    const asset = this.index.getVersion(item.assetId, item.version);
+    if (!asset) return "not_found";
+    if (this.index.get(item.assetId)?.version !== item.version) return "changed";
+    return this.parcel(work, asset, settings, at);
+  }
+
+  private promptParcel(
+    row: PromptRow,
+    { provider, model, content }: Parameters<AiPlanner["parcel"]>[2],
+    at: Date,
+  ): AiParcel | AiSkip {
+    const recipe = JSON.parse(row.recipe_json);
+    const text = promptEmbeddingText(recipe, content, provider);
+    if (!text) return "nothing_to_send";
+    const price = embeddingPrice(provider, model, text, at);
+    const { id, updated_at: version } = row;
+    return {
+      id,
+      version,
+      name: recipe.title,
+      kind: "prompt",
+      asset: null,
+      text,
+      image: false,
+      price,
+    };
+  }
 
   /** What would be sent for a file under these settings, or why nothing is. */
   parcel(
@@ -61,14 +112,15 @@ export class AiPlanner {
       const { provider, model, content } = settings;
       const text = embeddingText(asset, prompt, content, provider);
       if (!text) return "nothing_to_send";
-      return { asset, text, image: false, price: embeddingPrice(provider, model, text, at) };
+      const price = embeddingPrice(provider, model, text, at);
+      return { ...subject(asset), text, image: false, price };
     }
     const file = fileText(asset, prompt, settings.content);
     const image = sendsImage(asset, settings);
     if (!file && !image) return "nothing_to_send";
     const text = describePrompt(settings.language, file, image);
     const price = describePrice(settings.provider, settings.model, text, image, at);
-    return { asset, text, image, price };
+    return { ...subject(asset), text, image, price };
   }
 
   private promptFor(asset: Asset): string | null {
@@ -88,14 +140,24 @@ export class AiPlanner {
     const parcels: AiParcel[] = [];
     const skipped: AiPlan["skipped"] = {};
     let more = false;
-    const take = (id: string): void => {
-      const asset = this.index.get(id);
-      const parcel = asset ? this.wanted(asset, request, settings, at) : "not_found";
+    const take = (id: string, found?: PromptRow): void => {
+      const asset = found ? null : this.index.get(id);
+      const parcel = found
+        ? this.wantedPrompt(found, request, settings, at)
+        : asset
+          ? this.wanted(asset, request, settings, at)
+          : "not_found";
       if (typeof parcel === "string") skipped[parcel] = (skipped[parcel] ?? 0) + 1;
       else if (parcels.length < limit) parcels.push(parcel);
       else more = true;
     };
-    if (request.ids) {
+    if (request.prompts) {
+      for (let offset = 0; !more; offset += PAGE) {
+        const { rows } = this.prompts.search({ limit: PAGE, offset });
+        for (const row of rows) if (!more) take(row.id, row);
+        if (rows.length < PAGE) break;
+      }
+    } else if (request.ids) {
       for (const id of new Set(request.ids)) take(id);
     } else {
       const filters = this.filtersOf(request.filter ?? {});
@@ -109,8 +171,23 @@ export class AiPlanner {
     }
     return {
       plan: { ...totals(parcels), skipped, more },
-      files: parcels.map(({ asset }) => ({ id: asset.id, version: asset.version })),
+      files: parcels.map(({ id, version }) => ({ id, version })),
     };
+  }
+
+  private wantedPrompt(
+    row: PromptRow,
+    { again }: AiPlanRequest,
+    settings: AiSettings,
+    at: Date,
+  ): AiParcel | AiSkip {
+    const parcel = this.promptParcel(row, settings, at);
+    if (typeof parcel === "string") return parcel;
+    const known = this.store.progress("embed", row.id, row.updated_at, settings);
+    if (known === "queued" || (known === "uncertain" && !again)) return known;
+    const identity = identityOf(settings.provider, settings.model);
+    const current = this.embeddings.isPromptCurrent(row.id, identity, parcel.text);
+    return current && !again ? "done" : parcel;
   }
 
   private wanted(
@@ -141,6 +218,14 @@ export class AiPlanner {
   }
 }
 
+const subject = (asset: Asset) => ({
+  id: asset.id,
+  version: asset.version,
+  name: asset.name,
+  kind: asset.kind,
+  asset,
+});
+
 function totals(parcels: AiParcel[]): Omit<AiPlan, "skipped" | "more"> {
   const [first] = parcels;
   let expected: number | null = 0;
@@ -164,10 +249,10 @@ function totals(parcels: AiParcel[]): Omit<AiPlan, "skipped" | "more"> {
     images: parcels.filter(({ image }) => image).length,
     sample: first
       ? {
-          assetId: first.asset.id,
-          version: first.asset.version,
-          name: first.asset.name,
-          kind: first.asset.kind,
+          assetId: first.id,
+          version: first.version,
+          name: first.name,
+          kind: first.kind,
           text: first.text,
           image: first.image,
         }

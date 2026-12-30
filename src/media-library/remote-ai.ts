@@ -68,6 +68,8 @@ export interface AiStatus {
     key_saved: boolean;
     prepared: number;
     files: number;
+    /** Entries of the prompt library; an older server does not send it. */
+    prompts?: { prepared: number; total: number };
     models: { provider: string; model: string }[];
   };
   jobs: AiJob[];

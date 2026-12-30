@@ -104,11 +104,15 @@ export class AiQueue {
   }
 
   /** Files a search by meaning can find now, and all there are. */
-  coverage(): { prepared: number; files: number } {
+  coverage(): { prepared: number; files: number; prompts: { prepared: number; total: number } } {
     const identity = identityFor(this.store.settings());
     return {
       prepared: identity ? this.embeddings.count(identity) : 0,
       files: this.index.count({}),
+      prompts: {
+        prepared: identity ? this.embeddings.countPrompts(identity) : 0,
+        total: this.store.sql.exec<{ n: number }>("SELECT count(*) AS n FROM prompts")[0]?.n ?? 0,
+      },
     };
   }
 

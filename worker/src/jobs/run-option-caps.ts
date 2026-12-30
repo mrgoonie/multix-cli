@@ -159,7 +159,9 @@ function assertAllowedModel(
 ): void {
   const entries = allowlistFor(kind, limits);
   if (entries.length === 0 || !isModelCommand(kind, command, options)) return;
-  const prefix = `${group}:`;
+  // `prompt verify` generates with a Gemini image model, so Gemini's list governs it.
+  const owner = group === "prompt" ? "gemini" : group;
+  const prefix = `${owner}:`;
   const allowed = entries
     .filter((entry) => entry.startsWith(prefix))
     .map((entry) => entry.slice(prefix.length));
@@ -167,7 +169,7 @@ function assertAllowedModel(
   if (model !== undefined && allowed.includes(model)) return;
   if (allowed.length === 0) {
     throw new ValidationError(
-      `"${command}" is not available on this server: no ${group} ${kind} model is allowed (${PRICE_UNIT[kind]})`,
+      `"${command}" is not available on this server: no ${owner} ${kind} model is allowed (${PRICE_UNIT[kind]})`,
     );
   }
   const which = model === undefined ? "pass --model" : "--model must be";
