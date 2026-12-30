@@ -1,7 +1,7 @@
 ---
 name: video-qa
 description: Judge video quality with Gemini Decision 2, check technical defects with FFmpeg, review uncertain frames with Helium, verify actions, rank takes and salvage usable ranges through multix CLI, MCP and REST.
-version: 1.46.0-beta.2 # x-release-please-version
+version: 1.46.0 # x-release-please-version
 license: MIT
 metadata:
   tasks: analysis, video, video-edit
