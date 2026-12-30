@@ -97,6 +97,7 @@ export const AI_VI: AiMessages = {
     canceled: (n) => `${n} đã hủy`,
   },
   actions: { pause: "Tạm dừng", resume: "Chạy tiếp", cancel: "Hủy", retry: "Thử lại phần còn lại" },
+  promptJob: "thư viện prompt",
   upTo: (usd) => `tối đa ${usd}`,
   reload: "Các lượt tự chạy tiếp. Tải lại trang này để xem tiến độ.",
   clear: "Gỡ những gì AI đã viết",

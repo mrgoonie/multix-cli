@@ -123,6 +123,7 @@ export const AI_EN = {
   reasons,
   items,
   actions,
+  promptJob: "prompt library",
   upTo: (usd: string) => `up to ${usd}`,
   reload: "Jobs go on by themselves. Reload this page to see how far they are.",
   clear: "Take back what AI wrote",

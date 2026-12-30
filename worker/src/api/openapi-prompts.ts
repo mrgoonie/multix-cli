@@ -86,7 +86,7 @@ export const PROMPT_PATHS: Record<string, Json> = {
     post: {
       summary: "Find prompts by meaning",
       description:
-        "Needs the `library:ai` scope, because the text of the search goes to your AI provider and costs a tiny amount, within the monthly budget of the library AI; the same search again is free. Entries have to be prepared first (`POST /library/ai/jobs` with `work: embed`, `prompts: true`). Entries with every word of the search come first, then the closest in meaning. When a search by meaning is not possible, the answer is the search by words, with the reason in `fallback`.",
+        "Needs the `library:ai` and `library:read` scopes, because the text of the search goes to your AI provider and costs a tiny amount, within the monthly budget of the library AI; the same search again is free. Entries have to be prepared first (`POST /library/ai/jobs` with `work: embed`, `prompts: true`). Entries with every word of the search come first, then the closest in meaning. When a search by meaning is not possible, the answer is the search by words, with the reason in `fallback`.",
       operationId: "searchPromptsByMeaning",
       requestBody: jsonBody(
         {

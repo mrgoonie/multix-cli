@@ -66,7 +66,7 @@ cost records and provider key as
 
    Over REST: `POST /api/v1/prompts/search` with `{"q": "...", "limit"?: 1-50}`
    and the same filters as the list. Over MCP: `multix_prompts` `search` with
-   `meaning: true`. It needs an API key with the `library:ai` scope.
+   `meaning: true`. It needs an API key with the `library:ai` and `library:read` scopes.
 
 A job sends the title, summary, tags, facets and style of an entry when `details`
 is allowed, and its prompts only when `prompt` is allowed. A new search sends its

@@ -155,10 +155,13 @@ async function verify(input: string, opts: VerifyCliOptions): Promise<void> {
       }),
     { logger },
   );
+  // A hosted job keeps only the end of stdout, so the long texts come first.
+  const { suggested_prompt, ...scores } = result;
   const report = {
-    ...result,
-    compared_with: reference ? "reference" : "recipe-style",
     prompt,
+    suggested_prompt,
+    ...scores,
+    compared_with: reference ? "reference" : "recipe-style",
     target: rendered.target,
     image: file,
     models: { image: image.model, judge: opts.judgeModel },

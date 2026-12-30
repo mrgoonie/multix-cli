@@ -121,6 +121,8 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
  */
 export function alsoRequiredScope(parts: readonly string[], method: string): ApiKeyScope | null {
   const [resource, id, what] = parts;
+  // A prompt search answers with whole entries, so it also needs to read them.
+  if (resource === "prompts" && id === "search" && method === "POST") return "library:read";
   return resource === "library" && id === "ai" && !what && method === "PATCH"
     ? "usage:manage"
     : null;

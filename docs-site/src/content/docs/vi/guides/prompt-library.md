@@ -66,7 +66,7 @@ tháng, bản ghi chi phí và key nhà cung cấp với
 
    Qua REST: `POST /api/v1/prompts/search` với `{"q": "...", "limit"?: 1-50}`
    và các bộ lọc như khi liệt kê. Qua MCP: `multix_prompts` `search` với
-   `meaning: true`. Cần API key có scope `library:ai`.
+   `meaning: true`. Cần API key có scope `library:ai` và `library:read`.
 
 Job gửi tiêu đề, tóm tắt, tag, phân loại và phong cách của mục khi cho phép
 `details`, và chỉ gửi prompt khi cho phép `prompt`. Một câu tìm mới được gửi đến

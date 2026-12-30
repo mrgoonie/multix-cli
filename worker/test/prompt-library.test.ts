@@ -54,6 +54,9 @@ describe("prompt REST API", () => {
     );
     expect((await call("/prompts?style=noir")).body).toMatchObject({ total: 0, prompts: [] });
     expect((await call("/prompts?bogus=1")).status).toBe(400);
+    // Only the first 32 words count: Durable Object SQLite refuses very deep expressions.
+    const long = `${"neon ".repeat(32)}nowhere`;
+    expect((await call(`/prompts?q=${encodeURIComponent(long)}`)).body.total).toBe(1);
 
     const changed = await call(
       `/prompts/${id}`,
@@ -268,12 +271,14 @@ describe("search by meaning", () => {
     expect(w.vectors()).toEqual([]);
   });
 
-  it("is a POST that needs the library:ai scope", async () => {
+  it("is a POST that needs the library:ai and library:read scopes", async () => {
     const { a } = await librarySetup();
     await a.call("/prompts", post({ recipe: RECIPE }));
     const writer = await a.key([...READ, "library:write"]);
     expect((await a.call("/prompts/search", post({ q: "neon" }), writer)).status).toBe(403);
-    const allowed = await a.key(["library:ai"]);
+    const sender = await a.key(["library:ai"]);
+    expect((await a.call("/prompts/search", post({ q: "neon" }), sender)).status).toBe(403);
+    const allowed = await a.key(["library:ai", "library:read"]);
     const found = await a.call("/prompts/search", post({ q: "neon" }), allowed);
     expect(found.body).toMatchObject({ by: "words", fallback: { reason: "off" } });
     expect((await a.call("/prompts/search", post({ q: "x", offset: 1 }), allowed)).status).toBe(

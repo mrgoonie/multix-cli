@@ -19989,7 +19989,7 @@
             {
               "long": "--meaning",
               "flags": "--meaning",
-              "description": "With --remote: find by meaning; sends the text to your AI provider and needs the library:ai scope",
+              "description": "With --remote: find by meaning; sends the text to your AI provider and needs the library:ai and library:read scopes",
               "required": false,
               "takesValue": false,
               "valueOptional": false,

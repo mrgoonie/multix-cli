@@ -9,6 +9,8 @@ import type { SqlPort, SqlRow, SqlValue } from "../usage/sql-port.js";
 import { searchable } from "./media-kind.js";
 
 export const MAX_PROMPTS = 5000;
+/** Durable Object SQLite refuses an expression tree deeper than 100 terms. */
+const MAX_QUERY_WORDS = 32;
 
 export interface PromptRow extends SqlRow {
   id: string;
@@ -82,8 +84,10 @@ export function promptConditions(filter: PromptFilter): { where: string[]; param
         WHERE json_extract(value, '$.target') = ?))`);
     params.push(filter.model, filter.model);
   }
-  for (const word of searchable(filter.q ?? "").split(" ")) {
-    if (!word) continue;
+  const words = searchable(filter.q ?? "")
+    .split(" ")
+    .filter(Boolean);
+  for (const word of words.slice(0, MAX_QUERY_WORDS)) {
     where.push("instr(search_text, ?) > 0");
     params.push(word);
   }

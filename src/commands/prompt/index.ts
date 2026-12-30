@@ -341,7 +341,7 @@ export function registerPromptCommands(program: Command): void {
       .argument("<query...>", "Words that must all appear; with --meaning, any text")
       .option(
         "--meaning",
-        "With --remote: find by meaning; sends the text to your AI provider and needs the library:ai scope",
+        "With --remote: find by meaning; sends the text to your AI provider and needs the library:ai and library:read scopes",
       ),
   ).action((query: string[], opts: FilterCliOptions & { meaning?: boolean }) =>
     opts.meaning ? showByMeaning(opts, query.join(" ")) : show(opts, query.join(" ")),
