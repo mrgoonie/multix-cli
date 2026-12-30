@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { classifyError } from "../../src/core/error-classify.js";
 import type { FetchLike } from "../../src/core/redirect-fetch.js";
 import { mediaCandidates, publishedPrompt } from "../../src/prompts/sources/anymd-markdown.js";
 import { createPublicLookup, isPublicAddress } from "../../src/prompts/sources/fetch-media-node.js";
@@ -69,7 +70,7 @@ describe("resolveUrlSource", () => {
       analyzeImages: false,
       downloadVideo: false,
       analyzeVideo: false,
-      maxCredits: 5,
+      maxCredits: 10,
     });
     expect(new Headers(calls[1]?.init?.headers).has("authorization")).toBe(false);
   });
@@ -228,5 +229,23 @@ describe("an article's main image", () => {
   it("comes before images of the text, which may be file pages", () => {
     expect(mediaCandidates(markdown, "https://example.org/a", cover, true)[0]?.url).toBe(cover);
     expect(mediaCandidates(markdown, "https://example.org/a", cover)[0]?.url).not.toBe(cover);
+  });
+});
+
+describe("an AnyMD refusal", () => {
+  it("tells a low credit cap from an empty quota", async () => {
+    for (const [code, message] of [
+      ["credit_limit", /costs more credits than one read may spend/],
+      ["quota_exceeded", /monthly credit quota is exhausted/],
+    ] as const) {
+      const fetch: FetchLike = async () =>
+        new Response(JSON.stringify({ error: { code } }), { status: 402 });
+      const error = await resolveUrlSource("https://www.instagram.com/reel/x/", {
+        apiKey: "amd_test",
+        fetch,
+      }).catch((e: unknown) => e);
+      expect((error as Error).message).toMatch(message);
+      expect(classifyError(error).code).toBe("QUOTA_EXCEEDED");
+    }
   });
 });

@@ -14,7 +14,8 @@ import { readCappedBytes, readCappedText } from "../../core/response-read.js";
 export const ANYMD_API_KEY_ENV = "ANYMD_API_KEY";
 export const ANYMD_KEY_LINK = "https://anymd.cc/dashboard/keys";
 export const ANYMD_CONVERT_URL = "https://anymd.cc/api/v1/convert";
-export const ANYMD_DEFAULT_MAX_CREDITS = 5;
+/** Facebook, Instagram, Threads and LinkedIn posts cost 10 credits; a lower cap refuses them. */
+export const ANYMD_DEFAULT_MAX_CREDITS = 10;
 
 const TIMEOUT_MS = 90_000;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
@@ -41,7 +42,11 @@ function errorMessage(status: number, code: string): string {
     return "AnyMD found no readable content at this URL (empty_content). Some platforms, such as TikTok, cannot be read; download the media and pass the file instead.";
   }
   if (status === 401) return `AnyMD rejected ${ANYMD_API_KEY_ENV} (${code || "unauthorized"})`;
-  if (status === 402) return "AnyMD monthly credits are exhausted";
+  if (status === 402) {
+    return code === "credit_limit"
+      ? "AnyMD quota: this source costs more credits than one read may spend (credit_limit)"
+      : "AnyMD monthly credit quota is exhausted";
+  }
   if (status === 429) return "AnyMD rate limit reached; try again later";
   return `AnyMD could not read this URL (HTTP ${status}${code ? `, ${code}` : ""})`;
 }

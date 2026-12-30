@@ -43,6 +43,11 @@ JSON on stdout (with `--json`, the recipe is `data` of the result envelope).
 not known beforehand, so the ceiling is the model's whole input limit. AnyMD
 credits are not part of it.
 
+AnyMD charges its own credits for the pages it reads: 1 for a web page or an X
+post, 3 for a document such as a PDF, 5 for an image page without a media file
+extension, and 10 for a Facebook, Instagram, Threads or LinkedIn post. YouTube
+links and direct media links do not use AnyMD. One read spends at most 10.
+
 Pages, posts and media are untrusted. Their text is sent to the model as data,
 the request has no tools, and an extracted prompt is never run for you. The
 extraction is told to leave out real people's identity, logos and copyrighted
