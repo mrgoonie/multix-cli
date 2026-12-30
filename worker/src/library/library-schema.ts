@@ -572,6 +572,19 @@ const MIGRATIONS: readonly Step[][] = [
     )`,
     "CREATE INDEX prompts_updated ON prompts (updated_at, id)",
   ],
+  [
+    // Numbers for a search of the prompt library by meaning; made again from the prompts.
+    `CREATE TABLE prompt_embeddings (
+      prompt_id TEXT PRIMARY KEY,
+      identity TEXT NOT NULL,
+      text_mark TEXT NOT NULL,
+      vector TEXT NOT NULL,
+      run_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )`,
+    // An AI job about prompts instead of files; its items hold prompt ids.
+    "ALTER TABLE ai_jobs ADD COLUMN prompts INTEGER NOT NULL DEFAULT 0",
+  ],
 ];
 
 /** One project for each label files carry already. */

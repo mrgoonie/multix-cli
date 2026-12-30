@@ -27,6 +27,7 @@ import {
   DEFAULT_DECISION_MODEL,
 } from "../providers/gemini/decisions.js";
 import { MUSIC_MODEL_DEFAULT as GEMINI_MUSIC_DEFAULT } from "../providers/gemini/lyria.js";
+import { IMAGE_MODEL_DEFAULT } from "../providers/gemini/model-catalog.js";
 import {
   MUSIC_LIVE_COMMAND,
   MUSIC_LIVE_RETIRED_MESSAGE,
@@ -468,6 +469,7 @@ export function pricedCommands(): string[] {
     ...Object.keys(BUILDERS),
     ...DECISION_COMMANDS,
     "prompt extract",
+    "prompt verify",
     "speech generate",
     ...SUME_COMMANDS,
     "atlas 3d",
@@ -593,6 +595,35 @@ function estimatePromptExtract(o: Options, defaults: CommandDefaults): CostEstim
       "Reading a social or web URL also spends credits of your AnyMD key, which are not priced here.",
     ],
     at: at.toISOString(),
+  };
+}
+
+const usd6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** The image of `gemini generate` plus one judge request over two images. */
+function estimatePromptVerify(o: Options, defaults: CommandDefaults): CostEstimate {
+  const at = defaults.at ?? new Date();
+  const model = (opt(o, "model") ?? defaults.model ?? IMAGE_MODEL_DEFAULT).replace(/^models\//, "");
+  const image = estimateMediaCost("gemini generate", { model }, { at });
+  if (image.status !== "estimated") return image;
+  const judgeModel = opt(o, "judge-model") ?? EXTRACT_MODEL_DEFAULT;
+  const judge = tokenPrice(
+    "gemini",
+    judgeModel,
+    { input_text_tokens: 4_000, output_text_tokens: 2_000 },
+    { input_text_tokens: PROMPT_MAX_INPUT_TOKENS, output_text_tokens: EXTRACT_MAX_OUTPUT_TOKENS },
+    at,
+  );
+  if (!judge.ok) return unknownEstimate("gemini extract", "no_price", judge.detail, judgeModel, at);
+  return {
+    ...image,
+    low_usd: image.low_usd ?? 0,
+    expected_usd: usd6((image.expected_usd ?? image.high_usd ?? 0) + judge.expectedUsd),
+    high_usd: usd6((image.high_usd ?? 0) + judge.highestUsd),
+    assumptions: [
+      ...image.assumptions,
+      `Includes one ${judgeModel} request that compares the images (${judge.rate.id}): expected about 4,000 input and 2,000 output tokens, at most its whole input limit.`,
+    ],
   };
 }
 
@@ -740,6 +771,7 @@ export function estimateCommand(
   if (command === "speech generate") return estimateSpeech(named, defaults);
   if (DECISION_COMMANDS.includes(command)) return estimateDecision(command, named, defaults);
   if (command === "prompt extract") return estimatePromptExtract(named, defaults);
+  if (command === "prompt verify") return estimatePromptVerify(named, defaults);
   if (isFreeCommand(command)) {
     return {
       ...unknownEstimate(command, "", "", opt(named, "model") ?? "", defaults.at),

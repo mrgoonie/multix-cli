@@ -59,6 +59,37 @@ export function promptSearchText(recipe: PromptRecipe): string {
   );
 }
 
+/** The conditions of a filter on the `prompts` table. */
+export function promptConditions(filter: PromptFilter): { where: string[]; params: SqlValue[] } {
+  const where: string[] = [];
+  const params: SqlValue[] = [];
+  for (const [name, column] of Object.entries(SCALARS)) {
+    const value = filter[name as keyof typeof SCALARS];
+    if (value === undefined) continue;
+    where.push(`${column} = ?`);
+    params.push(value);
+  }
+  for (const [name, path] of Object.entries(LISTS)) {
+    const value = filter[name as keyof typeof LISTS];
+    if (value === undefined) continue;
+    where.push(`EXISTS (SELECT 1 FROM json_each(recipe_json, '${path}') WHERE value = ?)`);
+    params.push(value);
+  }
+  // The same rule as the local library (src/prompts/filter.ts).
+  if (filter.model !== undefined) {
+    where.push(`(EXISTS (SELECT 1 FROM json_each(recipe_json, '$.models') WHERE value = ?)
+      OR EXISTS (SELECT 1 FROM json_each(recipe_json, '$.prompts')
+        WHERE json_extract(value, '$.target') = ?))`);
+    params.push(filter.model, filter.model);
+  }
+  for (const word of searchable(filter.q ?? "").split(" ")) {
+    if (!word) continue;
+    where.push("instr(search_text, ?) > 0");
+    params.push(word);
+  }
+  return { where, params };
+}
+
 export class PromptStore {
   constructor(
     private readonly sql: SqlPort,
@@ -111,46 +142,31 @@ export class PromptStore {
       JSON.stringify(recipe),
       JSON.stringify(examples),
       promptSearchText(recipe),
-      this.now(),
+      // Always later than before: an AI job tells by it that the entry changed.
+      Math.max(this.now(), current.updated_at + 1),
       id,
     );
+    // Numbers made from the old recipe would find it for what it no longer says.
+    if (current.recipe_json !== JSON.stringify(recipe)) this.forgetEmbedding(id);
     return this.get(id);
   }
 
   remove(id: string): boolean {
     const found = this.get(id) !== null;
-    if (found) this.sql.exec("DELETE FROM prompts WHERE id = ?", id);
+    if (found) {
+      this.sql.exec("DELETE FROM prompts WHERE id = ?", id);
+      this.forgetEmbedding(id);
+    }
     return found;
+  }
+
+  private forgetEmbedding(id: string): void {
+    this.sql.exec("DELETE FROM prompt_embeddings WHERE prompt_id = ?", id);
   }
 
   /** Newest change first. `filter.limit` and `filter.offset` are set by the caller. */
   search(filter: PromptFilter): PromptPage {
-    const where: string[] = [];
-    const params: SqlValue[] = [];
-    for (const [name, column] of Object.entries(SCALARS)) {
-      const value = filter[name as keyof typeof SCALARS];
-      if (value === undefined) continue;
-      where.push(`${column} = ?`);
-      params.push(value);
-    }
-    for (const [name, path] of Object.entries(LISTS)) {
-      const value = filter[name as keyof typeof LISTS];
-      if (value === undefined) continue;
-      where.push(`EXISTS (SELECT 1 FROM json_each(recipe_json, '${path}') WHERE value = ?)`);
-      params.push(value);
-    }
-    // The same rule as the local library (src/prompts/filter.ts).
-    if (filter.model !== undefined) {
-      where.push(`(EXISTS (SELECT 1 FROM json_each(recipe_json, '$.models') WHERE value = ?)
-        OR EXISTS (SELECT 1 FROM json_each(recipe_json, '$.prompts')
-          WHERE json_extract(value, '$.target') = ?))`);
-      params.push(filter.model, filter.model);
-    }
-    for (const word of searchable(filter.q ?? "").split(" ")) {
-      if (!word) continue;
-      where.push("instr(search_text, ?) > 0");
-      params.push(word);
-    }
+    const { where, params } = promptConditions(filter);
     const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
     const [{ n = 0 } = {}] = this.sql.exec<{ n: number }>(
       `SELECT count(*) AS n FROM prompts ${clause}`,

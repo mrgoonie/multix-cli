@@ -41,6 +41,7 @@ import { URL_OPTION } from "../library/library-client.js";
 import { type BackendOptions, connectPrompts, openLibrary } from "./library-backend.js";
 import { DEFAULT_PROMPT_DIR, entryMarkdown } from "./local-library.js";
 import { resolveInput } from "./resolve-input.js";
+import { registerPromptVerify } from "./verify.js";
 
 const DIR_OPTION = ["--dir <dir>", "Library directory", DEFAULT_PROMPT_DIR] as const;
 const collect = (value: string, all: string[] = []): string[] => [...all, value];
@@ -203,6 +204,32 @@ async function show(opts: FilterCliOptions, q?: string): Promise<void> {
   ]);
 }
 
+async function showByMeaning(opts: FilterCliOptions, q: string): Promise<void> {
+  if (!(opts.remote || opts.url)) throw new ValidationError("--meaning needs --remote");
+  const { offset, ...filter } = filterOf(opts, q);
+  if (offset) throw new ValidationError("--meaning takes no --offset");
+  const server = connectPrompts(opts.url, "library:ai");
+  const answer = await server.searchByMeaning(filter);
+  const { fallback, results } = answer;
+  print(answer, [
+    ...(fallback
+      ? [
+          `Searched by words, not by meaning: ${fallback.reason.replaceAll("_", " ")}${fallback.detail ? ` (${fallback.detail})` : ""}.`,
+        ]
+      : []),
+    ...results.map(
+      ({ entry, score }) =>
+        `${line(entry, true)}${score === null ? "" : `  (closeness ${score.toFixed(2)})`}`,
+    ),
+    `${results.length} found in ${server.url}`,
+    ...(!fallback && answer.not_compared
+      ? [
+          `${answer.not_compared} could not be compared: multix library ai preview --work embed --prompts`,
+        ]
+      : []),
+  ]);
+}
+
 function withFilters(command: Command): Command {
   return withLibrary(command)
     .option("--kind <kind>", PROMPT_KINDS.join("|"))
@@ -310,9 +337,15 @@ export function registerPromptCommands(program: Command): void {
   withFilters(
     prompt
       .command("search")
-      .description("Search the library by words")
-      .argument("<query...>", "Words that must all appear"),
-  ).action((query: string[], opts: FilterCliOptions) => show(opts, query.join(" ")));
+      .description("Search the library by words, or by meaning on the server")
+      .argument("<query...>", "Words that must all appear; with --meaning, any text")
+      .option(
+        "--meaning",
+        "With --remote: find by meaning; sends the text to your AI provider and needs the library:ai scope",
+      ),
+  ).action((query: string[], opts: FilterCliOptions & { meaning?: boolean }) =>
+    opts.meaning ? showByMeaning(opts, query.join(" ")) : show(opts, query.join(" ")),
+  );
 
   withLibrary(
     prompt
@@ -429,4 +462,6 @@ export function registerPromptCommands(program: Command): void {
       ...(rendered.negative ? ["", `Negative: ${rendered.negative}`] : []),
     ]);
   });
+
+  registerPromptVerify(prompt);
 }

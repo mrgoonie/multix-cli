@@ -62,6 +62,7 @@ const BY_NAME = new Map<string, Kinds>([
 const BY_COMMAND: Readonly<Record<string, Readonly<Record<string, Kinds>>>> = {
   "gemini analyze": { files: READABLE },
   "prompt extract": { source: VISUAL_OR_AUDIO },
+  "prompt verify": { recipe: TEXT, reference: IMAGE },
   "gemini decide": { files: READABLE },
   "video judge": { video: VIDEO, reference: IMAGE, storyboard: ["image", "document"] },
   "video defects": { video: VIDEO, reference: IMAGE, storyboard: ["image", "document"] },

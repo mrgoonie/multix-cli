@@ -12,6 +12,7 @@
  *   POST /dashboard/connections/revoke    disconnect one MCP client (revoke its grant)
  *   POST /dashboard/logout                end every dashboard session of the account
  *   …/library[/…]                         media library: library-dashboard-routes.ts, -posts.ts
+ *   …/prompts[/…]                         prompt library: prompt-dashboard.ts
  *   …/library/run[/…]                     runs with library files: run-dashboard-routes.ts
  *   …/overview, /usage, /budgets, /traces, /activities: usage-dashboard-routes.ts, -posts.ts
  *
@@ -63,6 +64,7 @@ import {
   showSetPassword,
   showSetup,
 } from "./local-sign-in-routes.js";
+import { isPromptPath, promptResponse } from "./prompt-dashboard.js";
 import { handleR2SettingsPost } from "./r2-settings-routes.js";
 import { ROUTES_PATH, handleRoutesPage } from "./route-dashboard-routes.js";
 import { handleRunGet, handleRunPost, isRunPath } from "./run-dashboard-routes.js";
@@ -186,6 +188,7 @@ async function handlePost(
     return text(403, "Forbidden");
   }
   if (isLibraryPost(pathname)) return handleLibraryPost(ctx, deps, request, signedIn, form);
+  if (isPromptPath(pathname)) return promptResponse(ctx, deps, request, signedIn, form);
   if (pathname === RUN_PATH) return handleRunPost(ctx, deps, request, signedIn, form);
   if (isUsageDashboardPost(pathname)) {
     return handleUsageDashboardPost(ctx, deps, request, signedIn, form);
@@ -321,6 +324,10 @@ export async function handleDashboard(
     if (pathname === ROUTES_PATH) {
       const signedIn = await signedInSession(ctx, request);
       return signedIn ? handleRoutesPage(ctx, deps, request, signedIn) : redirect("/dashboard");
+    }
+    if (isPromptPath(pathname)) {
+      const signedIn = await signedInSession(ctx, request);
+      return signedIn ? promptResponse(ctx, deps, request, signedIn) : redirect("/dashboard");
     }
     if (isClientAsset(pathname)) return clientAssetResponse(url, ctx.origin);
     if (isLibraryGet(pathname) || isRunPath(pathname) || isUsageDashboardGet(pathname)) {

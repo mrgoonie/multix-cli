@@ -14,6 +14,7 @@ import { USAGE_STYLES } from "./usage-styles.js";
 export type UsageTab =
   | "overview"
   | "library"
+  | "prompts"
   | "usage"
   | "budgets"
   | "traces"
@@ -45,6 +46,7 @@ export function usageNav(t: Messages, current?: UsageTab): NavItem[] {
   return [
     tab("overview", "overview"),
     tab("library", "storage"),
+    tab("prompts", "file"),
     tab("usage", "chart"),
     tab("budgets", "wallet"),
     tab("traces", "trace"),

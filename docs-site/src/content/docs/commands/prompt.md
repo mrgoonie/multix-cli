@@ -48,6 +48,40 @@ the request has no tools, and an extracted prompt is never run for you. The
 extraction is told to leave out real people's identity, logos and copyrighted
 characters; check the result before you use it.
 
+## Verify
+
+`multix prompt verify <id|recipe.json>` checks an image recipe by trying it: it
+renders the prompt, generates an image with a Gemini image model, then asks a
+Gemini vision model to score how close the style came. It needs `GEMINI_API_KEY`
+and makes two billable requests.
+
+```bash
+multix prompt verify prm_1a2b3c4d --reference photo.jpg
+multix prompt verify recipe.json --var subject="a red bicycle" --json
+```
+
+The original media of a recipe is not stored, so without `--reference` the image
+is compared with the recipe's own style fields. The report holds an overall
+score (0-100), a score per style aspect (composition, lighting, palette, medium,
+camera, mood), the differences and a suggested prompt. The suggestion is only
+printed: it is not saved or run. The generated image is saved in the output
+directory.
+
+| Option | Meaning |
+| --- | --- |
+| `--reference <source>` | Image file (up to 10 MB) or direct `https` image link |
+| `--var <name=value>` | Value of a variable (repeatable) |
+| `--model <id>` | Gemini image model |
+| `--judge-model <id>` | Model that compares; default `gemini-3.8-flash` |
+| `--aspect-ratio <ratio>` | Of the generated image (default `1:1`) |
+| `--dir`, `--remote`, `--url` | Where the entry is read from |
+| `--estimate`, `--max-cost`, `--dry-run` | Price or preview the run without sending it |
+
+Only image recipes are checked; video, audio and other recipes are refused.
+`--estimate` covers both requests. The image price is an estimate and not a cap,
+so `--max-cost` needs `--cost-policy estimate`. Hosted runs take the recipe file
+as `inputs.recipe` and, optionally, `inputs.reference`.
+
 ## Library
 
 Each entry is `<id>.json` plus a readable `<id>.md` in the library directory.

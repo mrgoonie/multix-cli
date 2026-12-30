@@ -160,7 +160,10 @@ export function requiredScope(
     if (id === "ai" || id === "search") return "library:ai";
     return id === "shares" ? "library:share" : "library:write";
   }
-  if (resource === "prompts" && method !== "GET" && method !== "HEAD") return "library:write";
+  if (resource === "prompts" && method !== "GET" && method !== "HEAD") {
+    // A search by meaning is sent to the AI provider, as of the media library.
+    return id === "search" ? "library:ai" : "library:write";
+  }
   const scope =
     resource && Object.hasOwn(RESOURCE_SCOPES, resource) ? RESOURCE_SCOPES[resource] : undefined;
   return scope ?? UNMAPPED_RESOURCE_SCOPE;

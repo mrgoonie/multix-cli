@@ -7,6 +7,7 @@
  *   GET    /prompts/{id}   one entry
  *   PATCH  /prompts/{id}   {recipe?, examples?}
  *   DELETE /prompts/{id}   delete it
+ *   POST   /prompts/search by meaning; needs library:ai, as it is sent to the provider
  */
 
 import { json } from "../http-responses.js";
@@ -65,6 +66,9 @@ export async function routePrompts(
     throw new ApiError(405, "method_not_allowed", "Method not allowed", { allow: "GET, POST" });
   }
 
+  if (id === "search" && method === "POST") {
+    return json(200, await prompts.searchByMeaning(await readJsonObject(request), "rest"));
+  }
   if (method === "GET") return json(200, await prompts.get(id));
   if (method === "PATCH") {
     return json(

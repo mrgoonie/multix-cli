@@ -66,6 +66,8 @@ const NOTICE_CODES = [
   "adjusted",
   "usage-deleted",
   "library-added",
+  "prompt-saved",
+  "prompt-deleted",
   "library-saved",
   "cost-alert-saved",
   "cost-alert-deleted",

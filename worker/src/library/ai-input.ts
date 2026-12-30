@@ -28,7 +28,14 @@ export const AI_SETTING_FIELDS = [
   "batch_size",
   "exclude_projects",
 ] as const;
-export const AI_PLAN_FIELDS = ["work", "ids", "limit", "again", ...FILTER_FIELDS] as const;
+export const AI_PLAN_FIELDS = [
+  "work",
+  "ids",
+  "limit",
+  "again",
+  "prompts",
+  ...FILTER_FIELDS,
+] as const;
 
 export type AiInput = Record<string, unknown>;
 
@@ -126,8 +133,15 @@ export function parseAiPlan(input: AiInput): AiPlanRequest {
   );
   const byId = !isEmpty(ids);
   if (byId && Object.keys(filters).length > 0) bad("Use ids or filters, not both");
+  const work = oneOf(input.work, "work", AI_WORKS) ?? "describe";
+  const prompts = isEmpty(input.prompts) ? false : flag(input.prompts, "prompts");
+  if (prompts && work !== "embed") bad("prompts can only be prepared for search: work = embed");
+  if (prompts && (byId || Object.keys(filters).length > 0)) {
+    bad("prompts takes no ids or filters");
+  }
   return {
-    work: oneOf(input.work, "work", AI_WORKS) ?? "describe",
+    work,
+    ...(prompts ? { prompts } : {}),
     ...(byId
       ? { ids: list(ids, "ids", MAX_AI_BATCH).map(assetIdOf) }
       : { filter: parseFilter(filters) }),

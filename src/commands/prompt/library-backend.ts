@@ -28,7 +28,7 @@ export interface PromptLibrary {
 
 export function connectPrompts(
   url: string | undefined,
-  scope: "library:read" | "library:write",
+  scope: "library:read" | "library:write" | "library:ai",
 ): RemotePrompts {
   const origin = resolveRemoteUrl(url);
   return new RemotePrompts(origin, requireApiKey(origin, scope));

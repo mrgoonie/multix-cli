@@ -48,6 +48,39 @@ model như dữ liệu, yêu cầu không có công cụ nào, và prompt trích
 giờ tự chạy. Việc trích xuất được yêu cầu bỏ danh tính người thật, logo và nhân
 vật có bản quyền; hãy kiểm tra kết quả trước khi dùng.
 
+## Kiểm tra
+
+`multix prompt verify <id|recipe.json>` kiểm tra một công thức ảnh bằng cách
+chạy thử: điền prompt, tạo ảnh bằng một model ảnh Gemini, rồi nhờ một model
+Gemini đọc ảnh chấm xem phong cách giống đến đâu. Lệnh cần `GEMINI_API_KEY` và
+gửi hai yêu cầu tính phí.
+
+```bash
+multix prompt verify prm_1a2b3c4d --reference photo.jpg
+multix prompt verify recipe.json --var subject="a red bicycle" --json
+```
+
+Media gốc của công thức không được lưu, nên khi không có `--reference`, ảnh được
+so với chính các trường phong cách của công thức. Báo cáo gồm điểm tổng (0-100),
+điểm từng khía cạnh phong cách (bố cục, ánh sáng, bảng màu, chất liệu, máy ảnh,
+không khí), các điểm khác biệt và một prompt đề xuất. Đề xuất chỉ được in ra,
+không tự lưu hay chạy. Ảnh tạo ra được lưu vào thư mục đầu ra.
+
+| Tùy chọn | Ý nghĩa |
+| --- | --- |
+| `--reference <source>` | File ảnh (tối đa 10 MB) hoặc link ảnh `https` trực tiếp |
+| `--var <name=value>` | Giá trị của một biến (lặp lại được) |
+| `--model <id>` | Model ảnh Gemini |
+| `--judge-model <id>` | Model so sánh; mặc định `gemini-3.8-flash` |
+| `--aspect-ratio <ratio>` | Tỷ lệ ảnh tạo ra (mặc định `1:1`) |
+| `--dir`, `--remote`, `--url` | Nơi đọc mục |
+| `--estimate`, `--max-cost`, `--dry-run` | Báo giá hoặc xem trước mà không gửi |
+
+Chỉ công thức ảnh được kiểm tra; công thức video, âm thanh và loại khác bị từ
+chối. `--estimate` tính cả hai yêu cầu. Giá ảnh chỉ là ước tính, không phải mức
+trần, nên `--max-cost` cần `--cost-policy estimate`. Khi chạy trên server, công
+thức được đưa vào `inputs.recipe` và, nếu có, ảnh mẫu vào `inputs.reference`.
+
 ## Thư viện
 
 Mỗi mục là `<id>.json` kèm bản đọc được `<id>.md` trong thư mục thư viện. Media
