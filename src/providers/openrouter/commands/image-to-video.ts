@@ -84,7 +84,7 @@ export function registerOpenRouterImageToVideoCommand(parent: Command): void {
           const references = [];
           for (const input of opts.refImage) {
             try {
-              const image = await resolveImageInput(input, { logger, sniffImageType: true });
+              const image = await resolveImageInput(input, { logger });
               references.push(imagePart(refUrl(image)));
             } catch (error) {
               throw new ValidationError(
