@@ -122,19 +122,20 @@ test("an empty case-study list renders no section", () => {
 
 test("providers section lists every provider from the CLI source in both languages", async () => {
   const readRoot = (path) => readFile(new URL(`../../${path}`, import.meta.url), "utf8");
-  // Command groups as classified in the CLI; doc, speech, scene and video are not providers.
+  // Command groups as classified in the CLI; doc, speech, scene, video and prompt are not providers.
   const capabilities = await readRoot("src/capabilities/command-capabilities.ts");
   const commandBlock = capabilities.slice(0, capabilities.indexOf("export const UTILITY_COMMANDS"));
   const groups = new Set(
     [...commandBlock.matchAll(/^\s*"([a-z0-9]+) [a-z0-9 -]+":/gm)].map(([, group]) => group),
   );
-  for (const group of ["doc", "speech", "scene", "video"]) groups.delete(group);
+  for (const group of ["doc", "speech", "scene", "video", "prompt"]) groups.delete(group);
   // Provider names as `multix check` prints them; Cloudflare is checked on its own there.
   const keys = await readRoot("src/providers/provider-keys.ts");
   // TopView Platform is a second key of the same `multix topview` group, shown on its card.
   const names = [...keys.matchAll(/^\s*name: "([^"]+)",/gm)]
     .map(([, name]) => name)
-    .filter((name) => name !== "TopView Platform");
+    // AnyMD only reads links for `multix prompt`; it generates nothing, so it has no card.
+    .filter((name) => name !== "TopView Platform" && name !== "AnyMD");
   // Sume models come only from its live catalog, so its card lists none.
   const liveCatalog = new Set(["sume"]);
   assert.ok(groups.size >= 14 && names.length >= 13, "source lists were not found");

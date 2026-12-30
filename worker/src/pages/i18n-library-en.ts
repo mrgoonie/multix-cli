@@ -243,6 +243,8 @@ export const LIBRARY_EN = {
     collection_not_found: "This collection no longer exists.",
     wrong_collection_kind: "Files join this collection by its filters, not by hand.",
     version_not_found: "This file has no such version.",
+    prompt_limit: "The prompt library is full.",
+    job_not_ready: "The job has not succeeded.",
     backup_not_found: "This backup is not in your bucket.",
     restore_not_found: "This restore is no longer listed.",
     recovery_key_needed: "Create a recovery key first, or enter the one the backup was made with.",

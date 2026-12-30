@@ -47,6 +47,7 @@ const CLI_KEY_NAMES = [
   "TOAPIS_API_KEY",
   "ITERACOMPUTE_API_KEY",
   "META_API_KEY",
+  "ANYMD_API_KEY",
 ] as const;
 
 const CLOUDFLARE_NAMES = [
@@ -133,6 +134,7 @@ export const CLI_PROVIDER_KEY_GROUPS: readonly ProviderKeyGroup[] = [
     link: "https://dev.meta.ai/",
     names: ["META_API_KEY"],
   },
+  { provider: "AnyMD", link: "https://anymd.cc/dashboard/keys", names: ["ANYMD_API_KEY"] },
 ];
 
 /** Dashboard groups: the CLI providers, then Cloudflare Workers AI. */

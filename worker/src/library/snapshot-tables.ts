@@ -218,6 +218,11 @@ export const SNAPSHOT_TABLES: Record<string, SnapshotTable> = {
     columns: ["binding_id", "usd_per_gb_month", "set_at"],
     project: "t.binding_id IN (SELECT binding_id FROM asset_versions WHERE asset_id IN a)",
   },
+  prompts: {
+    columns: ["id", "recipe_json", "examples_json", "search_text", "created_at", "updated_at"],
+    // Prompts belong to the account, not to a project.
+    project: "0",
+  },
   cost_alerts: {
     columns: [
       "id",

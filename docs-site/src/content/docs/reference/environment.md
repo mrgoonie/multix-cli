@@ -112,6 +112,7 @@ not filtered. On Windows the check ignores case, as the OS does.
 | `TOAPIS_API_KEY` | ToAPIs reseller (USD balance, from the [ToAPIs dashboard](https://toapis.com/dashboard/tokens)) |
 | `ITERACOMPUTE_API_KEY` | IteraCompute multi-model gateway (USD balance, from the [IteraCompute console](https://iteracompute.com/console/api-keys)) |
 | `META_API_KEY` | Meta Model API (from [dev.meta.ai](https://dev.meta.ai/)). Meta's docs call it `MODEL_API_KEY`; multix reads only `META_API_KEY`. |
+| `ANYMD_API_KEY` | AnyMD, which reads social and web pages for the prompt library (from the [AnyMD dashboard](https://anymd.cc/dashboard/keys)). Not needed for a direct media URL. |
 
 ```bash
 export GEMINI_API_KEY="your-key"

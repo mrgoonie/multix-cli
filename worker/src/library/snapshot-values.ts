@@ -5,6 +5,7 @@
  */
 
 import { VERDICTS } from "../../../src/video-analysis/analysis-document.js";
+import { parseRecipe } from "../prompts/recipe-input.js";
 import { type SnapshotPart, corrupt } from "./backup-format.js";
 import { COLORS, REVIEW_STATES } from "./library-types.js";
 import { SNAPSHOT_TABLES } from "./snapshot-tables.js";
@@ -67,6 +68,11 @@ const CHECKS: Record<string, Check> = {
   ),
   outputs_json: parsed(listOf((file) => isRecord(file) && isText(file.name) && isText(file.state))),
   receipts_json: parsed(listOf(isText)),
+  examples_json: parsed(listOf(isText)),
+  recipe_json: parsed((recipe) => {
+    parseRecipe(recipe);
+    return true;
+  }),
   request_json: parsed(
     (run) =>
       isRecord(run) &&

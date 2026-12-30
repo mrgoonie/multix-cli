@@ -67,8 +67,10 @@ const TOOLING_GROUPS = [
   "library",
   "workflow",
 ];
+/** `prompt` commands that only read or write the local prompt library. */
+const LOCAL_PROMPT = /^prompt (list|search|show|save|edit|rm|render)$/;
 /** Commands that are themselves agent tooling or setup: not recorded in history. */
-const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b`);
+const UNRECORDED = new RegExp(`^(${TOOLING_GROUPS.join("|")})\\b|${LOCAL_PROMPT.source}`);
 /**
  * Read-only lookups whose response carries prices or balances that are not
  * this run's spend (another run's generation, a quote, an account balance):
@@ -135,7 +137,11 @@ function setCommand(names: string[]): void {
       ? ["analyze", "judge", "defects"].includes(names[1] ?? "")
         ? "gemini"
         : ""
-      : names[0];
+      : names[0] === "prompt"
+        ? names[1] === "extract"
+          ? "gemini"
+          : ""
+        : names[0];
   run.group = group && !NON_PROVIDER_GROUPS.has(group) ? group : "";
 }
 
@@ -149,7 +155,10 @@ const NO_DRY_RUN_GROUPS = new Set(TOOLING_GROUPS);
 function addGlobalFlags(cmd: Command, group = ""): void {
   const has = (flag: string) => cmd.options.some((o) => o.long === flag);
   if (!has("--json")) cmd.option("--json", "Print one multix.result/v1 JSON envelope on stdout");
-  const sendsRequests = Boolean(group) && !NO_DRY_RUN_GROUPS.has(group);
+  const sendsRequests =
+    Boolean(group) &&
+    !NO_DRY_RUN_GROUPS.has(group) &&
+    !LOCAL_PROMPT.test(commandPath(cmd).join(" "));
   if (has("--dry-run")) ownDryRun.add(cmd);
   else if (sendsRequests) {
     cmd.option("--dry-run", "Validate and show the first provider request without sending it");

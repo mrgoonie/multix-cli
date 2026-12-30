@@ -13,7 +13,7 @@
  * key must not be able to lift the budget that limits it.
  *
  * `library:read` lists the account's files and opens them, `library:write`
- * adds to the library; both are opt-in, so no earlier key gains access.
+ * adds to the library (both cover the prompt library too); both are opt-in, so no earlier key gains access.
  * `library:share` makes and revokes public links, which let people without an
  * account open files, so `library:write` does not include it. `library:purge`
  * deletes files of the trash from the bucket, which nothing can undo; no other
@@ -112,6 +112,7 @@ export const RESOURCE_SCOPES: Readonly<Record<string, ApiKeyScope>> = {
   budgets: "usage",
   activities: "usage",
   library: "library:read",
+  prompts: "library:read",
 };
 
 /**
@@ -159,6 +160,7 @@ export function requiredScope(
     if (id === "ai" || id === "search") return "library:ai";
     return id === "shares" ? "library:share" : "library:write";
   }
+  if (resource === "prompts" && method !== "GET" && method !== "HEAD") return "library:write";
   const scope =
     resource && Object.hasOwn(RESOURCE_SCOPES, resource) ? RESOURCE_SCOPES[resource] : undefined;
   return scope ?? UNMAPPED_RESOURCE_SCOPE;

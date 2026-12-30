@@ -340,6 +340,7 @@ export function prepareRun(
     paths: resolved.paths,
     targets,
     assetRefs,
+    urls: new Set(policy.urlPositionals ?? []),
   });
   const kling = path === "fal run" ? klingPreviewRun(path, positionals[0]) : undefined;
   if (kling) {
@@ -440,6 +441,8 @@ interface PositionalFiles {
   paths: ReadonlyMap<string, string[]>;
   targets: ReadonlyMap<string, FileTarget>;
   assetRefs: ReadonlySet<string>;
+  /** Positionals that take a public https URL in `args`. */
+  urls: ReadonlySet<string>;
 }
 
 /**
@@ -470,6 +473,10 @@ function positionalValues(
       break;
     }
     const values = take.map((v, i) => scalar(v, `args[${out.length + i}]`));
+    if (files.urls.has(positional.name)) {
+      out.push(...values.map((v) => assertPublicHttpsUrl(v, `<${positional.name}>`)));
+      continue;
+    }
     if (
       isFile &&
       !(files.assetRefs.has(positional.name) && values.every((v) => ASSET_REF_RE.test(v)))

@@ -7,6 +7,7 @@
  */
 
 import { BudgetError, ConfigError } from "../core/errors.js";
+import { EXTRACT_MAX_OUTPUT_TOKENS, EXTRACT_MODEL_DEFAULT } from "../prompts/limits.js";
 import {
   type AtlasMediaPriceSnapshot,
   estimateAtlasMediaCost,
@@ -71,6 +72,7 @@ import {
 import { estimateMediaCost, isMediaCommand, mediaCommands } from "./media-cost.js";
 import { resolveRate } from "./pricing-catalog.js";
 import { estimateRateCardRun, isRateCardRun } from "./rate-card-cost.js";
+import { tokenPrice } from "./text-model-prices.js";
 
 export type CostPolicy = "strict" | "estimate";
 export const COST_POLICIES: readonly CostPolicy[] = ["strict", "estimate"];
@@ -465,6 +467,7 @@ export function pricedCommands(): string[] {
   return [
     ...Object.keys(BUILDERS),
     ...DECISION_COMMANDS,
+    "prompt extract",
     "speech generate",
     ...SUME_COMMANDS,
     "atlas 3d",
@@ -549,6 +552,45 @@ function estimateDecision(command: string, o: Options, defaults: CommandDefaults
           ]
         : []),
       `At most ${passes} Decisions request(s), each limited to ${DECISION_MAX_INPUT_TOKENS} input tokens including media and all questions. The receipt uses reported tokens at the paid-tier rate.`,
+    ],
+    at: at.toISOString(),
+  };
+}
+
+/** The input limit of the Flash models `prompt extract` uses: no request can be billed for more. */
+const PROMPT_MAX_INPUT_TOKENS = 1_048_576;
+
+/** One Gemini request over media of unknown length: a typical figure and the model's own ceiling. */
+function estimatePromptExtract(o: Options, defaults: CommandDefaults): CostEstimate {
+  const model = opt(o, "model") ?? defaults.model ?? EXTRACT_MODEL_DEFAULT;
+  const at = defaults.at ?? new Date();
+  const price = tokenPrice(
+    "gemini",
+    model,
+    { input_text_tokens: 20_000, output_text_tokens: 3_000 },
+    {
+      input_text_tokens: PROMPT_MAX_INPUT_TOKENS,
+      output_text_tokens: EXTRACT_MAX_OUTPUT_TOKENS,
+    },
+    at,
+  );
+  if (!price.ok) return unknownEstimate("gemini extract", "no_price", price.detail, model, at);
+  const { id, tier, components, last_checked, source, notes } = price.rate;
+  return {
+    status: "estimated",
+    currency: "USD",
+    provider: "gemini",
+    model,
+    low_usd: 0,
+    expected_usd: price.expectedUsd,
+    high_usd: price.highestUsd,
+    upper_bound: "proven",
+    text: { characters: 0, nfc_characters: 0, utf8_bytes: 0, utf16_units: 0 },
+    units: { requests: { low: 1, expected: 1, high: 1 } },
+    rate: { id, tier, components, last_checked, source, notes },
+    assumptions: [
+      "Expected: about 20,000 input and 3,000 output tokens. The high end is the model's whole input limit; long video or audio costs more than an image.",
+      "Reading a social or web URL also spends credits of your AnyMD key, which are not priced here.",
     ],
     at: at.toISOString(),
   };
@@ -697,6 +739,7 @@ export function estimateCommand(
   );
   if (command === "speech generate") return estimateSpeech(named, defaults);
   if (DECISION_COMMANDS.includes(command)) return estimateDecision(command, named, defaults);
+  if (command === "prompt extract") return estimatePromptExtract(named, defaults);
   if (isFreeCommand(command)) {
     return {
       ...unknownEstimate(command, "", "", opt(named, "model") ?? "", defaults.at),

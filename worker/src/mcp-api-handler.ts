@@ -29,6 +29,7 @@ import type { JobToolsContext } from "./jobs/job-runner.js";
 import type { LibraryToolsContext } from "./library/library-tools.js";
 import { createMcpServer } from "./mcp-server.js";
 import type { PresetStore } from "./presets/preset-store.js";
+import type { PromptService } from "./prompts/prompt-service.js";
 import type { ReviewsContext } from "./reviews/shared-review-service.js";
 import type { SkillsContext } from "./skills/skill-catalog.js";
 import type { AuthoringContext } from "./skills/skill-manager.js";
@@ -48,6 +49,8 @@ export interface McpDeps {
   presets?: PresetStore;
   /** The caller's media library (absent = its tools not offered). */
   library?: LibraryToolsContext;
+  /** The caller's prompt library (absent = no multix_prompts tool). */
+  prompts?: PromptService;
   /** Provider discovery (absent = no multix_model_discovery tool). */
   discovery?: DiscoveryDeps;
   /** Third-party price quotes (absent = turned off). */
@@ -133,6 +136,7 @@ export async function handleMcpRequest(
     authoring: deps.authoring,
     reviews: deps.reviews,
     presets: deps.presets,
+    prompts: deps.prompts,
     library: deps.library,
     discovery: deps.discovery,
     priceFeed: deps.priceFeed,
@@ -184,6 +188,7 @@ async function handleModern(
         authoring: deps.authoring,
         reviews: deps.reviews,
         presets: deps.presets,
+        prompts: deps.prompts,
         library: deps.library,
         discovery: deps.discovery,
         priceFeed: deps.priceFeed,

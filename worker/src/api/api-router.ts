@@ -24,6 +24,9 @@
  *   PATCH|DELETE /api/v1/model-notes/{id}       change or remove your own note
  *   GET|PATCH /api/v1/model-presets            your model presets; PATCH sets the default
  *   GET|PUT|DELETE /api/v1/model-presets/{name} one preset (same store as multix_presets)
+ *   GET|POST /api/v1/prompts                   search your prompt library, or save a recipe or
+ *                                              a finished "prompt extract" job (prompt-api-handlers.ts)
+ *   GET|PATCH|DELETE /api/v1/prompts/{id}      one entry
  *   POST   /api/v1/jobs                        run a CLI command (same input as multix_run)
  *   GET    /api/v1/jobs/{id}                   job status and outputs
  *   POST   /api/v1/jobs/{id}/cancel            stop a job
@@ -93,7 +96,7 @@ import {
   requiredScope,
 } from "../accounts/api-key-scopes.js";
 import { ApiKeyStore } from "../accounts/api-key-store.js";
-import { type AppContext, type AppDeps, usageLedgerFor } from "../app-context.js";
+import { type AppContext, type AppDeps, libraryIndexFor, usageLedgerFor } from "../app-context.js";
 import { limitsFrom, secretValues, serverSettings } from "../config.js";
 import { json } from "../http-responses.js";
 import { jobsContextFor } from "../jobs/job-context.js";
@@ -133,6 +136,7 @@ import { cancelJob, getCatalog, getJob, getModelCatalog, postJob } from "./job-a
 import { routeLibrary } from "./library-api-handlers.js";
 import { openApiDocument } from "./openapi-document.js";
 import { routeModelPresets } from "./preset-api-handlers.js";
+import { routePrompts } from "./prompt-api-handlers.js";
 import { routeModelNotes, routeModelReviews } from "./review-api-handlers.js";
 import { routeRoutes } from "./route-api-handlers.js";
 import { routeSkillShares, routeSkills, skillManager } from "./skill-api-handlers.js";
@@ -314,6 +318,22 @@ async function route(
 
   if (resource === "model-presets") {
     return routeModelPresets(new PresetStore(app.env.ACCOUNTS_KV, userId), request, parts.slice(1));
+  }
+
+  if (resource === "prompts") {
+    return routePrompts(
+      libraryIndexFor(app.env, deps, userId),
+      caller,
+      request,
+      parts.slice(1),
+      url,
+      () =>
+        jobsContextFor(app.env, app, userId, keys, deps, {
+          source: "rest",
+          clientId: `api_key:${caller.keyId}`,
+          scopes: caller.scopes,
+        }),
+    );
   }
 
   const command = filmCommand(parts);
@@ -567,6 +587,8 @@ export async function handleApi(
       routeName === "catalog" ||
       routeName === "model-catalog" ||
       routeName === "jobs" ||
+      // Saving a job scrubs its output with the account's keys.
+      (routeName === "prompts" && request.method === "POST") ||
       !!filmCommand(parts) ||
       routeName === "routes" ||
       routeName === "workflow-runs" ||

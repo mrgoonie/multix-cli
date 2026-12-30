@@ -12,6 +12,7 @@ import type { RestoreConflict, RestoreReport, TableReport } from "./backup-types
 import { MAX_COST_ALERTS } from "./cost-types.js";
 import { searchable } from "./media-kind.js";
 import { nameKey } from "./names.js";
+import { MAX_PROMPTS } from "./prompt-store.js";
 import { insertQa } from "./qa-store.js";
 import { SNAPSHOT_TABLES } from "./snapshot-tables.js";
 
@@ -109,6 +110,10 @@ export class SnapshotMerge {
         "SELECT count(*) AS n FROM cost_alerts",
       );
       if (n >= MAX_COST_ALERTS && !this.existing(table, row)) return "kept";
+    }
+    if (table === "prompts") {
+      const [{ n = 0 } = {}] = this.sql.exec<{ n: number }>("SELECT count(*) AS n FROM prompts");
+      if (n >= MAX_PROMPTS && !this.existing(table, row)) return "kept";
     }
     const owner = FOLLOWS[table];
     if (owner && !this.isNew(owner.table, row[owner.column])) {

@@ -26,6 +26,7 @@ To configure multix, set at least one provider API key:
     ToAPIs             : https://toapis.com/dashboard/tokens
     IteraCompute       : https://iteracompute.com/console/api-keys
     Meta               : https://dev.meta.ai/
+    AnyMD (page reader): https://anymd.cc/dashboard/keys
 
   Or run your own VieNeu-TTS v3 Turbo server (no provider key):
     export VIENEU_LOCAL_BASE_URL=http://127.0.0.1:8000/v1

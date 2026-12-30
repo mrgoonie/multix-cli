@@ -84,6 +84,7 @@ This file covers what every task shares: the protocol above, setup, keys, output
 | `video-qa` | [video-qa/SKILL.md](video-qa/SKILL.md) | `multix_video_qa`, Decision 2 scores, `--hybrid` FFmpeg checks and Helium review, `--frame-questions` for custom choice IDs, verified action search, ranking and salvage |
 | `document-conversion` | [document-conversion/SKILL.md](document-conversion/SKILL.md) | Documents to Markdown; Gemini analyze/transcribe/extract on media and docs |
 | `3d-generation` | [3d-generation/SKILL.md](3d-generation/SKILL.md) | 3D models from images or a prompt: WaveSpeedAI (Seed3D, Tripo, Hunyuan3D, Meshy), fal.ai `fal 3d`, Atlas Cloud, BytePlus Hyper3D / Hitem3d |
+| `prompt-library` | [prompt-library/SKILL.md](prompt-library/SKILL.md) | `multix prompt`: turn images, video, audio and YouTube, social or web links into style prompts, and save, search and render them |
 
 ## When to use
 

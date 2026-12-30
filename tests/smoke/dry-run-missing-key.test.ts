@@ -37,6 +37,11 @@ const CASES: ReadonlyArray<[string[], string[]]> = [
     ["GEMINI_API_KEY"],
   ],
   [["video", "analyze", "a.mp4"], ["GEMINI_API_KEY"]],
+  [["prompt", "extract", "a.png"], ["GEMINI_API_KEY"]],
+  [
+    ["prompt", "extract", "https://example.com/post"],
+    ["GEMINI_API_KEY", "ANYMD_API_KEY"],
+  ],
   [["video", "judge", "a.mp4"], ["GEMINI_API_KEY"]],
   [["video", "defects", "a.mp4"], ["GEMINI_API_KEY"]],
   [["gemini", "music-status", "int_abc123"], ["GEMINI_API_KEY"]],

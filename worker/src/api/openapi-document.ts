@@ -56,6 +56,7 @@ import {
 import { REPEAT_ANSWERS, REPEAT_FIELDS, RUN_CONFLICTS } from "./openapi-library-lineage.js";
 import { REFERENCE_ERRORS } from "./openapi-library-references.js";
 import { LIBRARY_PATHS, LIBRARY_SCHEMAS } from "./openapi-library.js";
+import { PROMPT_PATHS, PROMPT_SCHEMAS } from "./openapi-prompts.js";
 import { ROUTE_PATHS } from "./openapi-routes.js";
 import { USAGE_PATHS, USAGE_SCHEMAS } from "./openapi-usage.js";
 import { WORKFLOW_PATHS, WORKFLOW_SCHEMAS } from "./openapi-workflows.js";
@@ -266,7 +267,7 @@ function buildDocument(origin: string): Json {
     info: {
       title: "multix REST API",
       version: "1",
-      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Only the account owner can set or edit key scopes in /dashboard (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key with workflows:authorize can authorize a workflow, and only keys with a usage scope can use the usage, budget, activity and balance operations; the library operations need a library scope. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
+      description: `Manage the provider keys and R2 storage of your multix account and run multix CLI commands in isolated containers. Create an API key in /dashboard and send it as \`Authorization: Bearer <key>\`. Only the account owner can set or edit key scopes in /dashboard (${API_KEY_SCOPES.join(", ")}); each operation's security lists the scope it needs, and a key without it gets 403 insufficient_scope. Keys created before scopes existed hold ${LEGACY_API_KEY_SCOPES.join(", ")}: only a key with workflows:authorize can authorize a workflow, and only keys with a usage scope can use the usage, budget, activity and balance operations; the library and prompt operations need a library scope. Key values and R2 credentials are write-only: no response contains them. Changes can take up to a minute to reach every Cloudflare location.`,
     },
     servers: [{ url: `${origin}/api/v1` }],
     security: [{ apiKey: [] }],
@@ -1352,6 +1353,7 @@ function buildDocument(origin: string): Json {
       ...ROUTE_PATHS,
       ...USAGE_PATHS,
       ...LIBRARY_PATHS,
+      ...PROMPT_PATHS,
     },
     components: {
       securitySchemes: {
@@ -1416,6 +1418,7 @@ function buildDocument(origin: string): Json {
       schemas: {
         ...USAGE_SCHEMAS,
         ...LIBRARY_SCHEMAS,
+        ...PROMPT_SCHEMAS,
         Error: {
           type: "object",
           properties: {
