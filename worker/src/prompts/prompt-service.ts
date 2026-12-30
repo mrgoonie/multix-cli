@@ -163,17 +163,25 @@ export class PromptService {
     if (input.recipe === undefined && input.examples === undefined) {
       bad("Give recipe or examples to change");
     }
-    const current = await this.get(id);
     const patch = input.recipe ?? {};
     if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
       bad("recipe must be an object");
     }
-    const row = await this.library.updatePrompt(
-      current.id,
-      parseRecipe({ ...current.recipe, ...(patch as object) }),
-      input.examples === undefined ? current.examples : parseExamples(input.examples),
-    );
-    return row ? entryOf(row) : notFound();
+    if (typeof id !== "string" || !PROMPT_ID_RE.test(id)) return notFound();
+    // The change is merged here and written only over the row it was merged with.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const seen = await this.library.getPrompt(id);
+      if (!seen) return notFound();
+      const current = entryOf(seen);
+      const row = await this.library.updatePrompt(
+        id,
+        parseRecipe({ ...current.recipe, ...(patch as object) }),
+        input.examples === undefined ? current.examples : parseExamples(input.examples),
+        { recipe_json: seen.recipe_json, examples_json: seen.examples_json },
+      );
+      if (row !== "changed") return row ? entryOf(row) : notFound();
+    }
+    bad("The entry keeps changing; try again");
   }
 
   async remove(id: unknown) {

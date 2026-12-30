@@ -57,7 +57,13 @@ export function createPublicMediaFetch(lookup: LookupFunction = createPublicLook
           const empty = status === 204 || status === 205 || status === 304;
           if (empty) res.resume();
           const body = empty ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>);
-          resolve(new Response(body, { status, headers }));
+          try {
+            resolve(new Response(body, { status, headers }));
+          } catch (error) {
+            // A status outside 200-599 must not escape as an uncaught exception.
+            res.destroy();
+            reject(error);
+          }
         },
       );
       req.on("error", reject);

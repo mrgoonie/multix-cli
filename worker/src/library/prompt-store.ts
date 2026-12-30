@@ -94,7 +94,18 @@ export class PromptStore {
     });
   }
 
-  update(id: string, recipe: PromptRecipe, examples: string[]): PromptRow | null {
+  /** `changed`: the row is no longer the one `seen` was read from, so nothing was written. */
+  update(
+    id: string,
+    recipe: PromptRecipe,
+    examples: string[],
+    seen: Pick<PromptRow, "recipe_json" | "examples_json">,
+  ): PromptRow | "changed" | null {
+    const current = this.get(id);
+    if (!current) return null;
+    if (current.recipe_json !== seen.recipe_json || current.examples_json !== seen.examples_json) {
+      return "changed";
+    }
     this.sql.exec(
       "UPDATE prompts SET recipe_json = ?, examples_json = ?, search_text = ?, updated_at = ? WHERE id = ?",
       JSON.stringify(recipe),

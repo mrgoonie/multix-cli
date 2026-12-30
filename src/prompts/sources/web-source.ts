@@ -8,6 +8,7 @@
 
 import { ConfigError, ProviderError } from "../../core/errors.js";
 import type { FetchLike } from "../../core/redirect-fetch.js";
+import { withoutCredentials } from "../public-link.js";
 import type { PromptSource, ResolvedSource, SourceMedia } from "../types.js";
 import { ANYMD_API_KEY_ENV, ANYMD_KEY_LINK, convertWithAnymd } from "./anymd-client.js";
 import { kindFromPath, mediaCandidates, publishedPrompt } from "./anymd-markdown.js";
@@ -83,7 +84,7 @@ export async function resolveUrlSource(url: string, deps: UrlSourceDeps): Promis
     return {
       source: {
         type: "url",
-        url: target.href,
+        url: withoutCredentials(target.href),
         fetched_at: fetchedAt,
         sha256: await sha256Hex(file.bytes),
       },
@@ -134,7 +135,7 @@ export async function resolveUrlSource(url: string, deps: UrlSourceDeps): Promis
   const platform = socialPlatform(target.hostname);
   const source: PromptSource = {
     type: platform ? "social" : "web",
-    url: target.href,
+    url: withoutCredentials(target.href),
     fetched_at: fetchedAt,
   };
   if (platform) source.platform = platform;

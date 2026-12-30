@@ -208,7 +208,12 @@ export interface LibraryApi {
     recipe: PromptRecipe,
     examples: string[],
   ): { row: PromptRow; created: boolean } | "limit";
-  updatePrompt(id: string, recipe: PromptRecipe, examples: string[]): PromptRow | null;
+  updatePrompt(
+    id: string,
+    recipe: PromptRecipe,
+    examples: string[],
+    seen: Pick<PromptRow, "recipe_json" | "examples_json">,
+  ): PromptRow | "changed" | null;
   removePrompt(id: string): boolean;
   reusable(fingerprint: string, bindingId: string): ReuseMatch;
   recordReuse(run: RunRegistration, from: string): LineageProblem | null;
@@ -496,7 +501,7 @@ export function createLibraryCore(options: LibraryCoreOptions): LibraryCore {
     searchPrompts: (filter) => prompts.search(filter),
     getPrompt: (id) => prompts.get(id),
     createPrompt: (id, recipe, examples) => prompts.create(id, recipe, examples),
-    updatePrompt: (id, recipe, examples) => prompts.update(id, recipe, examples),
+    updatePrompt: (id, recipe, examples, seen) => prompts.update(id, recipe, examples, seen),
     removePrompt: (id) => prompts.remove(id),
     reusable: (fingerprint, bindingId) => lineage.reusable(fingerprint, bindingId),
     recordReuse: (run, from) => lineage.recordReuse(run, from),

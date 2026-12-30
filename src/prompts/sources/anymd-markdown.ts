@@ -13,7 +13,7 @@ export interface MediaCandidate {
 }
 
 const LINK =
-  /(!?)\[((?:[^\][\\]|\\.)*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+"[^"\n]*")?\s*\)/g;
+  /(!?)\[((?:[^\][\\]|\\.)*)\]\(\s*(?:<([^<>\n]{0,4096})>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+"[^"\n]*")?\s*\)/g;
 const VIDEO_PATH = /\.(mp4|webm|mov|m4v)$/i;
 const AUDIO_PATH = /\.(mp3|m4a|wav|ogg|flac|aac)$/i;
 const IMAGE_PATH = /\.(jpe?g|png|webp|heic)$/i;

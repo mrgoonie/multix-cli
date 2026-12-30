@@ -5,6 +5,7 @@
  */
 
 import { ValidationError } from "../core/errors.js";
+import { withoutCredentials } from "./public-link.js";
 import {
   PROMPT_FORMAT,
   PROMPT_KINDS,
@@ -45,10 +46,10 @@ const STYLE_TEXT = [
   "audio",
   "mood",
 ] as const;
-/** Characters that never belong in stored text (tab and newline stay). */
+/** Characters that never belong in stored text (tab and newline stay), hidden tag characters included. */
 const CONTROL_RE =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: that is what is removed
-  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/gu;
 export const VARIABLE_NAME_RE = /^[a-z][a-z0-9_]{0,39}$/;
 /** `{name}` placeholders in a prompt. */
 export const PLACEHOLDER_RE = /\{([a-z][a-z0-9_]{0,39})\}/g;
@@ -159,7 +160,7 @@ export function parseSource(value: unknown): PromptSource {
   };
   for (const key of ["url", "platform", "author", "title", "sha256"] as const) {
     const text = cleanText(raw[key], 2000);
-    if (text) source[key] = text;
+    if (text) source[key] = key === "url" ? withoutCredentials(text) : text;
   }
   return source;
 }
@@ -241,7 +242,7 @@ export function parseExamples(value: unknown): string[] {
     if (!/^(multix:\/\/media\/|https:\/\/)/.test(example)) {
       throw new ValidationError("An example is a multix://media/ reference or an https link");
     }
-    return example;
+    return withoutCredentials(example);
   });
 }
 

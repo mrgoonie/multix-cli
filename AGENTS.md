@@ -96,6 +96,10 @@ Open a new issue for it (with evidence) rather than widening the current PR.
 
 ## Verification before review
 
+A Worker from before the prompt library cannot restore a backup that holds
+prompt rows (the whole restore fails); roll forward rather than back once
+accounts have saved prompts.
+
 When rolling back the Worker, keep the account-record scope check in
 `worker/src/accounts/api-key-store.ts`. Workers through 1.41.0 read the original
 scopes from the lookup and would restore permissions removed in the dashboard.

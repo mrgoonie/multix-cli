@@ -58,8 +58,9 @@ function print(value: unknown, lines: string[]): void {
   else for (const line of lines) console.log(line);
 }
 
-const line = (e: PromptEntry): string =>
-  `${e.id.slice(0, 12)}  ${e.recipe.modality.padEnd(6)}  ${e.recipe.kind.padEnd(13)}  ${e.recipe.title}`;
+/** A server library takes whole ids only; a local one takes a unique prefix. */
+const line = (e: PromptEntry, wholeId: boolean): string =>
+  `${wholeId ? e.id : e.id.slice(0, 12)}  ${e.recipe.modality.padEnd(6)}  ${e.recipe.kind.padEnd(13)}  ${e.recipe.title}`;
 
 function checkTargets(targets: string[] = []): string[] {
   for (const target of targets) {
@@ -138,12 +139,13 @@ async function extract(input: string, opts: ExtractCliOptions): Promise<void> {
     fs.writeFileSync(opts.output, `${JSON.stringify(recipe, null, 2)}\n`);
     logger.success(`Recipe written to ${opts.output}`);
   }
+  // Exactly the recipe on stdout, so it can be piped, parsed and saved as it is.
+  // Printed before saving: a failed save must not lose a recipe that was paid for.
+  console.log(json);
   if (library) {
     const { entry, at } = await library.add(newEntry(recipe));
     logger.success(`Saved as ${entry.id} in ${at}`);
   }
-  // Exactly the recipe on stdout, so it can be piped, parsed and saved as it is.
-  console.log(json);
 }
 
 interface FilterCliOptions extends BackendOptions {
@@ -196,7 +198,7 @@ async function show(opts: FilterCliOptions, q?: string): Promise<void> {
   );
   const result = await library.list(filterOf(opts, q));
   print(result, [
-    ...result.entries.map(line),
+    ...result.entries.map((e) => line(e, Boolean(opts.remote || opts.url))),
     `${result.entries.length} of ${result.total} in ${library.where}`,
   ]);
 }
@@ -212,7 +214,7 @@ function withFilters(command: Command): Command {
     .option("--model <id>", "Model the prompts are meant for")
     .option("--tag <tag>", "Tag")
     .option("--platform <name>", "Source platform")
-    .option("--limit <n>", "Most entries to list", String(DEFAULT_PAGE))
+    .option("--limit <n>", "Most entries to list (at most 100 with --remote)", String(DEFAULT_PAGE))
     .option("--offset <n>", "Entries to skip", "0");
 }
 

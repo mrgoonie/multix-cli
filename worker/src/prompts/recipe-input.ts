@@ -9,14 +9,11 @@ import {
   parseExamples as parseSharedExamples,
   parseRecipe as parseSharedRecipe,
 } from "../../../src/prompts/normalize.js";
+import { withoutCredentials } from "../../../src/prompts/public-link.js";
 import type { PromptRecipe } from "../../../src/prompts/types.js";
 
 export const MAX_RECIPE_BYTES = 64 * 1024;
 export const MAX_EXAMPLES = 10;
-
-/** Query parameters of signed or credentialed links. */
-const SECRET_PARAM_RE =
-  /^(?:x-amz-|x-goog-)|^(?:sig|signature|token|access_token|key|api_?key|secret|auth|authorization|credential|expires|policy|password)$/i;
 
 /** A web link with its signed query parameters dropped; no user name or password. */
 function publicLink(value: string, name: string): string {
@@ -29,9 +26,8 @@ function publicLink(value: string, name: string): string {
   if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) {
     throw new ValidationError(`${name} must be an http(s) address without credentials`);
   }
-  if ([...url.searchParams.keys()].some((key) => SECRET_PARAM_RE.test(key))) url.search = "";
   url.hash = "";
-  return url.toString();
+  return withoutCredentials(url.toString());
 }
 
 export function parseRecipe(value: unknown): PromptRecipe {

@@ -19953,7 +19953,7 @@
             {
               "long": "--limit",
               "flags": "--limit <n>",
-              "description": "Most entries to list",
+              "description": "Most entries to list (at most 100 with --remote)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
@@ -20110,7 +20110,7 @@
             {
               "long": "--limit",
               "flags": "--limit <n>",
-              "description": "Most entries to list",
+              "description": "Most entries to list (at most 100 with --remote)",
               "required": false,
               "takesValue": true,
               "valueOptional": false,
