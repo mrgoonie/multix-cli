@@ -48,8 +48,6 @@ export interface ResolveOptions {
   softLimitBytes?: number;
   /** Hard error threshold in bytes. Default 25MB. */
   hardLimitBytes?: number;
-  /** Accept downloaded images without a recognizable extension by checking their headers. */
-  sniffImageType?: boolean;
 }
 
 export function isHttpUrl(input: string): boolean {
@@ -64,7 +62,7 @@ async function readAsDataUrl(
 ): Promise<{ dataUrl: string; mime: string; bytes: number }> {
   const ext = path.extname(filePath).toLowerCase();
   let mime = mimeTable[ext];
-  const sniff = opts.sniffImageType && kindLabel === "image";
+  const sniff = kindLabel === "image";
   const unsupported = () =>
     new Error(
       `Unsupported ${kindLabel} extension '${ext}'. Allowed: ${Object.keys(mimeTable).join(", ")}`,
